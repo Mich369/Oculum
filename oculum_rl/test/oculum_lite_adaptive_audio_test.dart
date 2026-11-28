@@ -34,6 +34,24 @@ void _tick(LiteRun run, double seconds) {
 }
 
 void main() {
+  test('co-op applies attenuation after personal volume and mute', () {
+    final solo = OculumLiteAudio()
+      ..musicVolume = .8
+      ..effectsVolume = .7;
+    final coop = OculumLiteAudio(cooperative: true)
+      ..musicVolume = .8
+      ..effectsVolume = .7;
+    addTearDown(solo.dispose);
+    addTearDown(coop.dispose);
+    expect(coop.musicOutput, closeTo(solo.musicOutput * .75, 1e-9));
+    expect(coop.effectsOutput, closeTo(solo.effectsOutput * .60, 1e-9));
+    coop.muted = true;
+    expect(coop.musicOutput, 0);
+    expect(coop.effectsOutput, 0);
+    expect(coop.musicVolume, .8);
+    expect(coop.effectsVolume, .7);
+  });
+
   test('each area changes from exploration to combat and back', () {
     for (final area in LiteBiome.values) {
       final director = LiteAdaptiveSoundtrack();

@@ -36,7 +36,7 @@ class OculumLiteCoopPage extends StatefulWidget {
 
 class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   final _focus = FocusNode(debugLabel: 'Oculum RL cooperativa');
-  final _audio = OculumLiteAudio();
+  final _audio = OculumLiteAudio(cooperative: true);
   late final _alerts = LiteAlertPresenter(
     play: _audio.playAlert,
     playSpatial: _audio.playSpatialAlert,
@@ -148,12 +148,16 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     final views = _spectatorViews(run);
     if (views.length < 2) return;
     final current = _spectatorViewIndex(views);
-    setState(() => _watchedAccount =
-        views[(current + direction) % views.length].account);
+    setState(
+      () =>
+          _watchedAccount = views[(current + direction) % views.length].account,
+    );
   }
 
   bool get _canContinueAsSpectator =>
-      _session.host && _session.canAct && _session.nearPortal(_session.localAccount);
+      _session.host &&
+      _session.canAct &&
+      _session.nearPortal(_session.localAccount);
 
   Widget _spectatorBar(String? label, {required bool canCycle}) => Card(
     color: const Color(0xf0211928),
@@ -721,7 +725,10 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                 ),
                 if (decision == null && remaining > 0) ...[
                   const SizedBox(width: 10),
-                  Text('$remaining s', style: Theme.of(context).textTheme.labelSmall),
+                  Text(
+                    '$remaining s',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
                 ],
               ],
             ),
@@ -731,7 +738,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var seat = 0; seat < (voters > 0 ? voters : run.playerCount); seat++)
+                  for (
+                    var seat = 0;
+                    seat < (voters > 0 ? voters : run.playerCount);
+                    seat++
+                  )
                     Container(
                       width: 18,
                       height: 7,
@@ -747,14 +758,14 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       ),
                     ),
                   const SizedBox(width: 2),
-                  Text('$yes sì · $no no', style: Theme.of(context).textTheme.labelSmall),
+                  Text(
+                    '$yes sì · $no no',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
                 ],
               ),
             ),
-            if (result != null) ...[
-              const SizedBox(height: 7),
-              Text(result),
-            ],
+            if (result != null) ...[const SizedBox(height: 7), Text(result)],
             if (decision == null && voted == null) ...[
               const SizedBox(height: 6),
               Wrap(
@@ -763,12 +774,16 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                 children: [
                   FilledButton.tonal(
                     onPressed: () => _session.voteNewRun(true),
-                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
                     child: const Text('Sì, nuova run'),
                   ),
                   OutlinedButton(
                     onPressed: () => _session.voteNewRun(false),
-                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
                     child: const Text('Resta'),
                   ),
                 ],
@@ -854,7 +869,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
           final cameraAccount = spectating ? watched?.account : mine?.account;
           final revivalIn = down ? run.revivalTokenRemaining(mine) : 0.0;
           final rescueIn = down ? run.downedCoopRemaining(mine) : 0.0;
-          final ghostPlaying = ghost != null && _session.canAct && !_session.pausedByHost;
+          final ghostPlaying =
+              ghost != null && _session.canAct && !_session.pausedByHost;
           final rescueStatus = _session.rescueStatus;
           final playing =
               _session.canAct &&
@@ -886,7 +902,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                           }
                         }
                       : null,
-                  onAttackHeld: ghostPlaying ? _session.holdFire : playing ? _holdPrimary : null,
+                  onAttackHeld: ghostPlaying
+                      ? _session.holdFire
+                      : playing
+                      ? _holdPrimary
+                      : null,
                   onTalent: playing || ghostPlaying
                       ? (_) {
                           _focus.requestFocus();
@@ -976,21 +996,37 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                             'Oculum ${(mine?.oculum ?? run.oculum).floor()}'
                             '/${(mine?.maxOculum ?? run.maxOculum).floor()}',
                           ),
-                          if (run.rareFloorBuffRank(LiteRareFloorBuff.scudoOculum, mine) > 0)
-                            Text('Scudo Oculum ${run.floorOculumWard(mine).ceil()}'),
+                          if (run.rareFloorBuffRank(
+                                LiteRareFloorBuff.scudoOculum,
+                                mine,
+                              ) >
+                              0)
+                            Text(
+                              'Scudo Oculum ${run.floorOculumWard(mine).ceil()}',
+                            ),
                           if (run.heldProp(mine) case final carried? when !down)
-                            Text('${carried.label} · ${run.heldPropCharges(mine)} lanci'),
+                            Text(
+                              '${carried.label} · ${run.heldPropCharges(mine)} lanci',
+                            ),
                           if (run.vampireCoffinPosition case final coffin?
-                              when coffin.distanceTo(mine?.position ?? run.position) < 3.5)
+                              when coffin.distanceTo(
+                                    mine?.position ?? run.position,
+                                  ) <
+                                  3.5)
                             Text(
                               run.vampireCoffinOpened
                                   ? 'Bara del Vampiro · Aperta'
                                   : 'Bara del Vampiro · ${run.revivalEyeCharges}/12 cariche',
                             ),
                           if (run.revivalEyePosition case final eye?
-                            when eye.distanceTo(mine?.position ?? run.position) < 3.5)
-                            Text('Occhio · ${run.revivalEyeCharges}/12'
-                                '${run.revivalEyeCanAct ? ' · Calpestalo' : ''}'),
+                              when eye.distanceTo(
+                                    mine?.position ?? run.position,
+                                  ) <
+                                  3.5)
+                            Text(
+                              'Occhio · ${run.revivalEyeCharges}/12'
+                              '${run.revivalEyeCanAct ? ' · Calpestalo' : ''}',
+                            ),
                           if ((mine?.weapon ?? run.weapon) == LiteWeapon.arco)
                             Text('Frecce ${mine?.arrows ?? run.arrows}'),
                           if ((mine?.weapon ?? run.weapon) ==
@@ -1043,7 +1079,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                   : run.message,
                             ),
                             if (revivalIn > 0 && !run.finished)
-                              Text('Gettone di Rinascita tra ${revivalIn.ceil()} s')
+                              Text(
+                                'Gettone di Rinascita tra ${revivalIn.ceil()} s',
+                              )
                             else if (rescueIn > 0 && !run.finished)
                               Text('Forma spettrale tra ${rescueIn.ceil()} s'),
                             if (run.finished && _session.canAct) ...[
@@ -1087,13 +1125,17 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       ),
                     ),
                   ),
-                if ((_session.newRunVoteActive || _session.newRunDecision != null) &&
-                    _session.canAct && !run.finished)
+                if ((_session.newRunVoteActive ||
+                        _session.newRunDecision != null) &&
+                    _session.canAct &&
+                    !run.finished)
                   Positioned(
                     top: 110,
                     right: 8,
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: min(330, limits.maxWidth - 16)),
+                      constraints: BoxConstraints(
+                        maxWidth: min(330, limits.maxWidth - 16),
+                      ),
                       child: _newRunVoteCard(run),
                     ),
                   ),
@@ -1118,7 +1160,10 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        if (liteShowTouchControls(limits.maxWidth, cooperative: true))
+                        if (liteShowTouchControls(
+                          limits.maxWidth,
+                          cooperative: true,
+                        ))
                           _movePad()
                         else
                           const SizedBox(width: 8),
@@ -1137,13 +1182,19 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                     '${ghost.damageTaken.floor()}/${ghost.damageLimit.ceil()} Danni subiti',
                                   ),
                                   FilledButton.tonal(
-                                    onPressed: ghost.punchRemaining > 0 ? null : _session.fire,
-                                    child: Text(ghost.punchRemaining > 0
-                                        ? 'Pugno ${ghost.punchRemaining.toStringAsFixed(1)} s'
-                                        : 'Pugno spettrale'),
+                                    onPressed: ghost.punchRemaining > 0
+                                        ? null
+                                        : _session.fire,
+                                    child: Text(
+                                      ghost.punchRemaining > 0
+                                          ? 'Pugno ${ghost.punchRemaining.toStringAsFixed(1)} s'
+                                          : 'Pugno spettrale',
+                                    ),
                                   ),
                                   FilledButton.tonal(
-                                    onPressed: ghost.talentRemaining > 0 ? null : _session.talent,
+                                    onPressed: ghost.talentRemaining > 0
+                                        ? null
+                                        : _session.talent,
                                     child: Text(
                                       '${run.ghostTalentName(mine)}'
                                       '${ghost.talentRemaining > 0 ? ' · ${ghost.talentRemaining.ceil()} s' : ''}',
@@ -1392,7 +1443,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                           _session.castLearnedArt(extra: true),
                                       child: Text('Z · ${art.label}'),
                                     ),
-                                  if (!run.usesSuspendedFloor && !run.restHub && run.nearDashPad(mine))
+                                  if (!run.usesSuspendedFloor &&
+                                      !run.restHub &&
+                                      run.nearDashPad(mine))
                                     FilledButton.tonal(
                                       onPressed: _session.dash,
                                       child: const Text(
@@ -1449,7 +1502,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                                       run.partyHasSmith
                                                   ? 'Usa la forgia · R'
                                                   : 'Parla con ${run.restStationName(restStation)} · R')
-                                            : _session.host && run.canEnterBossRush
+                                            : _session.host &&
+                                                  run.canEnterBossRush
                                             ? 'Entra nella Boss Rush · R'
                                             : _session.canRest
                                             ? 'Ristoro · R'

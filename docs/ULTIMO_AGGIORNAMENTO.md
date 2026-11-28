@@ -1,5 +1,5 @@
-# Oculum RL 0.6.39
+# Oculum RL 0.7.0
 
-- **Oculum RL 0.6.39.** Piani sospesi con gallerie, bivi e arena distante dall’atrio. Difensori protetti fino all’ingresso. Colpo di sorpresa al 500%, progressi per salvataggio, Solrel e Pustryth giocabili, due pet da reclutare e tre registrazioni della banda.
+- **Oculum RL 0.7.0.** Rilascio dei comandi co-op indipendente dai ritentativi, scatti ritrasmessi una sola volta, joystick proporzionale, comandi cancellati durante lo stordimento e volume cooperativo ridotto. Gli effetti spaziali conservano la distanza applicata quando si regola il mixer.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)

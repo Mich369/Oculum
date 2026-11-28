@@ -75,6 +75,12 @@ class LiteAdaptiveSoundtrack {
 }
 
 class OculumLiteAudio {
+  OculumLiteAudio({this.cooperative = false});
+
+  final bool cooperative;
+  double get musicOutput => muted ? 0 : musicVolume * (cooperative ? .75 : 1);
+  double get effectsOutput =>
+      muted ? 0 : effectsVolume * (cooperative ? .60 : 1);
   static const _prefix = 'oculum/lite/audio/';
   static const defaultMusicVolume = .35;
   static const defaultEffectsVolume = .50;
@@ -91,6 +97,7 @@ class OculumLiteAudio {
   Future<void> _alertTransition = Future.value();
   int _alertRequest = 0;
   bool _alertPreparing = false;
+  double _alertGain = 1;
   _AlertAudioPriority? _alertPriority;
   final _soundtrack = LiteAdaptiveSoundtrack();
   (int, String)? _audioArena;
@@ -168,7 +175,7 @@ class OculumLiteAudio {
       return;
     }
     final player = _music ??= AudioPlayer();
-    await player.setVolume(musicVolume);
+    await player.setVolume(musicOutput);
     if (track != _wantedTrack || _closed) return;
     if (_loadedTrack == track) {
       await player.resume();
@@ -176,7 +183,7 @@ class OculumLiteAudio {
       await player.stop();
       await player.setReleaseMode(ReleaseMode.loop);
       if (track != _wantedTrack || _closed) return;
-      await player.play(AssetSource('$_prefix$track.wav'), volume: musicVolume);
+      await player.play(AssetSource('$_prefix$track.wav'), volume: musicOutput);
       _loadedTrack = track;
     }
   });
@@ -184,24 +191,24 @@ class OculumLiteAudio {
   void applyVolumes() {
     final player = _music;
     if (player != null) {
-      unawaited(_try(() => player.setVolume(muted ? 0 : musicVolume)));
+      unawaited(_try(() => player.setVolume(musicOutput)));
     }
     for (final effect in _effects.values) {
-      unawaited(_try(() => effect.setVolume(muted ? 0 : effectsVolume)));
+      unawaited(_try(() => effect.setVolume(effectsOutput)));
     }
     final ray = _shadowRay;
     if (ray != null) {
-      unawaited(_try(() => ray.setVolume(muted ? 0 : effectsVolume * .54)));
+      unawaited(_try(() => ray.setVolume(effectsOutput * .54)));
     }
     final voice = _merchantVoice;
     if (voice != null) {
-      unawaited(_try(() => voice.setVolume(muted ? 0 : effectsVolume)));
+      unawaited(_try(() => voice.setVolume(effectsOutput)));
     }
     final alert = _alertVoice;
     if (muted || effectsVolume == 0) {
       _stopAlertChannel();
     } else if (alert != null) {
-      unawaited(_try(() => alert.setVolume(effectsVolume * .86)));
+      unawaited(_try(() => alert.setVolume(effectsOutput * .86 * _alertGain)));
     }
   }
 
@@ -221,7 +228,7 @@ class OculumLiteAudio {
         if (_closed || !_rayWanted) return;
         await player.play(
           AssetSource('${_prefix}filo-ombra.wav'),
-          volume: effectsVolume * .54,
+          volume: effectsOutput * .54,
         );
       }),
     );
@@ -335,10 +342,10 @@ class OculumLiteAudio {
       _try(() async {
         final player = _effects.putIfAbsent(name, AudioPlayer.new);
         await player.stop();
-        if (_closed || muted) return;
+        if (_closed || effectsOutput == 0) return;
         await player.play(
           AssetSource('$_prefix$name.wav'),
-          volume: effectsVolume,
+          volume: effectsOutput,
         );
       }),
     );
@@ -377,6 +384,7 @@ class OculumLiteAudio {
     }
     final request = ++_alertRequest;
     _alertPriority = priority;
+    _alertGain = gain;
     _alertPreparing = true;
     _alertTransition = _alertTransition.then((_) async {
       try {
@@ -391,7 +399,7 @@ class OculumLiteAudio {
           if (!_acceptAlert(request)) return;
           await player.play(
             AssetSource('$_prefix$asset'),
-            volume: effectsVolume * .86 * gain,
+            volume: effectsOutput * .86 * gain,
           );
         });
       } finally {
@@ -434,7 +442,7 @@ class OculumLiteAudio {
         }
         await voice.play(
           AssetSource('$_prefix$name.wav'),
-          volume: effectsVolume,
+          volume: effectsOutput,
         );
       }),
     );
