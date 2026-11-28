@@ -742,7 +742,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
                   Text(
                     androidLifecycle == null
                         ? 'Attendi il completamento. I salvataggi vengono conservati.'
-                        : androidLifecycle!.backgroundEnabled
+                        : androidLifecycle.backgroundEnabled
                         ? 'Il download può continuare in background. Rientra in Oculum per installare.'
                         : androidBackgroundRequested
                         ? 'Background non disponibile. Il download riprende al rientro in Oculum.'
