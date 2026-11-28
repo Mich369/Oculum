@@ -6,6 +6,15 @@ import 'package:oculum/services/oculum_save_profile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+final _campaignLabelControls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
+
+String _campaignCatalogueName(String localName) {
+  final plain = localName.replaceAll(_campaignLabelControls, ' ').trim();
+  if (plain.isEmpty) return 'Campagna';
+  // PostgreSQL counts Unicode characters, while String.length counts UTF-16.
+  return String.fromCharCodes(plain.runes.take(200)).trimRight();
+}
+
 class OculumOwnCampaignLabel {
   const OculumOwnCampaignLabel({
     required this.ownerId,
@@ -305,7 +314,7 @@ class OculumCampaignDirectoryService {
     final labels = {
       for (final campaign in campaigns)
         if (campaign.ownerId == accountId)
-          campaign.campaignId: campaign.campaignName,
+          campaign.campaignId: _campaignCatalogueName(campaign.campaignName),
     };
     if (labels.isEmpty && !allowEmpty) return;
     final keys = labels.keys.toList()..sort();
@@ -387,7 +396,7 @@ class OculumCampaignDirectoryService {
       {
         'p_room_id': roomId,
         'p_campaign_id': campaignId,
-        'p_campaign_name': campaignName.trim(),
+        'p_campaign_name': _campaignCatalogueName(campaignName),
         'p_shared': shared,
       },
     );
@@ -402,7 +411,10 @@ class OculumCampaignDirectoryService {
       accountId,
       _accountStamp(accountId),
       'oculum_rename_owned_campaign_shares',
-      {'p_campaign_id': campaignId, 'p_campaign_name': campaignName.trim()},
+      {
+        'p_campaign_id': campaignId,
+        'p_campaign_name': _campaignCatalogueName(campaignName),
+      },
     );
   }
 

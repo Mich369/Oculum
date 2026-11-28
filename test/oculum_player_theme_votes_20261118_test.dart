@@ -459,6 +459,90 @@ const _lot2101Votes = <_Vote>[
   ),
 ];
 
+const _lot1903Votes =
+    <({String id, String slot, String sha256, String originalSha256})>[
+      (
+        id: 'ash_oracle',
+        slot: 'E',
+        sha256:
+            '026cd05e896b92af1dc8f58cfa1e8659fee0e48b1987b4a1b617d6e802d9ad6f',
+        originalSha256:
+            '052b81c92b5321442cd85d0e5ebbceac359b9cb7f00cab7d8797cd29e07b5a31',
+      ),
+      (
+        id: 'hidenas',
+        slot: 'B',
+        sha256:
+            'ba6f9672b904b27dc70d4023a6c394e50800fee2d128488fa78295b4479219b3',
+        originalSha256:
+            'c5dabdc89a06516a3e9dd6be46b8d98b56df3a2a4bd8361d8b3d804bad24a899',
+      ),
+      (
+        id: 'element_pack_sacro',
+        slot: 'E',
+        sha256:
+            'c270a3d3be19296527b7a52e6f08d2af4451aeb053ec2dde1418cdf145b18484',
+        originalSha256:
+            'd3395d5b65d84bfe9794184726b8f7533db1b66dce1286199fb8f77494ad567c',
+      ),
+      (
+        id: 'modern_school_day',
+        slot: 'E',
+        sha256:
+            'de621adc0c1aff241abbe2d6ed21d06bf3021e76f614d5c5f272932ecf0de79a',
+        originalSha256:
+            '049e43ae77cf0ad81e15cee37eba6f60470bc1d8332f6e0760d7489423025729',
+      ),
+      (
+        id: 'element_pack_corrotto',
+        slot: 'F',
+        sha256:
+            '0abdea1a74fda8e69f4f7fabbcc9e575e0e306ac022335c784b347dd5d9a2b64',
+        originalSha256:
+            '05ab3e056c539a5eb2278ef7739b0f1e4a54fadf4e4730a95ac35f10f365087d',
+      ),
+      (
+        id: 'canva_physical',
+        slot: 'B',
+        sha256:
+            '0eff23044912ec3952296b489db9a24ed9fbf2eaf44de11863c355118d686ad4',
+        originalSha256:
+            '6f306865799476ec43b15a716280456292b6b0087321039e851d85a4e243381a',
+      ),
+      (
+        id: 'witch_glass',
+        slot: 'C',
+        sha256:
+            'c006b5dcfb163587f47cc6cc5f98e323e7c833f07adecb80e73dc02180fe4cf4',
+        originalSha256:
+            '2efd1120c81ea621cf9ac859483c4e8fbbd068f3c76dbfdc6b9c046b4a0e69c9',
+      ),
+      (
+        id: 'element_pack_metallo',
+        slot: 'E',
+        sha256:
+            '0a025e78d1d04c33003974fa1f86ca9764a21d8609d3a1fd0195f3b2f33de91e',
+        originalSha256:
+            '9f6e1ea2f0d5950e21507ae933300ef535def3590b273dd0dea94581429bfc23',
+      ),
+      (
+        id: 'element_pack_cura',
+        slot: 'C',
+        sha256:
+            'a3f28901ec8e8077f9d5aad75d0c1b94c0826a4f267631c6a86ce241e4bbcaf6',
+        originalSha256:
+            '96df6a3ee53145a1899c25ce484c07798d6befefc194e40323c688eca0003954',
+      ),
+      (
+        id: 'plane_sotterraneo',
+        slot: 'F',
+        sha256:
+            '980a106c5a53b9a99b12c83bd4958e06eaea76cd01e93bedc69659ff083dc54d',
+        originalSha256:
+            '87761fe64aa43b573e7ba683da01d8e0c7dfc9f529ea60728c6f088fb16fe7c9',
+      ),
+    ];
+
 const _reliquaryHomeChoice = 'anime_reliquary';
 const _reliquaryId = 'home_anime_reliquary';
 const _reliquaryHomeAsset =
@@ -477,6 +561,7 @@ void main() {
         ..._november28Votes.map((vote) => vote.id),
         ..._lot0605Votes.map((vote) => vote.id),
         ..._lot2101Votes.map((vote) => vote.id),
+        ..._lot1903Votes.map((vote) => vote.id),
         'kingi_wrong_future',
         'element_pack_oculum',
       ]),
@@ -491,6 +576,7 @@ void main() {
       ..._november28Votes,
       ..._lot0605Votes,
       ..._lot2101Votes,
+      ..._lot1903Votes,
     ]) {
       final path =
           'assets/oculum/theme_stories/webp/${vote.id}_canon_20261128_'

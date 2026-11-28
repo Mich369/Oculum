@@ -972,24 +972,35 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     }
   }
 
-  void receiveEncounterRewards(Iterable<Map> rewards, {String? campaignId}) {
+  void receiveEncounterRewards(
+    Iterable<Map> rewards, {
+    String? campaignId,
+    Map<String, String> activeFightInstances = const {},
+  }) {
     final newlyRewardedOtherSheets = <int>{};
     for (final reward in rewards) {
+      final id = '${reward['id'] ?? ''}';
+      if (id.isEmpty) continue;
       receiveScostuFightSettlements(reward);
       receiveOblivionFightEnd(reward, campaignId: campaignId);
-      resolveCorruptionFightEnd('${reward['endedEncounterId'] ?? ''}');
-      expireOculiathHolds(
-        '${reward['endedEncounterId'] ?? ''}',
-        campaignId: campaignId,
-      );
-      expirePiovraGrips(
-        '${reward['endedEncounterId'] ?? ''}',
-        campaignId: campaignId,
-      );
-      expireBoneGoatAphoniaAtFightEnd(
-        '${reward['endedEncounterId'] ?? ''}',
-        campaignId: campaignId,
-      );
+      final endedEncounter = '${reward['endedEncounterId'] ?? ''}';
+      final activeInstance = activeFightInstances[endedEncounter];
+      final prefix = 'fight:$endedEncounter:';
+      // The Master includes historical settlements in every initiative update.
+      // Their rewards can still be claimed, even if this board is in a new fight.
+      if (endedEncounter.isNotEmpty &&
+          (activeInstance == null ||
+              !id.startsWith(prefix) ||
+              id ==
+                  oculumEncounterSettlementId(
+                    endedEncounter,
+                    activeInstance,
+                  ))) {
+        resolveCorruptionFightEnd(endedEncounter);
+        expireOculiathHolds(endedEncounter, campaignId: campaignId);
+        expirePiovraGrips(endedEncounter, campaignId: campaignId);
+        expireBoneGoatAphoniaAtFightEnd(endedEncounter, campaignId: campaignId);
+      }
       for (final pawn in pawnGuardians.where(
         (p) => (reward['participants'] as List? ?? []).contains(p.ownerTag),
       )) {
@@ -999,7 +1010,6 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         );
         updatePawnInitiativeToken(pawn);
       }
-      final id = '${reward['id'] ?? ''}';
       final newMethod =
           reward['rewardMethod'] == oculumEncounterRewardMethodDifference;
       final legacyAmount = readIntValue(reward['amount']).clamp(0, 100000000);
@@ -1007,7 +1017,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       final defeated = rawDefeated is List
           ? rawDefeated.whereType<Map>().toList()
           : <Map>[];
-      final closesWholeFight = '${reward['endedEncounterId'] ?? ''}'.isNotEmpty;
+      final closesWholeFight = endedEncounter.isNotEmpty;
       final grantsMarionettista =
           closesWholeFight &&
           reward['won'] == true &&
@@ -1018,11 +1028,10 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                 entry['monsterBookId'] == 'marionettista_boss' &&
                 !oculumEncounterEnemyIsSummon(entry),
           );
-      if (id.isEmpty ||
-          !newMethod &&
-              legacyAmount <= 0 &&
-              defeated.isEmpty &&
-              !closesWholeFight) {
+      if (!newMethod &&
+          legacyAmount <= 0 &&
+          defeated.isEmpty &&
+          !closesWholeFight) {
         continue;
       }
       recordEyeMemoryDeaths(reward['eyeMemoryDeaths']);

@@ -6,6 +6,9 @@ import 'package:oculum/main.dart';
 import 'package:oculum/services/oculum_realtime_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'oculum_escape_provoker_test.dart' show mountFight;
+import 'oculum_october27_resources_test.dart' show closeFixture;
+
 class _CombatService extends OculumRealtimeService {
   @override
   String get channelName => 'oculum_secure_synthetic-room';
@@ -126,14 +129,236 @@ class _CombatService extends OculumRealtimeService {
     return true;
   }
 
+  final combatEvents = <(String, Map<String, dynamic>)>[];
+
   @override
   Future<bool> sendCombatEvent(
     String event,
     Map<String, dynamic> payload,
-  ) async => true;
+  ) async {
+    combatEvents.add((event, payload));
+    return true;
+  }
 }
 
 void main() {
+  testWidgets('initiative replay retries only unconfirmed open support', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    state.modalitaMaster = false;
+    state.sonoCoMaster = false;
+    state.isMasterHost = false;
+    final service = _CombatService();
+    state.realtimeService = service;
+    final tag = probe.ownerTag();
+    final campaign = '${state.activeCampaignId}';
+    state.realtimeUsers = <Map<String, dynamic>>[
+      {'sessionId': 'master', 'role': 'master', 'campaignId': campaign},
+    ];
+
+    void queue(String id, String status, {bool acknowledged = false}) {
+      state.onlineCombatRequests[id] = <String, dynamic>{
+        'id': id,
+        'kind': 'help',
+        'scope': probe.permissionScope,
+        'encounterId': 'encounter_1',
+        'sourceTag': tag,
+        'targetTag': 'ALLY',
+        'status': status,
+        'helpAcknowledged': acknowledged,
+      };
+    }
+
+    queue('delivered', 'resolved', acknowledged: true);
+    queue('old', 'closed');
+    queue('waiting-for-recipient', 'pending');
+    probe.receiveInitiative({
+      'senderRole': 'master',
+      'sessionId': 'master',
+      'revision': 1,
+      'campaignId': campaign,
+      'snapshot': {
+        'campaignId': campaign,
+        'encounterId': 'encounter_1',
+        'fightStarted': true,
+        'round': 2,
+        'tokens': [
+          {'id': tag, 'sheetTag': tag, 'side': 'party'},
+          {'id': 'ALLY', 'sheetTag': 'ALLY', 'side': 'party'},
+        ],
+      },
+    });
+    await tester.pump();
+    expect(
+      service.combatEvents
+          .where((event) => event.$1 == 'combat_help')
+          .map((event) => event.$2['id']),
+      ['waiting-for-recipient'],
+    );
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('online ally rolls rank the right free Escape helper', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    state.realtimeService = _CombatService();
+    final target = probe.ownerTag();
+    final campaign = '${state.activeCampaignId}';
+    const helpers = ['ENEMY', 'OTHER'];
+    for (final token in (state.masterInitiativeTokens as List).skip(1)) {
+      token['side'] = 'party';
+    }
+    probe.recordCurrentEncounter();
+    state.realtimeUsers = <Map<String, dynamic>>[
+      for (final helper in helpers)
+        {
+          'sessionId': '$helper-session',
+          'activeSheetTag': helper,
+          'role': 'player',
+        },
+    ];
+    void help(String source, int amount) {
+      probe.receiveCombat('combat_help', {
+        'id': 'help-$source',
+        'scope': probe.permissionScope,
+        'campaignId': campaign,
+        'encounterId': 'encounter_1',
+        'sessionId': '$source-session',
+        'senderRole': 'player',
+        'senderTag': source,
+        'sourceTag': source,
+        'targetTag': target,
+        'helpBonus': amount,
+      });
+    }
+
+    help(helpers.first, 4);
+    help(helpers.last, 11);
+    expect(probe.consumeHelp(), 15);
+    help(helpers.last, 11);
+    expect(probe.consumeHelp(), 0);
+    final escape = <String, dynamic>{'sourceTag': target};
+    probe.escapeNotice(escape);
+    expect(escape['freeHelper'], helpers.last);
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets(
+    'reconnected Fight rewards keep live conditions in a reused turn board',
+    (tester) async {
+      final (state, probe) = await mountFight(tester);
+      state.modalitaMaster = false;
+      state.sonoCoMaster = false;
+      state.isMasterHost = false;
+      state.realtimeService = _CombatService();
+      final tag = probe.ownerTag();
+      final campaign = '${state.activeCampaignId}';
+      state.realtimeUsers = <Map<String, dynamic>>[
+        {'sessionId': 'master', 'role': 'master', 'campaignId': campaign},
+      ];
+
+      Map<String, Object?> rewards(String instance, int exp) => {
+        'id': 'fight:encounter_1:$instance',
+        'endedEncounterId': 'encounter_1',
+        'amount': exp,
+        'participants': [tag],
+      };
+
+      void receive(
+        int revision,
+        String instance, {
+        required bool ended,
+        required List<Map<String, Object?>> completed,
+      }) {
+        final fight = {
+          'campaignId': campaign,
+          'encounterId': 'encounter_1',
+          'fightInstanceId': instance,
+          'fightStarted': !ended,
+          'combatEnded': ended,
+          'round': 2,
+          'tokens': [
+            {
+              'id': tag,
+              'sheetTag': tag,
+              'fightInstanceId': instance,
+              'side': 'party',
+            },
+          ],
+        };
+        probe.receiveInitiative({
+          'senderRole': 'master',
+          'sessionId': 'master',
+          'revision': revision,
+          'campaignId': campaign,
+          'snapshot': {
+            ...fight,
+            'encounters': [fight],
+            'completedEncounterRewards': completed,
+          },
+        });
+      }
+
+      void addAphonia(String id) {
+        state.activeConditions.add(
+          OculumConditionInstance.fromJson({
+            'id': id,
+            'conditionType': 'vita_afona',
+            'duration': 3,
+            'metadata': {
+              'referenceCurseSource': 'bone-goat:$campaign:encounter_1',
+              'boneGoatAphoniaEncounter': 'encounter_1',
+              'boneGoatAphoniaCampaign': campaign,
+            },
+          }),
+        );
+      }
+
+      bool hasAphonia(String id) =>
+          (state.activeConditions as List).any((c) => c.toJson()['id'] == id);
+
+      final previous = rewards('first', 20);
+      final latest = rewards('second', 30);
+      final missed = rewards('missed', 10);
+      receive(1, 'first', ended: false, completed: []);
+      addAphonia('first-aphonia');
+      receive(2, 'first', ended: true, completed: [previous]);
+      expect(hasAphonia('first-aphonia'), false);
+      expect(
+        state.onlineCombatRequests,
+        contains('reward:${previous['id']}:$tag'),
+      );
+
+      receive(3, 'second', ended: false, completed: [previous]);
+      addAphonia('second-aphonia');
+      receive(4, 'second', ended: false, completed: [previous, missed]);
+      expect(hasAphonia('second-aphonia'), true);
+      expect(
+        state.onlineCombatRequests,
+        contains('reward:${missed['id']}:$tag'),
+      );
+      expect(
+        (state.onlineCombatRequests as Map).keys.where(
+          (key) => key == 'reward:${previous['id']}:$tag',
+        ),
+        hasLength(1),
+      );
+
+      receive(5, 'second', ended: true, completed: [previous, missed, latest]);
+      expect(hasAphonia('second-aphonia'), false);
+      expect(
+        state.onlineCombatRequests,
+        contains('reward:${latest['id']}:$tag'),
+      );
+      state.realtimeService = null;
+      await closeFixture(tester, probe);
+    },
+  );
+
   test('the public sheet preview keeps only coarse health and safe fields', () {
     expect(
       oculumRealtimePublicSheetPreview({

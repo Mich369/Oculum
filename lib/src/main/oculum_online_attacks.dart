@@ -1781,8 +1781,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         !tags.contains(target)) {
       return;
     }
+    final bonus = readIntValue(payload['helpBonus']).clamp(-1000000, 1000000);
     if (payload['helpMode'] != 'effects') {
-      recordEscapeHelp(target, source, readIntValue(payload['bonus']));
+      recordEscapeHelp(target, source, bonus);
     }
     if (!controlsOnlineCombatSheet(target)) {
       // The Master retains the original frozen support packet to validate the
@@ -1847,7 +1848,6 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       if (mounted) setState(() {});
       return;
     }
-    final bonus = readIntValue(payload['helpBonus']).clamp(-1000000, 1000000);
     final index = localSheetIndexForOculumTag(target);
     if (index < 0) return;
     recordMeccanioHelp(
@@ -5722,7 +5722,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         claimPlanarBellHealing(request);
         if (request['kind'] == 'help') {
           if (request['sourceTag'] == tag &&
-              (!retryOnly || request['helpAcknowledged'] != true)) {
+              request['status'] == 'pending' &&
+              request['helpAcknowledged'] != true) {
             attachPendingCombatTurnResources(request);
             await realtimeService?.sendCombatEvent(
               'combat_help',

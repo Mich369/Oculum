@@ -1,8 +1,9 @@
-# Campagne fra dispositivi e aggiornamenti Android — 28 novembre 2026
+# Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026
 
-- Collega le campagne Master locali da **Campagne online** per vederne i nomi sugli altri dispositivi dello stesso account.
-- Se la sincronizzazione dei nomi fallisce, Oculum lo mostra nella sezione Campagne.
-- Su Android puoi lasciare il download in background o metterlo in pausa quando esci. Se riprovi lo stesso aggiornamento, i blocchi verificati ancora presenti vengono riutilizzati.
-- Nuove tavole per Originale, Legno, Sigilli dello stregone e la Home Reliquiario.
+- Recupero dei salvataggi dopo un’interruzione e copie cloud in attesa conservate per account.
+- Elenco completo delle copie delle campagne in **Altri dispositivi** e conferma email legata all’ospite che l’ha avviata.
+- Riconnessione al Fight con ripristino dei premi e mantenimento degli stati dello scontro in corso.
+- Ripresa del download Android con indirizzo rinnovato, protezione dei file locali in Windows e cache web dei trasferimenti simultanei.
+- Dieci sfondi desktop Expressive Ink confermati e aggiunti ai temi esistenti.
 
 [Log cumulativo](REGISTRO_AGGIORNAMENTI.md)

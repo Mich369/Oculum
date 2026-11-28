@@ -123,6 +123,26 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/restyle_legno_canon_20261128_f_de4e35fe.webp',
   'element_pack_magia':
       'assets/oculum/theme_stories/webp/element_pack_magia_canon_20261128_e_8e52093e.webp',
+  'ash_oracle':
+      'assets/oculum/theme_stories/webp/ash_oracle_canon_20261128_e_026cd05e.webp',
+  'hidenas':
+      'assets/oculum/theme_stories/webp/hidenas_canon_20261128_b_ba6f9672.webp',
+  'element_pack_sacro':
+      'assets/oculum/theme_stories/webp/element_pack_sacro_canon_20261128_e_c270a3d3.webp',
+  'modern_school_day':
+      'assets/oculum/theme_stories/webp/modern_school_day_canon_20261128_e_de621adc.webp',
+  'element_pack_corrotto':
+      'assets/oculum/theme_stories/webp/element_pack_corrotto_canon_20261128_f_0abdea1a.webp',
+  'canva_physical':
+      'assets/oculum/theme_stories/webp/canva_physical_canon_20261128_b_0eff2304.webp',
+  'witch_glass':
+      'assets/oculum/theme_stories/webp/witch_glass_canon_20261128_c_c006b5dc.webp',
+  'element_pack_metallo':
+      'assets/oculum/theme_stories/webp/element_pack_metallo_canon_20261128_e_0a025e78.webp',
+  'element_pack_cura':
+      'assets/oculum/theme_stories/webp/element_pack_cura_canon_20261128_c_a3f28901.webp',
+  'plane_sotterraneo':
+      'assets/oculum/theme_stories/webp/plane_sotterraneo_canon_20261128_f_980a106c.webp',
 };
 
 String? oculumApprovedThemeStoryAsset(String id) =>

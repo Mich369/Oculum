@@ -5,27 +5,37 @@ const assetCache = `oculum-static-sha256-1:${scope.pathname}`;
 const metadataCache = `oculum-static-revisions-1:${scope.pathname}`;
 const revisions = new Map();
 const manifests = new Map();
+const downloads = new Map();
 const validCommit = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
 const scopedUrl = path => new URL(path, scope);
 
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
+async function manifestFiles(response, commit) {
+  if (!response.ok) throw new Error('Manifest unavailable');
+  const parsed = await response.json();
+  if (parsed?.commit !== commit || !parsed.files || typeof parsed.files !== 'object' || Array.isArray(parsed.files)) {
+    throw new Error('Manifest revision mismatch');
+  }
+  return parsed.files;
+}
+
 function manifestFor(commit) {
   if (!manifests.has(commit)) {
     const request = scopedUrl(`oculum-resources.json?v=${commit}`);
     const task = (async () => {
-      const cache = await caches.open(metadataCache);
-      const saved = await cache.match(request);
-      const response = saved || await fetch(request, {
+      const cache = await caches.open(metadataCache).catch(() => null);
+      const saved = await cache?.match(request).catch(() => null);
+      if (saved) {
+        try { return await manifestFiles(saved, commit); }
+        catch (_) { await cache.delete(request).catch(() => {}); }
+      }
+      const response = await fetch(request, {
         cache: 'no-cache', credentials: 'omit', redirect: 'error',
       });
-      if (!response.ok) throw new Error('Manifest unavailable');
-      const parsed = await response.clone().json();
-      if (parsed.commit !== commit || !parsed.files || Array.isArray(parsed.files)) {
-        throw new Error('Manifest revision mismatch');
-      }
-      if (!saved) await cache.put(request, response).catch(() => {});
-      return parsed.files;
+      const files = await manifestFiles(cache ? response.clone() : response, commit);
+      await cache?.put(request, response).catch(() => {});
+      return files;
     })();
     manifests.set(commit, task);
     task.catch(() => manifests.delete(commit));
@@ -44,8 +54,8 @@ self.addEventListener('message', event => {
     try {
       await manifestFor(commit);
       revisions.set(source.id, commit);
-      const cache = await caches.open(metadataCache);
-      await cache.put(clientMarker(source.id), new Response(commit)).catch(() => {});
+      const cache = await caches.open(metadataCache).catch(() => null);
+      await cache?.put(clientMarker(source.id), new Response(commit)).catch(() => {});
       event.ports[0].postMessage(true);
     } catch (_) {
       event.ports[0].postMessage(false);
@@ -79,6 +89,15 @@ async function readResource(request, url, clientId) {
   const cache = await caches.open(assetCache).catch(() => null);
   const cached = await cache?.match(key).catch(() => null);
   if (cached) return cached;
+  const requestKey = `${commit}:${relative}`;
+  if (!downloads.has(requestKey)) {
+    downloads.set(requestKey, fetchVerifiedResource(url, commit, digest, size, cache, key)
+      .finally(() => downloads.delete(requestKey)));
+  }
+  return (await downloads.get(requestKey)).clone();
+}
+
+async function fetchVerifiedResource(url, commit, digest, size, cache, key) {
   url.searchParams.set('v', commit);
   const response = await fetch(url, {cache: 'no-cache', credentials: 'omit', redirect: 'error'});
   if (response.status !== 200) return response;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'oculum_campaign_directory.dart';
+import 'oculum_cloud_save_service.dart';
 
 Future<Set<String>?> showOculumLocalCampaignLinkDialog({
   required BuildContext context,
@@ -66,6 +67,182 @@ Future<Set<String>?> showOculumLocalCampaignLinkDialog({
       ),
     ),
   );
+}
+
+Future<String?> showOculumCampaignRecoveryCopyDialog({
+  required BuildContext context,
+  required Listenable accountChanges,
+  required bool Function() stillAuthorized,
+  required Future<List<OculumCloudSaveSummary>> Function(int offset) load,
+  required String campaignName,
+  required bool english,
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _OculumCampaignRecoveryCopyDialog(
+    accountChanges: accountChanges,
+    stillAuthorized: stillAuthorized,
+    load: load,
+    campaignName: campaignName,
+    english: english,
+  ),
+);
+
+class _OculumCampaignRecoveryCopyDialog extends StatefulWidget {
+  const _OculumCampaignRecoveryCopyDialog({
+    required this.accountChanges,
+    required this.stillAuthorized,
+    required this.load,
+    required this.campaignName,
+    required this.english,
+  });
+
+  final Listenable accountChanges;
+  final bool Function() stillAuthorized;
+  final Future<List<OculumCloudSaveSummary>> Function(int offset) load;
+  final String campaignName;
+  final bool english;
+
+  @override
+  State<_OculumCampaignRecoveryCopyDialog> createState() =>
+      _OculumCampaignRecoveryCopyDialogState();
+}
+
+class _OculumCampaignRecoveryCopyDialogState
+    extends State<_OculumCampaignRecoveryCopyDialog> {
+  final _copies = <String, OculumCloudSaveSummary>{};
+  int _nextOffset = 0;
+  bool _more = true;
+  bool _busy = false;
+  bool _failed = false;
+  bool _accountChanged = false;
+
+  String _t(String italian, String english) =>
+      widget.english ? english : italian;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.accountChanges.addListener(_checkAccount);
+    _accountChanged = !widget.stillAuthorized();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    widget.accountChanges.removeListener(_checkAccount);
+    super.dispose();
+  }
+
+  void _checkAccount() {
+    if (_accountChanged || widget.stillAuthorized()) return;
+    setState(() {
+      _accountChanged = true;
+      _copies.clear();
+    });
+  }
+
+  Future<void> _load() async {
+    if (_busy || !_more || _accountChanged || !widget.stillAuthorized()) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final page = await widget.load(_nextOffset);
+      if (!mounted || _accountChanged || !widget.stillAuthorized()) return;
+      setState(() {
+        for (final copy in page) {
+          _copies[copy.id] = copy;
+        }
+        _nextOffset += page.length;
+        _more = page.length == OculumCloudSaveService.folderPageSize;
+      });
+    } catch (_) {
+      if (mounted && !_accountChanged && widget.stillAuthorized()) {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    return AlertDialog(
+      scrollable: true,
+      title: Text(
+        _t('Recupera una copia della campagna', 'Recover a campaign copy'),
+      ),
+      content: SizedBox(
+        width: 440,
+        child: _accountChanged
+            ? Text(
+                _t(
+                  'L’account è cambiato. Riapri Campagne.',
+                  'The account changed. Reopen Campaigns.',
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_copies.isNotEmpty)
+                    Text(
+                      _t(
+                        'Scegli una copia di ${widget.campaignName}. Verrà aggiunta tra le campagne locali con un nuovo ID.',
+                        'Choose a backup for ${widget.campaignName}. The copy will be added to local campaigns with a new ID.',
+                      ),
+                    ),
+                  for (final copy in _copies.values)
+                    ListTile(
+                      key: ValueKey(copy.id),
+                      title: Text(
+                        dates.formatCompactDate(copy.updatedAt.toLocal()),
+                      ),
+                      subtitle: Text(
+                        dates.formatTimeOfDay(
+                          TimeOfDay.fromDateTime(copy.updatedAt.toLocal()),
+                        ),
+                      ),
+                      trailing: const Icon(Icons.add),
+                      onTap: () {
+                        if (widget.stillAuthorized())
+                          Navigator.pop(context, copy.id);
+                      },
+                    ),
+                  if (_busy) const LinearProgressIndicator(),
+                  if (!_busy && !_failed && _copies.isEmpty)
+                    Text(
+                      _t(
+                        'Nessuna copia cloud per questo tipo di dispositivo.',
+                        'There are no cloud backups for this type of device.',
+                      ),
+                    ),
+                  if (_failed)
+                    Text(
+                      _t('Copie non disponibili.', 'Backups are unavailable.'),
+                    ),
+                  if (!_busy && _more)
+                    TextButton(
+                      onPressed: _load,
+                      child: Text(
+                        _failed
+                            ? _t('Riprova', 'Retry')
+                            : _t('Carica altre copie', 'Load more backups'),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Chiudi', 'Close')),
+        ),
+      ],
+    );
+  }
 }
 
 /// Displays only server-authorized directory labels for the active account.

@@ -50,7 +50,7 @@ class WindowsUpdateTests(unittest.TestCase):
 
     def exercise(self, edition="normal", unsafe=False, missing=None, crash=False,
                  retry=False, held_instance=False, locked_dll=False, wrong_ack=False,
-                 linked_local_data=False):
+                 linked_local_data=False, local_collision=None):
         BUILD.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="update-fixture-", dir=BUILD) as name:
             root = Path(name).resolve()
@@ -72,6 +72,19 @@ class WindowsUpdateTests(unittest.TestCase):
             local = target / "data/local/player-map.json"
             local.parent.mkdir()
             local.write_text('{"keep":"local VTT map"}')
+            if local_collision:
+                local_path = target / "data/local/custom"
+                packaged_path = source / "data/local/custom"
+                if local_collision == "directory":
+                    local_path.mkdir()
+                    preserved = local_path / "campaign.json"
+                    packaged_path.parent.mkdir()
+                    packaged_path.write_text("new runtime file")
+                else:
+                    preserved = local_path
+                    packaged_path.mkdir(parents=True)
+                    (packaged_path / "template.json").write_text("new runtime directory")
+                preserved.write_text("local campaign data")
             if linked_local_data:
                 other = root / "independent-local-folder"
                 other.mkdir()
@@ -155,7 +168,7 @@ class WindowsUpdateTests(unittest.TestCase):
             self.assertEqual(sentinel.read_text(), '{"keep":"all saves"}')
             self.assertEqual(local.read_text(), '{"keep":"local VTT map"}')
             status = json.loads((work/"update-status.json").read_text(encoding="utf-8-sig"))
-            if unsafe or missing or crash or held_instance or locked_dll:
+            if unsafe or missing or crash or held_instance or locked_dll or local_collision:
                 self.assertTrue(archive.is_file())
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual((target/"flutter_windows.dll").read_text(), "previous-runtime")
@@ -165,6 +178,10 @@ class WindowsUpdateTests(unittest.TestCase):
                 self.assertEqual(status["state"], "error")
                 if held_instance:
                     self.assertIn("still open", (work/"error.txt").read_text())
+                if local_collision:
+                    self.assertEqual(preserved.read_text(), "local campaign data")
+                    self.assertIn("conflicts", status["message"])
+                    self.assertFalse(Path(status["backup"]).exists())
             elif wrong_ack:
                 self.assertTrue(archive.is_file())
                 self.assertNotEqual(result.returncode, 0)
@@ -209,6 +226,10 @@ class WindowsUpdateTests(unittest.TestCase):
     def test_test_edition_keeps_its_executable_and_saves(self): self.exercise("test")
     def test_full_update_preserves_ordinary_local_data_without_copying_junctions(self):
         self.exercise(linked_local_data=True)
+    def test_full_update_rejects_local_path_collision_before_swapping(self):
+        for edition, local_type in (("normal", "directory"), ("test", "file")):
+            with self.subTest(edition=edition, local_type=local_type):
+                self.exercise(edition, local_collision=local_type)
     def test_path_traversal_cannot_replace_runtime(self): self.exercise(unsafe=True)
     def test_incomplete_runtime_never_replaces_installed_files(self):
         for path in REQUIRED:

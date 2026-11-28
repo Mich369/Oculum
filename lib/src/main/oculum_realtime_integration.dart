@@ -3408,12 +3408,38 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         snapshotRaw['campaignId'] != payload['campaignId']) {
       return;
     }
+    final encountersRaw = snapshotRaw['encounters'];
+    final activeFightInstances = <String, String>{};
+    final campaignId = payload['campaignId'];
+    for (final fight in <Map>[
+      if (encountersRaw is List)
+        ...encountersRaw.whereType<Map>()
+      else
+        snapshotRaw,
+      // Conditions belong to the board the player actually had before this
+      // packet, even if the Master already started the next fight in its slot.
+      if (realtimeVisibleInitiativeSnapshot['campaignId'] == campaignId) ...[
+        ...realtimeEncounterSnapshots,
+        realtimeVisibleInitiativeSnapshot,
+      ],
+    ]) {
+      if (fight['combatEnded'] == true ||
+          fight['fightStarted'] == false ||
+          (fight['campaignId'] != null && fight['campaignId'] != campaignId)) {
+        continue;
+      }
+      final encounter = '${fight['encounterId'] ?? ''}';
+      final instance = '${fight['fightInstanceId'] ?? ''}';
+      if (encounter.isNotEmpty && instance.isNotEmpty) {
+        activeFightInstances[encounter] = instance;
+      }
+    }
     receiveEncounterRewards(
       (snapshotRaw['completedEncounterRewards'] as List? ?? [])
           .whereType<Map>(),
-      campaignId: payload['campaignId']?.toString(),
+      campaignId: campaignId?.toString(),
+      activeFightInstances: activeFightInstances,
     );
-    final encountersRaw = snapshotRaw['encounters'];
     var selectedSnapshot = Map<String, dynamic>.from(snapshotRaw);
     if (encountersRaw is List) {
       realtimeEncounterSnapshots = encountersRaw

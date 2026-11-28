@@ -103,6 +103,7 @@ class OculumCloudSaveService extends ChangeNotifier {
   static const _cloudSavePrefsKey = 'oculum.cloud_save.last_status';
   static const _cloudSaveTable = 'oculum_cloud_saves';
   static const folderPageSize = 12;
+  static Future<void> _pendingWrites = Future<void>.value();
 
   final ValueNotifier<String> statusNotifier = ValueNotifier('Offline');
 
@@ -187,10 +188,23 @@ class OculumCloudSaveService extends ChangeNotifier {
     String userId, {
     required Map<String, dynamic> payload,
     String? encodedPayload,
-  }) async {
-    if (oculumSmokeStorageActive) return false;
+  }) {
+    if (oculumSmokeStorageActive || userId.trim().isEmpty) {
+      return Future<bool>.value(false);
+    }
+    final pending = _pendingWrites.then(
+      (_) => _writePendingSnapshot(userId, payload, encodedPayload),
+    );
+    _pendingWrites = pending.then<void>((_) {});
+    return pending;
+  }
+
+  Future<bool> _writePendingSnapshot(
+    String userId,
+    Map<String, dynamic> payload,
+    String? encodedPayload,
+  ) async {
     try {
-      if (userId.trim().isEmpty) return false;
       _validateCloudPayload(payload);
       final prefs = await SharedPreferences.getInstance();
       final String encoded =
@@ -211,11 +225,20 @@ class OculumCloudSaveService extends ChangeNotifier {
       // Each account keeps its own queue. Legacy keys remain readable for
       // existing clients, but never act as the only copy of a pending save.
       final deviceOrigin = currentOculumCloudDeviceOrigin();
-      await prefs.setString('$_pendingCloudPayloadKey.$userId', encoded);
-      await prefs.setString('$_pendingCloudDeviceKey.$userId', deviceOrigin);
-      await prefs.setString(_pendingCloudUserKey, userId);
-      await prefs.setString(_pendingCloudDeviceKey, deviceOrigin);
-      await prefs.setString(_pendingCloudPayloadKey, encoded);
+      if (!await prefs.setString(
+            '$_pendingCloudDeviceKey.$userId',
+            deviceOrigin,
+          ) ||
+          !await prefs.setString('$_pendingCloudPayloadKey.$userId', encoded)) {
+        return false;
+      }
+      if (await _preserveLegacyPendingSnapshot(prefs) &&
+          await prefs.remove(_pendingCloudUserKey) &&
+          await prefs.setString(_pendingCloudDeviceKey, deviceOrigin) &&
+          await prefs.setString(_pendingCloudPayloadKey, encoded)) {
+        // The owner key marks a complete legacy entry, including across a restart.
+        await prefs.setString(_pendingCloudUserKey, userId);
+      }
       statusNotifier.value = 'Saved on device';
       return true;
     } catch (_) {
@@ -224,13 +247,36 @@ class OculumCloudSaveService extends ChangeNotifier {
     }
   }
 
+  Future<bool> _preserveLegacyPendingSnapshot(SharedPreferences prefs) async {
+    final owner = prefs.getString(_pendingCloudUserKey);
+    final payload = prefs.getString(_pendingCloudPayloadKey);
+    if (owner == null ||
+        owner.isEmpty ||
+        payload == null ||
+        prefs.getString('$_pendingCloudPayloadKey.$owner') != null) {
+      return true;
+    }
+    final origin = prefs.getString(_pendingCloudDeviceKey) ?? 'flutter';
+    final deviceKey = '$_pendingCloudDeviceKey.$owner';
+    final payloadKey = '$_pendingCloudPayloadKey.$owner';
+    if (!await prefs.setString(deviceKey, origin) ||
+        !await prefs.setString(payloadKey, payload)) {
+      return false;
+    }
+    await prefs.reload();
+    return prefs.getString(deviceKey) == origin &&
+        prefs.getString(payloadKey) == payload;
+  }
+
   Future<Map<String, dynamic>?> exportPendingSnapshotForUser(
     String userId,
   ) async {
     try {
+      await _pendingWrites;
       final prefs = await SharedPreferences.getInstance();
+      final scoped = prefs.getString('$_pendingCloudPayloadKey.$userId');
       final pendingPayload =
-          prefs.getString('$_pendingCloudPayloadKey.$userId') ??
+          scoped ??
           (prefs.getString(_pendingCloudUserKey) == userId
               ? prefs.getString(_pendingCloudPayloadKey)
               : null);
@@ -242,7 +288,10 @@ class OculumCloudSaveService extends ChangeNotifier {
         userId: userId,
         payload: Map<String, dynamic>.from(payload as Map),
         deviceOrigin:
-            prefs.getString('$_pendingCloudDeviceKey.$userId') ?? 'flutter',
+            (scoped == null
+                ? prefs.getString(_pendingCloudDeviceKey)
+                : prefs.getString('$_pendingCloudDeviceKey.$userId')) ??
+            'flutter',
       ).toJson();
     } catch (_) {
       debugPrint('Pending snapshot export failed.');

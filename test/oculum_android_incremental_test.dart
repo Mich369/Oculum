@@ -312,64 +312,68 @@ void main() {
     expect(gateCalls, greaterThan(transport.ranges.length));
   });
 
-  test(
-    'renews an expired CDN URL after a pause and downloads each block once',
-    () async {
-      final archive = _zip({
-        'assets/résistance.bin': stableCompressed,
-        for (var index = 0; index < 7; index++)
-          'new-$index.dat': _text('new bytes $index'),
-      }, padding: 18);
-      final plan = await _prepare(old, _manifest(archive, inlineGaps: true));
-      var served = 0;
-      var expired = 0;
-      var requests = 0;
-      var gateCalls = 0;
-      final successfulRanges = <String>{};
-      final client = MockClient.streaming((request, _) async {
-        requests++;
-        expect(request.followRedirects, isFalse);
-        final range = request.headers['Range']!;
-        if (request.url == _url) {
-          final signed = expired == 0 ? 'initial' : 'renewed';
+  for (final expiredStatus in [403, 404]) {
+    test(
+      'renews an expired CDN URL ($expiredStatus) after a pause without duplicate ranges',
+      () async {
+        final archive = _zip({
+          'assets/résistance.bin': stableCompressed,
+          for (var index = 0; index < 7; index++)
+            'new-$index.dat': _text('new bytes $index'),
+        }, padding: 18);
+        final plan = await _prepare(old, _manifest(archive, inlineGaps: true));
+        var served = 0;
+        var expired = 0;
+        var requests = 0;
+        var gateCalls = 0;
+        final successfulRanges = <String>{};
+        final client = MockClient.streaming((request, _) async {
+          requests++;
+          expect(request.followRedirects, isFalse);
+          final range = request.headers['Range']!;
+          if (request.url == _url) {
+            final signed = expired == 0 ? 'initial' : 'renewed';
+            return http.StreamedResponse(
+              const Stream.empty(),
+              302,
+              headers: {
+                'location':
+                    'https://release-assets.githubusercontent.com/$signed',
+              },
+            );
+          }
+          expect(request.url.host, 'release-assets.githubusercontent.com');
+          if (request.url.path == '/initial' && successfulRanges.length >= 4) {
+            expired++;
+            return http.StreamedResponse(const Stream.empty(), expiredStatus);
+          }
+          expect(successfulRanges.add(range), isTrue);
+          final bounds = range.substring('bytes='.length).split('-');
+          final start = int.parse(bounds.first);
+          final end = int.parse(bounds.last);
+          served += end - start + 1;
           return http.StreamedResponse(
-            const Stream.empty(),
-            302,
+            Stream.value(archive.raw.sublist(start, end + 1)),
+            206,
+            contentLength: end - start + 1,
             headers: {
-              'location':
-                  'https://release-assets.githubusercontent.com/$signed',
+              'content-range': 'bytes $start-$end/${archive.raw.length}',
             },
           );
-        }
-        expect(request.url.host, 'release-assets.githubusercontent.com');
-        if (request.url.path == '/initial' && successfulRanges.length >= 4) {
-          expired++;
-          return http.StreamedResponse(const Stream.empty(), 403);
-        }
-        expect(successfulRanges.add(range), isTrue);
-        final bounds = range.substring('bytes='.length).split('-');
-        final start = int.parse(bounds.first);
-        final end = int.parse(bounds.last);
-        served += end - start + 1;
-        return http.StreamedResponse(
-          Stream.value(archive.raw.sublist(start, end + 1)),
-          206,
-          contentLength: end - start + 1,
-          headers: {'content-range': 'bytes $start-$end/${archive.raw.length}'},
+        });
+        addTearDown(client.close);
+        final rebuilt = await plan.stage(
+          workDirectory: output,
+          client: client,
+          beforeNetwork: () async => gateCalls++,
         );
-      });
-      addTearDown(client.close);
-      final rebuilt = await plan.stage(
-        workDirectory: output,
-        client: client,
-        beforeNetwork: () async => gateCalls++,
-      );
-      expect(expired, greaterThan(0));
-      expect(served, plan.downloadBytes);
-      expect(gateCalls, requests);
-      expect(await rebuilt.readAsBytes(), archive.raw);
-    },
-  );
+        expect(expired, greaterThan(0));
+        expect(served, plan.downloadBytes);
+        expect(gateCalls, requests);
+        expect(await rebuilt.readAsBytes(), archive.raw);
+      },
+    );
+  }
 
   test(
     'interrupted range batch resumes with only missing bytes and can later rebuild offline',

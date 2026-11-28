@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "run": "20261128-1903",
+  "surface": "desktop",
+  "choices": [
+    {
+      "id": "ash_oracle",
+      "name": "Oracolo di cenere",
+      "slot": "E",
+      "baseSlot": "E",
+      "baseSha256": "026cd05e896b92af1dc8f58cfa1e8659fee0e48b1987b4a1b617d6e802d9ad6f",
+      "sha256": "026cd05e896b92af1dc8f58cfa1e8659fee0e48b1987b4a1b617d6e802d9ad6f",
+      "originalSha256": "052b81c92b5321442cd85d0e5ebbceac359b9cb7f00cab7d8797cd29e07b5a31",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/ash_oracle_canon_20261128_e_026cd05e.webp",
+      "correction": null
+    },
+    {
+      "id": "hidenas",
+      "name": "Hidenas",
+      "slot": "B",
+      "baseSlot": "B",
+      "baseSha256": "ba6f9672b904b27dc70d4023a6c394e50800fee2d128488fa78295b4479219b3",
+      "sha256": "ba6f9672b904b27dc70d4023a6c394e50800fee2d128488fa78295b4479219b3",
+      "originalSha256": "c5dabdc89a06516a3e9dd6be46b8d98b56df3a2a4bd8361d8b3d804bad24a899",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/hidenas_canon_20261128_b_ba6f9672.webp",
+      "correction": null
+    },
+    {
+      "id": "element_pack_sacro",
+      "name": "Navata consacrata",
+      "slot": "E",
+      "baseSlot": "E",
+      "baseSha256": "c270a3d3be19296527b7a52e6f08d2af4451aeb053ec2dde1418cdf145b18484",
+      "sha256": "c270a3d3be19296527b7a52e6f08d2af4451aeb053ec2dde1418cdf145b18484",
+      "originalSha256": "d3395d5b65d84bfe9794184726b8f7533db1b66dce1286199fb8f77494ad567c",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_sacro_canon_20261128_e_c270a3d3.webp",
+      "correction": null
+    },
+    {
+      "id": "modern_school_day",
+      "name": "Giorno di scuola",
+      "slot": "E",
+      "baseSlot": "E",
+      "baseSha256": "de621adc0c1aff241abbe2d6ed21d06bf3021e76f614d5c5f272932ecf0de79a",
+      "sha256": "de621adc0c1aff241abbe2d6ed21d06bf3021e76f614d5c5f272932ecf0de79a",
+      "originalSha256": "049e43ae77cf0ad81e15cee37eba6f60470bc1d8332f6e0760d7489423025729",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/modern_school_day_canon_20261128_e_de621adc.webp",
+      "correction": null
+    },
+    {
+      "id": "element_pack_corrotto",
+      "name": "Membrana contaminata",
+      "slot": "F",
+      "baseSlot": "F",
+      "baseSha256": "0abdea1a74fda8e69f4f7fabbcc9e575e0e306ac022335c784b347dd5d9a2b64",
+      "sha256": "0abdea1a74fda8e69f4f7fabbcc9e575e0e306ac022335c784b347dd5d9a2b64",
+      "originalSha256": "05ab3e056c539a5eb2278ef7739b0f1e4a54fadf4e4730a95ac35f10f365087d",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_corrotto_canon_20261128_f_0abdea1a.webp",
+      "correction": null
+    },
+    {
+      "id": "canva_physical",
+      "name": "Fisico · Canva",
+      "slot": "B",
+      "baseSlot": "B",
+      "baseSha256": "0eff23044912ec3952296b489db9a24ed9fbf2eaf44de11863c355118d686ad4",
+      "sha256": "0eff23044912ec3952296b489db9a24ed9fbf2eaf44de11863c355118d686ad4",
+      "originalSha256": "6f306865799476ec43b15a716280456292b6b0087321039e851d85a4e243381a",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/canva_physical_canon_20261128_b_0eff2304.webp",
+      "correction": null
+    },
+    {
+      "id": "witch_glass",
+      "name": "Vetro strega",
+      "slot": "C",
+      "baseSlot": "C",
+      "baseSha256": "c006b5dcfb163587f47cc6cc5f98e323e7c833f07adecb80e73dc02180fe4cf4",
+      "sha256": "c006b5dcfb163587f47cc6cc5f98e323e7c833f07adecb80e73dc02180fe4cf4",
+      "originalSha256": "2efd1120c81ea621cf9ac859483c4e8fbbd068f3c76dbfdc6b9c046b4a0e69c9",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/witch_glass_canon_20261128_c_c006b5dc.webp",
+      "correction": null
+    },
+    {
+      "id": "element_pack_metallo",
+      "name": "Placche del fabbro",
+      "slot": "E",
+      "baseSlot": "E",
+      "baseSha256": "0a025e78d1d04c33003974fa1f86ca9764a21d8609d3a1fd0195f3b2f33de91e",
+      "sha256": "0a025e78d1d04c33003974fa1f86ca9764a21d8609d3a1fd0195f3b2f33de91e",
+      "originalSha256": "9f6e1ea2f0d5950e21507ae933300ef535def3590b273dd0dea94581429bfc23",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_metallo_canon_20261128_e_0a025e78.webp",
+      "correction": null
+    },
+    {
+      "id": "element_pack_cura",
+      "name": "Erbe del conforto",
+      "slot": "C",
+      "baseSlot": "C",
+      "baseSha256": "a3f28901ec8e8077f9d5aad75d0c1b94c0826a4f267631c6a86ce241e4bbcaf6",
+      "sha256": "a3f28901ec8e8077f9d5aad75d0c1b94c0826a4f267631c6a86ce241e4bbcaf6",
+      "originalSha256": "96df6a3ee53145a1899c25ce484c07798d6befefc194e40323c688eca0003954",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_cura_canon_20261128_c_a3f28901.webp",
+      "correction": null
+    },
+    {
+      "id": "plane_sotterraneo",
+      "name": "Regno sotterraneo",
+      "slot": "F",
+      "baseSlot": "F",
+      "baseSha256": "980a106c5a53b9a99b12c83bd4958e06eaea76cd01e93bedc69659ff083dc54d",
+      "sha256": "980a106c5a53b9a99b12c83bd4958e06eaea76cd01e93bedc69659ff083dc54d",
+      "originalSha256": "87761fe64aa43b573e7ba683da01d8e0c7dfc9f529ea60728c6f088fb16fe7c9",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/plane_sotterraneo_canon_20261128_f_980a106c.webp",
+      "correction": null
+    }
+  ]
+}

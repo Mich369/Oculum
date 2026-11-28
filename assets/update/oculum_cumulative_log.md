@@ -1,5 +1,16 @@
 # Registro cumulativo per i giocatori
 
+## Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026
+
+- Dopo un salvataggio interrotto, Oculum verifica che le copie siano leggibili prima di sceglierne una. Può recuperare la copia verificata o quella lasciata a metà di una sostituzione da una versione precedente. Le nuove scritture verificano il file temporaneo prima di sostituire il salvataggio.
+- In **Campagne online → Altri dispositivi**, puoi consultare anche le pagine successive delle copie disponibili. I nomi lunghi o con caratteri di controllo vengono adattati nell’elenco online. Le copie cloud in attesa rimangono legate all’account che le ha salvate, anche quando cambi profilo.
+- La conferma dell’email verifica che l’ospite che ha iniziato il collegamento sia ancora l’account corrente al termine della richiesta.
+- Durante la riconnessione a un Fight, tornano i premi ancora da ricevere. Una chiusura precedente non rimuove gli stati di un nuovo scontro sullo stesso tabellone. Gli aiuti già confermati non vengono reinviati e la fuga assistita usa il bonus effettivo dell’alleato.
+- Android rinnova l’indirizzo del pacchetto se è scaduto durante l’aggiornamento. Se il salvataggio cambia durante il download, Oculum prepara una seconda copia verificata per conservare anche quella di partenza.
+- Su Windows e Windows Test, il pacchetto intero si ferma prima di sostituire l’app quando una sua cartella o un suo file occuperebbe il percorso di un dato locale di tipo diverso. Oculum indica il percorso in conflitto.
+- Sul sito, il caricamento recupera un indice delle risorse danneggiato e usa un solo trasferimento per le richieste simultanee della stessa risorsa.
+- Dieci sfondi desktop confermati nel giro delle 20:03. Oracolo di cenere, Hidenas, Navata consacrata, Giorno di scuola, Membrana contaminata, Fisico · Canva, Vetro strega, Placche del fabbro, Erbe del conforto e Regno sotterraneo. L’editor dei temi conserva le impostazioni personalizzate e le superfici dedicate già presenti.
+
 ## Campagne fra dispositivi e temi confermati — 28 novembre 2026
 
 - In **Master → Sessione → Apri campagna** puoi scegliere le campagne Master locali da collegare al tuo account. I titoli collegati compaiono in **Altri dispositivi** quando accedi con lo stesso account su PC e telefono. La scelta si salva in locale prima di pubblicare il catalogo privato.

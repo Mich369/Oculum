@@ -3205,47 +3205,26 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final randomBits = Random().nextInt(1 << 32);
     final tempFile = File('${file.path}.tmp_${stamp}_$randomBits');
-    final backupFile = File('${file.path}.bak');
-
-    await tempFile.parent.create(recursive: true);
-    await tempFile.writeAsString(value, flush: true);
-    final verification = await tempFile.readAsString();
-    if (verification != value) {
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-      return false;
-    }
-
-    final hadOriginal = await file.exists();
+    var replaced = false;
     try {
-      if (hadOriginal) {
-        if (await backupFile.exists()) {
-          await backupFile.delete();
-        }
-        await file.copy(backupFile.path);
-      }
-
-      if (await file.exists()) {
-        await file.delete();
-      }
+      await tempFile.parent.create(recursive: true);
+      await tempFile.writeAsString(value, flush: true);
+      if (await tempFile.readAsString() != value) return false;
+      // Replace in the same directory so readers always have a primary file.
       await tempFile.rename(file.path);
-
-      if (await backupFile.exists()) {
-        await backupFile.delete();
-      }
+      replaced = true;
       return true;
-    } catch (_) {
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
-      if (hadOriginal && await backupFile.exists()) {
-        if (await file.exists()) {
-          await file.delete();
-        }
-        await backupFile.rename(file.path);
-      }
+    } on FileSystemException catch (error) {
+      debugPrint('File save replacement failed for ${file.path}: $error');
       return false;
+    } finally {
+      if (!replaced) {
+        try {
+          await tempFile.delete();
+        } on FileSystemException {
+          // The primary and older recovery copies are kept intact.
+        }
+      }
     }
   }
 
@@ -3275,10 +3254,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
     );
   }
 
-  Future<String?> _readSaveBlobFileOnly(String key) async {
+  Future<String?> _readSaveBlobFileOnly(
+    String key, {
+    bool interruptedBackup = false,
+  }) async {
     if (kIsWeb) return null;
     try {
-      final file = await _saveBlobFileForKey(key);
+      final primary = await _saveBlobFileForKey(key);
+      final file = interruptedBackup ? File('${primary.path}.bak') : primary;
       if (!await file.exists()) return null;
       final raw = await file.readAsString();
       return raw.isEmpty ? null : raw;
@@ -4303,13 +4286,22 @@ extension _OculumHomePersistence on _OculumHomePageState {
     for (final key in <String>[
       _pendingSaveKey,
       _verifiedSaveKey,
+      if (!kIsWeb) _OculumHomePageState.saveKey,
       _backupSaveKey1,
       _backupSaveKey2,
       _backupSaveKey3,
     ]) {
-      final raw = await _readSaveBlob(prefs, key);
+      final raw = key == _OculumHomePageState.saveKey
+          ? await _readSaveBlobFileOnly(key, interruptedBackup: true)
+          : await _readSaveBlob(prefs, key);
       if (raw == null || raw.isEmpty || raw == exclude) continue;
-      if (await _rawLooksLikeMeaningfulSave(raw)) return raw;
+      try {
+        if (_saveDataLooksMeaningful(await _decodeOculumJsonMap(raw))) {
+          return raw;
+        }
+      } catch (_) {
+        // A damaged candidate is kept on disk while recovery looks for a valid copy.
+      }
     }
     return null;
   }

@@ -777,17 +777,27 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         '',
       );
 
-      Future<void> writeUpdateBackup(String raw) async {
+      Future<void> writeUpdateBackup(
+        String raw, {
+        bool beforeInstall = false,
+      }) async {
         if (kIsWeb) {
-          final backupKey =
-              '${_OculumHomePageState.saveKey}_before_update_$stamp';
-          await _writeSaveBlob(prefs, backupKey, raw);
-          if (await _readSaveBlob(prefs, backupKey) != raw) {
-            throw StateError('Backup web non riuscito.');
-          }
+          String backupKey(String snapshot) =>
+              '${_OculumHomePageState.saveKey}_before_update_$snapshot';
+          final snapshot = await oculumWriteVerifiedUpdateBackup(
+            raw: raw,
+            stamp: stamp,
+            beforeInstall: beforeInstall,
+            write: (id, payload) async {
+              if (!await _writeSaveBlob(prefs, backupKey(id), payload)) {
+                throw StateError('Backup web non riuscito.');
+              }
+            },
+            read: (id) => _readSaveBlob(prefs, backupKey(id)),
+          );
           await oculumDownloadBytes(
             bytes: Uint8List.fromList(utf8.encode(raw)),
-            fileName: 'Oculum-backup-$stamp.json',
+            fileName: 'Oculum-backup-$snapshot.json',
             mimeType: 'application/json',
           );
         } else {
@@ -795,13 +805,32 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
           final backups = await Directory(
             '${documents.path}/Oculum-update-backups',
           ).create(recursive: true);
-          final file = File(
-            '${backups.path}/Oculum${oculumUsesIsolatedSaveProfile ? '-Test' : ''}-$stamp.json',
+          File backupFile(String snapshot) => File(
+            '${backups.path}/Oculum${oculumUsesIsolatedSaveProfile ? '-Test' : ''}-$snapshot.json',
           );
-          await file.writeAsString(raw, flush: true);
-          if (await file.readAsString() != raw) {
-            throw StateError('Backup su disco non verificato.');
-          }
+          await oculumWriteVerifiedUpdateBackup(
+            raw: raw,
+            stamp: stamp,
+            beforeInstall: beforeInstall,
+            write: (id, payload) async {
+              final file = backupFile(id);
+              await file.create(exclusive: true);
+              try {
+                await file.writeAsString(payload, flush: true);
+              } catch (_) {
+                try {
+                  await file.delete();
+                } on FileSystemException {
+                  // The verified snapshot from before the download is separate.
+                }
+                rethrow;
+              }
+            },
+            read: (id) async {
+              final file = backupFile(id);
+              return await file.exists() ? await file.readAsString() : null;
+            },
+          );
         }
       }
 
@@ -914,7 +943,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
       await reportStage('backup', 'Conferma del salvataggio più recente…');
       final latestRawBackup = await verifyLatestSave();
       if (latestRawBackup != rawBackup) {
-        await writeUpdateBackup(latestRawBackup);
+        await writeUpdateBackup(latestRawBackup, beforeInstall: true);
       }
 
       await reportStage(

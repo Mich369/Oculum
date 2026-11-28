@@ -5,8 +5,46 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:oculum/services/oculum_campaign_directory.dart';
 import 'package:oculum/services/oculum_campaign_directory_ui.dart';
+import 'package:oculum/services/oculum_cloud_save_service.dart';
 
 final _refresh = find.byKey(const ValueKey('campaign-directory-refresh'));
+
+OculumCloudSaveSummary _backup(String id) => OculumCloudSaveSummary.fromJson({
+  'id': id,
+  'updated_at': '2026-11-01T19:00:00Z',
+  'device_origin': 'android',
+});
+
+Future<void> _openRecoveryPicker(
+  WidgetTester tester,
+  ValueNotifier<bool> account,
+  Future<List<OculumCloudSaveSummary>> Function(int) load,
+  void Function(String?) selected,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async => selected(
+              await showOculumCampaignRecoveryCopyDialog(
+                context: context,
+                accountChanges: account,
+                stillAuthorized: () => account.value,
+                load: load,
+                campaignName: 'Foresta lunare',
+                english: false,
+              ),
+            ),
+            child: const Text('Apri copie'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Apri copie'));
+  await tester.pump();
+}
 
 OculumSharedCampaign _share({
   String ownerName = 'Master Ombra',
@@ -54,6 +92,55 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets('campaign recovery can select a backup beyond the first page', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 520));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final account = ValueNotifier(true);
+    final offsets = <int>[];
+    String? selected;
+    const pageSize = OculumCloudSaveService.folderPageSize;
+    await _openRecoveryPicker(tester, account, (offset) async {
+      offsets.add(offset);
+      return offset == 0
+          ? [for (var i = 0; i < pageSize; i++) _backup('backup-$i')]
+          : [_backup('older-backup')];
+    }, (id) => selected = id);
+    await tester.pumpAndSettle();
+    expect(offsets, [0]);
+    final more = find.text('Carica altre copie');
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(offsets, [0, pageSize]);
+    expect(more, findsNothing);
+    final older = find.byKey(const ValueKey('older-backup'));
+    await tester.ensureVisible(older);
+    await tester.tap(older);
+    await tester.pumpAndSettle();
+    expect(selected, 'older-backup');
+  });
+
+  testWidgets(
+    'campaign recovery stays closed to a session that left and returned',
+    (tester) async {
+      final account = ValueNotifier(true);
+      final page = Completer<List<OculumCloudSaveSummary>>();
+      await _openRecoveryPicker(tester, account, (_) => page.future, (
+        selected,
+      ) {
+        expect(selected, isNull);
+      });
+      account.value = false;
+      account.value = true;
+      page.complete([_backup('previous-session-copy')]);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('L’account è cambiato'), findsOneWidget);
+      expect(find.byKey(const ValueKey('previous-session-copy')), findsNothing);
+    },
+  );
+
   testWidgets(
     'refresh waits for name sync and a failed sync leaves shared access visible',
     (tester) async {

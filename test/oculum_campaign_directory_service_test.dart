@@ -91,6 +91,32 @@ void main() {
   }
 
   test(
+    'catalog publishes a bounded label without rejecting other campaigns',
+    () async {
+      final backend = _Backend();
+      final service = fixture(backend);
+      final original = '  Festa\n${'🌙' * 210}';
+      final imported = OculumOwnCampaignLabel(
+        ownerId: 'master-a',
+        campaignId: 'long-label',
+        campaignName: original,
+      );
+      await service.replaceDeviceCampaigns(
+        accountId: 'master-a',
+        platform: 'windows',
+        campaigns: [imported, _ownCampaign, _foreignCampaign],
+      );
+      final rows = backend.calls.single.$2['p_entries'] as List;
+      final label = (rows.first as Map)['campaignName'] as String;
+      expect(label, 'Festa ${'🌙' * 194}');
+      expect(label.runes.length, 200);
+      expect(rows.last, {'campaignId': 'own', 'campaignName': 'Own campaign'});
+      expect(rows, hasLength(2));
+      expect(imported.campaignName, original);
+    },
+  );
+
+  test(
     'a linked PC campaign is visible only on another device of the same account',
     () async {
       final rows = <(String, String), List<Map<String, dynamic>>>{};

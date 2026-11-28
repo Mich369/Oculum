@@ -138,4 +138,48 @@ void main() {
       expect(save.installerStarts, 0);
     },
   );
+
+  test(
+    'a partial final backup leaves the first confirmed snapshot intact',
+    () async {
+      final copies = <String, String>{};
+      Future<String?> read(String id) async => copies[id];
+      final initial = await oculumWriteVerifiedUpdateBackup(
+        raw: 'first verified save',
+        stamp: '202611282030',
+        beforeInstall: false,
+        write: (id, raw) async => copies[id] = raw,
+        read: read,
+      );
+
+      await expectLater(
+        oculumWriteVerifiedUpdateBackup(
+          raw: 'latest confirmed save',
+          stamp: initial,
+          beforeInstall: true,
+          write: (id, raw) async => copies[id] = raw.substring(0, 4),
+          read: read,
+        ),
+        throwsStateError,
+      );
+      expect(copies[initial], 'first verified save');
+      expect(copies['$initial-recente'], 'late');
+    },
+  );
+
+  test('a repeated stamp cannot overwrite an existing update backup', () async {
+    const stamp = '202611282030';
+    final copies = {stamp: 'first verified save'};
+    await expectLater(
+      oculumWriteVerifiedUpdateBackup(
+        raw: 'new save',
+        stamp: stamp,
+        beforeInstall: false,
+        write: (id, raw) async => copies[id] = raw,
+        read: (id) async => copies[id],
+      ),
+      throwsStateError,
+    );
+    expect(copies, {stamp: 'first verified save'});
+  });
 }

@@ -1180,6 +1180,11 @@ class OculumAuthService extends ChangeNotifier {
     final user = _backend!.currentUser;
     if (user == null) throw StateError('Missing email session');
     _clearPendingEmail();
+    if (linkAccount != null && user.id != linkAccount) {
+      throw const FormatException(
+        'La sessione è cambiata. Richiedi un nuovo codice.',
+      );
+    }
     await _applySignedIn(user);
   });
 

@@ -853,7 +853,7 @@ class _ApkRangeReader {
           .timeout(const Duration(seconds: 30));
       if (!refreshed &&
           url != origin &&
-          const {401, 403, 410}.contains(response.statusCode)) {
+          const {401, 403, 404, 410}.contains(response.statusCode)) {
         // A paused transfer may outlive the signed CDN redirect.
         await response.stream.listen(null).cancel();
         if (_cdn == url) _cdn = null;

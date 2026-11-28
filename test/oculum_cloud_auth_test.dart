@@ -67,6 +67,8 @@ class _FakeEmailBackend extends _FakeAuthBackend
   String? resetEmail;
   Completer<void>? passwordUpdate;
   Completer<void>? emailResponse;
+  Completer<void>? emailVerificationStarted;
+  Completer<void>? emailVerificationResponse;
   int emailVerifications = 0;
   int passwordUpdates = 0;
   @override
@@ -122,6 +124,10 @@ class _FakeEmailBackend extends _FakeAuthBackend
       id: linkGuest ? 'protected-guest' : 'email-account',
       provider: 'email',
     );
+    emailVerificationStarted?.complete();
+    if (emailVerificationResponse case final response?) {
+      await response.future;
+    }
   }
 }
 
@@ -953,6 +959,38 @@ void main() {
     auth.dispose();
     await backend.close();
   });
+
+  test(
+    'il codice dell’ospite non conferma un altro account entrato nel frattempo',
+    () async {
+      final backend = _FakeEmailBackend()
+        ..emailVerificationStarted = Completer<void>()
+        ..emailVerificationResponse = Completer<void>();
+      final auth = OculumAuthService.forTesting(
+        backend: backend,
+        connectivityCheck: () async => true,
+      );
+      addTearDown(backend.close);
+      addTearDown(auth.dispose);
+      await auth.initialize();
+      expect(await auth.signInAsProtectedGuest(), isTrue);
+      expect(await auth.requestEmailAccess('guest@example.com'), isTrue);
+      final result = auth.verifyEmailAccess('123456');
+      await backend.emailVerificationStarted!.future;
+      backend.emit(
+        const OculumBackendAuthEvent(
+          OculumBackendAuthEventType.signedIn,
+          user: OculumBackendUser(id: 'other-account', provider: 'google'),
+        ),
+      );
+      await pumpEventQueue();
+      backend.emailVerificationResponse!.complete();
+      expect(await result, isFalse);
+      expect(auth.state.userId, 'other-account');
+      expect(auth.pendingEmail, isNull);
+      expect(backend.signOutCount, 0);
+    },
+  );
 
   test('doppio clic avvia una sola richiesta OAuth', () async {
     final backend = _FakeAuthBackend();

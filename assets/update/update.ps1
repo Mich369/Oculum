@@ -126,10 +126,14 @@ function Copy-LocalFilesMissingFromFullPackage([string]$InstalledData, [string]$
       $copy = Join-Path $StagedData $relative
       Assert-Child $copy $StagedData
       if ($entry.Attributes -band [IO.FileAttributes]::Directory) {
-        if ([IO.File]::Exists($copy)) { continue }
+        if ([IO.File]::Exists($copy)) {
+          throw "A local Windows directory conflicts with a packaged file: $relative"
+        }
         [void][IO.Directory]::CreateDirectory($copy)
         $pending.Push($entry.FullName)
-      } elseif (![IO.File]::Exists($copy) -and ![IO.Directory]::Exists($copy)) {
+      } elseif ([IO.Directory]::Exists($copy)) {
+        throw "A local Windows file conflicts with a packaged directory: $relative"
+      } elseif (![IO.File]::Exists($copy)) {
         Assert-Child $entry.FullName $InstalledData
         [IO.File]::Copy($entry.FullName, $copy)
       }

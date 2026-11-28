@@ -385,98 +385,49 @@ extension _OculumCampaigns on _OculumHomePageState {
     final auth = OculumAuthService.instance;
     final cloud = OculumCloudSaveService.instance;
     final folder = OculumCloudSaveFolder.forOrigin(row.platform);
-    final metadata = cloud
-        .listFolder(accountId, folder)
-        .then<List<OculumCloudSaveSummary>?>(
-          (copies) => copies,
-          onError: (Object error, StackTrace stack) => null,
+    var accountChanged = false;
+    bool stillAuthorized() =>
+        !accountChanged && _campaignDirectoryAuthorized(accountId);
+    void watchAccount() {
+      if (!_campaignDirectoryAuthorized(accountId)) accountChanged = true;
+    }
+
+    auth.addListener(watchAccount);
+    try {
+      final copyId = await showOculumCampaignRecoveryCopyDialog(
+        context: context,
+        accountChanges: auth,
+        stillAuthorized: stillAuthorized,
+        load: (offset) => cloud.listFolder(accountId, folder, offset: offset),
+        campaignName: row.campaignName,
+        english: linguaInglese,
+      );
+      if (copyId == null ||
+          !stillAuthorized() ||
+          salvataggioBloccatoPerErrore ||
+          !datiCaricati) {
+        return;
+      }
+      final payload = await cloud.fetchSnapshotForRestore(accountId, copyId);
+      if (stillAuthorized() && !salvataggioBloccatoPerErrore && datiCaricati) {
+        await _addRecoveredCampaignCopy(
+          accountId,
+          row,
+          payload,
+          stillAuthorized,
         );
-    final copyId = await showDialog<String>(
-      context: context,
-      builder: (dialog) => ListenableBuilder(
-        listenable: auth,
-        builder: (context, _) => AlertDialog(
-          scrollable: true,
-          title: Text(
-            t('Recupera una copia della campagna', 'Recover a campaign copy'),
-          ),
-          content: !_campaignDirectoryAuthorized(accountId)
-              ? Text(
-                  t(
-                    'L’account è cambiato. Riapri Campagne.',
-                    'The account changed. Reopen Campaigns.',
-                  ),
-                )
-              : FutureBuilder<List<OculumCloudSaveSummary>?>(
-                  future: metadata,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
-                    }
-                    if (!snapshot.hasData) {
-                      return Text(
-                        t('Copie non disponibili.', 'Backups are unavailable.'),
-                      );
-                    }
-                    final items = snapshot.data!;
-                    if (items.isEmpty) {
-                      return Text(
-                        t(
-                          'Nessuna copia cloud per questo tipo di dispositivo.',
-                          'There are no cloud backups for this type of device.',
-                        ),
-                      );
-                    }
-                    final dates = MaterialLocalizations.of(context);
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          t(
-                            'Scegli una copia di ${row.campaignName}. Verrà aggiunta tra le campagne locali con un nuovo ID.',
-                            'Choose a backup for ${row.campaignName}. The copy will be added to local campaigns with a new ID.',
-                          ),
-                        ),
-                        for (final copy in items)
-                          ListTile(
-                            key: ValueKey(copy.id),
-                            title: Text(
-                              dates.formatCompactDate(copy.updatedAt.toLocal()),
-                            ),
-                            subtitle: Text(
-                              dates.formatTimeOfDay(
-                                TimeOfDay.fromDateTime(
-                                  copy.updatedAt.toLocal(),
-                                ),
-                              ),
-                            ),
-                            trailing: const Icon(Icons.add),
-                            onTap: () => Navigator.pop(dialog, copy.id),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(t('Chiudi', 'Close')),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (copyId == null ||
-        !_campaignDirectoryAuthorized(accountId) ||
-        salvataggioBloccatoPerErrore ||
-        !datiCaricati) {
-      return;
+      }
+    } finally {
+      auth.removeListener(watchAccount);
     }
-    final payload = await cloud.fetchSnapshotForRestore(accountId, copyId);
-    if (!_campaignDirectoryAuthorized(accountId) ||
-        salvataggioBloccatoPerErrore) {
-      return;
-    }
+  }
+
+  Future<void> _addRecoveredCampaignCopy(
+    String accountId,
+    OculumOtherDeviceCampaign row,
+    Map<String, dynamic>? payload,
+    bool Function() stillAuthorized,
+  ) async {
     final rawCampaigns = payload?['campaigns'];
     final matches = rawCampaigns is List
         ? rawCampaigns
@@ -524,7 +475,7 @@ extension _OculumCampaigns on _OculumHomePageState {
       );
       return;
     }
-    if (_campaignDirectoryAuthorized(accountId)) {
+    if (stillAuthorized()) {
       _campaignDirectoryNotice(
         t(
           'Copia aggiunta alle campagne locali.',

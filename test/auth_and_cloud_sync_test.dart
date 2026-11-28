@@ -111,6 +111,32 @@ void main() {
     expect(await service.exportPendingSnapshotForUser('third'), isNull);
   });
 
+  test(
+    'queuing a new account preserves an older unscoped pending copy',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'oculum.cloud_save.pending_user': 'legacy-owner',
+        'oculum.cloud_save.pending_payload': '{"name":"Originale"}',
+        'oculum.cloud_save.pending_device': 'android',
+      });
+      final service = OculumCloudSaveService.instance;
+      expect(
+        await service.queueLocalSaveForSync(
+          'current-owner',
+          payload: {'name': 'Nuovo'},
+        ),
+        isTrue,
+      );
+      final older = await service.exportPendingSnapshotForUser('legacy-owner');
+      final current = await service.exportPendingSnapshotForUser(
+        'current-owner',
+      );
+      expect(older?['payload'], {'name': 'Originale'});
+      expect(older?['device_origin'], 'android');
+      expect(current?['payload'], {'name': 'Nuovo'});
+    },
+  );
+
   test('invalid payload cannot replace a pending save', () async {
     final service = OculumCloudSaveService.instance;
     await service.queueLocalSaveForSync('first', payload: {'name': 'A'});
