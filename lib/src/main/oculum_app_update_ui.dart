@@ -83,6 +83,121 @@ Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
   throw StateError('Manifesto Android non disponibile.');
 }
 
+class _OculumLinuxUpdatePlan {
+  const _OculumLinuxUpdatePlan(
+    this.work,
+    this.changed,
+    this.removed,
+    this.bytes,
+  );
+
+  final Directory work;
+  final int changed, removed, bytes;
+  bool get isNoOp => changed == 0 && removed == 0;
+
+  List<String> _command(String operation) => [
+    '-I',
+    '-B',
+    '${work.path}/linux_delta_driver.py',
+    operation,
+    work.path,
+  ];
+
+  Future<void> _run(String operation) async {
+    final result = await Process.run('python3', _command(operation));
+    if (result.exitCode != 0) {
+      throw StateError('Impossibile completare la preparazione Linux.');
+    }
+  }
+
+  Future<void> stage() => _run('stage');
+
+  Future<void> handoff() async {
+    await Process.start(
+      'python3',
+      _command('apply'),
+      mode: ProcessStartMode.detached,
+    );
+  }
+
+  static Future<_OculumLinuxUpdatePlan> prepare(
+    http.Client client,
+    OculumAppUpdate update,
+  ) async {
+    final reference = update.incremental!;
+    final cache = await getApplicationCacheDirectory();
+    final cacheRoot = Directory(await cache.resolveSymbolicLinks());
+    final work = await cacheRoot.createTemp('oculum-update-${update.runId}-');
+    for (final asset in ['linux_delta.py', 'linux_delta_driver.py']) {
+      await File('${work.path}/$asset').writeAsString(
+        await rootBundle.loadString('assets/update/$asset'),
+        flush: true,
+      );
+    }
+    await _OculumWindowsUpdatePlan._downloadIndex(
+      client,
+      File('${work.path}/linux-target.json'),
+      reference.url,
+      reference.bytes,
+      reference.sha256,
+    );
+    final previous = await oculumFindInstalledLinuxManifest(client);
+    if (previous != null) {
+      await _OculumWindowsUpdatePlan._downloadIndex(
+        client,
+        File('${work.path}/linux-source.json'),
+        previous.url,
+        previous.bytes,
+        previous.sha256,
+      );
+    }
+    await File('${work.path}/linux-config.json').writeAsString(
+      jsonEncode({
+        'executable': await File(
+          Platform.resolvedExecutable,
+        ).resolveSymbolicLinks(),
+        'pid': pid,
+        'edition': 'normal',
+        'target': {
+          'commit': update.commit,
+          'runId': update.runId,
+          'bytes': reference.bytes,
+          'sha256': reference.sha256,
+          'packageBytes': reference.packageBytes,
+          'packageSha256': reference.packageSha256,
+        },
+        'source': previous == null
+            ? null
+            : {
+                'commit': oculumSourceCommit,
+                'runId': previous.runId,
+                'bytes': previous.bytes,
+                'sha256': previous.sha256,
+              },
+      }),
+      flush: true,
+    );
+    await _OculumLinuxUpdatePlan(work, 0, 0, 0)._run('preview');
+    final report =
+        jsonDecode(await File('${work.path}/linux-preview.json').readAsString())
+            as Map;
+    final changed = report['changed'];
+    final removed = report['removed'];
+    final bytes = report['downloadBytes'];
+    if (report['commit'] != update.commit ||
+        report['runId'] != update.runId ||
+        report['arch'] != 'x64' ||
+        changed is! List ||
+        removed is! List ||
+        bytes is! int ||
+        bytes < 0 ||
+        bytes > reference.packageBytes) {
+      throw StateError('Piano Linux non valido.');
+    }
+    return _OculumLinuxUpdatePlan(work, changed.length, removed.length, bytes);
+  }
+}
+
 class _OculumWindowsUpdatePlan {
   const _OculumWindowsUpdatePlan(this.work, this.config, this.preview);
 
@@ -553,6 +668,33 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
 
       final windows = !kIsWeb && Platform.isWindows;
       final android = !kIsWeb && Platform.isAndroid;
+      final linux = !kIsWeb && Platform.isLinux;
+      _OculumLinuxUpdatePlan? linuxPlan;
+      if (linux) {
+        // The portable Linux artifact in the public channel is currently x64.
+        final architecture = await Process.run('uname', ['-m']);
+        if (architecture.exitCode != 0 ||
+            architecture.stdout.toString().trim() != 'x86_64' ||
+            oculumUsesIsolatedSaveProfile) {
+          throw StateError(
+            'Pacchetto Linux non disponibile per questo runtime.',
+          );
+        }
+        if (!mounted) return;
+        if (update.incremental?.edition == 'linux-x64') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Confronto dei file Linux installati…'),
+            ),
+          );
+          try {
+            linuxPlan = await _OculumLinuxUpdatePlan.prepare(client, update);
+          } catch (_) {
+            linuxPlan = null;
+          }
+        }
+      }
+      if (!mounted) return;
       OculumAndroidIncrementalPlan? androidPlan;
       if (android && update.incremental != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -581,7 +723,9 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         if (!mounted) return;
       }
       final plan = windowsPlan;
-      if (plan?.isNoOp == true || androidPlan?.isNoOp == true) {
+      if (plan?.isNoOp == true ||
+          androidPlan?.isNoOp == true ||
+          linuxPlan?.isNoOp == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -601,7 +745,11 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
           ? 'Scarica ${androidPlan.changedCount} parti per '
                 '${_oculumUpdateMegabytes(androidPlan.downloadBytes)} e apre '
                 'la conferma Android per l’APK firmato.'
-          : windows || android
+          : linuxPlan != null
+          ? '${linuxPlan.changed} file da aggiornare, '
+                '${linuxPlan.removed} obsoleti da rimuovere. '
+                'Download di ${_oculumUpdateMegabytes(linuxPlan.bytes)}.'
+          : windows || android || linux
           ? 'Aggiornamento incrementale non disponibile. Puoi riprovare più tardi o scegliere il pacchetto intero.'
           : 'Scarica 1 pacchetto completo ($fullSize) e conserva un backup del runtime.';
       final confirmed = await oculumConfirmAppUpdate(
@@ -609,9 +757,12 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         description:
             'Nuova versione ${update.commit.substring(0, 7)}. $description '
             'I salvataggi vengono conservati.',
-        incremental: plan != null || androidPlan != null,
+        incremental: plan != null || androidPlan != null || linuxPlan != null,
         fullArchiveSize:
-            (windows || android) && plan == null && androidPlan == null
+            (windows || android || linux) &&
+                plan == null &&
+                androidPlan == null &&
+                linuxPlan == null
             ? fullSize
             : null,
       );
@@ -625,6 +776,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         // can never share its archive, config, status or extraction directory.
         staging =
             incremental?.work ??
+            linuxPlan?.work ??
             await Directory(
               cache.path,
             ).createTemp('oculum-update-${update.runId}-');
@@ -742,6 +894,12 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
             value: total == 0 || received == total ? null : received / total,
           ),
         );
+      } else if (linuxPlan != null) {
+        await reportStage(
+          'downloading',
+          'Scarico soltanto i file Linux cambiati…',
+        );
+        await linuxPlan.stage();
       } else if (incremental != null) {
         await reportStage(
           'downloading',
@@ -859,6 +1017,15 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         }
 
         return;
+      }
+
+      if (linuxPlan != null) {
+        await reportStage(
+          'handoff',
+          'Installazione Linux e verifica del riavvio…',
+        );
+        await linuxPlan.handoff();
+        exit(0);
       }
 
       final config = File('${staging.path}/update.json');

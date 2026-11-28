@@ -484,7 +484,7 @@ Future<void> main([List<String> arguments = const []]) async {
       );
       return;
     }
-    if (!kIsWeb && Platform.isWindows) {
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
       unawaited(_acknowledgeOculumUpdatedStartup());
     }
   });

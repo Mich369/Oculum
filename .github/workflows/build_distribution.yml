@@ -7,8 +7,7 @@ on:
     branches:
       - main
   push:
-    branches:
-      - "**"
+    branches-ignore: ['codex/oculum-preflight-linux-incrementale-20261128']
 
 permissions:
   contents: read

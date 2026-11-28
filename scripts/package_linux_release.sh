@@ -67,13 +67,27 @@ archive_path="${distribution_root}/Oculum-Linux-${linux_arch}.tar.gz"
 
 mkdir -p "${distribution_root}"
 rm -rf "${package_root}"
-mkdir -p "${package_root}/app"
+mkdir -p "${package_root}/app" "${package_root}/update"
 cp -a "${bundle_source}/." "${package_root}/app/"
+for updater in linux_delta.py linux_delta_driver.py linux_delta_bootstrap.py; do
+  cp "${project_root}/assets/update/${updater}" "${package_root}/update/${updater}"
+done
 
 cat > "${package_root}/Avvia-Oculum.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 package_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+shopt -s nullglob
+journals=("${package_dir}"/.oculum-linux-stage-*/transaction.json)
+if (( ${#journals[@]} > 0 )); then
+  helper="${package_dir}/update/linux_delta_bootstrap.py"
+  if ! python3 -I -B "$helper" check-recovery --executable "${package_dir}/app/oculum"; then
+    echo 'Un aggiornamento Linux richiede una verifica prima di avviare Oculum.' >&2
+    echo 'Chiudi Oculum, poi esegui il recupero tramite Python 3:' >&2
+    printf '  python3 -I -B %q recover --executable %q --closed\n' "$helper" "${package_dir}/app/oculum" >&2
+    exit 1
+  fi
+fi
 exec "${package_dir}/app/oculum" "$@"
 EOF
 chmod +x "${package_root}/Avvia-Oculum.sh"
@@ -90,6 +104,8 @@ sudo apt update
 sudo apt install libgtk-3-0 libsecret-1-0 liblzma5
 
 I salvataggi restano locali al profilo dell'utente Linux.
+Se un aggiornamento interrotto richiede il recupero, chiudi tutte le finestre di
+Oculum ed esegui il comando di ripristino mostrato da Avvia-Oculum.sh.
 Non eseguire direttamente file presi dalla sottocartella lib: usa lo script.
 EOF
 

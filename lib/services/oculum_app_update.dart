@@ -44,6 +44,7 @@ OculumIncrementalUpdateReference? _incrementalReference(
     'Oculum-Windows' => 'normal',
     'Oculum-Test-Windows' => 'test',
     'Oculum-Android' => 'android',
+    'Oculum-Linux' => 'linux-x64',
     _ => null,
   };
   final raw = group['incremental'];
@@ -56,7 +57,7 @@ OculumIncrementalUpdateReference? _incrementalReference(
   );
   if (options.length != 1) return null;
   final option = options.single;
-  final package = edition == 'android'
+  final package = edition == 'android' || edition == 'linux-x64'
       ? option['package']
       : packages.length == 1
       ? packages.single
@@ -64,10 +65,14 @@ OculumIncrementalUpdateReference? _incrementalReference(
   if (package is! Map) return null;
   final base =
       'https://github.com/Mich369/Oculum/releases/download/oculum-build-$run';
-  final url = '$base/$artifact-Incrementale.json';
-  final packageUrl = edition == 'android'
-      ? '$base/$artifact-Incrementale.apk'
-      : '$base/$artifact-Folder.zip';
+  final url = edition == 'linux-x64'
+      ? '$base/Oculum-Linux-x64-Incrementale.json'
+      : '$base/$artifact-Incrementale.json';
+  final packageUrl = switch (edition) {
+    'android' => '$base/$artifact-Incrementale.apk',
+    'linux-x64' => '$base/Oculum-Linux-x64-Runtime.zip',
+    _ => '$base/$artifact-Folder.zip',
+  };
   final bytes = option['bytes'];
   final packageBytes = package['bytes'];
   final hashPattern = RegExp(r'^sha256:[a-f0-9]{64}$');
@@ -103,10 +108,34 @@ oculumFindInstalledWindowsManifest(
   String edition, {
   String currentCommit = oculumSourceCommit,
 }) async {
-  if (!RegExp(r'^[a-f0-9]{40}$').hasMatch(currentCommit) ||
-      !const ['normal', 'test'].contains(edition)) {
-    return null;
-  }
+  final name = switch (edition) {
+    'normal' => 'Oculum-Windows-Incrementale.json',
+    'test' => 'Oculum-Test-Windows-Incrementale.json',
+    _ => null,
+  };
+  if (name == null) return null;
+  final asset = await _oculumFindInstalledManifest(client, name, currentCommit);
+  if (asset == null) return null;
+  return (url: asset.url, bytes: asset.bytes, sha256: asset.sha256);
+}
+
+Future<({String url, int bytes, String sha256, int runId})?>
+oculumFindInstalledLinuxManifest(
+  http.Client client, {
+  String currentCommit = oculumSourceCommit,
+}) => _oculumFindInstalledManifest(
+  client,
+  'Oculum-Linux-x64-Incrementale.json',
+  currentCommit,
+);
+
+Future<({String url, int bytes, String sha256, int runId})?>
+_oculumFindInstalledManifest(
+  http.Client client,
+  String name,
+  String currentCommit,
+) async {
+  if (!RegExp(r'^[a-f0-9]{40}$').hasMatch(currentCommit)) return null;
   const api = 'https://api.github.com/repos/Mich369/Oculum';
   Future<Map?> read(String path) async {
     final response = await client
@@ -140,9 +169,6 @@ oculumFindInstalledWindowsManifest(
           assets is! List) {
         continue;
       }
-      final name = edition == 'test'
-          ? 'Oculum-Test-Windows-Incrementale.json'
-          : 'Oculum-Windows-Incrementale.json';
       final url =
           'https://github.com/Mich369/Oculum/releases/download/oculum-build-$id/$name';
       for (final asset in assets.whereType<Map>().where(
@@ -156,7 +182,7 @@ oculumFindInstalledWindowsManifest(
             bytes > 0 &&
             bytes <= 12 * 1024 * 1024 &&
             RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch(hash)) {
-          return (url: url, bytes: bytes, sha256: hash.substring(7));
+          return (url: url, bytes: bytes, sha256: hash.substring(7), runId: id);
         }
       }
     }

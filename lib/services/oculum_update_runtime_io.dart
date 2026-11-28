@@ -102,7 +102,7 @@ Future<bool> oculumWriteUpdateStartupAck({
   required String edition,
   Map<String, String>? environment,
 }) async {
-  if (!Platform.isWindows ||
+  if ((!Platform.isWindows && !Platform.isLinux) ||
       !_editionIsValid(edition) ||
       !RegExp(r'^[a-f0-9]{40}$').hasMatch(commit)) {
     return false;
