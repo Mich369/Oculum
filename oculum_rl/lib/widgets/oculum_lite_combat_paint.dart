@@ -105,9 +105,12 @@ void _paintOpenPulse(
     LiteHero.lusierTre || LiteHero.fabbro => const Color(0xfff8cb85),
     LiteHero.gablyn => const Color(0xffe7b17b),
     LiteHero.funerys => const Color(0xffdbb5e8),
+    LiteHero.solrel => const Color(0xffecc77f),
     LiteHero.moscaCampana => const Color(0xffffcf84),
     LiteHero.armadilloCorazzato => const Color(0xffdda477),
-    LiteHero.scostubanditoErrato || LiteHero.scostubanditoVeteranoErrato => const Color(0xffb78ed9),
+    LiteHero.pustryth => const Color(0xffcdd393),
+    LiteHero.scostubanditoErrato ||
+    LiteHero.scostubanditoVeteranoErrato => const Color(0xffb78ed9),
     LiteHero.assassino => const Color(0xffb5d4cc),
   };
   _paintOpenBrush(canvas, feet, hero, color, phase);
@@ -187,6 +190,7 @@ Color _weaponInk(LiteWeapon weapon) => switch (weapon.moveset) {
   LiteWeapon.piccaOssidiana => const Color(0xffc4a2d5),
   LiteWeapon.balestraRunica => const Color(0xffa9e7ef),
   LiteWeapon.fucileScostubandito => const Color(0xffdfae68),
+  LiteWeapon.pistolaRicognitore => const Color(0xffd9e1be),
   _ => _sand,
 };
 
@@ -208,10 +212,28 @@ void _paintAttackInk(
   final perpendicular = Offset(-forward.dy, forward.dx);
   final pigment = _weaponInk(spring ? LiteWeapon.guanti : weapon);
   final raised = feet - const Offset(0, .81);
+  final move = weapon.moveset;
   final chargeTime = weapon.chargeSeconds;
   if (windup > 0 && chargeTime > 0 && !spring) {
     final charged = (1 - windup / chargeTime).clamp(0.0, 1.0);
     final at = raised + forward * (.48 + charged * .32);
+    final rim = Rect.fromCenter(
+      center: at,
+      width: .76 - charged * .45,
+      height: .55 - charged * .32,
+    );
+    for (final side in [0.0, math.pi]) {
+      canvas.drawArc(
+        rim,
+        side + charged * .65,
+        .73 + charged * .43,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .02 + charged * .027
+          ..color = pigment.withValues(alpha: .30 + charged * .53),
+      );
+    }
     for (var i = -1; i <= 1; i++) {
       final side = perpendicular * (i * (.30 - charged * .16));
       _inkSlash(
@@ -236,14 +258,14 @@ void _paintAttackInk(
 
   final age = springAge ?? releaseAge;
   if (age == null) return;
-  final sweep = switch (weapon) {
+  final sweep = switch (move) {
     LiteWeapon.spadaScudo ||
     LiteWeapon.doppieLame ||
     LiteWeapon.falceRunica => true,
     _ => false,
   };
   if (sweep && !spring) {
-    if (weapon == LiteWeapon.doppieLame) {
+    if (move == LiteWeapon.doppieLame) {
       _bladeRibbon(canvas, raised, forward, 1.35, age, pigment, -1);
       final returnAge = guest ? age : secondBladeAge;
       if (returnAge != null) {
@@ -262,7 +284,7 @@ void _paintAttackInk(
         canvas,
         raised,
         forward,
-        weapon == LiteWeapon.falceRunica ? 2.06 : 1.76,
+        move == LiteWeapon.falceRunica ? 2.06 : 1.76,
         age,
         pigment,
         1,
@@ -274,15 +296,30 @@ void _paintAttackInk(
   final phase = age / (spring ? .28 : .20);
   if (phase >= 1) return;
   final opacity = (1 - phase).clamp(0.0, 1.0);
-  final leverage = switch (weapon) {
+  final leverage = switch (move) {
     LiteWeapon.carabinaImpulsi => 1.72,
     LiteWeapon.balestraRunica => 1.35,
     LiteWeapon.piccaOssidiana => 2.35,
     LiteWeapon.guanti => 1.33,
     LiteWeapon.boomerang => .98,
+    LiteWeapon.fucileScostubandito => 1.53,
+    LiteWeapon.pistolaRicognitore => 1.18,
+    LiteWeapon.arco => .91,
     _ => 1.14,
   };
   final tip = raised + forward * (spring ? 1.50 + phase * 1.55 : leverage);
+  final firearm =
+      move == LiteWeapon.pistolaRicognitore ||
+      move == LiteWeapon.fucileScostubandito ||
+      move == LiteWeapon.carabinaImpulsi;
+  if (firearm && !spring) {
+    _paintMuzzleRelease(canvas, tip, forward, perpendicular, pigment, phase);
+    return;
+  }
+  if (move == LiteWeapon.scettro && !spring) {
+    _paintGlyphRelease(canvas, tip, forward, perpendicular, pigment, phase);
+    return;
+  }
   for (var i = -1; i <= 1; i++) {
     final spread = perpendicular * (i * (.15 + phase * .14));
     final shard = tip + forward * (.37 + phase * .38) + spread;
@@ -304,6 +341,157 @@ void _paintAttackInk(
       stroke: _ink,
       strokeWidth: .043,
     );
+  }
+}
+
+void _paintMuzzleRelease(
+  Canvas canvas,
+  Offset mouth,
+  Offset forward,
+  Offset side,
+  Color pigment,
+  double phase,
+) {
+  final fade = 1 - phase;
+  if (phase < .46) {
+    final flare = 1 - phase / .46;
+    _poly(
+      canvas,
+      [
+        mouth - forward * .17,
+        mouth + forward * .17 + side * .20 * flare,
+        mouth + forward * (.93 + flare * .21),
+        mouth + forward * .22 - side * .20 * flare,
+      ],
+      pigment.withValues(alpha: .96 * flare),
+      stroke: _ink.withValues(alpha: .86 * flare),
+      width: .046,
+    );
+    _inkSlash(
+      canvas,
+      mouth,
+      mouth + forward * (.48 + flare * .36),
+      const Color(0xfffff0cf).withValues(alpha: flare),
+      .043,
+    );
+  }
+  for (var i = -1; i <= 1; i++) {
+    final mote =
+        mouth +
+        forward * (.34 + phase * (1.18 - i.abs() * .24)) +
+        side * (i * (.12 + phase * .34));
+    _inkSlash(
+      canvas,
+      mote - forward * (.12 + phase * .27),
+      mote,
+      pigment.withValues(alpha: fade * .80),
+      .038 * fade,
+    );
+  }
+  _oval(
+    canvas,
+    mouth + forward * (phase * .29),
+    .12 + phase * .53,
+    .11 + phase * .28,
+    const Color(0xffbfaaca).withValues(alpha: .20 * fade),
+  );
+}
+
+void _paintGlyphRelease(
+  Canvas canvas,
+  Offset tip,
+  Offset forward,
+  Offset side,
+  Color pigment,
+  double phase,
+) {
+  final fade = (1 - phase) * (1 - phase);
+  final radius = .19 + phase * .60;
+  final center = tip + forward * (phase * .39);
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.rotate(math.atan2(forward.dy, forward.dx));
+  final sigil = Rect.fromCenter(
+    center: Offset.zero,
+    width: radius,
+    height: radius * 2.3,
+  );
+  for (final half in [0.0, math.pi]) {
+    canvas.drawArc(
+      sigil,
+      half + phase * .72,
+      1.83,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .047 * fade
+        ..color = pigment.withValues(alpha: .92 * fade),
+    );
+  }
+  canvas.restore();
+  for (final row in [-1, 0, 1]) {
+    final base = center + side * (row * radius);
+    _inkSlash(
+      canvas,
+      base,
+      base + forward * (.33 + phase * .47),
+      pigment.withValues(alpha: fade),
+      .037,
+    );
+  }
+}
+
+void _paintEnemyReleaseInk(
+  Canvas canvas,
+  LiteEnemy enemy,
+  Offset feet,
+  Offset target,
+  double size,
+) {
+  if (enemy.strikePose <= 0 ||
+      enemy.chamberWarning != null ||
+      enemy.banditWarden ||
+      enemy.mirror != null ||
+      enemy.kind == LiteEnemyKind.veyrth ||
+      enemy.kind == LiteEnemyKind.arconte ||
+      enemy.kind == LiteEnemyKind.aerovyr ||
+      enemy.kind == LiteEnemyKind.bunnys)
+    return;
+  final delta = target - feet;
+  if (delta.distanceSquared < .003) return;
+  final axis = delta / delta.distance;
+  final side = Offset(-axis.dy, axis.dx);
+  final age = (.24 - enemy.strikePose).clamp(0.0, .24);
+  final raised = feet - Offset(0, size * .71);
+  switch (enemy.kind) {
+    case LiteEnemyKind.scostubandito ||
+        LiteEnemyKind.granScostumato ||
+        LiteEnemyKind.ragnoSaldatore ||
+        LiteEnemyKind.dronePostea ||
+        LiteEnemyKind.goblinFango ||
+        LiteEnemyKind.goblinColla:
+      final postea =
+          enemy.kind == LiteEnemyKind.ragnoSaldatore ||
+          enemy.kind == LiteEnemyKind.dronePostea;
+      _paintMuzzleRelease(
+        canvas,
+        raised + axis * size * .79,
+        axis,
+        side,
+        postea ? _plasma : _ember,
+        age / .24,
+      );
+    case LiteEnemyKind.diavolo || LiteEnemyKind.moscaCampana:
+      _paintGlyphRelease(
+        canvas,
+        raised + axis * size * .43,
+        axis,
+        side,
+        enemy.kind == LiteEnemyKind.moscaCampana ? _sand : _ember,
+        age / .24,
+      );
+    default:
+      _bladeRibbon(canvas, raised, axis, size * .87, age, _ember, 1);
   }
 }
 

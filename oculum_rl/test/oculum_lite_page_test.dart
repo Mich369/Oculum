@@ -363,7 +363,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final store = OculumLiteSaveStore(prefs);
-    await store.writeProgress(
+    await store.writeSlotProgress(
+      0,
       const OculumLiteProgress(
         bestClearedFloor: 6,
         scostubanditoUnlocked: true,
@@ -371,6 +372,10 @@ void main() {
     );
     await tester.pumpWidget(const MaterialApp(home: OculumLitePage()));
     await tester.pumpAndSettle();
+    expect(
+      (await store.readSlotProgress(1)).canPlay(LiteHero.scostubandito),
+      isFalse,
+    );
     await tester.tap(find.text('Potenziamenti permanenti'));
     await tester.pumpAndSettle();
     final buyVita = find.descendant(
@@ -379,7 +384,10 @@ void main() {
     );
     await tester.tap(buyVita);
     await tester.pumpAndSettle();
-    expect((await store.readProgress()).upgrades[LitePermanentUpgrade.vita], 1);
+    expect(
+      (await store.readSlotProgress(0)).upgrades[LitePermanentUpgrade.vita],
+      1,
+    );
     await tester.tap(find.text('Chiudi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gioca subito'));
@@ -442,7 +450,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: OculumLitePage()));
     await tester.pumpAndSettle();
     expect(find.textContaining('Copia di sicurezza'), findsOneWidget);
-    await tester.tap(find.text('Continua'));
+    final resume = find.text('Continua');
+    await tester.ensureVisible(resume);
+    await tester.pumpAndSettle();
+    await tester.tap(resume);
     await tester.pump();
     await tester.pump();
     await tester.tap(find.byTooltip('Inventario e pausa'));
@@ -460,6 +471,113 @@ void main() {
     );
   });
 
+  testWidgets(
+    'bulk deletion resets confirmed slots and restores only base heroes',
+    (tester) async {
+      String slot(int seed, {bool unlockedVampire = false}) {
+        final run = LiteRun(
+          seed: seed,
+          hero: LiteHero.evasore,
+          weapon: LiteWeapon.arco,
+        );
+        if (unlockedVampire) {
+          run.achievements.add(LiteRun.heroUnlockKey(LiteHero.vampiro));
+        }
+        return OculumLiteSaveSlot(
+          run: run,
+          name: 'Run $seed',
+          appearance: const OculumLiteAppearance(),
+          attempt: 1,
+          startingWeapon: LiteWeapon.arco,
+          startingBiome: LiteBiome.campo,
+        ).encode();
+      }
+
+      final first = oculumLiteSaveSlotKey(0);
+      final second = oculumLiteSaveSlotKey(1);
+      final other = oculumUsesIsolatedSaveProfile
+          ? 'oculum_lite_v1_1'
+          : 'oculum_lite_v1_1__test';
+      final progressKey = oculumProfiledStorageKey('oculum_lite_progress');
+      final otherSave = slot(51);
+      final recovered = slot(29, unlockedVampire: true);
+      final regular = slot(40);
+      final previousProgress = const OculumLiteProgress(
+        bestClearedFloor: 6,
+        unlockedHeroes: {LiteHero.fabbro},
+        upgrades: {LitePermanentUpgrade.vita: 1},
+      ).encode();
+      final receiptsKey = oculumProfiledStorageKey('oculum_rl_runs_v1');
+      final oracleKey = oculumProfiledStorageKey('oculum_rl_oracle_v1');
+      final audioKey = oculumProfiledStorageKey('oculum_lite_audio_musica');
+      SharedPreferences.setMockInitialValues({
+        first: 'slot danneggiato',
+        '$first.backup': recovered,
+        second: regular,
+        '$second.backup': slot(39),
+        other: otherSave,
+        progressKey: previousProgress,
+        '$progressKey.backup': previousProgress,
+        receiptsKey: jsonEncode({'old-run': previousProgress}),
+        oracleKey: jsonEncode({
+          'used': ['old-memory'],
+        }),
+        audioKey: .53,
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: OculumLitePage(suspendUpdates: true)),
+      );
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(
+        TextButton,
+        'Cancella tutti i salvataggi',
+      );
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Annulla'));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('$first.backup'), recovered);
+      expect(prefs.getString(second), regular);
+      expect(prefs.getString(progressKey), previousProgress);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Cancella'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextButton>(button).onPressed, isNotNull);
+      final store = OculumLiteSaveStore(prefs);
+      for (var i = 0; i < oculumLiteSaveSlotCount; i++) {
+        final removed = await store.read(i);
+        expect(removed.save, isNull);
+        expect(removed.unreadable, isFalse);
+        final key = oculumLiteSaveSlotKey(i);
+        expect(jsonDecode(prefs.getString(key)!), {'deleted': true});
+        expect(jsonDecode(prefs.getString('$key.backup')!), {'deleted': true});
+      }
+      expect(prefs.getString(other), otherSave);
+      expect(prefs.getDouble(audioKey), .53);
+      expect(prefs.getString(receiptsKey), '{}');
+      expect(prefs.getString(oracleKey), '{}');
+      final progress = await store.readProgressWithSlots();
+      final reset = const OculumLiteProgress().encode();
+      expect(progress.encode(), reset);
+      expect(prefs.getString('$progressKey.backup'), reset);
+      expect(LiteHero.values.where(progress.canPlay), [
+        LiteHero.evasore,
+        LiteHero.duplicatore,
+        LiteHero.ashley,
+        LiteHero.curatorePeste,
+        LiteHero.pyrel,
+        LiteHero.lithra,
+      ]);
+      await expectLater(store.reviewRunUnlocks(), throwsStateError);
+    },
+  );
+
   testWidgets('a damaged profile or audio setting does not block run slots', (
     tester,
   ) async {
@@ -468,7 +586,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final slotKey = oculumLiteSaveSlotKey(0);
-    final progressKey = oculumProfiledStorageKey('oculum_lite_progress');
+    final progressKey = oculumProfiledStorageKey('oculum_rl_slot_1_progress');
     final original = OculumLiteSaveSlot(
       run: LiteRun(seed: 68, hero: LiteHero.evasore, weapon: LiteWeapon.arco)
         ..stage = 3
@@ -504,7 +622,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Impossibile aggiornare il profilo'),
+      find.textContaining('Impossibile aggiornare gli sblocchi'),
       findsOneWidget,
     );
     await tester.tap(start);

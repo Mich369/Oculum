@@ -39,12 +39,17 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   final _audio = OculumLiteAudio();
   late final _alerts = LiteAlertPresenter(
     play: _audio.playAlert,
+    playSpatial: _audio.playSpatialAlert,
     stop: _audio.stopAlert,
     speaking: () => _audio.alertSpeaking,
   );
   final _held = <LogicalKeyboardKey>{};
   Point<double> _touch = const Point(0, 0);
   bool _touchWalk = false;
+  bool _returningForRetry = false;
+  bool _settingsOpen = false;
+  bool _wasSpectating = false;
+  String? _watchedAccount;
   OculumLiteCoop get _session => widget.session;
 
   @override
@@ -80,6 +85,23 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
 
   void _updateMusic() {
     final run = _session.run;
+    final spectating = _isSpectating;
+    if (spectating != _wasSpectating) {
+      _wasSpectating = spectating;
+      _watchedAccount = null;
+      _clear();
+    }
+    if (_session.retryLobbyReady && !_returningForRetry) {
+      _returningForRetry = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop(true);
+        } else {
+          _returningForRetry = false;
+        }
+      });
+    }
     _audio.update(
       run,
       playing: run != null && !run.finished && !_session.pausedByHost,
@@ -105,6 +127,78 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       _audio.banditSpottingSound(run, fighterId);
     }
   }
+
+  bool get _isSpectating =>
+      (_session.host || _session.localFighter != null) &&
+      _session.run?.isSpectating(_session.localFighter) == true;
+
+  List<({String? account, String label})> _spectatorViews(LiteRun run) => [
+    if (!run.hostDown) (account: null, label: 'Master'),
+    for (final fighter in run.coopFighters)
+      if (fighter.hp > 0 && fighter.connected)
+        (account: fighter.account, label: fighter.name),
+  ];
+
+  int _spectatorViewIndex(List<({String? account, String label})> views) =>
+      max(0, views.indexWhere((view) => view.account == _watchedAccount));
+
+  void _cycleSpectatorView(int direction) {
+    final run = _session.run;
+    if (run == null || !_isSpectating || run.finished) return;
+    final views = _spectatorViews(run);
+    if (views.length < 2) return;
+    final current = _spectatorViewIndex(views);
+    setState(() => _watchedAccount =
+        views[(current + direction) % views.length].account);
+  }
+
+  bool get _canContinueAsSpectator =>
+      _session.host && _session.canAct && _session.nearPortal(_session.localAccount);
+
+  Widget _spectatorBar(String? label, {required bool canCycle}) => Card(
+    color: const Color(0xf0211928),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Visuale precedente',
+          onPressed: canCycle ? () => _cycleSpectatorView(-1) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label == null ? 'Spettatore' : 'Visuale di $label',
+                  textAlign: TextAlign.center,
+                ),
+                Text(
+                  canCycle
+                      ? 'In attesa di rianimazione · A/D o ←/→'
+                      : 'In attesa di rianimazione',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                if (_canContinueAsSpectator)
+                  TextButton(
+                    onPressed: _interact,
+                    child: const Text('Prosegui · R'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Visuale successiva',
+          onPressed: canCycle ? () => _cycleSpectatorView(1) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
+    ),
+  );
 
   void _setMove() {
     int held(LogicalKeyboardKey key, LogicalKeyboardKey arrow) =>
@@ -147,6 +241,10 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   void _useMouseSlot(int slot) {
     final run = _session.run;
     final fighter = _grimoireFighter();
+    if (slot == 0 && run?.hasLooseRock(fighter) == true) {
+      _session.fire();
+      return;
+    }
     if (run?.grimoireConfigured(fighter) == true &&
         (slot != 0 ||
             run!.grimoireSlots(fighter)[0]?.kind !=
@@ -183,6 +281,36 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
+      unawaited(_openSettings());
+      return KeyEventResult.handled;
+    }
+    if (_isSpectating) {
+      if (event is KeyDownEvent &&
+          (key == LogicalKeyboardKey.keyA ||
+              key == LogicalKeyboardKey.arrowLeft)) {
+        _cycleSpectatorView(-1);
+      } else if (event is KeyDownEvent &&
+          (key == LogicalKeyboardKey.keyD ||
+              key == LogicalKeyboardKey.arrowRight)) {
+        _cycleSpectatorView(1);
+      } else if (event is KeyDownEvent &&
+          key == LogicalKeyboardKey.keyR &&
+          _canContinueAsSpectator) {
+        unawaited(_interact());
+      }
+      return KeyEventResult.handled;
+    }
+    if (_session.run?.isGhost(_grimoireFighter()) == true) {
+      if (event is KeyUpEvent) _held.remove(key);
+      if (event is KeyDownEvent) _held.add(key);
+      _setMove();
+      if (event is KeyDownEvent && key == LogicalKeyboardKey.keyV) {
+        _session.talent();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.keyF) {
       if (event is KeyUpEvent || event is KeyDownEvent) {
         _session.setBlocking(event is KeyDownEvent && !_session.pausedByHost);
@@ -193,7 +321,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       if (event is KeyUpEvent) {
         _session.setRescuing(false);
       } else if (event is KeyDownEvent && !_session.pausedByHost) {
-        if (_session.canRescue && _redGrip == 0) {
+        if (_session.canRescue && _redGrip == 0 && !_canOpenVampireCoffin) {
           _session.setRescuing(true);
         } else {
           _interact();
@@ -284,9 +412,23 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         : 0;
   }
 
+  bool get _canOpenVampireCoffin =>
+      _session.canAct &&
+      _session.run?.canOpenVampireCoffin(_session.localFighter) == true;
+
   Future<void> _interact() async {
     if (_redGrip > 0) {
       _session.struggleRedGrip();
+      return;
+    }
+    final current = _session.run;
+    final fighter = _session.localFighter;
+    if (_session.canAct &&
+        (current?.canOpenVampireCoffin(fighter) == true ||
+            current?.canRecruitWildPet(fighter) == true ||
+            current?.canOpenFloorChest(fighter) == true ||
+            current?.nearLooseRock(fighter) == true)) {
+      _session.rest();
       return;
     }
     if (_session.canAct &&
@@ -492,15 +634,185 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     ),
   );
 
+  Future<void> _openSettings() async {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
+    _clear();
+    try {
+      final request = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AnimatedBuilder(
+          animation: _session,
+          builder: (context, _) => AlertDialog(
+            title: const Text('Impostazioni'),
+            content: const Text(
+              'Nuova run apre un voto. Se passa, la squadra torna alla scelta dei personaggi.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Chiudi'),
+              ),
+              FilledButton.icon(
+                onPressed: _session.canRequestNewRun
+                    ? () => Navigator.pop(dialog, true)
+                    : null,
+                icon: const Icon(Icons.restart_alt),
+                label: const Text('Nuova run'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (mounted && request == true) _session.requestNewRun();
+    } finally {
+      _settingsOpen = false;
+      if (mounted) {
+        _focus.requestFocus();
+        _updateMusic();
+      }
+    }
+  }
+
+  Widget _newRunVoteCard(LiteRun run) {
+    const edge = Color(0xffad824e);
+    const yesColor = Color(0xff65c5aa);
+    const noColor = Color(0xffd97d81);
+    final yes = _session.newRunYes;
+    final no = _session.newRunNo;
+    final decision = _session.newRunDecision;
+    final voted = _session.localNewRunChoice;
+    final voters = _session.newRunVoters;
+    final remaining = _session.newRunSecondsRemaining;
+    String? result;
+    if (decision == true) {
+      result = _session.newRunVoteTied
+          ? 'Lo spareggio ha scelto la nuova run.'
+          : 'Nuova run approvata.';
+    } else if (decision == false) {
+      result = 'La squadra continua questa run.';
+    } else if (voted != null) {
+      result = voted ? 'Hai votato sì.' : 'Hai votato no.';
+    }
+    return Card(
+      color: const Color(0xf0211928),
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: const BorderSide(color: edge),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.visibility_outlined, size: 16, color: edge),
+                const SizedBox(width: 7),
+                Text(
+                  'Nuova run',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: const Color(0xffefd8ae),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (decision == null && remaining > 0) ...[
+                  const SizedBox(width: 10),
+                  Text('$remaining s', style: Theme.of(context).textTheme.labelSmall),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              label: '$yes voti a favore, $no contrari',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var seat = 0; seat < (voters > 0 ? voters : run.playerCount); seat++)
+                    Container(
+                      width: 18,
+                      height: 7,
+                      margin: const EdgeInsets.only(right: 4),
+                      decoration: BoxDecoration(
+                        color: seat < yes
+                            ? yesColor
+                            : seat < yes + no
+                            ? noColor
+                            : const Color(0xff4a3a4d),
+                        border: Border.all(color: const Color(0xff16101f)),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  const SizedBox(width: 2),
+                  Text('$yes sì · $no no', style: Theme.of(context).textTheme.labelSmall),
+                ],
+              ),
+            ),
+            if (result != null) ...[
+              const SizedBox(height: 7),
+              Text(result),
+            ],
+            if (decision == null && voted == null) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: () => _session.voteNewRun(true),
+                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                    child: const Text('Sì, nuova run'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _session.voteNewRun(false),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    child: const Text('Resta'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Oculum RL · Cooperativa')),
+    appBar: AppBar(
+      title: const Text('Oculum RL · Cooperativa'),
+      actions: [
+        IconButton(
+          tooltip: 'Impostazioni · Esc',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: _openSettings,
+        ),
+      ],
+    ),
     bottomNavigationBar: AnimatedBuilder(
       animation: _session,
       builder: (context, _) {
         final run = _session.run;
         if (run == null || (!_session.host && _session.localFighter == null)) {
           return const SizedBox.shrink();
+        }
+        final fighter = _grimoireFighter();
+        if (_isSpectating && !run.finished) return const SizedBox.shrink();
+        if (run.isGhost(fighter)) {
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                'Fantasma · WASD o frecce · Sinistro: Pugno · Destro o V: '
+                '${run.ghostTalentName(fighter)}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
         }
         return OculumLiteCommandGuide(
           run: run,
@@ -533,12 +845,23 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
           final openRecovery = run.openRoomsRemaining(mine);
           final openGrade = mine?.openGrade ?? run.openGrade;
           final down = _session.host ? run.hostDown : mine?.hp == 0;
+          final ghost = run.ghostStatus(mine);
+          final spectating = _isSpectating && !run.finished;
+          final views = spectating ? _spectatorViews(run) : null;
+          final watched = views == null || views.isEmpty
+              ? null
+              : views[_spectatorViewIndex(views)];
+          final cameraAccount = spectating ? watched?.account : mine?.account;
+          final revivalIn = down ? run.revivalTokenRemaining(mine) : 0.0;
+          final rescueIn = down ? run.downedCoopRemaining(mine) : 0.0;
+          final ghostPlaying = ghost != null && _session.canAct && !_session.pausedByHost;
           final rescueStatus = _session.rescueStatus;
           final playing =
               _session.canAct &&
               !down &&
               !run.finished &&
               !_session.pausedByHost;
+          final coffinNearby = playing && run.canOpenVampireCoffin(mine);
           return LayoutBuilder(
             builder: (context, limits) => Stack(
               fit: StackFit.expand,
@@ -549,23 +872,29 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                   openSceneLead: _session.openSceneLead,
                   appearance: widget.hostAppearance,
                   guestAppearances: widget.guestAppearances,
-                  focusAccount: mine?.account,
-                  onAim: (at) => _session.aim = at,
-                  onAttack: playing
+                  focusAccount: cameraAccount,
+                  onAim: spectating ? null : (at) => _session.aim = at,
+                  onAttack: playing || ghostPlaying
                       ? (at) {
                           _focus.requestFocus();
-                          if (run.powerWellAt(at)) {
+                          if (ghostPlaying) {
+                            _session.fire();
+                          } else if (run.powerWellAt(at)) {
                             unawaited(_showWell(run));
                           } else {
                             _useMouseSlot(0);
                           }
                         }
                       : null,
-                  onAttackHeld: playing ? _holdPrimary : null,
-                  onTalent: playing
+                  onAttackHeld: ghostPlaying ? _session.holdFire : playing ? _holdPrimary : null,
+                  onTalent: playing || ghostPlaying
                       ? (_) {
                           _focus.requestFocus();
-                          _useMouseSlot(1);
+                          if (ghostPlaying) {
+                            _session.talent();
+                          } else {
+                            _useMouseSlot(1);
+                          }
                         }
                       : null,
                 ),
@@ -577,7 +906,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       key: ValueKey(run.inputArena),
                       run: run,
                       tiny: limits.maxWidth < 680,
-                      followedAccount: mine?.account,
+                      followedAccount: cameraAccount,
                       onOpen: (open) {
                         _clear();
                         if (!open) _focus.requestFocus();
@@ -647,8 +976,30 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                             'Oculum ${(mine?.oculum ?? run.oculum).floor()}'
                             '/${(mine?.maxOculum ?? run.maxOculum).floor()}',
                           ),
+                          if (run.rareFloorBuffRank(LiteRareFloorBuff.scudoOculum, mine) > 0)
+                            Text('Scudo Oculum ${run.floorOculumWard(mine).ceil()}'),
+                          if (run.heldProp(mine) case final carried? when !down)
+                            Text('${carried.label} · ${run.heldPropCharges(mine)} lanci'),
+                          if (run.vampireCoffinPosition case final coffin?
+                              when coffin.distanceTo(mine?.position ?? run.position) < 3.5)
+                            Text(
+                              run.vampireCoffinOpened
+                                  ? 'Bara del Vampiro · Aperta'
+                                  : 'Bara del Vampiro · ${run.revivalEyeCharges}/12 cariche',
+                            ),
+                          if (run.revivalEyePosition case final eye?
+                            when eye.distanceTo(mine?.position ?? run.position) < 3.5)
+                            Text('Occhio · ${run.revivalEyeCharges}/12'
+                                '${run.revivalEyeCanAct ? ' · Calpestalo' : ''}'),
                           if ((mine?.weapon ?? run.weapon) == LiteWeapon.arco)
                             Text('Frecce ${mine?.arrows ?? run.arrows}'),
+                          if ((mine?.weapon ?? run.weapon) ==
+                              LiteWeapon.pistolaRicognitore)
+                            Text(
+                              run.pistolReloading(mine)
+                                  ? 'Pistola · Ricarica…'
+                                  : 'Pistola ${run.pistolRounds(mine)}/${run.pistolCapacity(mine)}',
+                            ),
                           if (hero == LiteHero.scostubandito) ...[
                             Text(
                               'Colpi infusi ${mine?.banditRounds ?? run.banditRounds}',
@@ -672,23 +1023,138 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                 if (_session.pausedByHost ||
                     run.finished ||
                     !_session.canAct ||
-                    down)
+                    (down && ghost == null && !spectating))
                   Center(
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(
-                          _session.pausedByHost
-                              ? (_session.host
-                                    ? 'Partita sospesa. Riconnessione a Supabase…'
-                                    : 'Partita sospesa. In attesa del Master.')
-                              : !_session.canAct
-                              ? 'Osservatore · Guarda lo scontro del gruppo.'
-                              : down && !run.finished
-                              ? 'Sei a terra. Un alleato può soccorrerti con R.'
-                              : run.message,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _session.pausedByHost
+                                  ? (_session.host
+                                        ? 'Partita sospesa. Riconnessione a Supabase…'
+                                        : 'Partita sospesa. In attesa del Master.')
+                                  : !_session.canAct
+                                  ? 'Osservatore · Guarda lo scontro del gruppo.'
+                                  : down && !run.finished
+                                  ? 'Sei a terra. Un alleato può soccorrerti con R.'
+                                  : run.message,
+                            ),
+                            if (revivalIn > 0 && !run.finished)
+                              Text('Gettone di Rinascita tra ${revivalIn.ceil()} s')
+                            else if (rescueIn > 0 && !run.finished)
+                              Text('Forma spettrale tra ${rescueIn.ceil()} s'),
+                            if (run.finished && _session.canAct) ...[
+                              const SizedBox(height: 10),
+                              Text(switch (_session.retryDecision) {
+                                true =>
+                                  _session.retryTied
+                                      ? 'Lo spareggio ha scelto un nuovo tentativo.'
+                                      : 'Nuovo tentativo approvato.',
+                                false =>
+                                  _session.retryTied
+                                      ? 'Lo spareggio ha chiuso il tentativo.'
+                                      : 'La squadra ha scelto di terminare.',
+                                null =>
+                                  'Nuovo tentativo · ${_session.retryYes} sì · ${_session.retryNo} no',
+                              }),
+                              if (_session.retryDecision == null)
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 8,
+                                  children: [
+                                    FilledButton.tonal(
+                                      onPressed:
+                                          _session.localRetryChoice != null
+                                          ? null
+                                          : () => _session.voteRetry(true),
+                                      child: const Text('Vota per ritentare'),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed:
+                                          _session.localRetryChoice != null
+                                          ? null
+                                          : () => _session.voteRetry(false),
+                                      child: const Text('Vota per terminare'),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ],
                         ),
                       ),
+                    ),
+                  ),
+                if ((_session.newRunVoteActive || _session.newRunDecision != null) &&
+                    _session.canAct && !run.finished)
+                  Positioned(
+                    top: 110,
+                    right: 8,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: min(330, limits.maxWidth - 16)),
+                      child: _newRunVoteCard(run),
+                    ),
+                  ),
+                if (spectating)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Center(
+                      child: _spectatorBar(
+                        watched?.label,
+                        canCycle: (views?.length ?? 0) > 1,
+                      ),
+                    ),
+                  ),
+                if (ghostPlaying)
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (liteShowTouchControls(limits.maxWidth, cooperative: true))
+                          _movePad()
+                        else
+                          const SizedBox(width: 8),
+                        Flexible(
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    '${ghost.weakened ? 'Fantasma indebolito' : 'Fantasma'} · '
+                                    '${ghost.damageTaken.floor()}/${ghost.damageLimit.ceil()} Danni subiti',
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: ghost.punchRemaining > 0 ? null : _session.fire,
+                                    child: Text(ghost.punchRemaining > 0
+                                        ? 'Pugno ${ghost.punchRemaining.toStringAsFixed(1)} s'
+                                        : 'Pugno spettrale'),
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: ghost.talentRemaining > 0 ? null : _session.talent,
+                                    child: Text(
+                                      '${run.ghostTalentName(mine)}'
+                                      '${ghost.talentRemaining > 0 ? ' · ${ghost.talentRemaining.ceil()} s' : ''}',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 if (playing)
@@ -769,8 +1235,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                       child: Text(
                                         (mine?.assassinBoxActive ??
                                                 run.assassinBoxActive)
-                                            ? 'C · Esci dalla scatola'
-                                            : 'C · Nasconditi nella scatola',
+                                            ? 'C · Esci dal cespuglio'
+                                            : 'C · Mimetizzati nel cespuglio',
                                       ),
                                     ),
                                   if (hero != null)
@@ -866,9 +1332,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                       onPressed: () => _openRelics(run),
                                       child: const Text('Reliquie'),
                                     ),
-                                  if (run.restHub && _session.canAct)
+                                  if (restStation case final station?
+                                      when run.restHub)
                                     FilledButton.tonal(
-                                      onPressed: _openBotteghe,
+                                      onPressed: () =>
+                                          _openBotteghe(station: station),
                                       child: const Text('Botteghe'),
                                     ),
                                   if (run.grimoireConfigured(mine))
@@ -924,7 +1392,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                           _session.castLearnedArt(extra: true),
                                       child: Text('Z · ${art.label}'),
                                     ),
-                                  if (!run.restHub && run.nearDashPad(mine))
+                                  if (!run.usesSuspendedFloor && !run.restHub && run.nearDashPad(mine))
                                     FilledButton.tonal(
                                       onPressed: _session.dash,
                                       child: const Text(
@@ -938,6 +1406,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                     ),
                                   if (!run.finished &&
                                       _redGrip == 0 &&
+                                      !coffinNearby &&
                                       (_session.canRescue ||
                                           rescueStatus != null))
                                     _rescueControl(rescueStatus)
@@ -959,6 +1428,14 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                                   run.solarBossWaiting &&
                                                   run.hasPortalNearby
                                             ? 'Sfida il Guardiano Solare · R'
+                                            : coffinNearby
+                                            ? 'Apri la bara · R'
+                                            : run.canRecruitWildPet(mine)
+                                            ? 'Avvicina ${run.wildPetEncounter!.species.label} · R'
+                                            : run.canOpenFloorChest(mine)
+                                            ? 'Apri il baule · R'
+                                            : run.nearLooseRock(mine)
+                                            ? 'Raccogli l’oggetto · R'
                                             : run.canSpeakToVampire(mine)
                                             ? 'Parla col Vampiro · R'
                                             : run.canSpeakToReysercth(mine)
@@ -972,6 +1449,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                                       run.partyHasSmith
                                                   ? 'Usa la forgia · R'
                                                   : 'Parla con ${run.restStationName(restStation)} · R')
+                                            : _session.host && run.canEnterBossRush
+                                            ? 'Entra nella Boss Rush · R'
                                             : _session.canRest
                                             ? 'Ristoro · R'
                                             : _session.nearPortal(

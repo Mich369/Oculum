@@ -101,7 +101,7 @@ enum LiteRestItem {
     'Gettone di Rinascita',
     LiteRestStation.merchant,
     180,
-    'Intercetta una morte e restituisce il 35% della Vita.',
+    'Restituisce il 35% della Vita. In co-op si attiva solo se scade il tempo per il soccorso.',
   ),
   spirale(
     'Iride a spirale',
@@ -257,6 +257,7 @@ class LiteRestMemory {
 }
 
 class LiteRestLoadout {
+  final _treasureBuffs = _LiteTreasureBuffs();
   final _foodUntil = <LiteRestItem, int>{};
   final _evolutions = <LiteRestItem, int>{};
   final _receipts = <LiteRestItem, int>{};
@@ -273,6 +274,8 @@ class LiteRestLoadout {
   double get _vampireLifeScale => vampirePact == null ? 1 : .65;
   double get _vampireMoveScale =>
       vampirePact == LiteVampirePact.passo ? 1.45 : 1;
+  int _pistolSpent = 0;
+  double _pistolReload = 0;
   int lusierCards = 12;
   double _lusierRecharge = 0;
   LiteLearnedArt? art;
@@ -303,6 +306,7 @@ class LiteRestLoadout {
   LiteRestMemory? promised;
   String? carriedId;
   bool get active =>
+      _treasureBuffs.active ||
       token ||
       lunarPieces > 0 ||
       _foodUntil.isNotEmpty ||
@@ -313,6 +317,8 @@ class LiteRestLoadout {
       vampirePact != null ||
       reysercthMod != null ||
       _petTradeStage != null ||
+      _pistolSpent > 0 ||
+      _pistolReload > 0 ||
       lusierCards < 12 ||
       hasGrimoire ||
       _grimoireSlots != null ||
@@ -324,6 +330,7 @@ class LiteRestLoadout {
       carriedId != null;
 
   Map<String, Object> get frame => {
+    if (_treasureBuffs.active) 'rareFloorBuffs': _treasureBuffs.frame,
     if (token) 'token': true,
     if (emberSpent) 'emberSpent': true,
     if (emberCooldown > 0) 'emberCooldown': emberCooldown,
@@ -348,6 +355,8 @@ class LiteRestLoadout {
     if (vampirePact case final pact?) 'vampirePact': pact.name,
     if (reysercthMod case final upgrade?) 'reysercthMod': upgrade.name,
     if (_petTradeStage case final floor?) 'petTradeStage': floor,
+    if (_pistolSpent > 0 || _pistolReload > 0)
+      'pistol': [_pistolSpent, _pistolReload],
     if (lusierCards < 12) 'lusierCards': [lusierCards, _lusierRecharge],
     if (_forgeRanks.isNotEmpty)
       'forge': _forgeRanks.map((weapon, rank) => MapEntry(weapon.name, rank)),
@@ -360,6 +369,7 @@ class LiteRestLoadout {
 
   void restore(Object? data) {
     if (data is! Map) return;
+    _treasureBuffs.restore(data['rareFloorBuffs']);
     token = data['token'] == true;
     reysercthMod = LiteReysercthMod.values
         .where((choice) => choice.name == data['reysercthMod'])
@@ -416,6 +426,10 @@ class LiteRestLoadout {
     vampirePact = LiteVampirePact.values
         .where((choice) => choice.name == data['vampirePact'])
         .firstOrNull;
+    if (data['pistol'] case final List pistol when pistol.length == 2) {
+      _pistolSpent = _int(pistol[0]).clamp(0, 12);
+      _pistolReload = _num(pistol[1]).clamp(0.0, 1.1);
+    }
     if (data['lusierCards'] case final List cards when cards.length == 2) {
       lusierCards = _int(cards[0]).clamp(0, 12);
       _lusierRecharge = _num(cards[1]).clamp(0, 1);
@@ -455,7 +469,7 @@ extension LiteRestHub on LiteRun {
       !finished &&
       (fighter?.hp ?? hp) > 0 &&
       restStations.contains(station) &&
-      (restHub || restStationNearby(fighter) == station);
+      (restHub && !suspendedRoutes || restStationNearby(fighter) == station);
 
   LiteRestStation? restStationNearby([LiteCoopFighter? fighter]) {
     if (finished || (fighter?.hp ?? hp) <= 0) return null;
@@ -505,8 +519,9 @@ extension LiteRestHub on LiteRun {
   bool get hubGoblin => (seed ^ stage * 7283).isOdd;
 
   bool enterRestHub() {
-    if (!awaitsRestHub || !hasPortalNearby || finished || shopOpen || hostDown)
+    if (!awaitsRestHub || !canHostUsePortal || finished || shopOpen) {
       return false;
+    }
     _noteFaunaCleared();
     _openSupplyRoom();
     return true;
@@ -552,9 +567,15 @@ extension LiteRestHub on LiteRun {
   }
 
   bool canBuyRestItem(LiteRestItem item, {LiteCoopFighter? fighter}) {
-    if (!canUseRestStation(item.station, fighter) ||
-        (fighter?.obser ?? obser) < restPrice(item, fighter: fighter))
+    final atClassicMerchant =
+        item == LiteRestItem.token &&
+        fighter == null &&
+        shopOpen &&
+        canOpenShop;
+    if ((!atClassicMerchant && !canUseRestStation(item.station, fighter)) ||
+        (fighter?.obser ?? obser) < restPrice(item, fighter: fighter)) {
       return false;
+    }
     final kit = fighter?.supply ?? supply;
     if (item.art case final art?) {
       return artDealerOpen &&
@@ -640,6 +661,28 @@ extension LiteRestHub on LiteRun {
         : firstLesson
         ? 'Grimorio aperto · ${item.label} appresa.'
         : '${item.label} acquistato.';
+    return true;
+  }
+
+  bool _consumeRevivalToken([LiteCoopFighter? fighter]) {
+    final kit = fighter?.supply ?? supply;
+    if (!kit.token || (fighter?.hp ?? hp) > 0) return false;
+    kit.token = false;
+    endRescue(fighter);
+    if (fighter == null) {
+      hp = maxHp * .35;
+      _invulnerability = LiteRun.lifeHitProtection;
+      _block.held = false;
+      message = 'Gettone di Rinascita · sei tornato al 35% della Vita.';
+    } else {
+      fighter.hp = fighter.maxHp * .35;
+      fighter._shadowProtection = max(
+        fighter._shadowProtection,
+        LiteRun.lifeHitProtection,
+      );
+      fighter._block.held = false;
+      message = 'Il Gettone di Rinascita salva ${fighter.name}.';
+    }
     return true;
   }
 
@@ -807,6 +850,13 @@ extension LiteRestHub on LiteRun {
 
   void _tickSupply(double elapsed, {LiteCoopFighter? fighter}) {
     final kit = fighter?.supply ?? supply;
+    if (kit._pistolReload > 0) {
+      kit._pistolReload = max(0, kit._pistolReload - elapsed);
+      if (kit._pistolReload <= 1e-9) {
+        kit._pistolReload = 0;
+        kit._pistolSpent = 0;
+      }
+    }
     if (fighter != null)
       fighter._hubCastCooldown = max(0, fighter._hubCastCooldown - elapsed);
     if (kit.fed(LiteRestItem.tisana, stage) && !stageClear) {

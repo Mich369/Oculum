@@ -809,6 +809,16 @@ void main() {
               ),
               isTrue,
             );
+          case LiteHero.pustryth:
+            expect(target.hp, lessThan(target.maxHp));
+            expect(run.groundShots.where((shot) => shot.miasma), hasLength(3));
+          case LiteHero.solrel:
+            expect(
+              run.projectiles.where(
+                (shot) => shot.kind == LiteProjectileKind.solrelDisc,
+              ),
+              hasLength(15),
+            );
           case LiteHero.moscaCampana:
             expect(target.hp, lessThan(target.maxHp));
             expect(target.stunned, greaterThan(0));

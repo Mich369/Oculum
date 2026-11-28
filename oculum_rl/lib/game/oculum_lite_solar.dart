@@ -10,12 +10,13 @@ extension LiteSolarDungeon on LiteRun {
 
   void _placeSolarGate() {
     if (stage != _solarFloor) return;
-    for (final point in const [
+    for (final authored in const [
       Point<double>(17, 3.1),
       Point<double>(25, 5.2),
       Point<double>(18, 17.8),
       Point<double>(10.5, 3.2),
     ]) {
+      final point = floorPoint(authored);
       if (_blocked(point, 1.6)) continue;
       obstacles.add(
         LiteObstacle(
@@ -57,7 +58,7 @@ extension LiteSolarDungeon on LiteRun {
   }
 
   bool enterSolarBoss() {
-    if (!solarBossWaiting || !hasPortalNearby || hostDown) return false;
+    if (!solarBossWaiting || !canHostUsePortal) return false;
     _consumeMealForVisit();
     _solarWave(LiteSolarPhase.boss);
     return true;
@@ -90,6 +91,7 @@ extension LiteSolarDungeon on LiteRun {
       case LiteSolarPhase.courtyard:
         _spawnEnemy(LiteEnemyKind.guardiaSolare, const Point(23, 8));
         _spawnEnemy(LiteEnemyKind.guardiaSolare, const Point(25.4, 14.8));
+        _spawnEnemy(LiteEnemyKind.solrel, const Point(21.5, 11));
         message = 'Dungeon solare · Primo cortile.';
       case LiteSolarPhase.guard:
         _spawnEnemy(LiteEnemyKind.eliteSolare, const Point(26.8, 11));

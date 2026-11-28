@@ -71,7 +71,8 @@ extension LiteAssassinStealth on LiteRun {
 
   bool _boxHiddenFrom(int human, int enemy) {
     final box = _boxForHuman(human);
-    return box != null && !box.witnesses.contains(enemy);
+    return idleAssassinInvisible(human) ||
+        (box != null && !box.witnesses.contains(enemy));
   }
 
   bool toggleAssassinBox([LiteCoopFighter? fighter]) {
@@ -82,6 +83,7 @@ extension LiteAssassinStealth on LiteRun {
         shopOpen) {
       return false;
     }
+    wakeIdleScene(fighter?.id ?? 0);
     final box = fighter?._assassinBox ?? _assassinBox;
     if (box.active) {
       box.open();

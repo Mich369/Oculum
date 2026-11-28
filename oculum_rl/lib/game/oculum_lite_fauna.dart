@@ -42,7 +42,7 @@ extension LiteFauna on LiteRun {
           LiteEnemy(
             _nextId++,
             wolf,
-            _safePoint(offset, wolf.radius, _spawnForFauna),
+            _safePoint(floorPoint(offset), wolf.radius, _spawnForFauna),
             wolf.health.toDouble(),
           ),
         );
@@ -55,7 +55,7 @@ extension LiteFauna on LiteRun {
         LiteEnemy(
           _nextId++,
           armadillo,
-          _safePoint(clearing, armadillo.radius, _spawnForFauna),
+          _safePoint(floorPoint(clearing), armadillo.radius, _spawnForFauna),
           armadillo.health.toDouble(),
         ),
       );
@@ -67,7 +67,7 @@ extension LiteFauna on LiteRun {
         LiteEnemy(
           _nextId++,
           orb,
-          _safePoint(point, orb.radius, _spawnForFauna),
+          _safePoint(floorPoint(point), orb.radius, _spawnForFauna),
           orb.health.toDouble(),
         ),
       );
@@ -80,7 +80,7 @@ extension LiteFauna on LiteRun {
         lane++ == 0 ? 4.5 : 17.5,
       );
       final point = _safePoint(
-        candidate,
+        floorPoint(candidate),
         animal.creature.radius,
         _spawnForFauna,
       );
@@ -204,7 +204,7 @@ extension LiteFauna on LiteRun {
     }
   }
 
-  static const _spawnForFauna = Point<double>(8, 11);
+  Point<double> get _spawnForFauna => floorPoint(const Point(8, 11));
 
   void _tickFauna(double elapsed) {
     if (restHub || goblinCamp) return;

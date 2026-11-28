@@ -33,23 +33,42 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('each playable and encounter creature has a named dialogue cue', () {
-    final voiced = liteAlertSpokenLines();
     for (final hero in LiteHero.values) {
       final line = _line(hero: hero);
       expect(line.speaker, isNotEmpty);
       expect(line.text, isNotEmpty);
       expect(line.hostile, isFalse);
-      if (line.spokenKey case final key?) {
-        expect(voiced[key]?.text, line.text);
-      }
     }
     for (final enemy in LiteEnemyKind.values) {
       final line = _line(enemy: enemy);
       expect(line.speaker, enemy.label);
       expect(line.text, isNotEmpty);
       expect(line.hostile, isTrue);
-      if (line.spokenKey case final key?) {
-        expect(voiced[key]?.text, line.text);
+    }
+  });
+
+  test('only playable bandits use the supplied voices for party alerts', () {
+    const allowed = {
+      LiteHero.scostubandito: LiteBanditVoice.scostubandito,
+      LiteHero.granScostumato: LiteBanditVoice.granScostumato,
+    };
+    for (final hero in LiteHero.values) {
+      expect(_line(hero: hero).voice, allowed[hero], reason: hero.name);
+    }
+    for (final enemy in LiteEnemyKind.values) {
+      expect(_line(enemy: enemy).voice, isNull, reason: enemy.name);
+    }
+    for (final mirror in [
+      LiteEnemyKind.luce,
+      LiteEnemyKind.ombra,
+      LiteEnemyKind.ecoSpeculare,
+    ]) {
+      for (final hero in LiteHero.values) {
+        expect(
+          _line(enemy: mirror, hero: hero).voice,
+          isNull,
+          reason: hero.name,
+        );
       }
     }
   });
@@ -74,19 +93,26 @@ void main() {
     );
     final small = _line(enemy: LiteEnemyKind.demoneMinore);
     final large = _line(enemy: LiteEnemyKind.demoneIntermedio);
-    expect(small.spokenKey, isNull);
-    expect(large.spokenKey, isNull);
+    expect(small.voice, isNull);
+    expect(large.voice, isNull);
     expect(small.sound, isNot(large.sound));
     final devil = _line(enemy: LiteEnemyKind.diavolo);
     final flames = _line(enemy: LiteEnemyKind.diavolo, fiveFlames: true);
-    expect(devil.spokenKey, isNot(flames.spokenKey));
+    expect(devil.voice, isNull);
+    expect(flames.voice, isNull);
     expect(flames.text, contains('stronzo'));
-    expect(liteAlertSpokenLines()[flames.spokenKey]?.text, flames.text);
+    expect(flames.sound, isNot(devil.sound));
+
+    final lunarGuardian = _line(enemy: LiteEnemyKind.guardianoLunare);
+    expect(lunarGuardian.sound, LiteAlertSound.lunare);
+    expect(lunarGuardian.voice, isNull);
+    expect(lunarGuardian.text, isNotEmpty);
 
     final echo = _line(enemy: LiteEnemyKind.ombra, hero: LiteHero.ashley);
     expect(echo.speaker, LiteEnemyKind.ombra.label);
     expect(echo.sound, LiteAlertSound.ombra);
-    expect(echo.spokenKey, 'ashley');
+    expect(echo.voice, isNull);
+    expect(_line(enemy: LiteEnemyKind.demoneMaggiore).voice, isNull);
     expect(echo.text, _line(hero: LiteHero.ashley).text);
   });
 
@@ -110,25 +136,26 @@ void main() {
     },
   );
 
-  test('the complete Italian speech bank is bundled as mono PCM WAV', () async {
-    final lines = liteAlertSpokenLines();
-    expect(lines.length, greaterThan(30));
+  test('the voice assets are exactly the three supplied MP3s', () async {
+    const prefix = 'assets/oculum/lite/audio/';
     final assetManifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final bundled = assetManifest.listAssets().toSet();
-    final lengths = <int>{};
-    for (final key in lines.keys) {
-      final path = 'assets/oculum/lite/audio/alert-lines/$key.wav';
-      expect(bundled, contains(path));
-      final wav = await rootBundle.load(path);
-      final header = wav.buffer.asUint8List(wav.offsetInBytes, 12);
-      expect(String.fromCharCodes(header.take(4)), 'RIFF');
-      expect(String.fromCharCodes(header.skip(8)), 'WAVE');
-      expect(wav.getUint16(20, Endian.little), 1);
-      expect(wav.getUint16(22, Endian.little), 1);
-      expect(wav.lengthInBytes, greaterThan(30000));
-      lengths.add(wav.lengthInBytes);
+    final bundle = assetManifest.listAssets();
+    expect(
+      bundle.where((asset) => asset.startsWith('${prefix}alert-lines/')),
+      isEmpty,
+    );
+    expect(
+      bundle.where(
+        (asset) => asset.startsWith(prefix) && asset.endsWith('.mp3'),
+      ),
+      unorderedEquals(
+        LiteBanditVoice.values.map((voice) => '$prefix${voice.asset}'),
+      ),
+    );
+    for (final voice in LiteBanditVoice.values) {
+      final mp3 = await rootBundle.load('$prefix${voice.asset}');
+      expect(mp3.lengthInBytes, greaterThan(1000), reason: voice.asset);
     }
-    expect(lengths.length, greaterThan(25));
   });
 
   test(

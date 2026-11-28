@@ -2,6 +2,7 @@
 
 ## Oculum RL · Anteprima autonoma
 
+- **Oculum RL 0.6.39.** Piani sospesi con gallerie, bivi e arena distante dall’atrio. Difensori protetti fino all’ingresso. Colpo di sorpresa al 500%, progressi per salvataggio, Solrel e Pustryth giocabili, due pet da reclutare e tre registrazioni della banda.
 - **Oculum RL 0.5.2.** Legenda fissa dei comandi in solo e co-op, con i tasti del Grimorio e le tecniche del personaggio. Tasti delle pergamene e Fucile schivata attivi in cooperativa. Tutte le pergamene dell’ospite vengono risolte dal Master. Controlli touch anche sui tablet larghi. Verificati combattimento, fuga e rientro del Master in stanze Supabase con due e sei client.
 - **Oculum RL 0.5.1.** Aggiornamenti incrementali distinti per Windows e Windows Test. I file si confrontano per SHA-256 con la versione installata e si trasferiscono soltanto i nuovi o quelli cambiati. Lo staging conserva il runtime precedente anche in caso di interruzione. Nuove andature Ink per Bunnys, pose più leggibili per Orbryx e Rasvyr e vignette Open con la livrea corretta per Luce e Ombra.
 - **Oculum RL 0.5.0.** Fuga dal Campo Scostubanditi con prigionia condivisa, corde individuali, soccorso Errato e portale dopo l’Elité. Pet furtivi insieme al proprietario. Grimorio a sei slot con Art acquistabili, audio adattivo per sei ambientazioni, Boss Rush, attributi per personaggi e mostri e Vitalium proporzionato al piano. Arconte in due fasi al piano 24, Aerovyr in tre fasi al piano 36 con una rinascita al 50% della Vita massima.

@@ -14,6 +14,7 @@ import '../widgets/oculum_lite_arena.dart';
 import '../widgets/oculum_lite_creator.dart';
 import '../widgets/oculum_lite_ink_finishes.dart';
 import '../widgets/oculum_lite_rest_panel.dart';
+import '../widgets/oculum_lite_reward_notice.dart';
 import '../widgets/oculum_lunar_prologue.dart';
 import 'oculum_lite_coop_page.dart';
 import 'oculum_lite_page.dart' show liteHeroLabels;
@@ -62,7 +63,9 @@ typedef _Seat = ({
 });
 
 class OculumRlRoomPage extends StatefulWidget {
-  const OculumRlRoomPage({super.key});
+  const OculumRlRoomPage({super.key, this.initialSlot = 0});
+
+  final int initialSlot;
 
   @override
   State<OculumRlRoomPage> createState() => _OculumRlRoomPageState();
@@ -76,6 +79,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   final _loginPassword = TextEditingController();
   final _seedInput = TextEditingController();
   final _seats = <String, _Seat>{};
+  final _retryRoster = <LiteHero>{};
+  String? _retriedRun;
   List<Map<String, dynamic>> _pending = [];
   final _random = Random.secure();
   late final _sessionId =
@@ -88,7 +93,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   int _linkGeneration = 0;
   int _epoch = 0;
   bool _checkpointBusy = false;
-  (String, bool, bool)? _checkpointMilestone;
+  int _nextNewRunCheckpointMs = 0;
+  (String, bool, bool, int)? _checkpointMilestone;
   int _failedMilestoneFloors = 0;
   int _failedClearedFloor = -1;
   String? _room;
@@ -129,6 +135,10 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   int _seed = 0;
   OculumLiteCoop? _run;
   final _handledMemoryIds = <String>{};
+  final _coopSlotBindings = <String, Future<int?>>{};
+  late int _progressSlot = widget.initialSlot;
+  bool _loadingProgress = true;
+  String? _unlockStream;
   OculumLiteProgress _progress = const OculumLiteProgress();
   bool _savingUnlocks = false;
   final _failedPets = <LiteCompanion>{};
@@ -146,16 +156,56 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     _seed = _random.nextInt(0x7fffffff);
     _seedInput.text = '$_seed';
     _biome = LiteBiome.startingZone(_seed);
-    unawaited(_loadProgress());
+    unawaited(_loadProgress(_progressSlot));
   }
 
-  Future<void> _loadProgress() async {
+  Future<void> _loadProgress(int index) async {
     try {
       final store = await OculumLiteSaveStore.open();
-      final progress = await store.readProgressWithSlots();
-      if (mounted) setState(() => _progress = progress);
+      final progress = await store.readSlotProgress(index);
+      if (!mounted || _progressSlot != index) return;
+      setState(() {
+        _progress = progress;
+        if (!_progress.canPlay(_hero)) {
+          _hero = LiteHero.evasore;
+        }
+        if (!_progress.startingWeapons.contains(_weapon)) {
+          _weapon = LiteWeapon.arco;
+        }
+        _starterPet = null;
+        _loadingProgress = false;
+        _status = '';
+      });
     } on Object {
-      // The online lobby remains available with the three starter characters.
+      if (!mounted || _progressSlot != index) return;
+      setState(() {
+        _progress = const OculumLiteProgress();
+        _hero = LiteHero.evasore;
+        _weapon = LiteWeapon.arco;
+        _starterPet = null;
+        _loadingProgress = false;
+        _status = 'Sblocchi del salvataggio illeggibili.';
+      });
+    }
+  }
+
+  Future<int?> _bindProgressSlot(String participantRunId, int preferred) async {
+    try {
+      final store = await OculumLiteSaveStore.open();
+      final index = await store.bindCoopRunSlot(participantRunId, preferred);
+      if (mounted && index != null && index != _progressSlot) {
+        setState(() => _progressSlot = index);
+        await _loadProgress(index);
+      }
+      return index;
+    } on Object {
+      _coopSlotBindings.remove(participantRunId);
+      if (mounted) {
+        setState(
+          () => _status = 'Impossibile associare la run al salvataggio.',
+        );
+      }
+      return null;
     }
   }
 
@@ -210,6 +260,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         _epoch = 0;
         _masterSession = _hostAccount = null;
         _seats.clear();
+        _retryRoster.clear();
+        _retriedRun = null;
       }
       _room = room;
       if (result['status'] == 'approved') {
@@ -433,17 +485,24 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       ];
     }
     final world = LiteRun.fromJson(snapshot);
-    if (world.finished ||
-        world.playerCount < 2 ||
+    if (world.playerCount < 2 ||
         world.coopFighters.length != world.playerCount - 1) {
       return;
     }
-    _runId = id;
-    _lunarIntroShownFor = id;
     _seed = world.seed;
     _difficulty = world.difficulty;
     _biome = world.biome;
     _setSeats(seats);
+    _setRetryRoster(lobby['retryRoster']);
+    if (lobby['newRunLobby'] == true) {
+      _retriedRun = id;
+      _runId = '';
+      _setRematchSeats(world);
+      _status = 'Nuova run approvata. Scegli il personaggio e premi Pronto.';
+      return;
+    }
+    _runId = id;
+    _lunarIntroShownFor = id;
     world.suspendCoopControls();
     _run = OculumLiteCoop(
       runId: id,
@@ -478,15 +537,18 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   }
 
   Future<bool> _saveCheckpoint() async {
-    final world = _run?.authority;
+    final play = _run;
+    final world = play?.authority;
     if (!_connected || !_master || world == null || _checkpointBusy)
       return false;
     _checkpointBusy = true;
     final generation = _linkGeneration;
     try {
+      final lobby = _lobbyPacket();
+      if (play?.newRunDecision == true) lobby['newRunLobby'] = true;
       await _checkpoint(
         'save',
-        snapshot: {'lobby': _lobbyPacket(), 'world': world.toJson()},
+        snapshot: {'lobby': lobby, 'world': world.toJson()},
       );
       return mounted && generation == _linkGeneration;
     } on Exception catch (error) {
@@ -688,12 +750,25 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     'seed': _seed,
     'difficulty': _difficulty.name,
     'biome': _biome.name,
+    if (_retryRoster.isNotEmpty)
+      'retryRoster': _retryRoster.map((hero) => hero.name).toList(),
+    if (_retriedRun case final id?) 'retriedRun': id,
     'seats': {
       for (final entry in _seats.entries) entry.key: _seatData(entry.value),
     },
   };
 
   Future<bool> _announce() => _send(_lobbyPacket());
+
+  void _setRetryRoster(Object? names) {
+    _retryRoster
+      ..clear()
+      ..addAll(
+        LiteHero.values.where(
+          (hero) => names is List && names.contains(hero.name),
+        ),
+      );
+  }
 
   void _setSeats(Map seats) {
     _seats.clear();
@@ -765,10 +840,14 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                 .firstOrNull ??
             _biome;
         if (_runId != runId) {
+          if (runId.isEmpty && data['retriedRun'] == _runId) {
+            _run?.acceptRetryLobby();
+          }
           _run?.stop();
           _run = null;
         }
         _runId = runId;
+        _setRetryRoster(data['retryRoster']);
         _setSeats(seats);
       });
       _run?.adoptAuthority(epoch);
@@ -777,11 +856,11 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
 
   Future<void> _ready() async {
     final uid = _account;
-    if (uid == null) return;
+    if (uid == null || _loadingProgress) return;
     LiteRestMemory? memory;
     try {
       final store = await OculumLiteSaveStore.open();
-      memory = await store.readRestMemory();
+      memory = await store.readRestMemory(slot: _progressSlot);
     } on Object {
       if (mounted)
         setState(
@@ -866,11 +945,13 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           _seats.values.any((seat) => !seat.ready))
         return;
     }
+    _retriedRun = null;
     _runId = '${_sessionId}_${_random.nextInt(0x7fffffff)}';
     _lunarIntroShownFor = _runId;
     final world = LiteRun(
       seed: _seed,
       explorationRoutes: true,
+      suspendedRoutes: true,
       progressId: _runId,
       difficulty: _difficulty,
       biome: _biome,
@@ -963,7 +1044,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     };
     unawaited(
       Navigator.of(context)
-          .push<void>(
+          .push<bool>(
             MaterialPageRoute(
               builder: (_) => OculumLiteCoopPage(
                 session: play,
@@ -972,9 +1053,62 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
               ),
             ),
           )
-          .then((_) {
-            if (mounted && _master) unawaited(_saveCheckpoint());
+          .then((retry) {
+            if (!mounted || !_master) return;
+            if (retry == true) {
+              unawaited(_returnForRetry(play));
+            } else {
+              unawaited(_saveCheckpoint());
+            }
           }),
+    );
+  }
+
+  Future<void> _returnForRetry(OculumLiteCoop play) async {
+    final world = play.authority;
+    final newRun = play.newRunDecision == true;
+    if (_run != play ||
+        world == null ||
+        (newRun ? !play.retryLobbyReady : play.retryDecision != true)) {
+      return;
+    }
+    if (!newRun) await _saveCheckpoint();
+    if (!mounted || _run != play) return;
+    setState(() {
+      _retriedRun = _runId;
+      _runId = '';
+      _run = null;
+      _setRematchSeats(world);
+      _status = newRun
+          ? play.newRunVoteTied
+                ? 'Lo spareggio ha approvato la nuova run. Scegli il personaggio e premi Pronto.'
+                : 'Nuova run approvata. Scegli il personaggio e premi Pronto.'
+          : play.retryTied
+          ? 'Lo spareggio ha scelto di ritentare. Scegli il personaggio e premi Pronto.'
+          : 'Nuovo tentativo approvato. Scegli il personaggio e premi Pronto.';
+    });
+    play.dispose();
+    await _announce();
+  }
+
+  void _setRematchSeats(LiteRun world) {
+    _retryRoster.addAll([
+      world.hero,
+      ...world.coopFighters.map((member) => member.hero),
+    ]);
+    _seats.updateAll(
+      (_, seat) => _parseSeat({..._seatData(seat), 'ready': false})!,
+    );
+  }
+
+  void _ensureNewRunCheckpoint(OculumLiteCoop play) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_checkpointBusy || now < _nextNewRunCheckpointMs) return;
+    _nextNewRunCheckpointMs = now + 1250;
+    unawaited(
+      _saveCheckpoint().then((saved) {
+        if (saved && mounted && _run == play) play.confirmNewRunCheckpoint();
+      }),
     );
   }
 
@@ -985,8 +1119,15 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final play = _run;
     final run = play?.run;
     if (!mounted || play == null || run == null) return;
-    if (play.host) {
-      final milestone = (run.inputArena, run.stageClear, run.finished);
+    if (play.awaitingNewRunCheckpoint) {
+      _ensureNewRunCheckpoint(play);
+    } else if (play.host) {
+      final milestone = (
+        run.inputArena,
+        run.stageClear,
+        run.finished,
+        run.revivalEyeCharges,
+      );
       if (_checkpointMilestone != milestone) {
         _checkpointMilestone = milestone;
         unawaited(_saveCheckpoint());
@@ -996,6 +1137,19 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final played = play.host ? run.hero : play.localFighter?.hero;
     if (played == null) return;
     final fighter = play.host ? null : play.localFighter;
+    final participantRunId = '${play.runId}:${play.localAccount}';
+    if (_unlockStream != participantRunId) {
+      _unlockStream = participantRunId;
+      _failedClearedFloor = -1;
+      _failedMilestoneFloors = 0;
+      _failedUnlocks.clear();
+      _failedPets.clear();
+      _failedSlimeCredit = 0;
+    }
+    final slot = _coopSlotBindings.putIfAbsent(
+      participantRunId,
+      () => _bindProgressSlot(participantRunId, _progressSlot),
+    );
     final kit = fighter?.supply ?? run.supply;
     final custom = fighter?.customAttributes ?? run.customAttributes;
     final characterId = _grimoireId(played, custom);
@@ -1014,16 +1168,18 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final memory = kit.promised;
     final spent = kit.carriedId;
     if (spent != null && _handledMemoryIds.add('spent-$spent')) {
-      unawaited(_recordRestMemory(spent, null));
+      unawaited(_recordRestMemory(slot, participantRunId, spent, null));
     }
     if (memory != null && _handledMemoryIds.add(memory.id)) {
-      unawaited(_recordRestMemory(memory.id, memory));
+      unawaited(_recordRestMemory(slot, participantRunId, memory.id, memory));
     }
     final heroes = run.unlockedHeroesFor(
       played,
       guestAccount: play.host ? null : play.localAccount,
     );
-    final pets = run.discoveredPets;
+    final pets = run.discoveredPetsFor(
+      guestAccount: play.host ? null : play.localAccount,
+    );
     final pendingSlime =
         _progress.slimeKills < 10 &&
         run.slimeKills > (_progress.slimeCounters[run.slimeCreditId] ?? 0) &&
@@ -1050,6 +1206,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     _savingUnlocks = true;
     unawaited(
       _saveRunUnlocks(
+        slot,
+        participantRunId,
         cleared,
         heroes,
         pets,
@@ -1065,13 +1223,28 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     );
   }
 
-  Future<void> _recordRestMemory(String id, LiteRestMemory? memory) async {
+  Future<void> _recordRestMemory(
+    Future<int?> slot,
+    String participantRunId,
+    String id,
+    LiteRestMemory? memory,
+  ) async {
     try {
+      final index = await slot;
+      if (index == null) return;
       final store = await OculumLiteSaveStore.open();
       if (memory == null) {
-        await store.spendRestMemory(id);
+        await store.spendRestMemory(
+          id,
+          slot: index,
+          participantRunId: participantRunId,
+        );
       } else {
-        await store.saveRestMemory(memory);
+        await store.saveRestMemory(
+          memory,
+          slot: index,
+          participantRunId: participantRunId,
+        );
       }
     } on Object {
       if (mounted)
@@ -1080,6 +1253,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   }
 
   Future<void> _saveRunUnlocks(
+    Future<int?> slot,
+    String participantRunId,
     int cleared,
     Set<LiteHero> heroes,
     Set<LiteCompanion> pets,
@@ -1093,8 +1268,10 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     List<LiteGrimoireAction?>? slots,
   ) async {
     try {
+      final index = await slot;
+      if (index == null) return;
       final store = await OculumLiteSaveStore.open();
-      final current = await store.readProgressWithSlots();
+      final current = await store.readSlotProgress(index);
       final progress = current
           .record(
             cleared,
@@ -1109,8 +1286,32 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
             hero: hero,
             slots: slots,
           );
-      await store.writeProgress(progress);
-      if (mounted) setState(() => _progress = progress);
+      await store.recordSlotRunReceipt(
+        index,
+        participantRunId,
+        const OculumLiteProgress().record(
+          cleared,
+          heroes,
+          pets: pets,
+          slimeCounters: {slimeId: slimeKills},
+          milestones: {difficulty: milestoneFloors},
+        ),
+        participantRunId: participantRunId,
+      );
+      await store.writeSlotProgress(
+        index,
+        progress,
+        participantRunId: participantRunId,
+      );
+      if (mounted && _progressSlot == index) {
+        final rewards = liteNewUnlocks(
+          current,
+          progress,
+          (hero) => liteHeroLabels[hero]!,
+        );
+        setState(() => _progress = progress);
+        showLiteUnlocks(context, rewards);
+      }
     } on Object {
       _failedClearedFloor = max(_failedClearedFloor, cleared);
       _failedMilestoneFloors = max(_failedMilestoneFloors, milestoneFloors);
@@ -1158,6 +1359,33 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
             padding: const EdgeInsets.all(20),
             children: [
               if (!_connected) ...[
+                DropdownButtonFormField<int>(
+                  initialValue: _progressSlot,
+                  decoration: const InputDecoration(
+                    labelText: 'Salvataggio per gli sblocchi',
+                  ),
+                  items: [
+                    for (
+                      var index = 0;
+                      index < oculumLiteSaveSlotCount;
+                      index++
+                    )
+                      DropdownMenuItem(
+                        value: index,
+                        child: Text('Salvataggio ${index + 1}'),
+                      ),
+                  ],
+                  onChanged: _busy || _room != null
+                      ? null
+                      : (index) {
+                          if (index == null || index == _progressSlot) return;
+                          setState(() {
+                            _progressSlot = index;
+                            _loadingProgress = true;
+                          });
+                          unawaited(_loadProgress(index));
+                        },
+                ),
                 TextField(
                   controller: _code,
                   decoration: const InputDecoration(labelText: 'Codice stanza'),
@@ -1197,17 +1425,23 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                   spacing: 12,
                   children: [
                     FilledButton(
-                      onPressed: _busy ? null : () => _open(host: true),
+                      onPressed: _busy || _loadingProgress
+                          ? null
+                          : () => _open(host: true),
                       child: const Text('Ospita'),
                     ),
                     OutlinedButton(
-                      onPressed: _busy ? null : () => _open(host: false),
+                      onPressed: _busy || _loadingProgress
+                          ? null
+                          : () => _open(host: false),
                       child: const Text('Entra'),
                     ),
                   ],
                 ),
               ] else ...[
-                Text('${_seats.length}/${LiteRun.maxCoopPlayers} combattenti'),
+                Text(
+                  'Salvataggio ${_progressSlot + 1} · ${_seats.length}/${LiteRun.maxCoopPlayers} combattenti',
+                ),
                 for (final row in _pending)
                   ListTile(
                     title: Text('${row['display_name']} chiede di entrare'),
@@ -1275,11 +1509,14 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                       onChanged: (value) => setState(() => _observer = value),
                     ),
                   DropdownButtonFormField<LiteHero>(
+                    key: ValueKey(('hero', _progressSlot, _hero)),
                     initialValue: _hero,
                     decoration: const InputDecoration(labelText: 'Personaggio'),
                     items: [
                       for (final hero in LiteHero.values.where(
-                        _progress.canPlay,
+                        (hero) =>
+                            _progress.canPlay(hero) ||
+                            _retryRoster.contains(hero),
                       ))
                         DropdownMenuItem(
                           value: hero,
@@ -1297,6 +1534,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                     )
                   else
                     DropdownButtonFormField<LiteWeapon>(
+                      key: ValueKey(('weapon', _progressSlot, _weapon)),
                       initialValue: _weapon,
                       decoration: const InputDecoration(
                         labelText: 'Arma iniziale',

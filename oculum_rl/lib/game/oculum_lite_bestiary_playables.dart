@@ -2,9 +2,16 @@ part of 'oculum_lite_run.dart';
 
 extension LiteBestiaryHero on LiteHero {
   bool get bodyOnly =>
-      this == LiteHero.moscaCampana || this == LiteHero.armadilloCorazzato;
+      this == LiteHero.moscaCampana ||
+      this == LiteHero.armadilloCorazzato ||
+      this == LiteHero.solrel ||
+      this == LiteHero.pustryth;
 
-  double get bodyAttackRecovery => this == LiteHero.moscaCampana ? .49 : .59;
+  double get bodyAttackRecovery => switch (this) {
+    LiteHero.moscaCampana => .49,
+    LiteHero.solrel => .64,
+    _ => .59,
+  };
 }
 
 extension LiteBestiaryCreature on LiteEnemyKind {
@@ -12,7 +19,7 @@ extension LiteBestiaryCreature on LiteEnemyKind {
   bool get armoredArmadillo => this == LiteEnemyKind.armadilloCorazzato;
 }
 
-enum LiteBestiaryCue { bell, roll }
+enum LiteBestiaryCue { bell, roll, gold, miasma }
 
 extension _LiteBestiaryCombat on LiteRun {
   void _bestiaryCue(
@@ -43,9 +50,27 @@ extension _LiteBestiaryCombat on LiteRun {
     int level,
     LiteCoopFighter? fighter,
   ) {
+    if (character == LiteHero.solrel) {
+      _solrelHeroAttack(from, direction, fighter, ordinary: true);
+      return;
+    }
     final owner = fighter?.id;
     final extraDamage = _attributeDamage(fighter);
     final reachScale = attributeAttackReach(fighter);
+    if (character == LiteHero.pustryth) {
+      _melee(
+        from,
+        direction,
+        LiteWeapon.armamentoNaturale,
+        13 + level * 1.8 + extraDamage,
+        reach: 2.45 * reachScale,
+        minDot: .54,
+        push: .65,
+        ownerCanHeal: owner == null,
+        sourceCloneId: owner,
+      );
+      return;
+    }
     if (character == LiteHero.moscaCampana) {
       _bestiaryRing(
         from,
@@ -80,6 +105,17 @@ extension _LiteBestiaryCombat on LiteRun {
   }) {
     final rank = LiteRun.openGradeFor(fighter?.level ?? level);
     final owner = fighter?.id;
+    if (character == LiteHero.pustryth) {
+      _putridWeb(
+        from,
+        direction,
+        reach: open ? 6.8 + rank * .25 : 4.8,
+        damage: (13 + rank * 3.0) * (open ? LiteRun.openPower : 1),
+        open: open,
+        owner: owner,
+      );
+      return;
+    }
     if (character == LiteHero.moscaCampana) {
       final reach = open ? 5.80 + rank * .36 : 4.1;
       final power = (12 + rank * 3.0) * (open ? LiteRun.openPower : 1);
@@ -135,6 +171,7 @@ extension _LiteBestiaryCombat on LiteRun {
     double stun,
     int? owner, {
     required double minDot,
+    bool fromCompanion = false,
   }) {
     _encounterNoise(source, reach + 3.5);
     _bestiaryCue(
@@ -160,7 +197,7 @@ extension _LiteBestiaryCombat on LiteRun {
       _hitEnemy(
         foe,
         damage,
-        ownerCanHeal: owner == null,
+        ownerCanHeal: owner == null && !fromCompanion,
         sourceCloneId: owner,
         impactFrom: source,
       );

@@ -151,7 +151,7 @@ class _LiteAttributeGrowth {
       LiteHero.pysciwarden ||
       LiteHero.lusierTre ||
       LiteHero.funerys ||
-      LiteHero.moscaCampana => LiteAttribute.oculum,
+      LiteHero.moscaCampana || LiteHero.solrel || LiteHero.pustryth => LiteAttribute.oculum,
     };
     final secondaries = [
       for (var offset = 1; offset < LiteAttribute.values.length; offset++)
@@ -229,7 +229,8 @@ extension LiteRunAttributes on LiteRun {
   }
 
   double attributeAttackSpeed([LiteCoopFighter? fighter]) =>
-      1 + min(.12, _attributeGain(LiteAttribute.materia, fighter) * .004);
+      (1 + min(.12, _attributeGain(LiteAttribute.materia, fighter) * .004)) *
+      _treasureAttackScale(fighter);
 
   double attributeAttackReach([LiteCoopFighter? fighter]) =>
       1 + min(.12, _attributeGain(LiteAttribute.volonta, fighter) * .004);

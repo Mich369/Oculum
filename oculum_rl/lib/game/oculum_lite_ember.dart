@@ -16,7 +16,12 @@ extension LiteEmberSentinel on LiteRun {
       return;
     final kit = fighter?.supply ?? supply;
     kit.emberCooldown = max(0, kit.emberCooldown - elapsed);
-    if (kit.emberCooldown > 0) return;
+    if (kit.emberCooldown > 0 ||
+        _hasRoutedFloor &&
+            !bossRushActive &&
+            (_assassinVeiled || _waitingForOwnerAlert(fighter))) {
+      return;
+    }
     final at = emberPosition(fighter);
     final target = _nearestEnemy(at);
     if (target == null ||

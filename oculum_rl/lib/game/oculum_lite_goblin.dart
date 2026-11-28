@@ -1,9 +1,15 @@
 part of 'oculum_lite_run.dart';
 
 class LiteGroundShot {
-  LiteGroundShot(this.position, this.sticky, this.fromEnemy, this.remaining);
+  LiteGroundShot(
+    this.position,
+    this.sticky,
+    this.fromEnemy,
+    this.remaining, {
+    this.miasma = false,
+  });
   final Point<double> position;
-  final bool sticky, fromEnemy;
+  final bool sticky, fromEnemy, miasma;
   double remaining;
   List<Object> get frame => [
     position.x,
@@ -11,14 +17,16 @@ class LiteGroundShot {
     sticky,
     fromEnemy,
     remaining,
+    if (miasma) true,
   ];
   static LiteGroundShot? read(Object? data) {
-    if (data is! List || data.length != 5) return null;
+    if (data is! List || (data.length != 5 && data.length != 6)) return null;
     return LiteGroundShot(
       Point(_num(data[0]), _num(data[1])),
       data[2] == true,
       data[3] == true,
       _num(data[4]).clamp(0.0, 6.0),
+      miasma: data.length == 6 && data[5] == true,
     );
   }
 }
@@ -39,7 +47,7 @@ extension LiteGoblinCombat on LiteRun {
     if (!stageClear ||
         !goblinCampEntrance ||
         hostDown ||
-        LiteRun._distanceSquared(position, LiteRun.secretCache) > 1.15 * 1.15)
+        LiteRun._distanceSquared(position, secretCachePosition) > 1.15 * 1.15)
       return;
     achievements.add('campo-goblin:$stage');
     _clearArenaActions();
@@ -55,6 +63,9 @@ extension LiteGoblinCombat on LiteRun {
         LiteObstacle(20.5, 15, 2.4, 2.0, breakable: true, hp: 35),
         LiteObstacle(25.5, 8.9, 2.0, 3.8),
       ]);
+    _goblinWave = 0;
+    stageClear = false;
+    _nextGoblinWave();
     position = LiteRun._spawn;
     for (var i = 0; i < coopFighters.length; i++) {
       coopFighters[i].position = _coopSpawn(i);
@@ -63,9 +74,6 @@ extension LiteGoblinCombat on LiteRun {
     for (final clone in clones) {
       clone.position = LiteRun._spawn + const Point(0, 1.7);
     }
-    _goblinWave = 0;
-    stageClear = false;
-    _nextGoblinWave();
     _registerOpenRoom();
   }
 
@@ -207,6 +215,7 @@ extension LiteGoblinCombat on LiteRun {
         hostDown &&
         LiteRun._distanceSquared(origin, position) <= 100) {
       hp = maxHp * .5;
+      _clearCoopDownState(0);
       _hitProtectionRemaining = .95;
       raised = true;
     }
@@ -219,7 +228,10 @@ extension LiteGoblinCombat on LiteRun {
       ally
         ..hp = ally.maxHp * .5
         ..downRemaining = 0;
-      if (ally is LiteCoopFighter) ally._protection = .95;
+      if (ally is LiteCoopFighter) {
+        _clearCoopDownState(ally.id);
+        ally._protection = .95;
+      }
       raised = true;
     }
     if (!raised) return false;

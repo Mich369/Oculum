@@ -59,8 +59,10 @@ enum _OpenGlyph {
   LiteHero.fabbro => (const Color(0xffb5d8ff), _OpenGlyph.portal, 12),
   LiteHero.gablyn => (const Color(0xffe7b17b), _OpenGlyph.fissure, 5),
   LiteHero.funerys => (const Color(0xffdbb5e8), _OpenGlyph.feather, 8),
+  LiteHero.solrel => (const Color(0xffffcf84), _OpenGlyph.ring, 9),
   LiteHero.moscaCampana => (const Color(0xffffcf84), _OpenGlyph.ring, 7),
   LiteHero.armadilloCorazzato => (const Color(0xffdda477), _OpenGlyph.ward, 5),
+  LiteHero.pustryth => (const Color(0xffcdd393), _OpenGlyph.claw, 8),
   LiteHero.scostubanditoErrato || LiteHero.scostubanditoVeteranoErrato => (
     const Color(0xffb78ed9),
     _OpenGlyph.claw,
@@ -108,8 +110,10 @@ void _paintOpenCutscene(
   final mobile = size.width < 580;
   final coop = arena.run.playerCount > 1;
   final reduceMotion = arena.reduceOpenMotion;
+  final holdsPose = !coop && !scene.hostile;
   final progress = scene.progress(lead: arena.openSceneLead);
-  final fade = _inkEase(progress / .16) * _inkEase((1 - progress) / .24);
+  final fadeIn = _inkEase(progress / .16);
+  final fade = holdsPose ? fadeIn : fadeIn * _inkEase((1 - progress) / .24);
   if (fade < .002) return;
   final (ink, glyph, strokes) = _openInk(scene.hero);
   final hue = scene.hostile
@@ -144,7 +148,7 @@ void _paintOpenCutscene(
     size.shortestSide * (coop ? .095 : .24),
     coop ? 66.0 : 164.0,
   );
-  final energy = reduceMotion ? .46 : progress;
+  final energy = reduceMotion ? (holdsPose ? .78 : .46) : progress;
   if (!coop) {
     final wedge = Path()
       ..moveTo(0, size.height * .35)
@@ -257,7 +261,7 @@ void _paintOpenCutscene(
   final y = coop ? panel.dy - (mobile ? 41.0 : 50.0) : size.height * .50;
   final smallText = TextPainter(
     text: TextSpan(
-      text: 'OPEN',
+      text: holdsPose ? 'OPEN · TEMPO FERMO' : 'OPEN',
       style: TextStyle(
         color: hue.withValues(alpha: fade),
         fontSize: mobile ? 9 : 11,
@@ -299,6 +303,21 @@ void _paintOpenCutscene(
       ..strokeWidth = 1.5
       ..color = hue.withValues(alpha: fade * .87),
   );
+  if (holdsPose) {
+    final hint = TextPainter(
+      text: TextSpan(
+        text: 'Muoviti o scatta per riprendere',
+        style: TextStyle(
+          color: const Color(0xffe2d1c7).withValues(alpha: fade),
+          fontSize: mobile ? 11 : 13,
+          fontFamily: 'Poppins',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxTitle);
+    hint.paint(canvas, rule + const Offset(0, 10));
+    hint.dispose();
+  }
   smallText.dispose();
   title.dispose();
 }

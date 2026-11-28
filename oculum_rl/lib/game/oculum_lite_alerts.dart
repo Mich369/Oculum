@@ -8,6 +8,7 @@ class LiteAlertCall {
     this.hero,
     this.fiveFlames = false,
     this.viewerId,
+    this.source,
   });
 
   final int sequence;
@@ -16,6 +17,7 @@ class LiteAlertCall {
   final LiteHero? hero;
   final bool fiveFlames;
   final int? viewerId;
+  final Point<double>? source;
 
   List<Object?> get _frame => [
     sequence,
@@ -24,10 +26,14 @@ class LiteAlertCall {
     hero?.name,
     fiveFlames,
     viewerId,
+    if (source case final position?) _savePoint(position),
   ];
 
   static LiteAlertCall? _read(Object? raw, double now) {
-    if (raw is! List || raw.length != 6 || raw[0] is! int || raw[1] is! num) {
+    if (raw is! List ||
+        (raw.length != 6 && raw.length != 7) ||
+        raw[0] is! int ||
+        raw[1] is! num) {
       return null;
     }
     final at = _num(raw[1]);
@@ -48,6 +54,7 @@ class LiteAlertCall {
       hero: hero,
       fiveFlames: raw[4] == true,
       viewerId: raw[5] is int ? raw[5] as int : null,
+      source: raw.length == 7 ? _point(raw[6]) : null,
     );
   }
 }
@@ -73,6 +80,7 @@ class _LiteAlertSignals {
         hero: hero ?? enemy?.mirror?.hero,
         viewerId: viewerId,
         fiveFlames: enemy?.fiveFlames ?? false,
+        source: enemy?.position,
       ),
     );
   }

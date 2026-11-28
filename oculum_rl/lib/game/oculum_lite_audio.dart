@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/oculum_save_profile.dart';
@@ -94,7 +94,6 @@ class OculumLiteAudio {
   _AlertAudioPriority? _alertPriority;
   final _soundtrack = LiteAdaptiveSoundtrack();
   (int, String)? _audioArena;
-  Future<Set<String>>? _bundledAssets;
   String? _wantedTrack;
   String? _loadedTrack;
   bool _closed = false;
@@ -139,7 +138,7 @@ class OculumLiteAudio {
     final cue = playing && run != null ? _soundtrack.cue(run) : null;
     if (cue?.banditIntro == true) {
       _playAlertClip(
-        () async => 'boss-gran-scostumato.mp3',
+        () async => LiteBanditVoice.bossGranScostumato.asset,
         _AlertAudioPriority.boss,
       );
     }
@@ -314,8 +313,8 @@ class OculumLiteAudio {
       }
       final kind = impact.enemyKind;
       final file = switch (kind) {
-        LiteEnemyKind.scostubandito => 'avvistamento-scostubandito',
-        LiteEnemyKind.granScostumato => 'avvistamento-gran-scostumato',
+        LiteEnemyKind.scostubandito => LiteBanditVoice.scostubandito.asset,
+        LiteEnemyKind.granScostumato => LiteBanditVoice.granScostumato.asset,
         _ => null,
       };
       if (kind == null ||
@@ -324,7 +323,7 @@ class OculumLiteAudio {
         continue;
       }
       _lastSpotting[kind] = impact.time;
-      _playAlertClip(() async => '$file.mp3', _AlertAudioPriority.spotting);
+      _playAlertClip(() async => file, _AlertAudioPriority.spotting);
     }
   }
 
@@ -352,14 +351,24 @@ class OculumLiteAudio {
       (_alertPreparing || _alertVoice?.state == PlayerState.playing);
 
   void playAlert(LiteAlertDialogue line) => _playAlertClip(
-    () async => '${await _alertAsset(line)}.wav',
+    () async => line.voice?.asset ?? '${line.sound.asset}.wav',
     _AlertAudioPriority.dialogue,
   );
 
+  void playSpatialAlert(LiteAlertDialogue line, double gain, double pan) =>
+      _playAlertClip(
+        () async => line.voice?.asset ?? '${line.sound.asset}.wav',
+        _AlertAudioPriority.dialogue,
+        gain: gain,
+        pan: pan,
+      );
+
   void _playAlertClip(
     Future<String> Function() resolveAsset,
-    _AlertAudioPriority priority,
-  ) {
+    _AlertAudioPriority priority, {
+    double gain = 1,
+    double pan = 0,
+  }) {
     if (_closed ||
         muted ||
         effectsVolume == 0 ||
@@ -378,9 +387,11 @@ class OculumLiteAudio {
           final player = _alertVoice ??= AudioPlayer();
           await player.stop();
           if (!_acceptAlert(request)) return;
+          await _try(() => player.setBalance(pan));
+          if (!_acceptAlert(request)) return;
           await player.play(
             AssetSource('$_prefix$asset'),
-            volume: effectsVolume * .86,
+            volume: effectsVolume * .86 * gain,
           );
         });
       } finally {
@@ -391,21 +402,6 @@ class OculumLiteAudio {
 
   bool _acceptAlert(int request) =>
       !_closed && !muted && effectsVolume > 0 && request == _alertRequest;
-
-  Future<String> _alertAsset(LiteAlertDialogue line) async {
-    final key = line.spokenKey;
-    if (key == null) return line.sound.asset;
-    final voice = 'alert-lines/$key';
-    try {
-      final assets = await (_bundledAssets ??=
-          AssetManifest.loadFromAssetBundle(rootBundle)
-              .then((manifest) => manifest.listAssets().toSet()));
-      if (assets.contains('assets/$_prefix$voice.wav')) return voice;
-    } catch (_) {
-      // A build without the offline speech bank still has every sound motif.
-    }
-    return line.sound.asset;
-  }
 
   void stopAlert() {
     if (_alertPriority == _AlertAudioPriority.dialogue) _stopAlertChannel();

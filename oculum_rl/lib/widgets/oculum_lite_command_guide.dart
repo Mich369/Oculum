@@ -76,7 +76,7 @@ class OculumLiteCommandGuide extends StatelessWidget {
       if (!cooperative) ('4 / Rotellina', 'Cambia arma'),
       if (!cooperative) ('Esc', 'Pausa e impostazioni'),
       ('V', hero.talentName),
-      if (hero == LiteHero.assassino) ('C', 'Scatola'),
+      if (hero == LiteHero.assassino) ('C', 'Cespuglio mimetico'),
       if (hero == LiteHero.scostubandito) ('B', 'Bomba'),
       if (hero == LiteHero.lusierTre) ('B', 'Scorta solare'),
       if (hero == LiteHero.scostubandito)

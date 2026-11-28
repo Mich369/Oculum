@@ -194,15 +194,22 @@ extension LiteThirdAct on LiteRun {
     _combatImpacts.clear();
     _powerOffers.clear();
     _hitProtectionRemaining = _attackCooldown = 0;
-    position = LiteRun._spawn;
+    _prepareRoutedFloor();
+    position = _floorSpawn;
     stride._reset();
-    if (hostDown) hp = maxHp * .30;
+    if (hostDown && !isSpectating() && !_revivalTokenPending()) {
+      hp = maxHp * .30;
+      _downedCoopDeadlines.remove(0);
+    }
     for (var i = 0; i < coopFighters.length; i++) {
       final fighter = coopFighters[i];
       fighter.position = _coopSpawn(i);
       fighter.stride._reset();
       fighter.restUsed = false;
-      if (fighter.hp <= 0) fighter.hp = fighter.maxHp * .30;
+      if (fighter.hp <= 0 && !isSpectating(fighter) && !_revivalTokenPending(fighter)) {
+        fighter.hp = fighter.maxHp * .30;
+        _downedCoopDeadlines.remove(fighter.id);
+      }
     }
     _dismissRoomWolves();
     clones.removeWhere((clone) => clone.expiresAfter != null);
@@ -214,22 +221,22 @@ extension LiteThirdAct on LiteRun {
     final offset = (thirdRoom - 1) % 4 * .84;
     obstacles.addAll(switch (room.region) {
       LiteThirdRegion.oblio => [
-        LiteObstacle(10, 5 + offset, 2.1, 1.7),
-        LiteObstacle(14.8, 13.4, 2.6, 1.8, breakable: true),
-        LiteObstacle(21, 3.1 + offset, 1.8, 2.1),
-        LiteObstacle(23.3, 15.3, 2.3, 1.45, breakable: true),
+        _bossHallCover(10, 5 + offset, 2.1, 1.7),
+        _bossHallCover(14.8, 13.4, 2.6, 1.8, breakable: true),
+        _bossHallCover(21, 3.1 + offset, 1.8, 2.1),
+        _bossHallCover(23.3, 15.3, 2.3, 1.45, breakable: true),
       ],
       LiteThirdRegion.sommerso => [
-        LiteObstacle(9, 3.5, 3.6, 2.6, breakable: true),
-        LiteObstacle(14.1 + offset, 10.1, 2.4, 2.2),
-        LiteObstacle(19, 16.3, 3.4, 2.2, breakable: true),
-        LiteObstacle(24, 6.1 - offset, 2.4, 2.4),
+        _bossHallCover(9, 3.5, 3.6, 2.6, breakable: true),
+        _bossHallCover(14.1 + offset, 10.1, 2.4, 2.2),
+        _bossHallCover(19, 16.3, 3.4, 2.2, breakable: true),
+        _bossHallCover(24, 6.1 - offset, 2.4, 2.4),
       ],
       LiteThirdRegion.nuvole => [
-        LiteObstacle(10.6, 2.4, 1.6, 4.8),
-        LiteObstacle(15.8, 15.5 - offset, 2.4, 2.4, breakable: true),
-        LiteObstacle(21.5, 5.5 + offset, 1.65, 3.4, breakable: true),
-        LiteObstacle(26, 16.6, 2.2, 2.0),
+        _bossHallCover(10.6, 2.4, 1.6, 4.8),
+        _bossHallCover(15.8, 15.5 - offset, 2.4, 2.4, breakable: true),
+        _bossHallCover(21.5, 5.5 + offset, 1.65, 3.4, breakable: true),
+        _bossHallCover(26, 16.6, 2.2, 2.0),
       ],
     });
     _openFloorMap();
@@ -256,7 +263,7 @@ extension LiteThirdAct on LiteRun {
       final y = kind.boss ? 11.0 : 4.4 + i * 4.25;
       final enemy = _spawnEnemy(
         kind,
-        i == championIndex ? chamberCenter : Point(x, y),
+        i == championIndex ? chamberCenter : _bossHallPoint(Point(x, y)),
       );
       enemy.cooldown += i * .17;
       if (i == championIndex && kind != LiteEnemyKind.aerovyr)
@@ -573,7 +580,9 @@ extension LiteThirdAct on LiteRun {
     return stage >= 2 && stage < lastStage && (stage - 2) % 3 == 0;
   }
 
-  Point<double> get powerWellPosition => const Point(5.7, 10.5);
+  Point<double> get powerWellPosition => _hasRoutedFloor
+      ? const Point(17.1, 29.9)
+      : const Point(5.7, 10.5);
   bool get powerWellClaimed => _claimedWell == inputArena;
   bool get canClaimPowerWell => hasPowerWell && stageClear && !powerWellClaimed;
   bool powerWellAt(Point<double> at) =>

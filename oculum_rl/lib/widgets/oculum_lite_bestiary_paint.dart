@@ -11,6 +11,7 @@ void _paintBestiaryBody(
   required bool dashing,
   required bool striking,
   bool quiet = false,
+  bool watching = false,
 }) {
   final speed = stride?.speed ?? 0;
   final travel = (stride?.distance ?? 0) + speed * lead;
@@ -30,7 +31,8 @@ void _paintBestiaryBody(
       : 1 + (strideB ? 1 : 0);
   final size = kind.bellFly ? 2.30 : 2.55;
   final rise = !fallen && kind.bellFly
-      ? (.15 + .031 * math.sin(time * 10))
+      ? .15 + .031 * math.sin(time * 10) +
+            (watching ? .085 * (1 + math.sin(time * 4.4)) : 0)
       : 0.0;
   const side = 256.0;
   final region = Rect.fromLTWH(
@@ -46,6 +48,9 @@ void _paintBestiaryBody(
     size,
   );
   canvas.save();
+  if (watching && kind.armoredArmadillo && speed < .08) {
+    canvas.rotate(.024 * math.sin(time * 4.4));
+  }
   if (rolled && !fallen) {
     final center = -size * .242;
     canvas.translate(0, center);
@@ -67,6 +72,14 @@ void _paintBestiaryCue(Canvas canvas, LiteCombatImpact impact, double age) {
   final facing = _offset(impact.end ?? impact.position) - at;
   final t = age / .50;
   final fade = 1 - t;
+  if (impact.life == LiteBestiaryCue.gold.index + 1) {
+    _paintSolrelSeal(canvas, at, t);
+    return;
+  }
+  if (impact.life == LiteBestiaryCue.miasma.index + 1) {
+    _paintMiasmaCast(canvas, at, facing, t);
+    return;
+  }
   if (impact.life == 1) {
     final cone = facing.distance.clamp(.15, math.pi);
     final direction = facing.direction;
@@ -212,4 +225,111 @@ void _paintCostruttoMinore(
   );
   const destination = Rect.fromLTWH(-size / 2, -size * 235 / cell, size, size);
   canvas.drawImageRect(atlas, source, destination, _monsterSampler);
+}
+
+void _paintSolrel(
+  Canvas canvas,
+  ui.Image atlas,
+  LiteStride? stride,
+  double time,
+  double lead, {
+  required bool fallen,
+  required bool dashing,
+  required bool winding,
+  required double release,
+  double hurt = 0,
+}) {
+  const slowWings = [2, 0, 3, 0];
+  const fastWings = [4, 5, 4, 3];
+  final speed = stride?.speed ?? 0;
+  final travel = (stride?.distance ?? 0) + speed * lead;
+  final running = speed >= 2.6 && stride?.walking != true;
+  final phase = (travel * (running ? 4.8 : 3.1)).floor() % 4;
+  final index = switch ((fallen, dashing, winding, release - lead)) {
+    (true, _, _, _) => 11,
+    (_, _, _, > 0) => 9,
+    (_, _, true, _) => 8,
+    (_, true, _, _) => 6 + (phase ~/ 2),
+    _ when hurt > lead => 10,
+    _ when speed < .08 => (time * 2.4).floor() % 2,
+    _ => (running ? fastWings : slowWings)[phase],
+  };
+  final rise = fallen ? 0.0 : .14 + math.sin(time * 4.3) * .035;
+  const size = 2.75;
+  const cell = 256.0;
+  canvas.drawImageRect(
+    atlas,
+    Rect.fromLTWH(
+      (index % 4) * cell,
+      (index ~/ 4) * cell,
+      cell,
+      cell,
+    ),
+    Rect.fromLTWH(-size / 2, -size * 220 / cell - rise, size, size),
+    _monsterSampler,
+  );
+}
+
+void _paintSolrelDisc(
+  Canvas canvas,
+  Offset at,
+  Offset heading,
+  double age,
+) {
+  final left = Offset(-heading.dy, heading.dx);
+  final rim = Path()
+    ..moveTo((at - heading * .34).dx, (at - heading * .34).dy)
+    ..quadraticBezierTo(
+      (at + left * .26).dx, (at + left * .26).dy,
+      (at + heading * .23).dx, (at + heading * .23).dy,
+    )
+    ..quadraticBezierTo(
+      (at - left * .23).dx, (at - left * .23).dy,
+      (at - heading * .34).dx, (at - heading * .34).dy,
+    )
+    ..close();
+  canvas.drawPath(rim, Paint()..color = const Color(0xff37211d));
+  canvas.drawPath(
+    rim,
+    Paint()
+      ..color = const Color(0xffe69b55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .055,
+  );
+  _oval(canvas, at, .090, .073, const Color(0xffffe5a1));
+  for (var i = 0; i < 3; i++) {
+    final start = at - heading * (.36 + i * .12) + left * ((i - 1) * .064);
+    final lift = math.sin(age * 13 + i * 1.19) * .037;
+    _lines(
+      canvas,
+      [start, start - heading * (.22 - i * .022) + left * lift],
+      const Color(0xffb76c3c).withValues(alpha: .88 - i * .20),
+      .029 - i * .004,
+    );
+  }
+}
+
+void _paintSolrelSeal(Canvas canvas, Offset at, double age) {
+  final fade = 1 - age;
+  final ring = Rect.fromCircle(center: at, radius: .41 + age * .77);
+  final brush = Paint()..style = PaintingStyle.stroke;
+  for (var i = 0; i < 9; i++) {
+    final angle = i * 2 * math.pi / 9 + age * .27;
+    brush
+      ..strokeWidth = .11 * fade + .024
+      ..color = const Color(0xff3d2720).withValues(alpha: fade * .84);
+    canvas.drawArc(ring, angle, .55, false, brush);
+    brush
+      ..strokeWidth = .045 * fade + .012
+      ..color = const Color(0xffffca70).withValues(alpha: fade);
+    canvas.drawArc(ring, angle + .05, .44, false, brush);
+    final outward = Offset(math.cos(angle), math.sin(angle));
+    final dot = at + outward * (ring.width / 2 + age * .24);
+    _lines(
+      canvas,
+      [dot, dot + outward * (.15 + (i % 2) * .10)],
+      const Color(0xffffe2a5).withValues(alpha: fade * .90),
+      .035,
+    );
+  }
 }

@@ -34,11 +34,11 @@ void main() {
       MaterialApp(home: OculumLiteCoopPage(session: session)),
     );
     await tester.pump(const Duration(milliseconds: 24));
-    expect(find.text('C · Nasconditi nella scatola'), findsOneWidget);
+    expect(find.text('C · Mimetizzati nel cespuglio'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pump(const Duration(milliseconds: 24));
     expect(run.assassinBoxActive, isTrue);
-    final exit = find.text('C · Esci dalla scatola');
+    final exit = find.text('C · Esci dal cespuglio');
     await tester.ensureVisible(exit);
     await tester.tap(exit);
     await tester.pump();

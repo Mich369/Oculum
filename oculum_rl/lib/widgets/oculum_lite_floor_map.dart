@@ -58,12 +58,7 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
                             widget.run.height /
                             box.maxHeight,
                       );
-                      if (!widget.run.floorRooms.any(
-                        (room) =>
-                            widget.run.hasMapped(room.sector) &&
-                            room.contains(at),
-                      ))
-                        return;
+                      if (!_mappedWalkable(widget.run, at)) return;
                       refresh(() {
                         if (widget.onMark != null) {
                           widget.run.markMapPoint(at);
@@ -137,6 +132,22 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
   );
 }
 
+bool _mappedWalkable(LiteRun run, math.Point<double> point) {
+  if (run.usesSuspendedFloor) {
+    return run.suspendedPlatforms.any(
+      (deck) =>
+          run.hasMapped(deck.sector) &&
+          point.x >= deck.left &&
+          point.x <= deck.right &&
+          point.y >= deck.top &&
+          point.y <= deck.bottom,
+    );
+  }
+  return run.floorRooms.any(
+    (room) => run.hasMapped(room.sector) && room.contains(point),
+  );
+}
+
 class _FloorMapPaint extends CustomPainter {
   _FloorMapPaint(
     this.run,
@@ -149,6 +160,109 @@ class _FloorMapPaint extends CustomPainter {
   final String? followedAccount;
   final math.Point<double>? pin;
   final bool labels;
+  (List<LiteFloorPlatform>, double, double, int)? _coastKey;
+  Path? _coast;
+
+  void _paintSuspendedMap(Canvas canvas, double dx, double dy) {
+    final plates = run.suspendedPlatforms;
+    var discovered = 0;
+    for (final sector in LiteMapSector.values) {
+      if (run.hasMapped(sector)) discovered |= 1 << sector.index;
+    }
+    final key = (plates, dx, dy, discovered);
+    final rebuildCoast = _coastKey != key;
+    if (rebuildCoast) {
+      _coastKey = key;
+      _coast = null;
+    }
+    final labelsFor = labels ? <LiteMapSector, Rect>{} : null;
+    for (final plate in plates) {
+      if (!run.hasMapped(plate.sector)) continue;
+      final rect = Rect.fromLTRB(
+        plate.left * dx,
+        plate.top * dy,
+        plate.right * dx,
+        plate.bottom * dy,
+      );
+      if (rebuildCoast) {
+        final border = Path()..addRect(rect);
+        final priorCoast = _coast;
+        _coast = priorCoast == null
+            ? border
+            : Path.combine(PathOperation.union, priorCoast, border);
+      }
+      final tone = plate.bridge
+          ? const Color(0xff745e55)
+          : switch (plate.sector) {
+              LiteMapSector.ingresso => const Color(0xff5a465d),
+              LiteMapSector.fianco => const Color(0xff4d5557),
+              LiteMapSector.cuore => const Color(0xff594d54),
+              LiteMapSector.retro => const Color(0xff485164),
+              LiteMapSector.uscita => const Color(0xff624c60),
+              LiteMapSector.tesoro => const Color(0xff614b41),
+              LiteMapSector.parkour => const Color(0xff435468),
+              LiteMapSector.deviazione => const Color(0xff6b514c),
+              LiteMapSector.varco => const Color(0xff504264),
+              LiteMapSector.galleria => const Color(0xff53605b),
+            };
+      canvas.drawRect(rect, Paint()..color = tone);
+      if (labelsFor != null && !plate.bridge) {
+        final prior = labelsFor[plate.sector];
+        final isArena = plate.sector == LiteMapSector.uscita;
+        final arena = Offset(
+          run.chamberCenter.x * dx,
+          run.chamberCenter.y * dy,
+        );
+        if (prior == null ||
+            (isArena && rect.contains(arena) && !prior.contains(arena)) ||
+            ((!isArena || rect.contains(arena) == prior.contains(arena)) &&
+                rect.width * rect.height > prior.width * prior.height)) {
+          labelsFor[plate.sector] = rect;
+        }
+      }
+    }
+    if (_coast case final coast?) {
+      canvas.drawPath(
+        coast,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = labels ? 1.0 : .6
+          ..color = const Color(0xff94767d),
+      );
+    }
+    if (labelsFor == null) return;
+    for (final room in run.floorRooms) {
+      final rect = labelsFor[room.sector];
+      final gallery = room.sector == LiteMapSector.galleria;
+      if (rect == null || (rect.width < 37 && !gallery)) continue;
+      final label =
+          TextPainter(
+            text: TextSpan(
+              text: room.label,
+              style: const TextStyle(
+                color: Color(0xffead2bb),
+                fontSize: 8.5,
+                fontFamily: 'Poppins',
+                shadows: [Shadow(color: Color(0xff09070e), blurRadius: 2)],
+              ),
+            ),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            maxLines: 2,
+            ellipsis: '…',
+          )..layout(
+            maxWidth: gallery ? math.max(60.0, rect.width - 8) : rect.width - 8,
+          );
+      label.paint(
+        canvas,
+        Offset(
+          rect.center.dx - label.width / 2,
+          gallery ? rect.top - label.height - 2 : rect.top + 4,
+        ),
+      );
+      label.dispose();
+    }
+  }
 
   static const allies = [
     Color(0xffa8d9fa),
@@ -163,42 +277,52 @@ class _FloorMapPaint extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final dx = size.width / run.width, dy = size.height / run.height;
     Offset p(math.Point<double> at) => Offset(at.x * dx, at.y * dy);
-    final rooms = run.floorRooms;
+    final rooms = run.usesSuspendedFloor
+        ? const <LiteFloorRoom>[]
+        : run.floorRooms;
     const outline = Color(0xff53434e);
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xff18131c),
+      Paint()
+        ..color = run.usesSuspendedFloor
+            ? const Color(0xff08070c)
+            : const Color(0xff18131c),
     );
-    for (final room in rooms) {
-      if (!run.hasMapped(room.sector)) continue;
-      final rect = Rect.fromLTRB(
-        room.left * dx,
-        room.top * dy,
-        room.right * dx,
-        room.bottom * dy,
-      ).deflate(labels ? 2.6 : 1.15);
-      final shade = switch (room.sector) {
-        LiteMapSector.ingresso => const Color(0xff413246),
-        LiteMapSector.fianco => const Color(0xff3e4549),
-        LiteMapSector.cuore => const Color(0xff514047),
-        LiteMapSector.retro => const Color(0xff343d4d),
-        LiteMapSector.uscita => const Color(0xff423a4d),
-      };
-      canvas.drawRect(rect, Paint()..color = shade);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = outline
-          ..strokeWidth = 1.0
-          ..style = PaintingStyle.stroke,
-      );
+    if (run.usesSuspendedFloor) {
+      _paintSuspendedMap(canvas, dx, dy);
+    } else {
+      for (final room in rooms) {
+        if (!run.hasMapped(room.sector)) continue;
+        final rect = Rect.fromLTRB(
+          room.left * dx,
+          room.top * dy,
+          room.right * dx,
+          room.bottom * dy,
+        ).deflate(labels ? 2.6 : 1.15);
+        final shade = switch (room.sector) {
+          LiteMapSector.ingresso => const Color(0xff413246),
+          LiteMapSector.fianco => const Color(0xff3e4549),
+          LiteMapSector.cuore => const Color(0xff514047),
+          LiteMapSector.retro => const Color(0xff343d4d),
+          LiteMapSector.uscita => const Color(0xff423a4d),
+          LiteMapSector.tesoro => const Color(0xff51423d),
+          LiteMapSector.parkour => const Color(0xff3a4655),
+          LiteMapSector.deviazione => const Color(0xff503e3b),
+          LiteMapSector.varco => const Color(0xff493952),
+          LiteMapSector.galleria => const Color(0xff3e4c43),
+        };
+        canvas.drawRect(rect, Paint()..color = shade);
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..color = outline
+            ..strokeWidth = 1.0
+            ..style = PaintingStyle.stroke,
+        );
+      }
     }
     for (final wall in run.obstacles) {
-      if (wall.secretGate ||
-          !rooms.any(
-            (room) => run.hasMapped(room.sector) && room.contains(wall.center),
-          ))
-        continue;
+      if (wall.secretGate || !_mappedWalkable(run, wall.center)) continue;
       final rect = Rect.fromLTWH(
         wall.left * dx,
         wall.top * dy,
@@ -213,7 +337,7 @@ class _FloorMapPaint extends CustomPainter {
               : const Color(0xff24202a),
       );
     }
-    if (labels) {
+    if (labels && !run.usesSuspendedFloor) {
       for (final room in rooms) {
         if (!run.hasMapped(room.sector)) continue;
         final left = room.left * dx;
@@ -291,13 +415,7 @@ class _FloorMapPaint extends CustomPainter {
           LiteFloorSite.encounter => const Color(0xffb7ba9a),
           _ => null,
         };
-        if (color == null ||
-            !rooms.any(
-              (room) =>
-                  run.hasMapped(room.sector) &&
-                  room.contains(landmark.position),
-            ))
-          continue;
+        if (color == null || !_mappedWalkable(run, landmark.position)) continue;
         final at = p(landmark.position);
         final radius = labels ? 4.0 : 2.0;
         canvas.drawCircle(
@@ -324,9 +442,125 @@ class _FloorMapPaint extends CustomPainter {
         name.dispose();
       }
     }
+    if (run.usesSuspendedFloor) {
+      final marker = Paint();
+      for (final trap in run.floorTraps) {
+        if (!_mappedWalkable(run, trap.position)) continue;
+        final where = p(trap.position);
+        final span = labels ? 3.4 : 1.65;
+        marker.color = const Color(0xffd46e59);
+        canvas.drawPath(
+          Path()
+            ..moveTo(where.dx, where.dy - span)
+            ..lineTo(where.dx + span, where.dy + span)
+            ..lineTo(where.dx - span, where.dy + span)
+            ..close(),
+          marker,
+        );
+      }
+      for (final chest in run.floorChests) {
+        if (!_mappedWalkable(run, chest.position) ||
+            chest.state == LiteFloorChestState.awakened)
+          continue;
+        final where = p(chest.position);
+        marker.color = chest.state == LiteFloorChestState.closed
+            ? const Color(0xffedbe75)
+            : const Color(0xff726358);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: where,
+              width: labels ? 8 : 4,
+              height: labels ? 6 : 3,
+            ),
+            const Radius.circular(1.0),
+          ),
+          marker,
+        );
+      }
+    }
+    if (run.vampireCoffinPosition case final at?
+        when _mappedWalkable(run, at)) {
+      final q = p(at);
+      final size = labels ? 6.0 : 3.3;
+      final color = run.vampireCoffinOpened
+          ? const Color(0xff8e777d)
+          : const Color(0xffdf8b9c);
+      final coffin = Path()
+        ..moveTo(q.dx - size * .43, q.dy - size)
+        ..lineTo(q.dx + size * .43, q.dy - size)
+        ..lineTo(q.dx + size * .75, q.dy - size * .42)
+        ..lineTo(q.dx + size * .35, q.dy + size * .79)
+        ..lineTo(q.dx - size * .35, q.dy + size * .79)
+        ..lineTo(q.dx - size * .75, q.dy - size * .42)
+        ..close();
+      canvas.drawPath(coffin, Paint()..color = const Color(0xff321e2c));
+      canvas.drawPath(
+        coffin,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = labels ? 1.2 : .75,
+      );
+      if (!run.vampireCoffinOpened) {
+        canvas.drawCircle(q, size * .25, Paint()..color = color);
+      }
+      if (labels) {
+        final name = TextPainter(
+          text: TextSpan(
+            text: 'Bara del Vampiro',
+            style: TextStyle(
+              fontFamily: 'Poppins',
+              fontSize: 8.5,
+              color: color,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+        )..layout(maxWidth: 77);
+        name.paint(canvas, q - Offset(name.width / 2, name.height + size + 2));
+        name.dispose();
+      }
+    }
+    if (run.revivalEyePosition case final at? when _mappedWalkable(run, at)) {
+      final q = p(at);
+      final span = labels ? 5.1 : 2.85;
+      final rise = span * .55;
+      final spent = run.revivalEyeSpent || run.revivalEyeCharges <= 0;
+      final color = spent
+          ? const Color(0xff897972)
+          : run.revivalEyeCanAct
+          ? const Color(0xffffdfa1)
+          : const Color(0xffbc945e);
+      final rim = Path()
+        ..moveTo(q.dx - span, q.dy)
+        ..quadraticBezierTo(q.dx, q.dy - rise * 2, q.dx + span, q.dy)
+        ..quadraticBezierTo(q.dx, q.dy + rise * 2, q.dx - span, q.dy)
+        ..close();
+      canvas.drawPath(rim, Paint()..color = const Color(0xff291c23));
+      canvas.drawPath(
+        rim,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = labels ? 1.1 : .75,
+      );
+      if (spent) {
+        canvas.drawLine(
+          q - Offset(span * .62, 0),
+          q + Offset(span * .62, 0),
+          Paint()
+            ..color = color
+            ..strokeWidth = labels ? 1.1 : .65,
+        );
+      } else {
+        canvas.drawCircle(q, labels ? 1.60 : .91, Paint()..color = color);
+      }
+    }
     if (run.secretRoomRevealed) {
       canvas.drawCircle(
-        p(LiteRun.secretCache),
+        p(run.secretCachePosition),
         labels ? 5 : 2.25,
         Paint()..color = const Color(0xffcba2e4),
       );

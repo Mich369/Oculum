@@ -229,11 +229,12 @@ Future<void> showLiteRestHub(
                 children: [
                   if (run.restHub)
                     for (final booth in run.restStations)
-                      ChoiceChip(
-                        label: Text(run.restStationName(booth)),
-                        selected: station == booth,
-                        onSelected: (_) => redraw(() => station = booth),
-                      ),
+                      if (run.canUseRestStation(booth, player))
+                        ChoiceChip(
+                          label: Text(run.restStationName(booth)),
+                          selected: station == booth,
+                          onSelected: (_) => redraw(() => station = booth),
+                        ),
                 ],
               ),
               if (station == LiteRestStation.merchant)
@@ -501,7 +502,9 @@ Future<void> showLiteRestHub(
                                   ? () => redraw(() => buy(item))
                                   : null,
                               child: Text(
-                                '${run.restPrice(item, fighter: player)} Obser',
+                                item == LiteRestItem.token && supplies.token
+                                    ? 'Pronto'
+                                    : '${run.restPrice(item, fighter: player)} Obser',
                               ),
                             ),
                     ],
@@ -554,16 +557,19 @@ class _ArtTutor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = devil ? 'L’Istruttore di Art' : 'L’Istruttrice di Art';
-    final portrait = devil ? 'istruttore-diavolo' : 'istruttrice-arte';
+    final portrait = devil
+        ? OculumLiteArena.devilTutor
+        : OculumLiteArena.artTutor;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Image.asset(
-            'assets/oculum/lite/$portrait.webp',
-            width: 85,
-            height: 104,
+          Image(
+            image: portrait,
+            width: 98,
+            height: 138,
             fit: BoxFit.contain,
+            alignment: Alignment.bottomCenter,
             semanticLabel: title,
           ),
           const SizedBox(width: 12),

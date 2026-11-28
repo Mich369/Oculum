@@ -1,6 +1,6 @@
 part of 'oculum_lite_run.dart';
 
-/// An Open is resolved once, then its presentation runs on the real clock.
+/// An Open is resolved once. A solo player can hold its final pose until moving.
 class LiteOpenScene {
   LiteOpenScene._(
     this.hero,

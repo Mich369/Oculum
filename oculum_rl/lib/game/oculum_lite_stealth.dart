@@ -236,8 +236,8 @@ enum _LiteEnemySenses {
     LiteEnemyKind.babyForestDemon ||
     LiteEnemyKind.lupoLunare ||
     LiteEnemyKind.sacrycrab => predatore,
-    LiteEnemyKind.armadilloCorazzato => predatore,
-    LiteEnemyKind.moscaCampana => volante,
+    LiteEnemyKind.armadilloCorazzato || LiteEnemyKind.pustryth => predatore,
+    LiteEnemyKind.moscaCampana || LiteEnemyKind.solrel => volante,
     LiteEnemyKind.slime || LiteEnemyKind.orbryx => gel,
     _ => umano,
   };
@@ -245,6 +245,16 @@ enum _LiteEnemySenses {
 
 extension LiteCampStealth on LiteRun {
   bool get quietSteps => _walking;
+
+  bool _canSurpriseEnemy(LiteEnemy enemy, int striker) {
+    final guard = enemy.guard;
+    return explorationRoutes &&
+        guard != null &&
+        !_immediateObserver(enemy) &&
+        !enemy._surpriseSpent.contains(striker) &&
+        guard._focusSubject != striker &&
+        guard._attackSubject != striker;
+  }
 
   bool enemyEngagedForMusic(LiteEnemy enemy) {
     if (enemy.hp <= 0 || restHub || finished) return false;
@@ -270,7 +280,9 @@ extension LiteCampStealth on LiteRun {
     if (_assassinVeiled) return true;
     final owner = _coopFighterById(ally.ownerId);
     if (ally.ownerId != 0 && (owner == null || !owner.connected)) return false;
+    if (ally._escortLanding != null) return true;
     if ((owner?.hp ?? hp) <= 0 || bossRushActive) return false;
+    if (_hasRoutedFloor) return _waitingForOwnerAlert(owner);
     var patrolled = false;
     for (final enemy in enemies) {
       if (enemy.hp <= 0) continue;
@@ -288,7 +300,47 @@ extension LiteCampStealth on LiteRun {
         (sight?.warningUntil ?? 0) > _sightClock + 1e-8;
   }
 
+  bool _waitingForOwnerAlert(LiteCoopFighter? owner) {
+    final at = owner?.position ?? position;
+    if (_approachingBossHall || inExplorationAtrium(at)) return true;
+    final id = owner?.id ?? 0;
+    final seat = _humanEyes.indexWhere((actor) => actor.id == id);
+    final mask = seat < 0 ? 0 : 1 << seat;
+    for (final enemy in enemies) {
+      if (enemy.hp <= 0) continue;
+      final guard = enemy.guard;
+      if (guard != null) {
+        if (guard.mode == LiteGuardMode.allerta &&
+            (guard._focusSubject == id || guard._attackSubject == id)) {
+          return false;
+        }
+      } else if (((_aggressiveSight[enemy.id]?._seenHumans ?? 0) & mask) != 0 ||
+          enemy.attacking &&
+              (enemy.attackTarget?.distanceTo(at) ?? double.infinity) <= 1.5) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void _followWhileHidden(LiteClone ally, double elapsed) {
+    if (ally._escortLanding case final landing?) {
+      final travel = landing - ally.position;
+      final distance = travel.magnitude;
+      final stride = elapsed * 12.5;
+      if (!usesSuspendedFloor || _blocked(landing, .37)) {
+        ally._escortLanding = null;
+      } else if (distance <= stride) {
+        ally
+          ..position = landing
+          .._escortLanding = null;
+        return;
+      } else {
+        ally.position += travel * (stride / distance);
+        return;
+      }
+    }
+
     final owner = _coopFighterById(ally.ownerId)?.position ?? position;
     final angle = (ally.id % 8) * pi / 4;
     final trail = owner + Point(cos(angle), sin(angle)) * .65;
@@ -297,14 +349,30 @@ extension LiteCampStealth on LiteRun {
       .._preparingPose = 0
       .._swing = 0;
     if (delta.magnitude <= .10) return;
-    final pace = min(delta.magnitude, _alliedMovementTime(elapsed) * 5.7);
+    final distance = delta.magnitude;
+    final pace = min(
+      distance,
+      _alliedMovementTime(elapsed) * (_hasRoutedFloor ? 6.9 : 5.7),
+    );
+    final direction = LiteRun._unit(delta);
+    final before = ally.position;
     ally.position = _chooseLane(
-      ally.position,
-      LiteRun._unit(delta),
+      before,
+      direction,
       pace,
-      .37,
+      _expandedArea ? LiteRun._playerRadius : .37,
       rightFirst: ally.id.isEven,
     );
+    final moved = ally.position - before;
+    final progress = moved.x * direction.x + moved.y * direction.y;
+    if (_expandedArea && distance > 2 && progress < pace * .40) {
+      final landing = _freeDashLanding(before, direction);
+      if (landing != null && landing.distanceTo(trail) + .5 < distance) {
+        ally
+          ..position = before
+          .._escortLanding = landing;
+      }
+    }
   }
 
   double spottingWarningRemaining([LiteCoopFighter? fighter]) =>
@@ -418,6 +486,7 @@ extension LiteCampStealth on LiteRun {
     );
     for (final enemy in enemies) {
       if (enemy.hp <= 0 ||
+          _waitingAtChamberDoor(enemy) ||
           (enemy.guard == null &&
               !_immediateObserver(enemy) &&
               (boxes.isEmpty || enemy.kind.echo))) {
@@ -520,6 +589,9 @@ extension LiteCampStealth on LiteRun {
     // A last unresolved glimpse is evaluated once, before the guard acts.
     for (final enemy in enemies) {
       if (enemy.guard case final mind? when enemy.hp > 0) {
+        if (mind._focusSubject case final subject?) {
+          enemy._surpriseSpent.add(subject);
+        }
         final forgetful = _forgetfulBandit(enemy);
         if (forgetful &&
             mind._focusSubject != null &&
@@ -534,10 +606,12 @@ extension LiteCampStealth on LiteRun {
         }
         for (final (seat, actor) in _humanEyes.indexed) {
           final seen = (mind._seenHumans & (1 << seat)) != 0;
+          final warned = (_humanSpotting[actor.id]?.warningUntil ?? 0) > _sightClock;
+          if (seen && (!warned || mind.mode == LiteGuardMode.allerta)) {
+            enemy._surpriseSpent.add(actor.id);
+          }
           final glimpse = mind._glimpses[actor.id];
-          if (seen &&
-              (_humanSpotting[actor.id]?.warningUntil ?? 0) > _sightClock &&
-              mind.mode != LiteGuardMode.allerta) {
+          if (seen && warned && mind.mode != LiteGuardMode.allerta) {
             (mind._glimpses[actor.id] ??= _LiteGlimpse(
               _sightClock,
               actor.at,
@@ -708,9 +782,9 @@ extension LiteCampStealth on LiteRun {
   bool get campFork =>
       campPatrols &&
       stage == 0 &&
-      position.x < 8.8 &&
-      position.y >= 7.4 &&
-      position.y <= 15.4;
+      position.x < floorPoint(const Point<double>(8.8, 0)).x &&
+      position.y >= floorPoint(const Point<double>(0, 7.4)).y &&
+      position.y <= floorPoint(const Point<double>(0, 15.4)).y;
 
   bool _canPatrol(LiteEnemy enemy) {
     if (enemy.banditWarden) return false;

@@ -20,7 +20,10 @@ extension LiteMirrorSkills on LiteRun {
     ];
     final seats = <LiteCoopFighter?>[null, ...coopFighters];
     for (final (index, copy) in seats.indexed) {
-      _seatChampion(_spawnEnemy(kind, arrivals[index], mirrorOf: copy));
+      final at = _deepChamber
+          ? _bossHallPoint(arrivals[index])
+          : floorPoint(arrivals[index]);
+      _seatChampion(_spawnEnemy(kind, at, mirrorOf: copy));
     }
   }
 
@@ -38,6 +41,19 @@ extension LiteMirrorSkills on LiteRun {
       case LiteHero.moscaCampana:
         if (distance > 4.1) return false;
         _hostileBell(boss, direction, 4.1, damage, stun: .46, minDot: .32);
+      case LiteHero.solrel:
+        if (distance > 9.2) return false;
+        _solrelVolley(boss.position, direction, damage, hostile: boss.id, fan: 1);
+      case LiteHero.pustryth:
+        if (distance > 4.8) return false;
+        _putridWeb(
+          boss.position,
+          direction,
+          reach: 4.8,
+          damage: damage,
+          open: false,
+          caster: boss,
+        );
       case LiteHero.armadilloCorazzato:
         if (distance > 3.9) return false;
         _mirrorMelee(boss, direction, 3.9, damage, minDot: .45);
@@ -336,6 +352,26 @@ extension LiteMirrorOpen on LiteRun {
           reach,
           (19 + grade * 5) * strength,
           stun: .74,
+        );
+      case LiteHero.solrel:
+        if (distance > 9.2) return false;
+        _solrelVolley(
+          at,
+          direction,
+          (14 + grade * 3) * strength,
+          hostile: boss.id,
+          fan: 2,
+        );
+      case LiteHero.pustryth:
+        final reach = 6.8 + grade * .25;
+        if (distance > reach) return false;
+        _putridWeb(
+          at,
+          direction,
+          reach: reach,
+          damage: (13 + grade * 3) * strength,
+          open: true,
+          caster: boss,
         );
       case LiteHero.armadilloCorazzato:
         if (distance > 6.3) return false;

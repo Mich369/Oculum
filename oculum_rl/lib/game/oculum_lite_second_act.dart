@@ -182,8 +182,7 @@ extension LiteSecondAct on LiteRun {
       realm == null &&
       !inSolarDungeon &&
       !finished &&
-      !hostDown &&
-      hasPortalNearby;
+      canHostUsePortal;
   LiteRealm get seededRealm =>
       LiteRealm.values[_LiteRandom(seed ^ 0x0ac72f41)
           .nextInt(LiteRealm.values.length)];
@@ -262,7 +261,7 @@ extension LiteSecondAct on LiteRun {
   }
 
   bool advanceActTwo() {
-    if (!nextActTwoRoom || !hasPortalNearby || hostDown) return false;
+    if (!nextActTwoRoom || !canHostUsePortal) return false;
     actRoom++;
     _openActRoom();
     return true;
@@ -277,11 +276,13 @@ extension LiteSecondAct on LiteRun {
     stageClear = restHub = false;
     _registerOpenRoom();
     arenaTrial = null;
+    this.enemies.clear();
     loot.clear();
     projectiles.clear();
     groundShots.clear();
     _combatImpacts.clear();
-    position = LiteRun._spawn;
+    _prepareRoutedFloor();
+    position = _floorSpawn;
     for (var i = 0; i < coopFighters.length; i++) {
       coopFighters[i].position = _coopSpawn(i);
     }
@@ -293,20 +294,20 @@ extension LiteSecondAct on LiteRun {
       ..clear()
       ..addAll(switch (realm!) {
         LiteRealm.inferno => [
-          LiteObstacle(9, 3.0 + shift, 2.5, 2.3, breakable: true),
-          LiteObstacle(13.3, 14.2 - shift, 2.0, 3.5),
-          LiteObstacle(21.0 + shift, 7.4, 2.3, 2.1, breakable: true),
+          _bossHallCover(9, 3.0 + shift, 2.5, 2.3, breakable: true),
+          _bossHallCover(13.3, 14.2 - shift, 2.0, 3.5),
+          _bossHallCover(21.0 + shift, 7.4, 2.3, 2.1, breakable: true),
         ],
         LiteRealm.caramella => [
-          LiteObstacle(11.5, 6.5 + shift, 2.45, 1.8, breakable: true),
-          LiteObstacle(14.4 + shift, 14.8, 3.6, 1.9),
-          LiteObstacle(23.5, 4.2 + shift, 1.65, 3.2, breakable: true),
+          _bossHallCover(11.5, 6.5 + shift, 2.45, 1.8, breakable: true),
+          _bossHallCover(14.4 + shift, 14.8, 3.6, 1.9),
+          _bossHallCover(23.5, 4.2 + shift, 1.65, 3.2, breakable: true),
         ],
         LiteRealm.postea => [
-          LiteObstacle(10.0, 3.4, 3.1, 3.8),
-          LiteObstacle(10.0, 15.7, 3.1, 3.8),
-          LiteObstacle(16.0 + shift, 7.4, 1.9, 1.85, breakable: true),
-          LiteObstacle(22.0, 13.2 - shift, 2.45, 1.8, breakable: true),
+          _bossHallCover(10.0, 3.4, 3.1, 3.8),
+          _bossHallCover(10.0, 15.7, 3.1, 3.8),
+          _bossHallCover(16.0 + shift, 7.4, 1.9, 1.85, breakable: true),
+          _bossHallCover(22.0, 13.2 - shift, 2.45, 1.8, breakable: true),
         ],
       });
     _openFloorMap();
@@ -424,7 +425,7 @@ extension LiteSecondAct on LiteRun {
       final y = kind.boss ? 11.0 : 4.6 + i * 4.2;
       final enemy = _spawnEnemy(
         kind,
-        i == chamberIndex ? chamberCenter : Point(x, y),
+        i == chamberIndex ? chamberCenter : _bossHallPoint(Point(x, y)),
       );
       enemy.cooldown += i * .14;
       if (i == chamberIndex) _seatChampion(enemy);

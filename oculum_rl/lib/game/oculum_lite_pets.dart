@@ -20,7 +20,11 @@ extension LitePets on LiteRun {
     }
     final native = switch (zone) {
       LiteBiome.campo => const {LiteCompanion.goblinColla},
-      LiteBiome.foresta => const {LiteCompanion.bunnys},
+      LiteBiome.foresta => const {
+        LiteCompanion.bunnys,
+        LiteCompanion.armadilloCompagno,
+        LiteCompanion.moscaCompagna,
+      },
       LiteBiome.dungeon => const {
         LiteCompanion.lumin,
         LiteCompanion.divoramituMini,
@@ -75,11 +79,19 @@ extension LitePets on LiteRun {
   );
 
   Point<double>? get petTraderPosition {
-    if (!restHub || finished) return null;
-    final random = _LiteRandom(seed ^ ((stage + 1) * 27109) ^ 0x03ef5127)
-      ..nextDouble()
-      ..nextDouble();
-    return random.nextInt(100) < 35 ? const Point(9.0, 16.4) : null;
+    if (finished || !restHub && !_hasRoutedFloor) return null;
+    final random =
+        _LiteRandom(
+            seed ^
+                ((stage + 1) * 27109) ^
+                (actRoom * 6217) ^
+                (thirdRoom * 9209) ^
+                0x03ef5127,
+          )
+          ..nextDouble()
+          ..nextDouble();
+    if (random.nextInt(100) >= (restHub ? 35 : 14)) return null;
+    return restHub ? const Point(9, 16.4) : const Point(5.4, 24.4);
   }
 
   bool canSpeakToPetTrader([LiteCoopFighter? fighter]) {

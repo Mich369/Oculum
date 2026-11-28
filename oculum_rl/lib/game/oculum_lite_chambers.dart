@@ -153,7 +153,11 @@ extension LiteChambers on LiteRun {
 
   bool get hasChamber =>
       hasFloorMap && !restHub && !goblinCamp && !inSolarDungeon;
-  Point<double> get chamberCenter => const Point(27.65, 11);
+  Point<double> get chamberCenter => _expandedArea
+      ? const Point<double>(58.85, 27)
+      : _deepChamber
+      ? _bossHallPoint(const Point(27.65, 11))
+      : floorPoint(const Point(27.65, 11));
   bool canChamberStrike(Point<double> point) => !_blocked(point, .12);
 
   LiteEnemyKind _chamberKind(int floor) {

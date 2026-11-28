@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 import 'package:oculum_rl/services/oculum_lite_saves.dart';
+import 'package:oculum_rl/widgets/oculum_lite_reward_notice.dart';
 
 LiteRun field({
   LiteHero hero = LiteHero.duplicatore,
@@ -24,6 +25,26 @@ LiteRun field({
       ..stage = 1;
 
 void main() {
+  test('unlocked prizes appear once with difficulty and floor information', () {
+    const empty = OculumLiteProgress();
+    final current = empty.record(
+      5,
+      {LiteHero.vampiro},
+      milestones: {LiteDifficulty.oculum: 5},
+    );
+    final unlocks = liteNewUnlocks(empty, current, (hero) => hero.name);
+    expect(
+      unlocks.where((item) => item.detail.endsWith('5 piani')),
+      hasLength(5),
+    );
+    expect(
+      unlocks.where((item) => item.name == 'vampiro').single.detail,
+      'Personaggio',
+    );
+    final saved = OculumLiteProgress.decode(current.encode());
+    expect(liteNewUnlocks(saved, current, (hero) => hero.name), isEmpty);
+  });
+
   test('all 35 milestones are unique and higher difficulty unlocks cumulative rewards', () {
     expect(liteMilestoneRewards.length, 35);
     expect(

@@ -69,7 +69,13 @@ extension LiteArenaEvents on LiteRun {
   LiteArenaEvent? _arenaEventAt(double now) {
     final start = _arenaEventStart;
     final kind = arenaEventKind;
-    if (start == null || kind == null || finished || stageClear) return null;
+    if (start == null ||
+        kind == null ||
+        finished ||
+        stageClear ||
+        _approachingBossHall) {
+      return null;
+    }
     final elapsed = now - start;
     if (elapsed < 4.8) return null;
     final cycle = ((elapsed - 4.8) / kind.period).floor();
@@ -87,6 +93,16 @@ extension LiteArenaEvents on LiteRun {
       LiteArenaEventKind.sciroppo => (14.5, 3.6, 2.55),
       LiteArenaEventKind.sigillo => (15.0, 2.1, 2.1),
     };
+    if (usesSuspendedFloor) {
+      return LiteArenaEvent._(
+        kind,
+        _deepChamber ? _bossHallPoint(Point(x, y)) : floorPoint(Point(29, y)),
+        min(rx, 3.85),
+        ry,
+        progress,
+        active,
+      );
+    }
     return LiteArenaEvent._(kind, Point(x, y), rx, ry, progress, active);
   }
 

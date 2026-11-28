@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 import 'package:oculum_rl/services/oculum_lite_save_files_native.dart';
 import 'package:oculum_rl/services/oculum_lite_saves.dart';
+import 'package:oculum_rl/services/oculum_save_profile.dart';
 import 'package:oculum_rl/widgets/oculum_lite_appearance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -177,6 +178,117 @@ void main() {
       expect(next.weaponDamage, 14);
       expect(cleared.maxHp, 100);
       expect(LiteRun.fromJson(next.toJson()).maxHp, 105);
+    },
+  );
+
+  test('deleting a slot succeeds with a damaged legacy receipt log', () async {
+    final oldLog = oculumProfiledStorageKey('oculum_rl_runs_v1');
+    final first = oculumLiteSaveSlotKey(0);
+    final second = oculumLiteSaveSlotKey(1);
+    final firstSave = _slot().encode();
+    final secondSave = _slot().encode();
+    SharedPreferences.setMockInitialValues({
+      oldLog: '{ricevute danneggiate',
+      first: firstSave,
+      second: secondSave,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final store = OculumLiteSaveStore(prefs);
+    await store.deleteSlot(0);
+    expect((await store.read(0)).save, isNull);
+    expect((await store.read(1)).encoded, secondSave);
+    expect(prefs.getString(oldLog), '{ricevute danneggiate');
+  });
+
+  test('legacy evidence migrates only into the slot that earned it', () async {
+    final bandit = _slot();
+    bandit.run.achievements.add(LiteRun.unlockScostubandito);
+    final global = const OculumLiteProgress(unlockedHeroes: {LiteHero.pollo});
+    SharedPreferences.setMockInitialValues({
+      oculumLiteSaveSlotKey(0): bandit.encode(),
+      oculumLiteSaveSlotKey(1): _slot().encode(),
+      oculumProfiledStorageKey('oculum_lite_progress'): global.encode(),
+    });
+    final store = OculumLiteSaveStore(await SharedPreferences.getInstance());
+    final first = await store.readSlotProgress(0);
+    final second = await store.readSlotProgress(1);
+    expect(first.canPlay(LiteHero.scostubandito), isTrue);
+    expect(first.canPlay(LiteHero.pollo), isFalse);
+    expect(second.canPlay(LiteHero.scostubandito), isFalse);
+    expect(second.canPlay(LiteHero.pollo), isFalse);
+
+    await store.recordSlotRunReceipt(0, bandit.run.slimeCreditId, first);
+    await store.write(0, _slot().encode());
+    final replay = await store.readSlotProgress(0);
+    expect(replay.canPlay(LiteHero.scostubandito), isTrue);
+    expect(
+      (await store.reviewSlotUnlocks(0)).after.canPlay(LiteHero.scostubandito),
+      isTrue,
+    );
+  });
+
+  test(
+    'review, deletion and the oracle stay inside the selected slot',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = OculumLiteSaveStore(await SharedPreferences.getInstance());
+      const earned = OculumLiteProgress(unlockedHeroes: {LiteHero.pollo});
+      const unconfirmed = OculumLiteProgress(
+        unlockedHeroes: {LiteHero.pollo, LiteHero.vampiro},
+      );
+      const other = OculumLiteProgress(unlockedHeroes: {LiteHero.assassino});
+      await store.recordSlotRunReceipt(0, 'attempt A', earned);
+      await store.recordSlotRunReceipt(0, 'attempt A', earned);
+      await store.writeSlotProgress(0, unconfirmed);
+      await store.writeSlotProgress(1, other);
+      final evidence = await store.reviewSlotUnlocks(0);
+      expect(evidence.runs, 1);
+      expect(evidence.before.canPlay(LiteHero.vampiro), isTrue);
+      expect(evidence.after.canPlay(LiteHero.vampiro), isFalse);
+      expect(evidence.after.canPlay(LiteHero.pollo), isTrue);
+      expect(evidence.after.canPlay(LiteHero.assassino), isFalse);
+
+      const memory = LiteRestMemory('slot-one', LiteRestItem.chakram, 1);
+      await store.saveRestMemory(memory, slot: 1);
+      expect(await store.readRestMemory(slot: 0), isNull);
+      expect((await store.readRestMemory(slot: 1))?.id, memory.id);
+      await store.deleteSlot(0);
+      expect(
+        (await store.readSlotProgress(0)).canPlay(LiteHero.pollo),
+        isFalse,
+      );
+      await expectLater(store.reviewSlotUnlocks(0), throwsStateError);
+      expect(
+        (await store.readSlotProgress(1)).canPlay(LiteHero.assassino),
+        isTrue,
+      );
+      expect((await store.readRestMemory(slot: 1))?.id, memory.id);
+    },
+  );
+
+  test(
+    'co-op claims survive rejoining and revocation survives backup recovery',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var store = OculumLiteSaveStore(prefs);
+      expect(await store.bindCoopRunSlot('run/host', 0), 0);
+      expect(await store.bindCoopRunSlot('run/guest', 1), 1);
+      store = OculumLiteSaveStore(prefs);
+      expect(await store.bindCoopRunSlot('run/host', 2), 0);
+      expect(await store.bindCoopRunSlot('run/guest', 4), 1);
+
+      await store.deleteSlot(0);
+      final key = oculumProfiledStorageKey('oculum_rl_coop_slots');
+      await prefs.setString(key, '{"torn":');
+      expect(await store.bindCoopRunSlot('run/host', 2), isNull);
+      expect(await store.bindCoopRunSlot('run/guest', 4), 1);
+      expect(await store.bindCoopRunSlot('new-run/host', 2), 2);
+
+      await store.deleteAllSlots();
+      expect(await store.bindCoopRunSlot('run/guest', 4), isNull);
+      expect(await store.bindCoopRunSlot('new-run/host', 2), isNull);
+      expect(await store.bindCoopRunSlot('next-run/host', 3), 3);
     },
   );
 }

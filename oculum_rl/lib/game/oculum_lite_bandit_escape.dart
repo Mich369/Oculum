@@ -154,7 +154,7 @@ extension LiteBanditEscape on LiteRun {
     _pendingBanditCapture = false;
     final camp = _banditEscape = _BanditEscape()
       ..rescuer = LiteErrato.rescueRoll(_rng.nextInt(100));
-    hp = maxHp * .25;
+    if (!isSpectating()) hp = maxHp * .25;
     shield = 0;
     camp.ropes[0] = _isFromTheBand(hero) ? 1 : 5;
     if (!_isFromTheBand(hero)) {
@@ -163,7 +163,7 @@ extension LiteBanditEscape on LiteRun {
       _stealBanditPacks(supply, ownedWeapons, weapon, legacyScrolls: scrolls);
     }
     for (final guest in coopFighters) {
-      guest.hp = guest.maxHp * .25;
+      if (!isSpectating(guest)) guest.hp = guest.maxHp * .25;
       guest.shield = 0;
       camp.ropes[guest.id] = _isFromTheBand(guest.hero) ? 1 : 5;
       if (!_isFromTheBand(guest.hero)) {

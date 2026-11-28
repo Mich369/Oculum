@@ -3,7 +3,14 @@ part of 'oculum_lite_run.dart';
 /// Identifiers carried in the existing combat-impact frame.
 enum LiteFrontierEffect { caveCut, shaleFan, shroud, coil, fragment, solder }
 
-const _individualCreatureHeroes = [LiteHero.gablyn, LiteHero.funerys, LiteHero.moscaCampana, LiteHero.armadilloCorazzato];
+const _individualCreatureHeroes = [
+  LiteHero.gablyn,
+  LiteHero.funerys,
+  LiteHero.moscaCampana,
+  LiteHero.armadilloCorazzato,
+  LiteHero.pustryth,
+  LiteHero.solrel,
+];
 
 extension LiteFrontierWeapons on LiteWeapon {
   bool get frontierWeapon => switch (this) {
@@ -28,7 +35,9 @@ extension _LiteFrontierCombat on LiteRun {
       LiteEnemyKind.gablyn => LiteHero.gablyn,
       LiteEnemyKind.funerys => LiteHero.funerys,
       LiteEnemyKind.moscaCampana => LiteHero.moscaCampana,
+      LiteEnemyKind.solrel => LiteHero.solrel,
       LiteEnemyKind.armadilloCorazzato => LiteHero.armadilloCorazzato,
+      LiteEnemyKind.pustryth => LiteHero.pustryth,
       _ => null,
     };
     final pet = switch (defeated) {

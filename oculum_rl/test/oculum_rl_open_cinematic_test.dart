@@ -198,7 +198,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  test('all playable Opens pause the entire solo simulation exactly once', () {
+  test('all playable solo Opens hold the world until movement resumes it', () {
     for (final hero in LiteHero.values) {
       final run = prepared(hero);
       if (hero == LiteHero.doppelganger) {
@@ -212,8 +212,8 @@ void main() {
       expect(run.useOpen(target), isFalse);
       final world = run.toJson();
       final ammo = run.oculum;
-      for (var i = 0; i < 5; i++) {
-        run.advanceFrame(LiteOpenScene.duration / 6, move: right);
+      for (var i = 0; i < 9; i++) {
+        run.advanceFrame(LiteOpenScene.duration / 6);
         expect(
           run.toJson(),
           world,
@@ -221,15 +221,35 @@ void main() {
         );
         expect(run.invulnerable, isTrue);
       }
-      expect(run.openScene!.progress(), closeTo(5 / 6, .0001));
+      expect(run.openScene!.progress(), closeTo(1, .0001));
       expect(LiteRun.fromJson(world).openScene, isNull);
-      run.advanceFrame(LiteOpenScene.duration / 6, move: right);
-      expect(run.openScene, isNull);
       expect(run.oculum, ammo);
       final t = run.time;
       run.advanceFrame(.03, move: right);
+      expect(run.openScene, isNull);
       expect(run.time, greaterThan(t));
     }
+  });
+
+  test('moving during the intro or starting a dash ends the solo Open', () {
+    final moving = prepared(LiteHero.ashley);
+    expect(moving.useOpen(target), isTrue);
+    moving.advanceFrame(.06);
+    expect(moving.openScene!.progress(), lessThan(1));
+    moving.advanceFrame(.04, move: right);
+    expect(moving.openScene, isNull);
+    expect(moving.position.x, greaterThan(origin.x));
+
+    final dashing = prepared(LiteHero.ashley);
+    expect(dashing.useOpen(target), isTrue);
+    for (var i = 0; i < 10; i++) {
+      dashing.advanceFrame(.10);
+    }
+    expect(dashing.openScene!.progress(), closeTo(1, .0001));
+    expect(dashing.dash(target), isTrue);
+    expect(dashing.openScene, isNull);
+    dashing.advanceFrame(.04);
+    expect(dashing.position.x, greaterThan(origin.x));
   });
 
   test('co-op time slows for everyone and only the caster is protected', () {

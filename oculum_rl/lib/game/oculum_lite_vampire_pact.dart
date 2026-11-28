@@ -24,7 +24,7 @@ extension LiteVampireEncounter on LiteRun {
       ..nextDouble()
       ..nextDouble();
     if (rng.nextInt(1000) >= 6) return null;
-    return _safePoint(const Point(8.1, 17.4), .45, const Point(6, 19));
+    return _safePoint(floorPoint(const Point(8.1, 17.4)), .45, floorPoint(const Point(6, 19)));
   }
 
   bool canSpeakToVampire([LiteCoopFighter? fighter]) {

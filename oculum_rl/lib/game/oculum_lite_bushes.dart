@@ -49,7 +49,7 @@ class LiteBush {
 }
 
 extension LiteConcealment on LiteRun {
-  static final _patterns = <(LiteBushKind, bool, bool), List<LiteBush>>{};
+  static final _patterns = <(LiteBushKind, bool, bool, bool), List<LiteBush>>{};
 
   bool get _hasConcealmentTerrain =>
       explorationRoutes &&
@@ -60,6 +60,8 @@ extension LiteConcealment on LiteRun {
       !baghestFight &&
       !isVeyrthArena &&
       !isFinalFloor;
+
+  LiteBushKind get disguiseBushKind => _concealmentKind;
 
   LiteBushKind get _concealmentKind => switch (thirdEncounter?.region) {
     LiteThirdRegion.oblio => LiteBushKind.ombra,
@@ -85,7 +87,7 @@ extension LiteConcealment on LiteRun {
     final kind = _concealmentKind;
     final floor = usesExplorableFloor;
     final alternate = (seed ^ stage ^ actRoom ^ thirdRoom).isOdd;
-    return _patterns.putIfAbsent((kind, floor, alternate), () {
+    return _patterns.putIfAbsent((kind, floor, alternate, usesSuspendedFloor), () {
       // The two routes remain open and the central atrium never needs cover.
       final points = floor
           ? [
@@ -99,9 +101,11 @@ extension LiteConcealment on LiteRun {
               Point<double>(26.0, alternate ? 6.1 : 16.1),
             ];
       return List.unmodifiable([
-        LiteBush(0, kind, points[0], 1.31, .86),
-        LiteBush(1, kind, points[1], 1.58, 1.08),
-        LiteBush(2, kind, points[2], 1.32, .94),
+        LiteBush(0, kind, floorPoint(points[0]), 1.31, .86),
+        LiteBush(1, kind, floorPoint(usesSuspendedFloor
+            ? Point<double>(16.7, alternate ? 16.6 : 5.7)
+            : points[1]), 1.58, 1.08),
+        LiteBush(2, kind, floorPoint(points[2]), 1.32, .94),
       ]);
     });
   }

@@ -87,7 +87,7 @@ extension LiteDesertEye on LiteRun {
         ..nextDouble();
       if (odds.nextInt(4) != 0) return null;
     }
-    return _entrance;
+    return floorPoint(_entrance);
   }
 
   bool _tickDesertEyeEntrance() {
@@ -282,7 +282,7 @@ extension LiteDesertEye on LiteRun {
     restore(_optionalMissions, 'optional', LiteQuest._read);
     final pause = max(0.0, time - eye.enteredAt);
     _mappedFloor = source['map'] as String?;
-    _mappedSectors = _int(source['mappedSectors']).clamp(0, 31);
+    _mappedSectors = _int(source['mappedSectors']).clamp(0, _allMappedSectors);
     _mapWaypoint = source['pin'] is List ? _point(source['pin']) : null;
     _arenaEventStart = source['event'] is num
         ? _num(source['event']) + pause
@@ -315,9 +315,10 @@ extension LiteDesertEye on LiteRun {
   }
 
   Point<double> _desertEyeReturn(Point<double> at) {
-    final preferred = at.distanceTo(_entrance) > _returnRadius
+    final entrance = floorPoint(_entrance);
+    final preferred = at.distanceTo(entrance) > _returnRadius
         ? at
-        : _entrance + const Point(_returnRadius, 0);
+        : entrance + const Point(_returnRadius, 0);
     return _safePoint(preferred, LiteRun._playerRadius, preferred);
   }
 }

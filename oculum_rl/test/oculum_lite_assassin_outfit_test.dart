@@ -191,7 +191,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       SharedPreferences.setMockInitialValues({
         oculumProfiledStorageKey(
-          'oculum_lite_progress',
+          'oculum_rl_slot_1_progress',
         ): const OculumLiteProgress(unlockedHeroes: {LiteHero.assassino})
             .encode(),
       });

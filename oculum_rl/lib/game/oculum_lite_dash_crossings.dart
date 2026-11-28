@@ -4,10 +4,20 @@ extension LiteDashCrossings on LiteRun {
   static const _nearPad = Point<double>(24.35, 2.28);
   static const _farPad = Point<double>(29.55, 2.28);
   static const _padDuration = .34;
+  static const _edgeReach = 1.4;
+  static const _jumpReach = 4.7;
+  static const _sweepStep = .075;
 
-  List<Point<double>> get dashPads => obstacles.any((wall) => wall.dashGap)
-      ? const [_nearPad, _farPad]
+  List<(Point<double>, Point<double>)> get _dashConnections =>
+      usesSuspendedFloor
+      ? suspendedCrossings
+      : obstacles.any((wall) => wall.dashGap)
+      ? const [(_nearPad, _farPad)]
       : const [];
+
+  List<Point<double>> get dashPads => [
+    for (final (start, end) in _dashConnections) ...[start, end],
+  ];
 
   bool nearDashPad([LiteCoopFighter? fighter]) {
     final at = fighter?.position ?? position;
@@ -15,8 +25,9 @@ extension LiteDashCrossings on LiteRun {
   }
 
   void _placeCrossing() {
-    if (!(campPatrols && stage == 0 ||
-        realm == LiteRealm.postea && actRoom == 2))
+    if (usesSuspendedFloor ||
+        !(campPatrols && stage == 0 ||
+            realm == LiteRealm.postea && actRoom == 2))
       return;
     if (_blocked(_nearPad, LiteRun._playerRadius) ||
         _blocked(_farPad, LiteRun._playerRadius)) {
@@ -30,26 +41,59 @@ extension LiteDashCrossings on LiteRun {
   }
 
   bool _tryPadDash(Point<double> target, [LiteCoopFighter? fighter]) {
-    if (dashPads.isEmpty || gripRemaining(fighter) > 0) return false;
+    if (gripRemaining(fighter) > 0) return false;
     final at = fighter?.position ?? position;
-    final entry = at.distanceTo(_nearPad) < 1.15
-        ? _nearPad
-        : at.distanceTo(_farPad) < 1.15
-        ? _farPad
-        : null;
-    if (entry == null) return false;
-    final exit = entry == _nearPad ? _farPad : _nearPad;
-    if (_blocked(exit, LiteRun._playerRadius)) return false;
-    final forward = LiteRun._unit(exit - at);
+    Point<double>? destination;
+    var nearest = 1.15;
+    for (final (start, end) in _dashConnections) {
+      final startDistance = at.distanceTo(start);
+      final endDistance = at.distanceTo(end);
+      if (startDistance < nearest) {
+        nearest = startDistance;
+        destination = end;
+      }
+      if (endDistance < nearest) {
+        nearest = endDistance;
+        destination = start;
+      }
+    }
     final input = fighter?.movement ?? _lastMove;
     final aim = LiteRun._unit(target - at);
-    final facing = max(
-      aim.x * forward.x + aim.y * forward.y,
-      input.x * forward.x + input.y * forward.y,
-    );
-    if (facing < .34) return false;
+    final heading = input.magnitude > .01 ? LiteRun._unit(input) : aim;
+    final guided = destination;
+    Point<double>? exit;
+    var freeJump = false;
+    if (usesSuspendedFloor) {
+      if (guided != null) {
+        final forward = LiteRun._unit(guided - at);
+        final facing = heading.x * forward.x + heading.y * forward.y;
+        if (heading.magnitude < .01 || facing >= .78) {
+          final firstLanding = _freeDashLanding(at, forward);
+          if (firstLanding != null &&
+              at.distanceTo(guided) <= _jumpReach &&
+              _clearLandingStrip(firstLanding, guided)) {
+            exit = guided;
+          }
+        }
+      }
+      if (exit == null && heading.magnitude > .01) {
+        exit = _freeDashLanding(at, heading);
+        freeJump = exit != null;
+      }
+    } else if (guided != null) {
+      final forward = LiteRun._unit(guided - at);
+      final facing = max(
+        aim.x * forward.x + aim.y * forward.y,
+        input.x * forward.x + input.y * forward.y,
+      );
+      if (facing >= .34) exit = guided;
+    }
+    if (exit == null || _blocked(exit, LiteRun._playerRadius)) return false;
+    final forward = LiteRun._unit(exit - at);
     final speed = at.distanceTo(exit) / _padDuration;
-    _dashLandings[fighter?.id ?? 0] = exit;
+    final actor = fighter?.id ?? 0;
+    _dashLandings[actor] = exit;
+    if (freeJump) _freeDashOrigins[actor] = at;
     if (fighter == null) {
       _burstDirection = forward;
       _burstSpeed = speed;
@@ -68,6 +112,54 @@ extension LiteDashCrossings on LiteRun {
     return true;
   }
 
+  Point<double>? _freeDashLanding(Point<double> from, Point<double> direction) {
+    if (_blocked(from, LiteRun._playerRadius)) return null;
+    final islands = suspendedPlatforms;
+    var crossedVoid = false;
+    var reachedFirstIsland = false;
+    final samples = (_jumpReach / _sweepStep).ceil();
+    for (var i = 1; i <= samples; i++) {
+      final distance = min(_jumpReach, i * _sweepStep);
+      final sample = from + direction * distance;
+      if (obstacles.any(
+        (wall) => wall._intersects(
+          sample.x,
+          sample.y,
+          LiteRun._playerRadius * LiteRun._playerRadius,
+        ),
+      )) {
+        return null;
+      }
+      if (!islands.any((island) => island.contains(sample))) {
+        if (reachedFirstIsland || !crossedVoid && distance > _edgeReach) {
+          return null;
+        }
+        crossedVoid = true;
+      } else if (crossedVoid) {
+        reachedFirstIsland = true;
+        final stable = sample + direction * .18;
+        if (!_blocked(sample, LiteRun._playerRadius + .12) &&
+            !_blocked(stable, LiteRun._playerRadius)) {
+          return sample;
+        }
+      } else if (distance > _edgeReach) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  bool _clearLandingStrip(Point<double> first, Point<double> finish) {
+    final delta = finish - first;
+    final steps = max(1, (delta.magnitude / _sweepStep).ceil());
+    for (var i = 0; i <= steps; i++) {
+      if (_blocked(first + delta * (i / steps), LiteRun._playerRadius)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Point<double> _advancePadDash(
     Point<double> at,
     double remaining,
@@ -79,7 +171,10 @@ extension LiteDashCrossings on LiteRun {
       return at + (landing - at) * (elapsed / remaining);
     }
     _dashLandings.remove(fighterId);
-    if (landing == _farPad &&
+    final freeJump = _freeDashOrigins.remove(fighterId) != null;
+    final finish = usesSuspendedFloor ? suspendedCrossings.last.$2 : _farPad;
+    if (!freeJump &&
+        landing == finish &&
         achievements.add('passaggio-scatto-$inputArena')) {
       _awardPartyObser(9);
       message = 'Passaggio della pedana · +9 Obser.';
@@ -95,25 +190,53 @@ extension LiteDashCrossings on LiteRun {
         entry.key == 0
             ? _burstTime
             : _coopFighterById(entry.key)?._dashRemaining ?? 0,
+        if (_freeDashOrigins[entry.key] case final from?) _savePoint(from),
       ],
   ];
 
   void _restorePadFrames(Object? data) {
-    if (dashPads.isEmpty) return;
+    final connections = _dashConnections;
+    if (connections.isEmpty) return;
     for (final saved in _list(data)) {
-      if (saved is! List || saved.length != 3) continue;
+      if (saved is! List || (saved.length != 3 && saved.length != 4)) continue;
       final id = _int(saved[0], -1);
       final fighter = _coopFighterById(id);
       if (id != 0 && fighter == null) continue;
       final at = fighter?.position ?? position;
       final landing = _point(saved[1]);
       final duration = _num(saved[2]).clamp(0.0, _padDuration).toDouble();
-      if (!dashPads.contains(landing) ||
-          duration <= 0 ||
-          at.distanceTo(landing) > 6.5 ||
-          (at.y - landing.y).abs() > 1.2)
+      if (duration <= 0 || _blocked(landing, LiteRun._playerRadius)) continue;
+      final freeJump = saved.length == 4;
+      final Point<double> start;
+      if (freeJump) {
+        if (!usesSuspendedFloor || saved[3] is! List) continue;
+        start = _point(saved[3]);
+        final projected = _freeDashLanding(
+          start,
+          LiteRun._unit(landing - start),
+        );
+        if (projected == null ||
+            projected.distanceTo(landing) > _sweepStep * 2) {
+          continue;
+        }
+      } else {
+        final pair = connections
+            .where((ends) => ends.$1 == landing || ends.$2 == landing)
+            .firstOrNull;
+        if (pair == null) continue;
+        start = pair.$1 == landing ? pair.$2 : pair.$1;
+      }
+      final axis = LiteRun._unit(landing - start);
+      final delta = at - start;
+      final along = delta.x * axis.x + delta.y * axis.y;
+      final lateral = delta.x * axis.y - delta.y * axis.x;
+      if (along < -1.2 ||
+          along > start.distanceTo(landing) + 1.2 ||
+          lateral.abs() > 1.2) {
         continue;
+      }
       _dashLandings[id] = landing;
+      if (freeJump) _freeDashOrigins[id] = start;
       if (fighter == null) {
         _burstTime = duration;
         _burstDirection = LiteRun._unit(landing - position);

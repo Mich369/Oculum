@@ -53,7 +53,13 @@ class _LiteBossRush {
 }
 
 extension LiteBossRush on LiteRun {
-  Point<double> get bossRushGate => const Point(6.35, 11.0);
+  Point<double> get bossRushGate => _expandedArea
+      ? const Point(77.65, 31.7)
+      : usesSuspendedFloor
+      ? _deepChamber
+            ? const Point(57.3, 34.2)
+            : const Point(47.1, 33.2)
+      : const Point(28.1, 17.65);
 
   bool get bossRushActive =>
       _bossRush?.arena == inputArena && _bossRush?.completed == false;
@@ -154,7 +160,15 @@ extension LiteBossRush on LiteRun {
     ];
     final enemy = _spawnEnemy(
       kind,
-      arrival[index],
+      _expandedArea
+          ? [
+              const Point<double>(79.5, 24.1),
+              const Point<double>(79.8, 29.15),
+              const Point<double>(75.15, 26.55),
+            ][index]
+          : _deepChamber
+          ? _bossHallPoint(arrival[index])
+          : floorPoint(arrival[index]),
       maxHealth: earlierHp,
       alternateLivery: false,
       originFloor: floor,
@@ -194,7 +208,8 @@ extension LiteBossRush on LiteRun {
         (!alive(rush.deployed[1]) || rush.elapsed >= rush.thirdAt - 1e-8)) {
       _bringRushBoss(rush, 2);
     }
-    if (rush.deployed.length == 3 && enemies.every((enemy) => enemy.hp <= 0)) {
+    if (rush.deployed.length == 3 &&
+        enemies.every((enemy) => enemy.hp <= 0 || isFloorMimic(enemy))) {
       rush.completed = true;
       stageClear = true;
       projectiles.removeWhere((shot) => shot.fromEnemy);

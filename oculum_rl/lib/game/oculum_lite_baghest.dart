@@ -13,7 +13,7 @@ extension LiteRedCorruption on LiteRun {
       showsBaghestAltar &&
       stageClear &&
       !hostDown &&
-      position.distanceTo(LiteRun.secretCache) < 1.6;
+      position.distanceTo(secretCachePosition) < 1.6;
 
   bool get baghestFight => _baghestEncounter == inputArena;
 
@@ -22,9 +22,9 @@ extension LiteRedCorruption on LiteRun {
       return false;
     _baghestEncounter = inputArena;
     stageClear = false;
-    _spawnEnemy(LiteEnemyKind.baghest, const Point(20, 10.5)).cooldown = 1.6;
-    _spawnEnemy(LiteEnemyKind.corrottoRosso, const Point(18, 8.4));
-    _spawnEnemy(LiteEnemyKind.corrottoRosso, const Point(19, 13.6));
+    _spawnEnemy(LiteEnemyKind.baghest, floorPoint(const Point(20, 10.5))).cooldown = 1.6;
+    _spawnEnemy(LiteEnemyKind.corrottoRosso, floorPoint(const Point(18, 8.4)));
+    _spawnEnemy(LiteEnemyKind.corrottoRosso, floorPoint(const Point(19, 13.6)));
     message = 'Baghest · Eiva della Corruzione Rossa.';
     return true;
   }

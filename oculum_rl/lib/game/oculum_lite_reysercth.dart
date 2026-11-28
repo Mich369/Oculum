@@ -14,7 +14,7 @@ enum LiteReysercthMod {
 extension LiteReysercthEncounter on LiteRun {
   Point<double>? get reysercthPosition =>
       usesExplorableFloor && biome == LiteBiome.postea && !finished
-      ? LiteFloorExploration._encounterPoint
+      ? floorPoint(LiteFloorExploration._encounterPoint)
       : null;
 
   bool canSpeakToReysercth([LiteCoopFighter? fighter]) {

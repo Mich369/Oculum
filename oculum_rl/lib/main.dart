@@ -36,10 +36,10 @@ class _Launch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OculumLitePage(
     suspendUpdates: suspendUpdates,
-    openRoom: () async {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const OculumRlRoomPage()));
+    openRoom: (slot) async {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => OculumRlRoomPage(initialSlot: slot)),
+      );
     },
   );
 }

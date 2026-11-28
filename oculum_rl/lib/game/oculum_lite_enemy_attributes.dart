@@ -78,6 +78,7 @@ class LiteEnemyProfile {
     LiteEnemyKind.custodeLunare ||
     LiteEnemyKind.aberrazioneSolare ||
     LiteEnemyKind.armadilloCorazzato ||
+    LiteEnemyKind.pustryth ||
     LiteEnemyKind.vegliante ||
     LiteEnemyKind.sacrycrab ||
     LiteEnemyKind.gelycryn => LiteEnemyRole.difensore,
@@ -90,7 +91,8 @@ class LiteEnemyProfile {
     LiteEnemyKind.nymboryth ||
     LiteEnemyKind.aerovyr ||
     LiteEnemyKind.baghest ||
-    LiteEnemyKind.bunnys => LiteEnemyRole.incantatore,
+    LiteEnemyKind.bunnys ||
+    LiteEnemyKind.solrel => LiteEnemyRole.incantatore,
     LiteEnemyKind.scostubandito ||
     LiteEnemyKind.granScostumato ||
     LiteEnemyKind.dronePostea ||

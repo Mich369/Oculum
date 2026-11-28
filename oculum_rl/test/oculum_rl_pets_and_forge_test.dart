@@ -246,6 +246,7 @@ void main() {
       restored.advanceFrame(LiteOpenScene.duration / 6);
     }
     expect(restored.clones.every((arm) => arm.forgedProtected), isTrue);
+    restored.advanceFrame(.01, move: const Point(1, 0));
     advance(restored, 2.01);
     expect(restored.clones.every((arm) => !arm.forgedProtected), isTrue);
   });

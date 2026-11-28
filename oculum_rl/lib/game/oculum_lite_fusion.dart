@@ -173,6 +173,7 @@ extension LiteForgeFusion on LiteRun {
 
   double _heldAttackDelay(double elapsed, [LiteCoopFighter? fighter]) {
     final main = fighter?.weapon ?? weapon;
+    if (main == LiteWeapon.pistolaRicognitore) return 0;
     final second = fusedWeapon(fighter);
     final character = fighter?.hero ?? hero;
     final attackingInstantly =

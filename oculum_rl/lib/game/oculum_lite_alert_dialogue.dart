@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import 'oculum_lite_run.dart';
@@ -37,11 +39,20 @@ enum LiteAlertSound {
   String get asset => 'allerta-$name';
 }
 
+enum LiteBanditVoice {
+  scostubandito('avvistamento-scostubandito.mp3'),
+  granScostumato('avvistamento-gran-scostumato.mp3'),
+  bossGranScostumato('boss-gran-scostumato.mp3');
+
+  const LiteBanditVoice(this.asset);
+  final String asset;
+}
+
 typedef LiteAlertDialogue = ({
   String speaker,
   String text,
   LiteAlertSound sound,
-  String? spokenKey,
+  LiteBanditVoice? voice,
   bool hostile,
 });
 
@@ -69,14 +80,16 @@ LiteAlertDialogue? liteAlertDialogue(LiteAlertCall call) {
     (_, final hero?) => _heroLine(hero),
     _ => throw StateError('Allerta senza creatura'),
   };
-  final spokenKey = enemy != null && !(mirror && hero != null)
-      ? _enemyVoiceKey(enemy, call.fiveFlames)
-      : _heroVoiceKey(hero!);
+  final voice = switch ((enemy, hero)) {
+    (null, LiteHero.scostubandito) => LiteBanditVoice.scostubandito,
+    (null, LiteHero.granScostumato) => LiteBanditVoice.granScostumato,
+    _ => null,
+  };
   return (
     speaker: speaker,
     text: text,
     sound: sound,
-    spokenKey: spokenKey,
+    voice: voice,
     hostile: enemy != null,
   );
 }
@@ -212,7 +225,7 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
   ),
   LiteHero.demoneMaggiore => (
     'Demone Maggiore Prediletto',
-    'Dietro di me. Le corna spaventano loro, non voi.',
+    'State dietro. A loro spezzo le ossa.',
     LiteAlertSound.infernoNobile,
   ),
   LiteHero.diavolo => (
@@ -264,6 +277,11 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
     'Ascoltate. Persino la cenere si sta alzando.',
     LiteAlertSound.ombra,
   ),
+  LiteHero.solrel => (
+    'Solrel',
+    'Krii… klin!',
+    LiteAlertSound.campana,
+  ),
   LiteHero.moscaCampana => (
     'Mosca Campana',
     'Bzzzz… DLINN!',
@@ -279,6 +297,7 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
     'Troppo tardi. Avete visto solo l’ombra.',
     LiteAlertSound.ombra,
   ),
+  LiteHero.pustryth => ('Pustryth', 'Krrrk… HSSS!', LiteAlertSound.sibilo),
   LiteHero.armadilloCorazzato => (
     'Armadillo Corazzato',
     'Trrr-TRAK! Hrff!',
@@ -366,7 +385,7 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
     LiteEnemyKind.demoneMinore => ('Rrah! Grrah!', LiteAlertSound.minore),
     LiteEnemyKind.demoneIntermedio => ('RROOAARR!', LiteAlertSound.intermedio),
     LiteEnemyKind.demoneMaggiore => (
-      'Andatevene in pace. Vi concedo ancora il passo.',
+      'Avvicinati. Ti spezzo le ossa.',
       LiteAlertSound.infernoNobile,
     ),
     LiteEnemyKind.diavolo when fiveFlames => (
@@ -374,7 +393,7 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
       LiteAlertSound.infernoCinque,
     ),
     LiteEnemyKind.diavolo => (
-      'Ospiti? Bene. Possiamo ancora parlare.',
+      'La tua paura firma il patto.',
       LiteAlertSound.infernoNobile,
     ),
     LiteEnemyKind.divoramitu => (
@@ -405,7 +424,9 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
       'Shrr… krrì!',
       LiteAlertSound.cucciolo,
     ),
+    LiteEnemyKind.solrel => ('Krii… klin!', LiteAlertSound.campana),
     LiteEnemyKind.moscaCampana => ('Bzzzz… DLINN!', LiteAlertSound.campana),
+    LiteEnemyKind.pustryth => ('Krrrk… HSSS!', LiteAlertSound.sibilo),
     LiteEnemyKind.armadilloCorazzato => ('Trrr… TUNK!', LiteAlertSound.roccia),
   };
   final label = kind == LiteEnemyKind.diavolo && fiveFlames
@@ -414,96 +435,24 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
   return (label, text, sound);
 }
 
-String? _heroVoiceKey(LiteHero hero) => switch (hero) {
-  LiteHero.guardiaSolare ||
-  LiteHero.eliteSolare ||
-  LiteHero.guardianoSolare ||
-  LiteHero.lusierTre => 'solare',
-  LiteHero.diavolo => 'diavoloCinqueFiammeEroe',
-  LiteHero.dronePostea ||
-  LiteHero.sentinella ||
-  LiteHero.babyForestDemon ||
-  LiteHero.veyrth ||
-  LiteHero.doppelganger ||
-  LiteHero.slimeBlu ||
-  LiteHero.pollo ||
-  LiteHero.raganella ||
-  LiteHero.pipistrello ||
-  LiteHero.aberrazioneSolare ||
-  LiteHero.demoneMinore ||
-  LiteHero.demoneIntermedio ||
-  LiteHero.polloMeccanico ||
-  LiteHero.vesanybel ||
-  LiteHero.aerovyr ||
-  LiteHero.ragnoSaldatore ||
-  LiteHero.rasvyr ||
-  LiteHero.lupoDiVaitern ||
-  LiteHero.moscaCampana ||
-  LiteHero.armadilloCorazzato ||
-  LiteHero.scostubanditoErrato ||
-  LiteHero.scostubanditoVeteranoErrato => null,
-  _ => hero.name,
-};
-
-String? _enemyVoiceKey(LiteEnemyKind kind, bool fiveFlames) => switch (kind) {
-  LiteEnemyKind.guardiaSolare ||
-  LiteEnemyKind.eliteSolare ||
-  LiteEnemyKind.guardianoSolare => 'solare',
-  LiteEnemyKind.scostubandito || LiteEnemyKind.granScostumato => kind.name,
-  LiteEnemyKind.diavolo when fiveFlames => 'diavoloCinqueFiamme',
-  LiteEnemyKind.diavolo ||
-  LiteEnemyKind.demoneMaggiore ||
-  LiteEnemyKind.luce ||
-  LiteEnemyKind.ombra ||
-  LiteEnemyKind.gablyn ||
-  LiteEnemyKind.guardiaLunare ||
-  LiteEnemyKind.guardianoLunare ||
-  LiteEnemyKind.eliteLunare ||
-  LiteEnemyKind.custodeLunare ||
-  LiteEnemyKind.goblinColtello ||
-  LiteEnemyKind.goblinColla ||
-  LiteEnemyKind.goblinFango ||
-  LiteEnemyKind.reGoblin ||
-  LiteEnemyKind.funerys => '${kind.name}Nemico',
-  _ => null,
-};
-
-/// Scriptable inputs for offline Italian audio rendering.
-Map<String, ({String text, LiteAlertSound sound})> liteAlertSpokenLines() {
-  final lines = <String, ({String text, LiteAlertSound sound})>{};
-  void add(String? key, _AlertLine line) {
-    if (key != null)
-      lines.putIfAbsent(key, () => (text: line.$2, sound: line.$3));
-  }
-
-  for (final hero in LiteHero.values) {
-    add(_heroVoiceKey(hero), _heroLine(hero));
-  }
-  for (final kind in LiteEnemyKind.values) {
-    add(_enemyVoiceKey(kind, false), _enemyLine(kind, false));
-  }
-  add(
-    _enemyVoiceKey(LiteEnemyKind.diavolo, true),
-    _enemyLine(LiteEnemyKind.diavolo, true),
-  );
-  return lines;
-}
-
 /// One local inbox for both a mutable solo run and immutable co-op snapshots.
 class LiteAlertPresenter extends ValueNotifier<LiteAlertDialogue?> {
   LiteAlertPresenter({
     required void Function(LiteAlertDialogue) play,
     required VoidCallback stop,
+    void Function(LiteAlertDialogue, double gain, double pan)? playSpatial,
     bool Function()? speaking,
     Duration Function()? clock,
   }) : _play = play,
        _stop = stop,
+       _playSpatial = playSpatial,
        _speaking = speaking,
        _clock = clock,
        super(null);
 
   final void Function(LiteAlertDialogue) _play;
   final VoidCallback _stop;
+  final void Function(LiteAlertDialogue, double gain, double pan)? _playSpatial;
   final bool Function()? _speaking;
   final Duration Function()? _clock;
   final Stopwatch _elapsed = Stopwatch()..start();
@@ -526,6 +475,12 @@ class LiteAlertPresenter extends ValueNotifier<LiteAlertDialogue?> {
     session: session ?? run,
     scene: run?.inputArena,
     viewerId: viewerId,
+    listener: viewerId == null || viewerId == 0
+        ? run?.position
+        : run?.coopFighters
+              .where((fighter) => fighter.id == viewerId)
+              .firstOrNull
+              ?.position,
     playing: playing && run != null,
   );
 
@@ -535,6 +490,7 @@ class LiteAlertPresenter extends ValueNotifier<LiteAlertDialogue?> {
     required Object? session,
     Object? scene,
     required int? viewerId,
+    Point<double>? listener,
     required bool playing,
   }) {
     if (!identical(_session, session)) {
@@ -579,15 +535,25 @@ class LiteAlertPresenter extends ValueNotifier<LiteAlertDialogue?> {
         (_speaking?.call() ?? false);
     if (now >= _subtitleUntil && value != null && !speaking) value = null;
     if (now < _nextCall || speaking || _waiting.isEmpty) return;
-    final line = liteAlertDialogue(_waiting.removeAt(0));
+    final call = _waiting.removeAt(0);
+    final line = liteAlertDialogue(call);
     if (line == null) return;
     value = line;
-    final readingMs = line.spokenKey == null
+    final readingMs = line.voice == null
         ? (910 + line.text.length * 30).clamp(1550, 2800)
         : (850 + line.text.length * 51).clamp(1700, 4250);
     _nextCall = now + Duration(milliseconds: readingMs);
     _subtitleUntil = _nextCall + const Duration(milliseconds: 280);
-    _play(line);
+    final source = call.source;
+    final playback = _playSpatial;
+    if (playback == null || source == null || listener == null) {
+      _play(line);
+    } else {
+      final vector = source - listener;
+      final gain = (1 - (vector.magnitude - 1.5) / 16).clamp(.14, 1.0);
+      final pan = (vector.x / 9).clamp(-.82, .82);
+      playback(line, gain, pan);
+    }
   }
 
   static bool _fresh(LiteAlertCall call, double time) {

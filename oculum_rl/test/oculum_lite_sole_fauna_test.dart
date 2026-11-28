@@ -290,6 +290,10 @@ void main() {
     expect(run.solarStairs, gate.center);
     expect(run.enterSolarDungeon(), isTrue);
     expect(run.solarPhase, LiteSolarPhase.courtyard);
+    expect(
+      run.enemies.where((enemy) => enemy.kind == LiteEnemyKind.solrel),
+      hasLength(1),
+    );
     run.enemies.clear();
     _tick(run, .02);
     expect(

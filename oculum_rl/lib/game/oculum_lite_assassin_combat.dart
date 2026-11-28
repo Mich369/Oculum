@@ -17,6 +17,37 @@ LiteWeapon _assassinPrimary(
 double _assassinDamageScale(LiteHero hero, LiteWeapon weapon) =>
     hero == LiteHero.assassino && weapon == LiteWeapon.doppieLame ? 1.6 : 1;
 
+extension LiteScoutPistol on LiteRun {
+  int pistolCapacity([LiteCoopFighter? fighter]) => min(
+    12,
+    1 + (fighter?.supply ?? supply).forgeRank(LiteWeapon.pistolaRicognitore),
+  );
+
+  int pistolRounds([LiteCoopFighter? fighter]) => max(
+    0,
+    pistolCapacity(fighter) - (fighter?.supply ?? supply)._pistolSpent,
+  );
+
+  bool pistolReloading([LiteCoopFighter? fighter]) =>
+      (fighter?.supply ?? supply)._pistolReload > 0;
+
+  bool _pistolReady([LiteCoopFighter? fighter]) =>
+      !pistolReloading(fighter) && pistolRounds(fighter) > 0;
+
+  double _pistolRecovery([LiteCoopFighter? fighter]) =>
+      .57 - .44 * (pistolCapacity(fighter) - 1) / 11;
+
+  bool _beginPistolReload([LiteCoopFighter? fighter]) {
+    final kit = fighter?.supply ?? supply;
+    if ((fighter?.weapon ?? weapon) != LiteWeapon.pistolaRicognitore ||
+        kit._pistolSpent == 0 ||
+        kit._pistolReload > 0)
+      return false;
+    kit._pistolReload = 1.1;
+    return true;
+  }
+}
+
 extension _LiteAssassinCombat on LiteRun {
   bool _assassinCanEquip(LiteWeapon item, [LiteCoopFighter? fighter]) =>
       _assassinPrimary(

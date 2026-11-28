@@ -126,7 +126,7 @@ void main() {
     },
   );
 
-  test('a Force blow only goes silent if ordinary damage actually kills', () {
+  test('a Force blow goes silent only when its actual damage kills', () {
     for (final (lethal, detected) in [
       (true, false),
       (false, false),
@@ -140,7 +140,8 @@ void main() {
       run.obstacles.clear();
       run.position = const Point(21, 5);
       _place(foe, const Point(23, 5), const Point(1, 0));
-      final before = lethal ? run.weaponDamage - 1 : run.weaponDamage + 7;
+      final expectedDamage = run.weaponDamage * (detected ? 1 : 5);
+      final before = lethal ? expectedDamage - 1 : expectedDamage + 7;
       foe.hp = before;
       if (detected) {
         foe.guard!

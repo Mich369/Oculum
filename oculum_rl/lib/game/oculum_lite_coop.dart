@@ -7,6 +7,70 @@ import 'oculum_lite_run.dart';
 
 typedef LiteCoopSend = Future<bool> Function(Map<String, dynamic> packet);
 
+class _LiteNewRunVote {
+  _LiteNewRunVote(this.id, LiteRun world, this.deadline)
+    : stage = world.stage,
+      arena = world.inputArena;
+
+  final String id;
+  final int stage;
+  final String arena;
+  final double deadline;
+  final votes = <String, bool>{};
+  bool? decision;
+  bool tied = false;
+  double? decidedAt;
+  bool checkpointSaved = false;
+
+  bool matches(LiteRun world) =>
+      !world.finished && stage == world.stage && arena == world.inputArena;
+
+  int get yes => votes.values.where((vote) => vote).length;
+  int get no => votes.length - yes;
+
+  Map<String, Object> frame(double now) => {
+    'id': id,
+    if (decision == null) 'remaining': (deadline - now).clamp(0.0, 18.0),
+    'stage': stage,
+    'arena': arena,
+    'votes': Map<String, bool>.of(votes),
+    if (decision case final result?) 'decision': result,
+    if (tied) 'tied': true,
+    if (checkpointSaved) 'checkpointSaved': true,
+  };
+
+  static _LiteNewRunVote? read(Object? data, LiteRun world, double now) {
+    if (data is! Map) return null;
+    final id = data['id'];
+    final decision = data['decision'];
+    if (id is! String || id.isEmpty || id.length > 64 ||
+        (decision != null && decision is! bool)) {
+      return null;
+    }
+    if (data['stage'] != world.stage ||
+        data['arena'] != world.inputArena ||
+        (decision != true && world.finished)) {
+      return null;
+    }
+    final remaining = data['remaining'];
+    final deadline = now + (
+      remaining is num && remaining.isFinite ? remaining.clamp(0.0, 18.0) : 0
+    );
+    final vote = _LiteNewRunVote(id, world, deadline)
+      ..decision = decision as bool?
+      ..tied = decision != null && data['tied'] == true
+      ..checkpointSaved = decision == true && data['checkpointSaved'] == true;
+    if (data['votes'] case final Map votes) {
+      for (final entry in votes.entries.take(world.playerCount)) {
+        if (entry.key case final String account when entry.value is bool) {
+          vote.votes[account] = entry.value as bool;
+        }
+      }
+    }
+    return vote;
+  }
+}
+
 class OculumLiteCoop extends ChangeNotifier {
   OculumLiteCoop({
     required this.runId,
@@ -38,6 +102,202 @@ class OculumLiteCoop extends ChangeNotifier {
   final _satSession = <String, String>{};
   final _watching = <String, double>{};
   final _confirmed = <String>{};
+  final _retryVotes = <String, bool>{};
+  bool? _retryDecision;
+  double? _retryDeadline;
+  double? _retryDecidedAt;
+  bool _retryTied = false;
+  bool? get retryDecision => _retryDecision;
+  bool get retryTied => _retryTied;
+  bool? get localRetryChoice => _retryVotes[localAccount];
+  int get retryYes => _retryVotes.values.where((yes) => yes).length;
+  int get retryNo => _retryVotes.length - retryYes;
+  _LiteNewRunVote? _newRunVote;
+  String? _newRunArena;
+  int _newRunArenaRevision = 0;
+  bool _acceptedLobbyPacket = false;
+
+  bool get newRunVoteActive => _newRunVote != null &&
+      _newRunVote!.decision == null &&
+      run != null &&
+      _newRunVote!.matches(run!);
+  bool? get newRunDecision => _newRunVote?.decision;
+  bool get newRunVoteTied => _newRunVote?.tied ?? false;
+  int get newRunYes => _newRunVote?.yes ?? 0;
+  int get newRunNo => _newRunVote?.no ?? 0;
+  int get newRunVoters => run?.playerCount ?? 0;
+  int get newRunSecondsRemaining => newRunVoteActive
+      ? max(0, _newRunVote!.deadline - _clock.elapsedMilliseconds / 1000).ceil()
+      : 0;
+  bool? get localNewRunChoice => _newRunVote?.votes[localAccount];
+
+  bool get canRequestNewRun =>
+      canAct &&
+      run != null &&
+      run!.playerCount > 1 &&
+      !run!.finished &&
+      !newRunVoteActive &&
+      newRunDecision != true;
+  bool get awaitingNewRunCheckpoint =>
+      host && newRunDecision == true && _newRunVote?.checkpointSaved == false;
+
+  bool get retryLobbyReady {
+    if (_acceptedLobbyPacket) return true;
+    final live = _newRunVote;
+    if (live?.decision == true) {
+      return live!.checkpointSaved && _lobbyReturnDelayElapsed(live.decidedAt);
+    }
+    return _retryDecision == true && _lobbyReturnDelayElapsed(_retryDecidedAt);
+  }
+
+  bool _lobbyReturnDelayElapsed(double? decidedAt) =>
+      !host || _clock.elapsedMilliseconds / 1000 >= (decidedAt ?? 0) + .92;
+
+  void requestNewRun() {
+    final world = run;
+    if (!canRequestNewRun || world == null) return;
+    if (host) {
+      _proposeNewRun(world, localAccount);
+    } else {
+      unawaited(_transmit({
+        'kind': 'playVote',
+        'stage': world.stage,
+        'arena': world.inputArena,
+        'newRunPropose': true,
+        'newRunArenaRevision': _newRunArenaRevision,
+        if (_newRunVote case final vote?) 'newRunPrior': vote.id,
+      }));
+    }
+  }
+
+  void voteNewRun(bool agree) {
+    final world = run;
+    final vote = _newRunVote;
+    if (!canAct || world == null || vote == null || !newRunVoteActive ||
+        localNewRunChoice != null) {
+      return;
+    }
+    if (host) {
+      _recordNewRunVote(world, localAccount, vote.id, agree);
+    } else {
+      unawaited(_transmit({
+        'kind': 'playVote',
+        'stage': world.stage,
+        'arena': world.inputArena,
+        'newRunBallot': vote.id,
+        'newRunChoice': agree,
+        'newRunArenaRevision': _newRunArenaRevision,
+      }));
+    }
+  }
+
+  void _proposeNewRun(LiteRun world, String account) {
+    _syncNewRunArena(world);
+    if (!canRequestNewRun) return;
+    final now = _clock.elapsedMilliseconds / 1000;
+    final rng = Random.secure();
+    final id = '${rng.nextInt(1 << 30)}-${rng.nextInt(1 << 30)}';
+    _newRunVote = _LiteNewRunVote(id, world, now + 18);
+    _recordNewRunVote(world, account, id, true);
+  }
+
+  void _recordNewRunVote(
+    LiteRun world, String account, String id, bool agree,
+  ) {
+    final vote = _newRunVote;
+    if (vote == null || vote.id != id || vote.decision != null ||
+        !vote.matches(world) || vote.votes.containsKey(account) ||
+        (account != localAccount && world.coopFighter(account) == null)) {
+      return;
+    }
+    final now = _clock.elapsedMilliseconds / 1000;
+    if (now < vote.deadline) vote.votes[account] = agree;
+    _finishNewRunVote(world, now);
+    _timeOfSend = -1;
+    notifyListeners();
+  }
+
+  void _syncNewRunArena(LiteRun world) {
+    final arena = world.inputArena;
+    if (_newRunArena == arena) return;
+    if (_newRunArena != null) _newRunArenaRevision++;
+    _newRunArena = arena;
+  }
+
+  void _finishNewRunVote(LiteRun world, double now) {
+    _syncNewRunArena(world);
+    final vote = _newRunVote;
+    if (vote == null || vote.decision == true) return;
+    if (!vote.matches(world)) {
+      _newRunVote = null;
+      _timeOfSend = -1;
+      return;
+    }
+    if (vote.decision != null ||
+        (vote.votes.length < world.playerCount && now < vote.deadline)) {
+      return;
+    }
+    vote.tied = vote.yes == vote.no;
+    vote.decision = vote.tied ? Random.secure().nextBool() : vote.yes > vote.no;
+    vote.decidedAt = now;
+    if (vote.decision == true) _resetInputs();
+    _timeOfSend = -1;
+  }
+
+  void confirmNewRunCheckpoint() {
+    if (!awaitingNewRunCheckpoint) return;
+    final vote = _newRunVote!;
+    vote
+      ..checkpointSaved = true
+      ..decidedAt = _clock.elapsedMilliseconds / 1000;
+    _timeOfSend = -1;
+    notifyListeners();
+  }
+
+  void voteRetry(bool agree) {
+    final world = run;
+    if (!canAct || world == null || !world.finished || _retryDecision != null) return;
+    if (host) {
+      _recordRetryVote(world, localAccount, agree);
+    } else {
+      unawaited(_transmit({
+        'kind': 'playVote',
+        'stage': world.stage,
+        'arena': world.inputArena,
+        'retry': agree,
+      }));
+    }
+  }
+
+  void _recordRetryVote(LiteRun world, String account, bool agree) {
+    if (!world.finished ||
+        _retryDecision != null ||
+        _retryVotes.containsKey(account) ||
+        (account != localAccount && world.coopFighter(account) == null)) return;
+    final now = _clock.elapsedMilliseconds / 1000;
+    _retryDeadline ??= now + 18;
+    _retryVotes[account] = agree;
+    _finishRetryVote(world, now);
+    _timeOfSend = -1;
+    notifyListeners();
+  }
+
+  void _finishRetryVote(LiteRun world, double now) {
+    final deadline = _retryDeadline;
+    if (deadline == null || _retryDecision != null ||
+        (_retryVotes.length < world.playerCount && now < deadline)) return;
+    _retryTied = retryYes == retryNo;
+    _retryDecision = _retryTied ? Random.secure().nextBool() : retryYes > retryNo;
+    _retryDecidedAt = now;
+    _timeOfSend = -1;
+  }
+
+  /// The authenticated Master has returned this attempt to the lobby.
+  void acceptRetryLobby() {
+    if (host) return;
+    _acceptedLobbyPacket = true;
+    notifyListeners();
+  }
   bool _posting = false;
   bool _closed = false;
   int _counter = 0;
@@ -86,6 +346,7 @@ class OculumLiteCoop extends ChangeNotifier {
       (run?.openTimeScale ?? 1);
   bool get canAct =>
       _transportReady &&
+      newRunDecision != true &&
       (host || (!pausedByHost && run?.coopFighter(localAccount) != null));
 
   void setTransportReady(bool ready) {
@@ -101,6 +362,10 @@ class OculumLiteCoop extends ChangeNotifier {
   void adoptAuthority(int epoch) {
     if (_closed || host || epoch <= _epoch) return;
     _epoch = epoch;
+    _newRunVote = null;
+    _newRunArena = null;
+    _newRunArenaRevision = 0;
+    _acceptedLobbyPacket = false;
     _remoteFrame = 0;
     _timeOfFrame = -1;
     _resetInputs();
@@ -236,7 +501,17 @@ class OculumLiteCoop extends ChangeNotifier {
   }
 
   void rest() {
-    if (!canRest || pausedByHost) return;
+    final current = run;
+    if (pausedByHost ||
+        !canAct ||
+        current == null ||
+        (!canRest &&
+            !current.canOpenVampireCoffin(localFighter) &&
+            !current.canRecruitWildPet(localFighter) &&
+            !current.canOpenFloorChest(localFighter) &&
+            !current.nearLooseRock(localFighter))) {
+      return;
+    }
     final world = authority;
     if (world != null) {
       world.useRest();
@@ -278,6 +553,9 @@ class OculumLiteCoop extends ChangeNotifier {
   bool nearPortal(String account) {
     final world = run;
     if (world == null || !world.coopPortalOpen) return false;
+    if (host && account == localAccount && world.isSpectating()) {
+      return world.canHostUsePortal;
+    }
     final fighter = world.coopFighter(account);
     final at = fighter == null ? world.position : fighter.position;
     return world.portalPosition.distanceTo(at) < 2.2;
@@ -562,17 +840,21 @@ class OculumLiteCoop extends ChangeNotifier {
       final target = aim;
       if (target != null) world.lookAt(target);
       final beforeArena = world.inputArena;
-      world.advanceFrame(
-        (now - _timeOfStep).clamp(0.0, .12),
-        move: move,
-        walk: slowed,
-      );
+      if (newRunDecision != true) {
+        world.advanceFrame(
+          (now - _timeOfStep).clamp(0.0, .12),
+          move: move,
+          walk: slowed,
+        );
+      }
       if (world.inputArena != beforeArena) {
         _resetInputs();
         destination = null;
         _confirmed.clear();
         _timeOfSend = -1;
       }
+      _finishNewRunVote(world, now);
+      if (world.finished) _finishRetryVote(world, now);
       _timeOfStep = now;
       _watching.removeWhere((_, at) => now - at > 4);
       if (_watching.isNotEmpty && now - _timeOfSend >= .16) {
@@ -690,6 +972,7 @@ class OculumLiteCoop extends ChangeNotifier {
 
   void _publish(LiteRun world) {
     if (_posting || _closed || !_transportReady) return;
+    _syncNewRunArena(world);
     _posting = true;
     final generation = _sendGeneration;
     unawaited(
@@ -699,6 +982,13 @@ class OculumLiteCoop extends ChangeNotifier {
         'world': world.toJson(includeEffects: true),
         'destination': destination?.name,
         'confirmed': _confirmed.length,
+        if (_retryVotes.isNotEmpty) 'retryVotes': Map<String, bool>.of(_retryVotes),
+        if (_retryDecision case final decided?) 'retryDecision': decided,
+        if (_retryTied) 'retryTied': true,
+        if (_newRunVote case final vote?)
+          'newRunVote': vote.frame(_clock.elapsedMilliseconds / 1000),
+        if (_newRunArenaRevision > 0)
+          'newRunArenaRevision': _newRunArenaRevision,
         'acks': {
           for (final entry in _lastInput.entries)
             entry.key: [_satSession[entry.key], entry.value],
@@ -754,6 +1044,25 @@ class OculumLiteCoop extends ChangeNotifier {
             _pendingInput = null;
           }
         }
+        if (restored.finished) {
+          _retryVotes.clear();
+          if (packet['retryVotes'] case final Map votes) {
+            for (final entry in votes.entries.take(LiteRun.maxCoopPlayers)) {
+              if (entry.key is String && entry.value is bool) {
+                _retryVotes[entry.key as String] = entry.value as bool;
+              }
+            }
+          }
+          _retryDecision = packet['retryDecision'] as bool?;
+          _retryTied = packet['retryTied'] == true;
+        }
+        _newRunVote = _LiteNewRunVote.read(
+          packet['newRunVote'], restored, _clock.elapsedMilliseconds / 1000,
+        );
+        final arenaRevision = packet['newRunArenaRevision'];
+        _newRunArenaRevision = arenaRevision is int && arenaRevision >= 0
+            ? arenaRevision
+            : 0;
         run = restored;
         _remoteFrame = frame;
         final confirmed = packet['confirmed'];
@@ -777,6 +1086,7 @@ class OculumLiteCoop extends ChangeNotifier {
       if (active) _publish(world);
       return;
     }
+    if (newRunDecision == true) return;
     final fighter = world.coopFighter(account);
     if (fighter == null || packet['stage'] != world.stage) return;
     final arena = packet['arena'];
@@ -795,6 +1105,29 @@ class OculumLiteCoop extends ChangeNotifier {
       _lastRestAction.remove(account);
     }
     if (packet['kind'] == 'playVote') {
+      _syncNewRunArena(world);
+      final correctNewRunScope = arena == world.inputArena &&
+          packet['newRunArenaRevision'] == _newRunArenaRevision;
+      if (packet['newRunPropose'] == true) {
+        if (correctNewRunScope && packet['newRunPrior'] == _newRunVote?.id) {
+          _watching[account] = now;
+          _proposeNewRun(world, account);
+        }
+        return;
+      }
+      if (packet['newRunBallot'] case final String id) {
+        final agree = packet['newRunChoice'];
+        if (correctNewRunScope && agree is bool) {
+          _watching[account] = now;
+          _recordNewRunVote(world, account, id, agree);
+        }
+        return;
+      }
+      if (packet['retry'] case final bool agree) {
+        _watching[account] = now;
+        _recordRetryVote(world, account, agree);
+        return;
+      }
       if (fighter.hp > 0 &&
           nearPortal(account) &&
           destination != null &&
