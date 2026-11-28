@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/test_linux_real_bundles.yml
       - scripts/tests/qa_linux_real_bundles.py
+      - lib/src/main/oculum_app.dart
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
       - name: Install Linux desktop and Xvfb dependencies
         run: |
