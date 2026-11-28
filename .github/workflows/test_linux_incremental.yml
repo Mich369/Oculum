@@ -3,8 +3,6 @@ name: Verify Linux incremental updater
 on:
   push:
     branches: ['codex/oculum-preflight-linux-incrementale-20261128']
-  push:
-    branches: ['codex/oculum-preflight-*']
     paths:
       - assets/update/linux_delta*.py
       - linux/runner/main.cc
