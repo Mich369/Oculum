@@ -3,4 +3,6 @@
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    <exclude domain="file" path="oculum-android-update-blocks-v1" />
+    <exclude domain="file" path="oculum-update-manifests" />
 </full-backup-content>
