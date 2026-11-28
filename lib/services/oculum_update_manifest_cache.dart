@@ -66,8 +66,9 @@ Future<Uint8List> oculumReadOrFetchUpdateManifest({
       // The caller can still use its verified content.
     } finally {
       try {
-        if (await temporaryFile?.exists() == true)
+        if (await temporaryFile?.exists() == true) {
           await temporaryFile!.delete();
+        }
         await temporaryFolder?.delete();
       } on FileSystemException {
         // The temporary path is private to this attempt.
