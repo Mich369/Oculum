@@ -48,6 +48,23 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ steps.verified.outputs.sha }}
+      - name: Load Pages tooling from this workflow revision
+        if: hashFiles('web/oculum_resource_worker.js') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_DELIVERY_REVISION: ${{ github.workflow_sha }}
+        run: |
+          [[ "$GITHUB_REPOSITORY" == "Mich369/Oculum" && "$PAGES_DELIVERY_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          tooling="$RUNNER_TEMP/oculum-pages-delivery"
+          mkdir -p "$tooling"
+          for file in flutter_bootstrap.js oculum_resource_worker.js prepare_oculum_pages_assets.py; do
+            timeout 20s gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/Mich369/Oculum/contents/.github/pages-delivery/$file?ref=$PAGES_DELIVERY_REVISION" > "$tooling/$file"
+            [[ -s "$tooling/$file" ]]
+          done
+          cp -- "$tooling/flutter_bootstrap.js" "$tooling/oculum_resource_worker.js" web/
+          printf 'OCULUM_PAGES_DELIVERY_DIR=%s\nOCULUM_PAGES_DELIVERY_REVISION=%s\n' \
+            "$tooling" "$PAGES_DELIVERY_REVISION" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -84,6 +101,11 @@ jobs:
           else
             python3 -c "from pathlib import Path; import os; [p.write_text(p.read_text().replace('__OCULUM_BUILD__', os.environ['OCULUM_SOURCE_COMMIT'])) for p in [Path('build/web/index.html'), Path('build/web/flutter_bootstrap.js')]]"
           fi
+      - name: Prepare size-limited Pages without removing artwork
+        if: env.OCULUM_PAGES_DELIVERY_DIR != ''
+        run: |
+          python3 "$OCULUM_PAGES_DELIVERY_DIR/prepare_oculum_pages_assets.py" \
+            "$OCULUM_SOURCE_COMMIT" "$OCULUM_PAGES_DELIVERY_REVISION"
       - uses: actions/upload-pages-artifact@v3
         id: pages-artifact
         with:
