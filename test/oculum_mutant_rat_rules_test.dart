@@ -71,6 +71,22 @@ void main() {
       final rats = (state.masterInitiativeTokens as List).cast<Map>();
       final owner = rats.singleWhere((token) => token['sheetTag'] == 'ENEMY');
       owner['monsterBookId'] = oculumMutantRatId;
+      // The fixed bite must reach ordinary Shield without random passives.
+      state.campaignDifficulty = 'normale';
+      state.fortuna = 0;
+      state.karmaController.text =
+          '-${readIntValue(state.livelloController.text) ~/ 2}';
+      state.oculumController.text = '0';
+      state.currentOculumController.text = '0';
+      for (final dynamic stat in state.hiddenEyeStats) {
+        if (const {'resistenza', 'riflessi'}.contains(stat.id)) {
+          stat.valore = -50;
+        }
+      }
+      state.scudoOculumController.text = '0';
+      probe.invalidateDerivedCaches();
+      expect(probe.subtraitValue('fortuna'), lessThanOrEqualTo(0));
+      expect(probe.subtraitValue('resistenza'), lessThanOrEqualTo(0));
       state.scudoController.text = '15';
       final hpBefore = int.parse(state.currentHpController.text as String);
 
