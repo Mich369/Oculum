@@ -4,6 +4,70 @@ import 'package:flutter/material.dart';
 
 import 'oculum_campaign_directory.dart';
 
+Future<Set<String>?> showOculumLocalCampaignLinkDialog({
+  required BuildContext context,
+  required bool english,
+  required Map<String, String> campaigns,
+}) {
+  String t(String italian, String englishText) =>
+      english ? englishText : italian;
+  final selected = <String>{};
+  return showDialog<Set<String>>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          t('Collega le tue campagne Master', 'Link your Master campaigns'),
+        ),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t(
+                  'Seleziona le campagne che ti appartengono. Solo i nomi compariranno su «Altri dispositivi» per questo account. Il trasferimento delle schede e dei salvataggi avviene a parte.',
+                  'Select the campaigns you own. Only their names will appear under “Other devices” for this account. Sheets and saves are transferred separately.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final entry in campaigns.entries)
+                CheckboxListTile(
+                  key: ValueKey(('campaign-link', entry.key)),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(entry.value),
+                  value: selected.contains(entry.key),
+                  onChanged: (checked) => setState(() {
+                    if (checked == true) {
+                      selected.add(entry.key);
+                    } else {
+                      selected.remove(entry.key);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(t('Annulla', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: selected.isEmpty
+                ? null
+                : () =>
+                      Navigator.pop(dialog, Set<String>.unmodifiable(selected)),
+            child: Text(t('Collega', 'Link')),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Displays only server-authorized directory labels for the active account.
 class OculumCampaignDirectoryPanel extends StatefulWidget {
   const OculumCampaignDirectoryPanel({
@@ -15,6 +79,8 @@ class OculumCampaignDirectoryPanel extends StatefulWidget {
     required this.openShared,
     required this.english,
     required this.accent,
+    this.publishOwn,
+    this.linkLocal,
     this.activeCampaignId = '',
     this.activeShareRoomId,
     this.setSharing,
@@ -24,6 +90,8 @@ class OculumCampaignDirectoryPanel extends StatefulWidget {
   final Listenable accountChanges;
   final String? Function() currentAccountId;
   final Future<OculumCampaignDirectory> Function(String accountId) load;
+  final Future<bool> Function(String accountId)? publishOwn;
+  final Future<void> Function(String accountId)? linkLocal;
   final Future<void> Function(String accountId, OculumOtherDeviceCampaign item)
   openOwn;
   final Future<void> Function(String accountId, OculumSharedCampaign item)
@@ -48,6 +116,7 @@ class _OculumCampaignDirectoryPanelState
   int _generation = 0;
   bool _busy = false;
   bool _failed = false;
+  bool _publicationFailed = false;
 
   String _t(String italian, String english) =>
       widget.english ? english : italian;
@@ -99,6 +168,7 @@ class _OculumCampaignDirectoryPanelState
       _directory = null;
       _busy = account != null;
       _failed = false;
+      _publicationFailed = false;
     });
     if (account != null) unawaited(_request(account, generation));
   }
@@ -113,17 +183,29 @@ class _OculumCampaignDirectoryPanelState
       _directory = null;
       _busy = true;
       _failed = false;
+      _publicationFailed = false;
     });
     await _request(account, generation);
   }
 
   Future<void> _request(String account, int generation) async {
+    var publicationFailed = false;
+    if (widget.publishOwn case final publish?) {
+      try {
+        publicationFailed = !await publish(account);
+      } catch (_) {
+        publicationFailed = true;
+      }
+      if (!_isCurrent(account, generation)) return;
+    }
     try {
       final result = await widget.load(account);
       if (!_isCurrent(account, generation)) return;
       setState(() {
         _directory = result;
         _busy = false;
+        _failed = false;
+        _publicationFailed = publicationFailed;
       });
     } catch (_) {
       if (!_isCurrent(account, generation)) return;
@@ -131,6 +213,7 @@ class _OculumCampaignDirectoryPanelState
         _directory = null;
         _busy = false;
         _failed = true;
+        _publicationFailed = publicationFailed;
       });
     }
   }
@@ -263,6 +346,27 @@ class _OculumCampaignDirectoryPanelState
               'Online list unavailable. Refresh to try again.',
             ),
           ),
+        if (_publicationFailed)
+          Text(
+            _t(
+              'I nomi delle campagne di questo dispositivo non sono stati sincronizzati. Aggiorna per riprovare.',
+              'Campaign names from this device could not be synced. Refresh to try again.',
+            ),
+          ),
+        if (widget.linkLocal case final link?)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => _manage(link),
+              icon: const Icon(Icons.link),
+              label: Text(
+                _t(
+                  'Collega campagne al tuo account',
+                  'Link campaigns to your account',
+                ),
+              ),
+            ),
+          ),
         if (directory != null) ...[
           ExpansionTile(
             key: PageStorageKey('campaign-devices:$account'),
@@ -275,6 +379,12 @@ class _OculumCampaignDirectoryPanelState
                     _t(
                       'Nessuna campagna Master su altri dispositivi.',
                       'No Master campaigns on other devices.',
+                    ),
+                  ),
+                  subtitle: Text(
+                    _t(
+                      'Sul dispositivo dove si trova la campagna, entra come Master e collegala al tuo account. Poi aggiorna qui con lo stesso account.',
+                      'On the device with the campaign, enter as Master and link it to your account. Then refresh here using the same account.',
                     ),
                   ),
                 ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -161,6 +162,8 @@ Future<OculumAndroidIncrementalPlan> _prepare(
   Map<String, dynamic> doc, {
   int version = _targetVersion - 1,
   String? manifestSha256,
+  Directory? blockCacheDirectory,
+  int? blockCacheLimitBytes,
 }) {
   final bytes = _text(jsonEncode(doc));
   final apk = doc['apk'] as Map;
@@ -174,16 +177,19 @@ Future<OculumAndroidIncrementalPlan> _prepare(
     apkSha256: apk['sha256'] as String,
     installedApk: source,
     installedVersionCode: version,
+    blockCacheDirectory: blockCacheDirectory,
+    blockCacheLimitBytes: blockCacheLimitBytes ?? 512 * 1024 * 1024,
   );
 }
 
 typedef _Range = ({int start, int end});
 
 class _FixtureTransport {
-  _FixtureTransport(this.apk, {this.failure});
+  _FixtureTransport(this.apk, {this.failure, this.redirect = true});
 
   final Uint8List apk;
   final String? failure;
+  final bool redirect;
   final ranges = <_Range>[];
   final allowed = <String>[];
   var active = 0;
@@ -192,7 +198,7 @@ class _FixtureTransport {
     expect(request.followRedirects, isFalse);
     expect(request.headers['Accept-Encoding'], 'identity');
     allowed.add(request.url.host);
-    if (request.url.host == 'github.com') {
+    if (redirect && request.url.host == 'github.com') {
       final host = failure == 'redirect'
           ? 'example.org'
           : 'release-assets.githubusercontent.com';
@@ -202,7 +208,10 @@ class _FixtureTransport {
         headers: {'location': 'https://$host/apk?fixture=true'},
       );
     }
-    expect(request.url.host, 'release-assets.githubusercontent.com');
+    expect(
+      request.url.host,
+      redirect ? 'release-assets.githubusercontent.com' : 'github.com',
+    );
     final match = RegExp(
       r'^bytes=(\d+)-(\d+)$',
     ).firstMatch(request.headers['Range']!)!;
@@ -278,6 +287,265 @@ void main() {
     ).writeAsString('{"private":true}');
     document = _manifest(target);
   });
+
+  test('pausing the gate holds every range including redirects', () async {
+    final plan = await _prepare(old, document);
+    final transport = _FixtureTransport(target.raw);
+    addTearDown(transport.client.close);
+    final firstGate = Completer<void>();
+    final allow = Completer<void>();
+    var gateCalls = 0;
+    final staging = plan.stage(
+      workDirectory: output,
+      client: transport.client,
+      beforeNetwork: () async {
+        if (gateCalls++ == 0) firstGate.complete();
+        await allow.future;
+      },
+    );
+    await firstGate.future;
+    expect(transport.allowed, isEmpty);
+    allow.complete();
+    final staged = await staging;
+    expect(await staged.readAsBytes(), target.raw);
+    expect(gateCalls, transport.allowed.length);
+    expect(gateCalls, greaterThan(transport.ranges.length));
+  });
+
+  test(
+    'renews an expired CDN URL after a pause and downloads each block once',
+    () async {
+      final archive = _zip({
+        'assets/résistance.bin': stableCompressed,
+        for (var index = 0; index < 7; index++)
+          'new-$index.dat': _text('new bytes $index'),
+      }, padding: 18);
+      final plan = await _prepare(old, _manifest(archive, inlineGaps: true));
+      var served = 0;
+      var expired = 0;
+      var requests = 0;
+      var gateCalls = 0;
+      final successfulRanges = <String>{};
+      final client = MockClient.streaming((request, _) async {
+        requests++;
+        expect(request.followRedirects, isFalse);
+        final range = request.headers['Range']!;
+        if (request.url == _url) {
+          final signed = expired == 0 ? 'initial' : 'renewed';
+          return http.StreamedResponse(
+            const Stream.empty(),
+            302,
+            headers: {
+              'location':
+                  'https://release-assets.githubusercontent.com/$signed',
+            },
+          );
+        }
+        expect(request.url.host, 'release-assets.githubusercontent.com');
+        if (request.url.path == '/initial' && successfulRanges.length >= 4) {
+          expired++;
+          return http.StreamedResponse(const Stream.empty(), 403);
+        }
+        expect(successfulRanges.add(range), isTrue);
+        final bounds = range.substring('bytes='.length).split('-');
+        final start = int.parse(bounds.first);
+        final end = int.parse(bounds.last);
+        served += end - start + 1;
+        return http.StreamedResponse(
+          Stream.value(archive.raw.sublist(start, end + 1)),
+          206,
+          contentLength: end - start + 1,
+          headers: {'content-range': 'bytes $start-$end/${archive.raw.length}'},
+        );
+      });
+      addTearDown(client.close);
+      final rebuilt = await plan.stage(
+        workDirectory: output,
+        client: client,
+        beforeNetwork: () async => gateCalls++,
+      );
+      expect(expired, greaterThan(0));
+      expect(served, plan.downloadBytes);
+      expect(gateCalls, requests);
+      expect(await rebuilt.readAsBytes(), archive.raw);
+    },
+  );
+
+  test(
+    'interrupted range batch resumes with only missing bytes and can later rebuild offline',
+    () async {
+      final private = await Directory('${work.path}/private').create();
+      final plan = await _prepare(old, document, blockCacheDirectory: private);
+      final interrupted = _FixtureTransport(target.raw, redirect: false);
+      addTearDown(interrupted.client.close);
+      final cached = Completer<void>();
+      final stop = StateError('Stopped fixture transfer');
+      var rangeGates = 0;
+      var verifiedBytes = 0;
+      await expectLater(
+        plan.stage(
+          workDirectory: output,
+          client: interrupted.client,
+          beforeNetwork: () async {
+            if (rangeGates++ == 0) return;
+            await cached.future;
+            throw stop;
+          },
+          onProgress: (received, total) {
+            expect(total, plan.downloadBytes);
+            verifiedBytes = received;
+            if (received > 0 && !cached.isCompleted) cached.complete();
+          },
+        ),
+        throwsA(same(stop)),
+      );
+      expect(interrupted.ranges, hasLength(1));
+      expect(await output.list().toList(), isEmpty);
+      expect(verifiedBytes, greaterThan(0));
+      final resume = await _prepare(
+        old,
+        document,
+        blockCacheDirectory: private,
+      );
+      expect(resume.cachedBytes, verifiedBytes);
+      expect(resume.downloadBytes, plan.downloadBytes - verifiedBytes);
+      expect(resume.changedCount, lessThan(plan.changedCount));
+      final successful = _FixtureTransport(target.raw, redirect: false);
+      addTearDown(successful.client.close);
+      final rebuilt = await resume.stage(
+        workDirectory: output,
+        client: successful.client,
+      );
+      expect(await rebuilt.readAsBytes(), target.raw);
+      final first = interrupted.ranges.single;
+      expect(
+        successful.ranges.every(
+          (r) => r.end < first.start || r.start > first.end,
+        ),
+        isTrue,
+      );
+      expect(
+        successful.ranges.fold(0, (total, r) => total + r.end - r.start + 1),
+        resume.downloadBytes,
+      );
+      final offline = await _prepare(
+        old,
+        document,
+        blockCacheDirectory: private,
+      );
+      expect(offline.downloadBytes, 0);
+      expect(offline.changedCount, 0);
+      expect(offline.cachedBytes, plan.downloadBytes);
+      final local = await offline.stage(
+        workDirectory: output,
+        client: successful.client,
+        beforeNetwork: () async => fail('Verified cache must work offline'),
+      );
+      expect(await local.readAsBytes(), target.raw);
+      expect(await old.readAsBytes(), oldZip.raw);
+      expect(await saves.readAsString(), '{"private":true}');
+    },
+  );
+
+  test(
+    'validates cached blocks, namespaces per APK and obeys the cache limit',
+    () async {
+      final private = await Directory('${work.path}/private').create();
+      final plan = await _prepare(
+        old,
+        document,
+        blockCacheDirectory: private,
+        blockCacheLimitBytes: 80,
+      );
+      final transport = _FixtureTransport(target.raw);
+      addTearDown(transport.client.close);
+      await plan.stage(workDirectory: output, client: transport.client);
+      final targetDir = Directory(
+        '${private.path}/oculum-android-update-blocks-v1/${plan.apkSha256}',
+      );
+      final files = await targetDir
+          .list()
+          .where((e) => e is File)
+          .cast<File>()
+          .toList();
+      expect(files, isNotEmpty);
+      var cachedBytes = 0;
+      for (final file in files) {
+        cachedBytes += await file.length();
+      }
+      expect(cachedBytes, inInclusiveRange(1, 80));
+      expect(files.every((file) => file.path.endsWith('.block')), isTrue);
+      final healthy = await _prepare(
+        old,
+        document,
+        blockCacheDirectory: private,
+        blockCacheLimitBytes: 80,
+      );
+      expect(healthy.cachedBytes, cachedBytes);
+      final damaged = files.first;
+      final data = await damaged.readAsBytes();
+      data[0] ^= 1;
+      await damaged.writeAsBytes(data);
+      final retry = await _prepare(
+        old,
+        document,
+        blockCacheDirectory: private,
+        blockCacheLimitBytes: 80,
+      );
+      expect(retry.cachedBytes, healthy.cachedBytes - data.length);
+      expect(retry.downloadBytes, healthy.downloadBytes + data.length);
+      await expectLater(
+        healthy.stage(workDirectory: output, client: transport.client),
+        throwsFormatException,
+      );
+      final rebuilt = await retry.stage(
+        workDirectory: output,
+        client: transport.client,
+      );
+      expect(await rebuilt.readAsBytes(), target.raw);
+
+      final differentTarget = _zip({
+        'AndroidManifest.xml': _text('signed release manifest'),
+        'assets/long.dat': stableLarge,
+        'assets/résistance.bin': stableCompressed,
+        'lib/a.dat': _text('new library'),
+      }, padding: 42);
+      final foreign = await _prepare(
+        old,
+        _manifest(differentTarget),
+        blockCacheDirectory: private,
+      );
+      expect(foreign.apkSha256, isNot(plan.apkSha256));
+      expect(foreign.cachedBytes, 0);
+    },
+  );
+
+  test(
+    'downloads the same missing block only once across target members',
+    () async {
+      final repeated = _text('same new member content');
+      final duplicateTarget = _zip({
+        'assets/résistance.bin': stableCompressed,
+        'new-1.dat': repeated,
+        'new-2.dat': repeated,
+      }, padding: 9);
+      final plan = await _prepare(
+        old,
+        _manifest(duplicateTarget, inlineGaps: true),
+      );
+      expect(plan.downloadBytes, repeated.length);
+      expect(plan.changedCount, 1);
+      expect(plan.deduplicatedBytes, repeated.length);
+      final transport = _FixtureTransport(duplicateTarget.raw);
+      addTearDown(transport.client.close);
+      final rebuilt = await plan.stage(
+        workDirectory: output,
+        client: transport.client,
+      );
+      expect(await rebuilt.readAsBytes(), duplicateTarget.raw);
+      expect(transport.ranges, hasLength(1));
+    },
+  );
 
   test(
     'reconstructs exact signed-target bytes from two older, reordered packages',

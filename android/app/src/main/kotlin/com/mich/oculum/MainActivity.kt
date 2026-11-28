@@ -46,7 +46,11 @@ class MainActivity : FlutterActivity() {
 
     private data class PreparedUpdate(val file: File, val expected: ExpectedApk? = null)
 
+    private data class DeferredInstaller(val apk: PreparedUpdate, val result: MethodChannel.Result)
+
     private var pendingApk: PreparedUpdate? = null
+    private var deferredInstaller: DeferredInstaller? = null
+    private var updateActivityResumed = false
 
     private companion object {
         val preparingUpdate = AtomicBoolean(false)
@@ -96,6 +100,14 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.mich.oculum/update").setMethodCallHandler { call, result ->
             when (call.method) {
+                "beginBackgroundDownload" -> BackgroundDownloadBridge.begin(
+                    this, canOpenInstaller()
+                ) { result.success(it) }
+                "isBackgroundDownloadRunning" -> result.success(BackgroundDownloadBridge.isRunning)
+                "endBackgroundDownload" -> {
+                    BackgroundDownloadBridge.end(this)
+                    result.success(null)
+                }
                 "installedApk" -> result.success(runCatching { installedApk() }.getOrNull())
                 "installApk" -> {
                     val archivePath = call.argument<String>("archive")
@@ -124,8 +136,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun canOpenInstaller() = updateActivityResumed && !isFinishing && !isDestroyed
+
     private fun prepareUpdate(result: MethodChannel.Result, prepare: () -> PreparedUpdate) {
-        if (pendingApk != null || !preparingUpdate.compareAndSet(false, true)) {
+        if (!canOpenInstaller()) {
+            result.error("UPDATE_BACKGROUND", "Torna a Oculum per installare l’aggiornamento.", null)
+            return
+        }
+        if (pendingApk != null || deferredInstaller != null || !preparingUpdate.compareAndSet(false, true)) {
             result.error("UPDATE", "Installazione già in preparazione.", null)
             return
         }
@@ -135,13 +153,12 @@ class MainActivity : FlutterActivity() {
                 try {
                     val apk = prepared.getOrThrow()
                     check(!isFinishing && !isDestroyed) { "L’aggiornamento è stato interrotto." }
-                    if (needsInstallerPermission()) {
-                        pendingApk = apk
-                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-                        result.success("installer_permission_required")
+                    if (canOpenInstaller()) {
+                        openPreparedInstaller(apk, result)
                     } else {
-                        launchInstaller(apk.file)
-                        result.success("installer_opened")
+                        // The explicit install request began while visible. Preserve the verified
+                        // file and reply only once the Activity can actually open the installer.
+                        deferredInstaller = DeferredInstaller(apk, result)
                     }
                 } catch (error: Exception) {
                     pendingApk = null
@@ -151,6 +168,23 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }, "oculum-prepare-apk").start()
+    }
+
+    private fun openPreparedInstaller(apk: PreparedUpdate, result: MethodChannel.Result) {
+        try {
+            check(canOpenInstaller()) { "Torna a Oculum per installare l’aggiornamento." }
+            if (needsInstallerPermission()) {
+                pendingApk = apk
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                result.success("installer_permission_required")
+            } else {
+                launchInstaller(apk.file)
+                result.success("installer_opened")
+            }
+        } catch (error: Exception) {
+            pendingApk = null
+            result.error("UPDATE", error.message, null)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -303,8 +337,28 @@ class MainActivity : FlutterActivity() {
 
     private fun verifiedUpdateFile() = File(cacheDir, "oculum-updates/oculum-update.apk")
 
+    override fun onPause() {
+        updateActivityResumed = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        updateActivityResumed = false
+        deferredInstaller?.result?.error("UPDATE_BACKGROUND", "L’installazione è rimasta in attesa.", null)
+        deferredInstaller = null
+        if (isFinishing && !isChangingConfigurations) BackgroundDownloadBridge.end(this)
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        updateActivityResumed = true
+        if (!canOpenInstaller()) return
+        deferredInstaller?.let { queued ->
+            deferredInstaller = null
+            openPreparedInstaller(queued.apk, queued.result)
+            return
+        }
         val apk = pendingApk ?: return
         pendingApk = null
         if (needsInstallerPermission()) return
@@ -322,7 +376,11 @@ class MainActivity : FlutterActivity() {
             runOnUiThread {
                 try {
                     verified.getOrThrow()
-                    if (!isFinishing && !isDestroyed && !needsInstallerPermission()) launchInstaller(apk.file)
+                    if (canOpenInstaller() && !needsInstallerPermission()) {
+                        launchInstaller(apk.file)
+                    } else if (!isFinishing && !isDestroyed && !needsInstallerPermission()) {
+                        pendingApk = apk
+                    }
                 } catch (error: Exception) {
                     Log.w("OculumUpdate", "APK incremental verification or Android installer failed after permission confirmation")
                 } finally {
@@ -333,6 +391,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun launchInstaller(apk: File) {
+        check(canOpenInstaller()) { "Torna a Oculum per installare l’aggiornamento." }
         val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }

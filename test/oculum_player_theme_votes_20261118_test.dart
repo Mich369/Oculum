@@ -436,7 +436,35 @@ const _lot2101Votes = <_Vote>[
     originalSha256:
         '459a16335bad05959fefa68fddd08ddf4c915451518ee644818ea02dd3b25b18',
   ),
+  (
+    id: 'restyle_originale',
+    slot: 'C',
+    sha256: '58672010b725c89de5f7a424526c58311d510ec998bbb42d935b7e6f86ffd38e',
+    originalSha256:
+        'cdb7e5108ea1bd6f1ba08ea8f85bdaa751ce7e6a2b6d0133cdbec1ec7daf6d6c',
+  ),
+  (
+    id: 'restyle_legno',
+    slot: 'F',
+    sha256: 'de4e35fef0ab8b99399ccae75171e9ba8239a03b36ddce9997d0d7032288efd7',
+    originalSha256:
+        '2b8a32a4fef36b975c8569be63b9e57b59a759d8ec91322e9ff262e0d3fd42e6',
+  ),
+  (
+    id: 'element_pack_magia',
+    slot: 'E',
+    sha256: '8e52093ebbf793d76d3ab955874b78e00fd42752750a1f308991ab10ca5d2c6e',
+    originalSha256:
+        'bbcb06e21c6c81214787f0f7fdcd116b7ef8752b1262812fb86e1ad70d70b1ef',
+  ),
 ];
+
+const _reliquaryHomeChoice = 'anime_reliquary';
+const _reliquaryId = 'home_anime_reliquary';
+const _reliquaryHomeAsset =
+    'assets/oculum/theme_stories/webp/home_anime_reliquary_canon_20261128_c_e1393101.webp';
+const _reliquaryPreviousAsset =
+    'assets/oculum/theme_stories/webp/home_anime_reliquary.webp';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -483,6 +511,36 @@ void main() {
       expect(pack.storySceneMobileAsset, isNull, reason: vote.id);
       expect(pack.relic, 'assets/themes/${vote.id}/overlays/relic.png');
     }
+  });
+
+  test('The 2101 Reliquiario vote only updates the Home choice', () {
+    expect(oculumHomeArtworkChoices, contains(_reliquaryHomeChoice));
+    expect(oculumHomeArtworkPath(_reliquaryHomeChoice), _reliquaryHomeAsset);
+    expect(oculumHomeArtworkPath(_reliquaryId), _reliquaryHomeAsset);
+    expect(oculumApprovedThemeStoryAsset(_reliquaryId), isNull);
+    expect(oculumThemeAssetPacks.containsKey(_reliquaryId), isFalse);
+    expect(
+      oculumApprovedThemePhoneStoryAssets.containsKey(_reliquaryId),
+      isFalse,
+    );
+    for (final id in [
+      'restyle_originale',
+      'restyle_legno',
+      'element_pack_magia',
+    ]) {
+      expect(oculumApprovedHomeStoryAsset(id), isNull, reason: id);
+    }
+  });
+
+  test('The 2101 Reliquiario asset matches the approved slot C', () async {
+    await _expectDigest(
+      _reliquaryHomeAsset,
+      'e1393101350e7f222ce30682ce79ddbe43db4d453069233f1cd8ccf675b7788f',
+    );
+    await _expectDigest(
+      _reliquaryPreviousAsset,
+      '910fa4a1ffeb64088f690f620f02a35c34f6c0b83d76aaa434951a35749ff2ac',
+    );
   });
 
   test(
@@ -802,6 +860,49 @@ void main() {
       probe.homeHeroArtwork(),
       oculumApprovedThemeStoryAsset('home_cathedral_eye'),
     );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('The 2101 Reliquiario Home alias reloads in a new app state', (
+    tester,
+  ) async {
+    final dynamic state = await fixtures.mountSheet(
+      tester,
+      const Size(1440, 1000),
+    );
+    state.updateOculumHomeUi(() {
+      state.paginaCorrente = 17;
+      state.homeArtworkChoice = 'amber_shore';
+      state.homeArtworkFollowsTheme = false;
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final choice = find.byKey(
+      const ValueKey('choose_home_artwork_$_reliquaryHomeChoice'),
+    );
+    expect(choice, findsOneWidget);
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pump();
+    expect(state.homeArtworkChoice, _reliquaryHomeChoice);
+    final saved = jsonEncode(OculumPerformanceProbe(state).snapshot());
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    final dynamic restarted = await fixtures.mountSheet(
+      tester,
+      const Size(1440, 1000),
+    );
+    expect(identical(restarted, state), isFalse);
+    final probe = OculumPerformanceProbe(restarted);
+    expect(probe.snapshot()['homeArtworkChoice'], isNot(_reliquaryHomeChoice));
+    probe.load(jsonDecode(saved) as Map<String, dynamic>);
+    await tester.pump();
+    expect(probe.snapshot()['homeArtworkChoice'], _reliquaryHomeChoice);
+    expect(probe.snapshot()['homeArtworkFollowsTheme'], isFalse);
+    expect(probe.homeHeroArtwork(), _reliquaryHomeAsset);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));

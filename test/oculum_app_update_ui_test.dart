@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart' show oculumConfirmAppUpdate;
+import 'package:oculum/services/oculum_android_update_lifecycle.dart';
 
 const _openDialog = 'Apri aggiornamento';
 
@@ -9,6 +10,7 @@ Future<bool? Function()> _mountUpdateDialog(
   WidgetTester tester, {
   bool incremental = false,
   String? fullArchiveSize,
+  ValueChanged<bool>? onAndroidDownloadMode,
 }) async {
   bool? confirmed;
   await tester.pumpWidget(
@@ -22,6 +24,7 @@ Future<bool? Function()> _mountUpdateDialog(
                 description: 'Versione verificata per la prova.',
                 incremental: incremental,
                 fullArchiveSize: fullArchiveSize,
+                onAndroidDownloadMode: onAndroidDownloadMode,
               );
             },
             child: const Text(_openDialog),
@@ -88,4 +91,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(decision(), isFalse);
   });
+
+  testWidgets(
+    'Android pauses by default and accepts an explicit background choice',
+    (tester) async {
+      final modes = <bool>[];
+      final decision = await _mountUpdateDialog(
+        tester,
+        incremental: true,
+        onAndroidDownloadMode: modes.add,
+      );
+      expect(find.text('Metti in pausa quando esco dall’app.'), findsOneWidget);
+      await tester.tap(find.text('Scarica le modifiche'));
+      await tester.pumpAndSettle();
+      expect(decision(), isTrue);
+      expect(modes, [false]);
+
+      await tester.tap(find.text(_openDialog));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continua in background'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('L’installazione si apre al rientro in Oculum.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Dopo'));
+      await tester.pumpAndSettle();
+      expect(decision(), isFalse);
+      expect(modes, [false]);
+
+      await tester.tap(find.text(_openDialog));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continua in background'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scarica le modifiche'));
+      await tester.pumpAndSettle();
+      expect(decision(), isTrue);
+      expect(modes, [false, true]);
+    },
+  );
+
+  testWidgets(
+    'Android lifecycle holds ranges and requires foreground for installation',
+    (tester) async {
+      var running = true;
+      final lifecycle = OculumAndroidUpdateLifecycle(
+        binding: tester.binding,
+        backgroundServiceRunning: () async => running,
+      );
+      addTearDown(lifecycle.dispose);
+
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.paused);
+      var ranges = 0;
+      var installerReady = false;
+      final restrictedRange = lifecycle.beforeNetwork().then((_) => ranges++);
+      final installer = lifecycle.beforeInstaller().then(
+        (_) => installerReady = true,
+      );
+      await tester.pump();
+      expect(ranges, 0);
+      expect(installerReady, isFalse);
+
+      lifecycle.backgroundEnabled = true;
+      await lifecycle.beforeNetwork();
+      expect(installerReady, isFalse);
+      running = false;
+      final newRange = lifecycle.beforeNetwork().then((_) => ranges++);
+      await tester.pump();
+      expect(ranges, 0);
+
+      lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await Future.wait([restrictedRange, installer, newRange]);
+      expect(ranges, 2);
+      expect(installerReady, isTrue);
+    },
+  );
 }

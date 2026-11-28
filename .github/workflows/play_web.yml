@@ -1,30 +1,53 @@
 name: Play Oculum on GitHub Pages
 on:
   workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful main Build distribution run, defaults to the newest
+        type: string
+        required: false
   workflow_run:
     workflows: [Build distribution]
     types: [completed]
     branches: [main]
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
   group: oculum-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   web:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    env:
-      OCULUM_SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Select the newest verified main build
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build_distribution.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          [[ "$run" =~ ^[1-9][0-9]*$ ]] || { echo 'No successful main build'; exit 1; }
+          if [[ -n "$SOURCE_RUN_ID" && "$SOURCE_RUN_ID" != "$run" ]]; then
+            echo 'The requested build is no longer the newest verified main build.'
+            exit 1
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.status == "completed" and .conclusion == "success" and .head_branch == "main"
+              and .head_repository.full_name == $repo and .path == ".github/workflows/build_distribution.yml"
+              and (.event == "push" or .event == "workflow_dispatch")) | .head_sha')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Build origin is unverified'; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "OCULUM_SOURCE_COMMIT=$sha" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
-          ref: ${{ env.OCULUM_SOURCE_COMMIT }}
+          ref: ${{ steps.verified.outputs.sha }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -33,8 +56,12 @@ jobs:
       - run: flutter pub get
       - name: Verify the incremental browser cache
         run: |
-          python3 -B scripts/tests/test_stamp_web_resource_manifest.py
-          node --test scripts/tests/test_oculum_web_resource_cache.cjs
+          if [[ -f web/oculum_resource_worker.js ]]; then
+            python3 -B scripts/tests/test_stamp_web_resource_manifest.py
+            node --test scripts/tests/test_oculum_web_resource_cache.cjs
+          else
+            echo 'This verified build predates the incremental browser cache.'
+          fi
       - name: Verify browser save storage
         timeout-minutes: 5
         run: flutter test --no-pub --platform chrome test/oculum_web_save_store_test.dart

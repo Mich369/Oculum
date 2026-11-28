@@ -14,6 +14,7 @@ const _maxSegments = 200000;
 const _zip32Limit = 0xffffffff;
 const _packageId = 'com.mich.oculum';
 const _maxParallel = 4;
+const _maxBlockCacheBytes = 512 * 1024 * 1024;
 final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 final _commit = RegExp(r'^[0-9a-f]{40}$');
 final _unsafeMemberCharacter = RegExp(r'[\\:\x00-\x1f\x7f]');
@@ -27,6 +28,14 @@ typedef _Segment = ({
   Uint8List? inline,
 });
 typedef _Member = ({int start, int size});
+typedef _BlockKey = ({String sha256, int bytes});
+
+enum _SegmentSource { inline, installed, cached, previous, network }
+
+typedef _SegmentRead = ({_SegmentSource source, int offset});
+
+_BlockKey _blockKey(_Segment segment) =>
+    (sha256: segment.sha256, bytes: segment.bytes);
 
 String _hex(Uint8List value) =>
     value.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
@@ -282,6 +291,186 @@ Future<Map<String, _Member>> _zipMembers(
   return members;
 }
 
+class _VerifiedBlockCache {
+  _VerifiedBlockCache(this.root, this.target, this.limit);
+
+  static final activeRoots = <String>{};
+  static final _blockName = RegExp(r'^[0-9a-f]{64}\.block$');
+  static final _pendingName = RegExp(r'^[0-9a-f]{64}\.pending$');
+  final Directory root;
+  final Directory target;
+  final int limit;
+  final _sizes = <String, int>{};
+  final _olderBlocks = <({File file, DateTime modified})>[];
+  int _usedBytes = 0;
+  bool _budgetLoaded = false;
+  Future<void> _writes = Future<void>.value();
+
+  static Future<_VerifiedBlockCache?> open(
+    Directory? storage,
+    String apkSha256,
+    int limit,
+  ) async {
+    if (storage == null ||
+        await FileSystemEntity.type(storage.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+      return null;
+    }
+    try {
+      final appStorage = await storage.resolveSymbolicLinks();
+      final root = Directory(
+        '$appStorage${Platform.pathSeparator}'
+        'oculum-android-update-blocks-v1',
+      );
+      final target = Directory(
+        '${root.path}${Platform.pathSeparator}$apkSha256',
+      );
+      if (await _ensureDirectory(root) && await _ensureDirectory(target)) {
+        return _VerifiedBlockCache(root, target, limit);
+      }
+    } on FileSystemException {
+      // The device can still install the update when storage is unavailable.
+    }
+    return null;
+  }
+
+  static Future<bool> _ensureDirectory(Directory directory) async {
+    if (await FileSystemEntity.type(directory.path, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      await directory.create();
+    }
+    return await FileSystemEntity.type(directory.path, followLinks: false) ==
+        FileSystemEntityType.directory;
+  }
+
+  Future<bool> _directoriesIntact() async =>
+      await FileSystemEntity.type(root.path, followLinks: false) ==
+          FileSystemEntityType.directory &&
+      await FileSystemEntity.type(target.path, followLinks: false) ==
+          FileSystemEntityType.directory;
+
+  File _file(String hash, String suffix) =>
+      File('${target.path}${Platform.pathSeparator}$hash.$suffix');
+
+  Future<Uint8List?> read(_Segment segment) async {
+    try {
+      if (!await _directoriesIntact()) return null;
+      final file = _file(segment.sha256, 'block');
+      if (await FileSystemEntity.type(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      final open = await file.open();
+      try {
+        if (await open.length() != segment.bytes) return null;
+        final bytes = await open.read(segment.bytes);
+        return bytes.length == segment.bytes && _digest(bytes) == segment.sha256
+            ? bytes
+            : null;
+      } finally {
+        await open.close();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<void> _loadBudget() async {
+    _sizes.clear();
+    _olderBlocks.clear();
+    _usedBytes = 0;
+    await for (final directory in root.list(followLinks: false)) {
+      if (directory is! Directory ||
+          !_sha256.hasMatch(
+            directory.uri.pathSegments.where((part) => part.isNotEmpty).last,
+          )) {
+        continue;
+      }
+      await for (final child in directory.list(followLinks: false)) {
+        if (child is! File) continue;
+        final name = child.uri.pathSegments.last;
+        if (_blockName.hasMatch(name)) {
+          final stat = await child.stat();
+          if (stat.type != FileSystemEntityType.file) continue;
+          _usedBytes += stat.size;
+          _sizes[child.path] = stat.size;
+          if (directory.path != target.path) {
+            _olderBlocks.add((file: child, modified: stat.modified));
+          }
+        } else if (_pendingName.hasMatch(name)) {
+          await child.delete();
+        }
+      }
+    }
+    _olderBlocks.sort((a, b) => b.modified.compareTo(a.modified));
+    _budgetLoaded = true;
+  }
+
+  Future<void> save(_Segment segment, Uint8List verified) {
+    // Parallel downloads share one budget and each write commits independently.
+    _writes = _writes.then((_) async {
+      try {
+        if (!await _directoriesIntact() || verified.length > limit) return;
+        if (!_budgetLoaded) await _loadBudget();
+        final block = _file(segment.sha256, 'block');
+        final type = await FileSystemEntity.type(
+          block.path,
+          followLinks: false,
+        );
+        if (type != FileSystemEntityType.file &&
+            type != FileSystemEntityType.notFound) {
+          return;
+        }
+        final replaceBytes = _sizes[block.path] ?? 0;
+        while (_usedBytes - replaceBytes + verified.length > limit &&
+            _olderBlocks.isNotEmpty) {
+          final old = _olderBlocks.removeLast().file;
+          if (await FileSystemEntity.type(
+                    old.parent.path,
+                    followLinks: false,
+                  ) !=
+                  FileSystemEntityType.directory ||
+              await FileSystemEntity.type(old.path, followLinks: false) !=
+                  FileSystemEntityType.file) {
+            continue;
+          }
+          await old.delete();
+          _usedBytes -= _sizes.remove(old.path) ?? 0;
+        }
+        // Keep this attempt's committed prefix rather than evicting it as more
+        // of a large target arrives.
+        if (_usedBytes - replaceBytes + verified.length > limit) return;
+        final pending = _file(segment.sha256, 'pending');
+        await pending.create(exclusive: true);
+        try {
+          await pending.writeAsBytes(verified, flush: true);
+          if (!await _directoriesIntact()) return;
+          final destination = await FileSystemEntity.type(
+            block.path,
+            followLinks: false,
+          );
+          if (destination != FileSystemEntityType.file &&
+              destination != FileSystemEntityType.notFound) {
+            return;
+          }
+          await pending.rename(block.path);
+          _sizes[block.path] = verified.length;
+          _usedBytes += verified.length - replaceBytes;
+        } finally {
+          if (await _directoriesIntact() &&
+              await FileSystemEntity.type(pending.path, followLinks: false) ==
+                  FileSystemEntityType.file) {
+            await pending.delete();
+          }
+        }
+      } on FileSystemException {
+        // Storage errors cannot invalidate data already verified in memory.
+      }
+    });
+    return _writes;
+  }
+}
+
 class OculumAndroidIncrementalPlan {
   OculumAndroidIncrementalPlan._({
     required this.versionCode,
@@ -289,33 +478,40 @@ class OculumAndroidIncrementalPlan {
     required this.downloadBytes,
     required this.inlineBytes,
     required this.reusedBytes,
+    required this.cachedBytes,
+    required this.deduplicatedBytes,
     required this.isNoOp,
     required this.apkSha256,
     required int apkBytes,
     required Uri apkUrl,
     required File installedApk,
     required List<_Segment> segments,
-    required List<int?> offsets,
+    required List<_SegmentRead> reads,
+    required _VerifiedBlockCache? cache,
   }) : _apkBytes = apkBytes,
        _apkUrl = apkUrl,
        _installedApk = installedApk,
        _segments = segments,
-       _offsets = offsets;
+       _reads = reads,
+       _cache = cache;
 
   final int versionCode;
   final int changedCount;
   final int downloadBytes;
   final int inlineBytes;
   final int reusedBytes;
+  final int cachedBytes;
+  final int deduplicatedBytes;
   final bool isNoOp;
   final String apkSha256;
   final int _apkBytes;
   final Uri _apkUrl;
   final File _installedApk;
   final List<_Segment> _segments;
-  final List<int?> _offsets;
+  final List<_SegmentRead> _reads;
+  final _VerifiedBlockCache? _cache;
 
-  bool get canStage => !isNoOp && reusedBytes > 0;
+  bool get canStage => !isNoOp && (reusedBytes > 0 || cachedBytes > 0);
 
   static Future<OculumAndroidIncrementalPlan> prepare({
     required Uint8List manifestBytes,
@@ -327,7 +523,13 @@ class OculumAndroidIncrementalPlan {
     required String apkSha256,
     required File installedApk,
     required int installedVersionCode,
+    Directory? blockCacheDirectory,
+    int blockCacheLimitBytes = _maxBlockCacheBytes,
   }) async {
+    if (blockCacheLimitBytes < 1 ||
+        blockCacheLimitBytes > _maxBlockCacheBytes) {
+      throw ArgumentError.value(blockCacheLimitBytes, 'blockCacheLimitBytes');
+    }
     final manifest = _decodeManifest(
       manifestBytes,
       manifestSha256: manifestSha256,
@@ -343,10 +545,14 @@ class OculumAndroidIncrementalPlan {
         installedVersionCode > manifest.versionCode) {
       throw StateError('Installed APK cannot be used for this Android update.');
     }
-    final offsets = <int?>[];
+    final reads = <_SegmentRead>[];
     var downloadBytes = 0;
     var inlineBytes = 0;
+    var reusedBytes = 0;
+    var cachedBytes = 0;
+    var deduplicatedBytes = 0;
     var changedCount = 0;
+    _VerifiedBlockCache? cache;
     final isNoOp = installedVersionCode == manifest.versionCode;
     if (isNoOp) {
       if (await installedApk.length() != apkBytes ||
@@ -355,7 +561,14 @@ class OculumAndroidIncrementalPlan {
           'This Android version code is already installed with different bytes.',
         );
       }
+      reusedBytes = apkBytes;
     } else {
+      cache = await _VerifiedBlockCache.open(
+        blockCacheDirectory,
+        apkSha256,
+        blockCacheLimitBytes,
+      );
+      final local = <_BlockKey, int>{};
       final source = await installedApk.open();
       try {
         final members = await _zipMembers(source, {
@@ -363,31 +576,50 @@ class OculumAndroidIncrementalPlan {
             if (segment.member != null) segment.member!,
         });
         for (final segment in manifest.segments) {
-          if (segment.inline != null) {
-            offsets.add(null);
-            inlineBytes += segment.bytes;
-            continue;
-          }
+          if (segment.inline != null) continue;
+          final key = _blockKey(segment);
+          if (local.containsKey(key)) continue;
           final member = members[segment.member];
           final relative = segment.relativeOffset;
-          int? matched;
           if (member != null &&
               relative != null &&
               relative <= member.size - segment.bytes) {
             final start = member.start + relative;
             if (_digest(await _readExact(source, start, segment.bytes)) ==
                 segment.sha256) {
-              matched = start;
+              local[key] = start;
             }
-          }
-          offsets.add(matched);
-          if (matched == null) {
-            downloadBytes += segment.bytes;
-            changedCount++;
           }
         }
       } finally {
         await source.close();
+      }
+      final firstOutput = <_BlockKey, int>{};
+      for (final segment in manifest.segments) {
+        final key = _blockKey(segment);
+        final installedOffset = local[key];
+        final previousOffset = firstOutput[key];
+        if (segment.inline != null) {
+          inlineBytes += segment.bytes;
+          reads.add((source: _SegmentSource.inline, offset: 0));
+        } else if (installedOffset != null) {
+          reusedBytes += segment.bytes;
+          reads.add((
+            source: _SegmentSource.installed,
+            offset: installedOffset,
+          ));
+        } else if (previousOffset != null) {
+          deduplicatedBytes += segment.bytes;
+          reads.add((source: _SegmentSource.previous, offset: previousOffset));
+        } else if (cache != null && await cache.read(segment) != null) {
+          cachedBytes += segment.bytes;
+          reads.add((source: _SegmentSource.cached, offset: 0));
+        } else {
+          downloadBytes += segment.bytes;
+          changedCount++;
+          reads.add((source: _SegmentSource.network, offset: 0));
+        }
+        firstOutput.putIfAbsent(key, () => segment.offset);
       }
     }
     return OculumAndroidIncrementalPlan._(
@@ -395,20 +627,24 @@ class OculumAndroidIncrementalPlan {
       changedCount: changedCount,
       downloadBytes: downloadBytes,
       inlineBytes: inlineBytes,
-      reusedBytes: apkBytes - downloadBytes - inlineBytes,
+      reusedBytes: reusedBytes,
+      cachedBytes: cachedBytes,
+      deduplicatedBytes: deduplicatedBytes,
       isNoOp: isNoOp,
       apkSha256: apkSha256,
       apkBytes: apkBytes,
       apkUrl: apkUrl,
       installedApk: installedApk,
       segments: manifest.segments,
-      offsets: List.unmodifiable(offsets),
+      reads: List.unmodifiable(reads),
+      cache: cache,
     );
   }
 
   Future<File> stage({
     required Directory workDirectory,
     required http.Client client,
+    Future<void> Function()? beforeNetwork,
     void Function(int received, int total)? onProgress,
   }) async {
     if (!canStage) {
@@ -424,37 +660,51 @@ class OculumAndroidIncrementalPlan {
         'Android update requires ordinary files in its private cache.',
       );
     }
-    final attempt = await workDirectory.createTemp('oculum-verified-apk-');
-    final staged = File('${attempt.path}${Platform.pathSeparator}oculum.apk');
+    final root = _cache?.root.path;
+    if (root != null && !_VerifiedBlockCache.activeRoots.add(root)) {
+      throw StateError('An Android update is already writing to this cache.');
+    }
     try {
-      await staged.create(exclusive: true);
-      final source = await _installedApk.open();
+      final attempt = await workDirectory.createTemp('oculum-verified-apk-');
+      final staged = File('${attempt.path}${Platform.pathSeparator}oculum.apk');
       try {
-        final output = await staged.open(mode: FileMode.writeOnly);
+        await staged.create(exclusive: true);
+        final source = await _installedApk.open();
         try {
-          await _reconstruct(source, output, client, onProgress);
-          await output.flush();
+          final output = await staged.open(mode: FileMode.write);
+          try {
+            await _reconstruct(
+              source,
+              output,
+              client,
+              beforeNetwork,
+              onProgress,
+            );
+            await output.flush();
+          } finally {
+            await output.close();
+          }
         } finally {
-          await output.close();
+          await source.close();
         }
-      } finally {
-        await source.close();
+        if (await staged.length() != _apkBytes ||
+            await _fileDigest(staged) != apkSha256) {
+          throw const FormatException(
+            'Reconstructed APK did not match the release SHA-256.',
+          );
+        }
+        return staged;
+      } catch (_) {
+        try {
+          if (await staged.exists()) await staged.delete();
+          await attempt.delete();
+        } on FileSystemException {
+          // An incomplete candidate never reaches the Android installer.
+        }
+        rethrow;
       }
-      if (await staged.length() != _apkBytes ||
-          await _fileDigest(staged) != apkSha256) {
-        throw const FormatException(
-          'Reconstructed APK did not match the release SHA-256.',
-        );
-      }
-      return staged;
-    } catch (_) {
-      try {
-        if (await staged.exists()) await staged.delete();
-        await attempt.delete();
-      } on FileSystemException {
-        // A failed cleanup never makes an incomplete candidate installable.
-      }
-      rethrow;
+    } finally {
+      if (root != null) _VerifiedBlockCache.activeRoots.remove(root);
     }
   }
 
@@ -462,13 +712,19 @@ class OculumAndroidIncrementalPlan {
     RandomAccessFile source,
     RandomAccessFile output,
     http.Client client,
+    Future<void> Function()? beforeNetwork,
     void Function(int received, int total)? onProgress,
   ) async {
-    final transport = _ApkRangeReader(client, _apkUrl, _apkBytes);
+    final transport = _ApkRangeReader(
+      client,
+      _apkUrl,
+      _apkBytes,
+      beforeNetwork,
+    );
     var downloaded = 0;
     onProgress?.call(0, downloadBytes);
     bool needsNetwork(int index) =>
-        _offsets[index] == null && _segments[index].inline == null;
+        _reads[index].source == _SegmentSource.network;
     var next = 0;
     while (next < _segments.length) {
       final batch = <({int first, int end, int bytes, bool remote})>[];
@@ -494,46 +750,79 @@ class OculumAndroidIncrementalPlan {
           if (range.remote)
             transport.fetch(_segments[range.first].offset, range.bytes).then((
               data,
-            ) {
+            ) async {
+              var cursor = 0;
+              var hasMismatch = false;
+              for (var index = range.first; index < range.end; index++) {
+                final segment = _segments[index];
+                final bytes = Uint8List.sublistView(
+                  data,
+                  cursor,
+                  cursor + segment.bytes,
+                );
+                cursor += segment.bytes;
+                if (_digest(bytes) == segment.sha256) {
+                  await _cache?.save(segment, bytes);
+                  downloaded += segment.bytes;
+                  onProgress?.call(downloaded, downloadBytes);
+                } else {
+                  hasMismatch = true;
+                }
+              }
+              if (hasMismatch) {
+                throw const FormatException(
+                  'Downloaded APK segment SHA-256 mismatch.',
+                );
+              }
               fetched[range.first] = data;
             }),
       ]);
       for (final range in batch) {
-        final data = range.remote
-            ? fetched.remove(range.first)!
-            : _segments[range.first].inline ??
-                  await _readExact(source, _offsets[range.first]!, range.bytes);
-        var cursor = 0;
-        for (var index = range.first; index < range.end; index++) {
-          final segment = _segments[index];
-          if (_digest(
-                Uint8List.sublistView(data, cursor, cursor + segment.bytes),
-              ) !=
-              segment.sha256) {
-            throw FormatException(
-              range.remote
-                  ? 'Downloaded APK segment SHA-256 mismatch.'
-                  : 'Installed APK changed after the incremental plan. Prepare a new plan.',
-            );
-          }
-          cursor += segment.bytes;
+        if (range.remote) {
+          await output.writeFrom(fetched.remove(range.first)!);
+          continue;
+        }
+        final read = _reads[range.first];
+        final segment = _segments[range.first];
+        final data = switch (read.source) {
+          _SegmentSource.inline => segment.inline!,
+          _SegmentSource.installed => await _readExact(
+            source,
+            read.offset,
+            range.bytes,
+          ),
+          _SegmentSource.cached => await _cache!.read(segment),
+          _SegmentSource.previous => await _readExact(
+            output,
+            read.offset,
+            range.bytes,
+          ),
+          _SegmentSource.network => throw StateError('Missing Android range.'),
+        };
+        if (data == null ||
+            (read.source != _SegmentSource.cached &&
+                read.source != _SegmentSource.inline &&
+                _digest(data) != segment.sha256)) {
+          throw const FormatException(
+            'A local APK block changed after planning. Prepare a new plan.',
+          );
+        }
+        if (read.source == _SegmentSource.previous) {
+          await output.setPosition(segment.offset);
         }
         await output.writeFrom(data);
-        if (range.remote) {
-          downloaded += range.bytes;
-          onProgress?.call(downloaded, downloadBytes);
-        }
       }
     }
   }
 }
 
 class _ApkRangeReader {
-  _ApkRangeReader(this.client, this.origin, this.total);
+  _ApkRangeReader(this.client, this.origin, this.total, this.beforeNetwork);
 
   final http.Client client;
   final Uri origin;
   final int total;
+  final Future<void> Function()? beforeNetwork;
   Uri? _cdn;
 
   bool _trusted(Uri uri) =>
@@ -550,6 +839,7 @@ class _ApkRangeReader {
   Future<Uint8List> fetch(int offset, int bytes) async {
     var url = _cdn ?? origin;
     final end = offset + bytes - 1;
+    var refreshed = false;
     for (var attempt = 0; attempt < 5; attempt++) {
       if (!_trusted(url)) {
         throw const FormatException('Untrusted Android APK redirect.');
@@ -557,9 +847,20 @@ class _ApkRangeReader {
       final request = http.Request('GET', url)..followRedirects = false;
       request.headers['Range'] = 'bytes=$offset-$end';
       request.headers['Accept-Encoding'] = 'identity';
+      await beforeNetwork?.call();
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 30));
+      if (!refreshed &&
+          url != origin &&
+          const {401, 403, 410}.contains(response.statusCode)) {
+        // A paused transfer may outlive the signed CDN redirect.
+        await response.stream.listen(null).cancel();
+        if (_cdn == url) _cdn = null;
+        url = origin;
+        refreshed = true;
+        continue;
+      }
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         final location = response.headers['location'];
         await response.stream.listen(null).cancel();

@@ -117,6 +117,12 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/plane_sacro_canon_20261128_f_63b1e598.webp',
   'element_pack_fulmine':
       'assets/oculum/theme_stories/webp/element_pack_fulmine_canon_20261128_b_27f34882.webp',
+  'restyle_originale':
+      'assets/oculum/theme_stories/webp/restyle_originale_canon_20261128_c_58672010.webp',
+  'restyle_legno':
+      'assets/oculum/theme_stories/webp/restyle_legno_canon_20261128_f_de4e35fe.webp',
+  'element_pack_magia':
+      'assets/oculum/theme_stories/webp/element_pack_magia_canon_20261128_e_8e52093e.webp',
 };
 
 String? oculumApprovedThemeStoryAsset(String id) =>
@@ -135,7 +141,14 @@ const oculumApprovedManualHomeStoryIds = <String>{
   'home_canva_spirit_duelist',
 };
 
+/// Independent votes for the manual Home artwork chooser.
+const _oculumApprovedHomeOnlyStoryAssets = <String, String>{
+  'home_anime_reliquary':
+      'assets/oculum/theme_stories/webp/home_anime_reliquary_canon_20261128_c_e1393101.webp',
+};
+
 String? oculumApprovedHomeStoryAsset(String normalizedId) =>
-    oculumApprovedManualHomeStoryIds.contains(normalizedId)
-    ? oculumApprovedThemeStoryAsset(normalizedId)
-    : null;
+    _oculumApprovedHomeOnlyStoryAssets[normalizedId] ??
+    (oculumApprovedManualHomeStoryIds.contains(normalizedId)
+        ? oculumApprovedThemeStoryAsset(normalizedId)
+        : null);

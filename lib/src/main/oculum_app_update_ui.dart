@@ -4,19 +4,12 @@ part of '../../main.dart';
 
 const _oculumAndroidUpdateChannel = MethodChannel('com.mich.oculum/update');
 
-Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
+Future<Uint8List> _oculumFetchUpdateIndex(
   http.Client client,
-  OculumAppUpdate update,
+  String url,
+  int expectedBytes,
 ) async {
-  final reference = update.incremental;
-  if (reference == null || reference.edition != 'android') return null;
-  final installed = await _oculumAndroidUpdateChannel
-      .invokeMapMethod<String, Object?>('installedApk');
-  final source = installed?['path'];
-  final version = installed?['versionCode'];
-  if (source is! String || source.isEmpty || version is! int) return null;
-
-  var uri = Uri.parse(reference.url);
+  var uri = Uri.parse(url);
   for (var redirects = 0; redirects < 5; redirects++) {
     if (uri.scheme != 'https' ||
         uri.port != 443 ||
@@ -27,7 +20,7 @@ Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
           'release-assets.githubusercontent.com',
           'objects.githubusercontent.com',
         }.contains(uri.host)) {
-      throw StateError('Indirizzo del manifesto Android non valido.');
+      throw StateError('Indirizzo dell’indice di aggiornamento non valido.');
     }
     final request = http.Request('GET', uri)..followRedirects = false;
     request.headers['Accept-Encoding'] = 'identity';
@@ -43,44 +36,66 @@ Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
     }
     final length = response.contentLength;
     if (response.statusCode != 200 ||
-        (length != null && length != reference.bytes) ||
+        (length != null && length != expectedBytes) ||
         !const {
           null,
           'identity',
         }.contains(response.headers['content-encoding'])) {
       await response.stream.listen(null).cancel();
-      throw StateError('Manifesto Android non disponibile.');
+      throw StateError('Indice di aggiornamento non disponibile.');
     }
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response.stream.timeout(
       const Duration(seconds: 30),
     )) {
-      if (bytes.length + chunk.length > reference.bytes) {
-        throw StateError('Dimensione del manifesto Android non valida.');
+      if (bytes.length + chunk.length > expectedBytes) {
+        throw StateError('Dimensione dell’indice di aggiornamento non valida.');
       }
       bytes.add(chunk);
     }
-    if (bytes.length != reference.bytes) {
-      throw StateError('Dimensione del manifesto Android non valida.');
+    if (bytes.length != expectedBytes) {
+      throw StateError('Dimensione dell’indice di aggiornamento non valida.');
     }
-    final plan = await OculumAndroidIncrementalPlan.prepare(
-      manifestBytes: bytes.takeBytes(),
-      manifestSha256: reference.sha256,
-      commit: update.commit,
-      runId: update.runId,
-      apkUrl: Uri.parse(reference.packageUrl),
-      apkBytes: reference.packageBytes,
-      apkSha256: reference.packageSha256,
-      installedApk: File(source),
-      installedVersionCode: version,
-    );
-    return plan.isNoOp ||
-            (plan.canStage &&
-                plan.downloadBytes + reference.bytes < update.bytes)
-        ? plan
-        : null;
+    return bytes.takeBytes();
   }
-  throw StateError('Manifesto Android non disponibile.');
+  throw StateError('Indice di aggiornamento non disponibile.');
+}
+
+Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
+  http.Client client,
+  OculumAppUpdate update,
+) async {
+  final reference = update.incremental;
+  if (reference == null || reference.edition != 'android') return null;
+  final installed = await _oculumAndroidUpdateChannel
+      .invokeMapMethod<String, Object?>('installedApk');
+  final source = installed?['path'];
+  final version = installed?['versionCode'];
+  if (source is! String || source.isEmpty || version is! int) return null;
+  final privateRoot = await getApplicationSupportDirectory();
+  final bytes = await oculumReadOrFetchUpdateManifest(
+    privateRoot: privateRoot,
+    slot: 'android-target',
+    bytes: reference.bytes,
+    sha256: reference.sha256,
+    fetch: () =>
+        _oculumFetchUpdateIndex(client, reference.url, reference.bytes),
+  );
+  final plan = await OculumAndroidIncrementalPlan.prepare(
+    manifestBytes: bytes,
+    manifestSha256: reference.sha256,
+    commit: update.commit,
+    runId: update.runId,
+    apkUrl: Uri.parse(reference.packageUrl),
+    apkBytes: reference.packageBytes,
+    apkSha256: reference.packageSha256,
+    installedApk: File(source),
+    installedVersionCode: version,
+    blockCacheDirectory: privateRoot,
+  );
+  return plan.isNoOp || (plan.canStage && plan.downloadBytes < update.bytes)
+      ? plan
+      : null;
 }
 
 class _OculumWindowsUpdatePlan {
@@ -123,37 +138,23 @@ class _OculumWindowsUpdatePlan {
     }
   }
 
-  static Future<void> _downloadIndex(
+  static Future<void> _writeCachedIndex(
     http.Client client,
-    File file,
-    String url,
-    int size,
-    String checksum,
-  ) async {
-    final response = await client
-        .send(http.Request('GET', Uri.parse(url)))
-        .timeout(const Duration(seconds: 25));
-    if (response.statusCode != 200) throw StateError('Indice non disponibile.');
-    final output = file.openWrite();
-    var length = 0;
-    try {
-      await output.addStream(
-        response.stream.timeout(const Duration(seconds: 30)).map((chunk) {
-          length += chunk.length;
-          if (length > size) {
-            throw StateError('Indice oltre la dimensione attesa.');
-          }
-          return chunk;
-        }),
-      );
-    } finally {
-      await output.close();
-    }
-    await oculumVerifyUpdateArchive(
-      file.path,
-      expectedBytes: size,
-      expectedSha256: checksum,
+    Directory cache,
+    File destination, {
+    required String slot,
+    required String url,
+    required int size,
+    required String checksum,
+  }) async {
+    final bytes = await oculumReadOrFetchUpdateManifest(
+      privateRoot: cache,
+      slot: slot,
+      bytes: size,
+      sha256: checksum,
+      fetch: () => _oculumFetchUpdateIndex(client, url, size),
     );
+    await destination.writeAsBytes(bytes, flush: true);
   }
 
   static Future<_OculumWindowsUpdatePlan> prepare(
@@ -178,12 +179,14 @@ class _OculumWindowsUpdatePlan {
       await rootBundle.loadString('assets/update/incremental_driver.ps1'),
       flush: true,
     );
-    await _downloadIndex(
+    await _writeCachedIndex(
       client,
+      cache,
       manifest,
-      reference.url,
-      reference.bytes,
-      reference.sha256,
+      slot: 'windows-${reference.edition}-target',
+      url: reference.url,
+      size: reference.bytes,
+      checksum: reference.sha256,
     );
     final executable = File(Platform.resolvedExecutable).absolute.path;
     final cacheId = _digest(
@@ -215,12 +218,14 @@ class _OculumWindowsUpdatePlan {
     if (previous != null) {
       final source = File('${work.path}/incremental-source.json');
       try {
-        await _downloadIndex(
+        await _writeCachedIndex(
           client,
+          cache,
           source,
-          previous.url,
-          previous.bytes,
-          previous.sha256,
+          slot: 'windows-${reference.edition}-source',
+          url: previous.url,
+          size: previous.bytes,
+          checksum: previous.sha256,
         );
         config['incrementalSourceManifest'] = source.absolute.path;
         config['incrementalSourceManifestSha256'] = previous.sha256;
@@ -275,34 +280,76 @@ Future<bool> oculumConfirmAppUpdate(
   required String description,
   bool incremental = false,
   String? fullArchiveSize,
+  ValueChanged<bool>? onAndroidDownloadMode,
 }) async {
-  return await showDialog<bool>(
+  var continueInBackground = false;
+  final confirmed =
+      await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('Aggiorna Oculum'),
-          content: SingleChildScrollView(child: Text(description)),
-          actions: [
-            TextButton(
-              autofocus: fullArchiveSize != null,
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Dopo'),
-            ),
-            if (fullArchiveSize != null)
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text('Pacchetto intero ($fullArchiveSize)'),
-              )
-            else
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(
-                  incremental ? 'Scarica le modifiche' : 'Aggiorna ora',
-                ),
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, updateDialog) => AlertDialog(
+            title: const Text('Aggiorna Oculum'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(description),
+                  if (onAndroidDownloadMode != null) ...[
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Continua in background'),
+                      subtitle: Text(
+                        continueInBackground
+                            ? 'L’installazione si apre al rientro in Oculum.'
+                            : 'Metti in pausa quando esco dall’app.',
+                      ),
+                      value: continueInBackground,
+                      onChanged: (value) => updateDialog(() {
+                        continueInBackground = value;
+                      }),
+                    ),
+                  ],
+                ],
               ),
-          ],
+            ),
+            actions: [
+              TextButton(
+                autofocus: fullArchiveSize != null,
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Dopo'),
+              ),
+              if (fullArchiveSize != null)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: Text('Pacchetto intero ($fullArchiveSize)'),
+                )
+              else
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: Text(
+                    incremental ? 'Scarica le modifiche' : 'Aggiorna ora',
+                  ),
+                ),
+            ],
+          ),
         ),
       ) ??
       false;
+  if (confirmed) onAndroidDownloadMode?.call(continueInBackground);
+  return confirmed;
+}
+
+Future<bool> _oculumAndroidBackgroundMethod(String method) async {
+  try {
+    return await _oculumAndroidUpdateChannel.invokeMethod<bool>(method) ??
+        false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
 }
 
 Future<bool> _oculumWebBuildIsPublished(
@@ -487,12 +534,29 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
     File? androidCandidate;
     _OculumWindowsUpdatePlan? windowsPlan;
     OculumAppUpdate? selectedUpdate;
+    OculumAndroidUpdateLifecycle? androidLifecycle;
+    var androidBackgroundRequested = false;
+    var androidServiceStarted = false;
     var stage = 'checking';
     final progress = ValueNotifier<({String message, double? value})>((
       message: 'Controllo aggiornamento…',
       value: null,
     ));
     DialogRoute<void>? progressRoute;
+
+    Future<void> stopAndroidService() async {
+      if (!androidServiceStarted) return;
+      try {
+        await _oculumAndroidUpdateChannel.invokeMethod<void>(
+          'endBackgroundDownload',
+        );
+        androidServiceStarted = false;
+      } on PlatformException {
+        // Android may already have stopped the service.
+      } on MissingPluginException {
+        // Keep updates available on older native shells.
+      }
+    }
 
     Future<void> reportStage(
       String state,
@@ -610,6 +674,9 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
             'Nuova versione ${update.commit.substring(0, 7)}. $description '
             'I salvataggi vengono conservati.',
         incremental: plan != null || androidPlan != null,
+        onAndroidDownloadMode: android
+            ? (enabled) => androidBackgroundRequested = enabled
+            : null,
         fullArchiveSize:
             (windows || android) && plan == null && androidPlan == null
             ? fullSize
@@ -618,6 +685,19 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
 
       if (!confirmed || !mounted) return;
       final incremental = plan;
+      if (android) {
+        androidLifecycle = OculumAndroidUpdateLifecycle(
+          binding: WidgetsBinding.instance,
+          backgroundServiceRunning: () =>
+              _oculumAndroidBackgroundMethod('isBackgroundDownloadRunning'),
+        );
+        if (androidBackgroundRequested && androidLifecycle.foreground) {
+          androidServiceStarted = await _oculumAndroidBackgroundMethod(
+            'beginBackgroundDownload',
+          );
+          androidLifecycle.backgroundEnabled = androidServiceStarted;
+        }
+      }
 
       if (!kIsWeb) {
         final cache = await getApplicationCacheDirectory();
@@ -659,8 +739,14 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
                   const SizedBox(height: 16),
                   LinearProgressIndicator(value: status.value),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Attendi il completamento. I salvataggi vengono conservati.',
+                  Text(
+                    androidLifecycle == null
+                        ? 'Attendi il completamento. I salvataggi vengono conservati.'
+                        : androidLifecycle!.backgroundEnabled
+                        ? 'Il download può continuare in background. Rientra in Oculum per installare.'
+                        : androidBackgroundRequested
+                        ? 'Background non disponibile. Il download riprende al rientro in Oculum.'
+                        : 'Il download si mette in pausa quando esci da Oculum.',
                   ),
                 ],
               ),
@@ -734,6 +820,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         androidCandidate = await androidPlan.stage(
           workDirectory: staging,
           client: client,
+          beforeNetwork: androidLifecycle?.beforeNetwork,
           onProgress: (received, total) => progress.value = (
             message: total == 0 || received == total
                 ? 'Verifica dell’APK ricostruito…'
@@ -751,6 +838,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
       } else {
         await reportStage('downloading', 'Download del pacchetto…', value: 0);
 
+        await androidLifecycle?.beforeNetwork();
         final request = await client
             .send(http.Request('GET', Uri.parse(update.url)))
             .timeout(const Duration(seconds: 30));
@@ -766,7 +854,10 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
 
         try {
           await sink.addStream(
-            request.stream.timeout(const Duration(seconds: 60)).map((chunk) {
+            request.stream.timeout(const Duration(seconds: 60)).asyncMap((
+              chunk,
+            ) async {
+              await androidLifecycle?.beforeNetwork();
               received += chunk.length;
               if (received > update.bytes) {
                 throw StateError('Dimensione del pacchetto non valida.');
@@ -812,6 +903,14 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
       // The download may take minutes while online state changes. Persist and
       // verify again before an installer exists; a refused write must leave the
       // current application running instead of handing off an older save.
+      if (androidLifecycle != null && !androidLifecycle.foreground) {
+        await reportStage(
+          'waiting_for_app',
+          'Download verificato. Rientra in Oculum per installare.',
+        );
+      }
+      await stopAndroidService();
+      await androidLifecycle?.beforeInstaller();
       await reportStage('backup', 'Conferma del salvataggio più recente…');
       final latestRawBackup = await verifyLatestSave();
       if (latestRawBackup != rawBackup) {
@@ -823,6 +922,7 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
         'Preparazione dell’installazione verificata…',
       );
       if (android) {
+        await androidLifecycle!.beforeInstaller();
         final installerStatus = androidPlan == null
             ? await _oculumAndroidUpdateChannel.invokeMethod<String>(
                 'installApk',
@@ -968,6 +1068,8 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
       }
     } finally {
       client.close();
+      androidLifecycle?.dispose();
+      await stopAndroidService();
       final candidate = androidCandidate;
       if (candidate != null) {
         try {

@@ -74,10 +74,13 @@ const _foreignCampaign = OculumOwnCampaignLabel(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  OculumCampaignDirectoryService fixture(_Backend backend) {
+  OculumCampaignDirectoryService fixture(
+    _Backend backend, {
+    String deviceId = _installation,
+  }) {
     final directory = OculumCampaignDirectoryService.withBackend(
       backend,
-      installationId: () async => _installation,
+      installationId: () async => deviceId,
       publishDelay: const Duration(milliseconds: 12),
     );
     addTearDown(() async {
@@ -86,6 +89,74 @@ void main() {
     });
     return directory;
   }
+
+  test(
+    'a linked PC campaign is visible only on another device of the same account',
+    () async {
+      final rows = <(String, String), List<Map<String, dynamic>>>{};
+      Future<Object?> catalogue(
+        String method,
+        Map<String, dynamic> args,
+      ) async {
+        final account = args['p_expected_user_id'] as String;
+        final device = args['p_device_id'] as String;
+        if (method == 'oculum_replace_campaign_device_catalog') {
+          rows[(account, device)] = [
+            for (final entry
+                in (args['p_entries'] as List).cast<Map<String, dynamic>>())
+              {...entry, 'deviceId': device, 'platform': args['p_platform']},
+          ];
+          return null;
+        }
+        expect(method, 'oculum_list_campaign_directory');
+        return {
+          'otherDevices': [
+            for (final entry in rows.entries)
+              if (entry.key.$1 == account && entry.key.$2 != device)
+                ...entry.value,
+          ],
+          'shared': [],
+          'ownedShares': [],
+        };
+      }
+
+      final pcBackend = _Backend()..handler = catalogue;
+      final phoneBackend = _Backend()..handler = catalogue;
+      final otherBackend = _Backend()
+        ..current = 'master-b'
+        ..handler = catalogue;
+      final pc = fixture(pcBackend);
+      final phone = fixture(
+        phoneBackend,
+        deviceId: '6c30dbda-c9f8-47d5-8ca0-47780fc971e7',
+      );
+      final other = fixture(
+        otherBackend,
+        deviceId: '83d7f3c2-5ae5-44d7-a25e-34b20611ffe1',
+      );
+      expect((await phone.list(accountId: 'master-a')).otherDevices, isEmpty);
+
+      await pc.replaceDeviceCampaigns(
+        accountId: 'master-a',
+        platform: 'windows',
+        campaigns: [_ownCampaign, _foreignCampaign],
+      );
+      final visible = await phone.list(accountId: 'master-a');
+      expect(
+        visible.otherDevices.single.campaignName,
+        _ownCampaign.campaignName,
+      );
+      expect(visible.shared, isEmpty);
+      expect((await pc.list(accountId: 'master-a')).otherDevices, isEmpty);
+      expect((await other.list(accountId: 'master-b')).otherDevices, isEmpty);
+      expect(pcBackend.calls.first.$2['p_entries'], [
+        {
+          'campaignId': _ownCampaign.campaignId,
+          'campaignName': _ownCampaign.campaignName,
+        },
+      ]);
+    },
+  );
 
   test(
     'lists distinct same-platform devices and uses IDs for shared folders',

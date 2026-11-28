@@ -1,5 +1,14 @@
 # Registro cumulativo per i giocatori
 
+## Campagne fra dispositivi e temi confermati — 28 novembre 2026
+
+- In **Master → Sessione → Apri campagna** puoi scegliere le campagne Master locali da collegare al tuo account. I titoli collegati compaiono in **Altri dispositivi** quando accedi con lo stesso account su PC e telefono. La scelta si salva in locale prima di pubblicare il catalogo privato.
+- Quando aggiorni **Campagne online**, Oculum aspetta la pubblicazione dei titoli selezionati. Un errore di sincronizzazione ha un messaggio proprio. Le campagne condivise con il tuo account restano consultabili quando l’elenco è raggiungibile.
+- Su Android puoi scegliere **Continua in background** prima di scaricare. Con l’opzione disattivata, Oculum mette in pausa le nuove richieste quando lasci l’app. La conferma di installazione aspetta il tuo ritorno.
+- Se riprovi lo stesso aggiornamento incrementale, Android riusa i blocchi conservati e verificati. Windows e Android riusano anche i manifesti già verificati quando corrispondono alla release richiesta.
+- Nuovi sfondi confermati per **Originale** (C), **Legno** (F) e **Sigilli dello stregone** (E) su desktop e per **Reliquiario** (C) nella schermata iniziale.
+- Il sito di gioco parte dalla build GitHub più recente che ha superato tutti i controlli. Le versioni pubblicate prima della cache incrementale continuano a poter essere distribuite.
+
 ## Aggiornamenti web e nuovi sfondi — 28 novembre 2026
 
 - Nel sito, Oculum riutilizza le risorse di gioco già presenti nel browser quando il loro SHA-256 coincide con quello della nuova versione. Le risorse aggiornate vengono scaricate quando servono. Il ritorno dall’accesso Google e le richieste ai salvataggi passano fuori da questa cache.

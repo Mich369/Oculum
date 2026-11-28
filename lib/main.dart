@@ -9,6 +9,8 @@ import 'dart:ui' show FontFeature, FrameTiming;
 import 'package:http/http.dart' as http;
 import 'services/oculum_app_update.dart';
 import 'services/oculum_android_incremental.dart';
+import 'services/oculum_update_manifest_cache.dart';
+import 'services/oculum_android_update_lifecycle.dart';
 import 'services/oculum_update_runtime.dart';
 import 'services/oculum_update_log.dart';
 import 'widgets/oculum_update_log_dialog.dart';

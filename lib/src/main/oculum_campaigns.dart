@@ -11,6 +11,7 @@ final _campaignDirectoryOwner = Expando<String>();
 final _campaignDirectoryServices = Expando<OculumCampaignDirectoryService>();
 final _campaignDirectoryRoomCleanup = Expando<VoidCallback>();
 final _campaignDirectoryRenameTimers = Expando<Map<String, Timer>>();
+final _campaignDirectoryPendingLinks = Expando<Set<String>>();
 
 Map<String, dynamic> _campaignMonsterBookJson(
   Map<String, dynamic> campaign,
@@ -68,11 +69,13 @@ extension _OculumCampaigns on _OculumHomePageState {
     _campaignDirectoryRenameTimers[this] = null;
   }
 
-  Future<void> _publishMasterCampaigns(
+  Future<bool> _publishMasterCampaigns(
     String accountId, {
     bool allowEmpty = false,
   }) async {
-    if (!_campaignDirectoryAuthorized(accountId) || !datiCaricati) return;
+    if (!_campaignDirectoryAuthorized(accountId)) return false;
+    if (!datiCaricati) return true;
+    final pendingLinks = _campaignDirectoryPendingLinks[this];
     try {
       await _campaignDirectoryService.replaceDeviceCampaigns(
         accountId: accountId,
@@ -82,7 +85,8 @@ extension _OculumCampaigns on _OculumHomePageState {
           for (final campaign in campagneOculum)
             if (campaign[_campaignDirectoryOwnerKey] == accountId &&
                 campaign['id'] is String &&
-                '${campaign['id']}'.isNotEmpty)
+                '${campaign['id']}'.isNotEmpty &&
+                pendingLinks?.contains(campaign['id']) != true)
               OculumOwnCampaignLabel(
                 ownerId: accountId,
                 campaignId: campaign['id'] as String,
@@ -90,19 +94,37 @@ extension _OculumCampaigns on _OculumHomePageState {
               ),
         ],
       );
+      return true;
     } catch (_) {
-      // Runs alongside local saves; retry when the directory is next opened.
+      return false;
     }
   }
 
-  bool get _isMasterForCampaignDirectory => realtimeService?.isConnected == true
-      ? realtimeAuthenticatedMaster
-      : realtimeWantsMasterRole;
+  bool get _isMasterForPrivateCampaignDirectory =>
+      modalitaMaster || isMasterHost || realtimeAuthenticatedMaster;
+
+  Map<String, String> _localMasterCampaignsToLink() {
+    if (!datiCaricati) return {};
+    return {
+      for (final campaign in campagneOculum)
+        if (campaign['id'] case final String id when id.isNotEmpty)
+          if (id == activeCampaignId
+              ? _isMasterForPrivateCampaignDirectory &&
+                    _campaignDirectoryOwner[this] == null
+              : campaign[_campaignDirectoryOwnerKey] == null &&
+                    readBoolValue(campaign['modalitaMaster']))
+            id: id == activeCampaignId
+                ? activeCampaignName()
+                : '${campaign['name'] ?? t('Campagna', 'Campaign')}',
+    };
+  }
 
   String? _activeCampaignShareRoom(String? accountId) {
     final service = realtimeService;
     if (accountId == null ||
         _campaignDirectoryOwner[this] != accountId ||
+        _campaignDirectoryPendingLinks[this]?.contains(activeCampaignId) ==
+            true ||
         !realtimeAuthenticatedMaster ||
         service == null ||
         service.authenticatedUserId != accountId) {
@@ -113,49 +135,90 @@ extension _OculumCampaigns on _OculumHomePageState {
     ).firstMatch(service.channelName)?.group(1);
   }
 
-  Future<void> _attachActiveMasterCampaign(String accountId) async {
+  Future<void> _attachLocalMasterCampaigns(String accountId) async {
     if (!_campaignDirectoryAuthorized(accountId) ||
-        !_isMasterForCampaignDirectory ||
-        _campaignDirectoryOwner[this] != null) {
+        salvataggioBloccatoPerErrore ||
+        _campaignDirectoryPendingLinks[this] != null) {
       return;
     }
-    final id = activeCampaignId;
-    final name = activeCampaignName();
-    final approved = await showDialog<bool>(
+    final candidates = _localMasterCampaignsToLink();
+    if (candidates.isEmpty) return;
+    final selected = await showOculumLocalCampaignLinkDialog(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(t('Collegare questa campagna?', 'Link this campaign?')),
-        content: Text(
-          t(
-            'Il nome di «$name» comparirà tra le tue campagne sugli altri dispositivi collegati a questo account.',
-            '“$name” will appear in your campaign list on other devices signed in to this account.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(t('Annulla', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(t('Collega', 'Link')),
-          ),
-        ],
-      ),
+      english: linguaInglese,
+      campaigns: candidates,
     );
-    if (approved != true ||
+    if (selected == null ||
         !_campaignDirectoryAuthorized(accountId) ||
-        activeCampaignId != id ||
-        !_isMasterForCampaignDirectory ||
-        _campaignDirectoryOwner[this] != null) {
+        salvataggioBloccatoPerErrore ||
+        _campaignDirectoryPendingLinks[this] != null) {
       return;
     }
+    final current = _localMasterCampaignsToLink();
+    if (!selected.every(
+      (id) => current.containsKey(id) && current[id] == candidates[id],
+    )) {
+      _campaignDirectoryNotice(
+        t(
+          'Le campagne locali sono cambiate. Riapri la selezione.',
+          'The local campaigns changed. Open the selection again.',
+        ),
+      );
+      return;
+    }
+    _campaignDirectoryPendingLinks[this] = selected;
     setState(() {
-      _campaignDirectoryOwner[this] = accountId;
-      saveActiveCampaignInMemory();
+      for (final campaign in campagneOculum) {
+        if (selected.contains(campaign['id'])) {
+          campaign[_campaignDirectoryOwnerKey] = accountId;
+        }
+      }
+      if (selected.contains(activeCampaignId)) {
+        _campaignDirectoryOwner[this] = accountId;
+      }
     });
-    await salvaDatiSoloLocale();
-    if (!salvataggioBloccatoPerErrore) await _publishMasterCampaigns(accountId);
+    var saved = false;
+    try {
+      await salvaDatiSoloLocale();
+      final raw = ultimoRawSalvataggioConfermato;
+      if (!salvataggioBloccatoPerErrore && raw != null) {
+        final snapshot = await _decodeOculumJsonMap(raw);
+        final campaigns = snapshot['campaigns'];
+        if (campaigns is List) {
+          final savedIds = {
+            for (final campaign in campaigns.whereType<Map>())
+              if (campaign[_campaignDirectoryOwnerKey] == accountId)
+                campaign['id'],
+          };
+          saved = savedIds.containsAll(selected);
+        }
+      }
+    } catch (_) {
+      // Keep the local campaign and let the user retry the unconfirmed link.
+    } finally {
+      if (!saved) {
+        for (final campaign in campagneOculum) {
+          if (selected.contains(campaign['id']) &&
+              campaign[_campaignDirectoryOwnerKey] == accountId) {
+            campaign.remove(_campaignDirectoryOwnerKey);
+          }
+        }
+        if (selected.contains(activeCampaignId) &&
+            _campaignDirectoryOwner[this] == accountId) {
+          _campaignDirectoryOwner[this] = null;
+        }
+      }
+      _campaignDirectoryPendingLinks[this] = null;
+      if (mounted) setState(() {});
+    }
+    if (!saved && _campaignDirectoryAuthorized(accountId)) {
+      _campaignDirectoryNotice(
+        t(
+          'Collegamento non salvato. Riprova dopo aver verificato il salvataggio locale.',
+          'The link was not saved. Check the local save and then try again.',
+        ),
+      );
+    }
   }
 
   void _campaignDirectoryNotice(String text) {
@@ -519,44 +582,28 @@ extension _OculumCampaigns on _OculumHomePageState {
       final ownsActive =
           account != null && _campaignDirectoryOwner[this] == account;
       final activeRoom = _activeCampaignShareRoom(account);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (account != null &&
-              _isMasterForCampaignDirectory &&
-              _campaignDirectoryOwner[this] == null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                onPressed: () => _attachActiveMasterCampaign(account),
-                icon: const Icon(Icons.link),
-                label: Text(
-                  t(
-                    'Collega campagna al tuo account',
-                    'Link campaign to your account',
-                  ),
-                ),
-              ),
-            ),
-          OculumCampaignDirectoryPanel(
-            accountChanges: OculumAuthService.instance,
-            currentAccountId: () => campaignDirectoryAccountId,
-            load: (owner) {
-              unawaited(_publishMasterCampaigns(owner));
-              return _campaignDirectoryService.list(accountId: owner);
-            },
-            openOwn: _recoverOwnedCampaign,
-            openShared: _openSharedCampaignRoom,
-            english: linguaInglese,
-            accent: tertiaryColor,
-            activeCampaignId: activeCampaignId,
-            activeShareRoomId: activeRoom,
-            setSharing: activeRoom == null ? null : _setListedCampaignShare,
-            renameMaster: ownsActive && _isMasterForCampaignDirectory
-                ? _editCampaignMasterDisplayName
-                : null,
-          ),
-        ],
+      return OculumCampaignDirectoryPanel(
+        accountChanges: OculumAuthService.instance,
+        currentAccountId: () => campaignDirectoryAccountId,
+        publishOwn: _publishMasterCampaigns,
+        load: (owner) => _campaignDirectoryService.list(accountId: owner),
+        linkLocal: account != null && _localMasterCampaignsToLink().isNotEmpty
+            ? _attachLocalMasterCampaigns
+            : null,
+        openOwn: _recoverOwnedCampaign,
+        openShared: _openSharedCampaignRoom,
+        english: linguaInglese,
+        accent: tertiaryColor,
+        activeCampaignId: activeCampaignId,
+        activeShareRoomId: activeRoom,
+        setSharing: activeRoom == null ? null : _setListedCampaignShare,
+        renameMaster:
+            ownsActive &&
+                (realtimeService?.isConnected == true
+                    ? realtimeAuthenticatedMaster
+                    : realtimeWantsMasterRole)
+            ? _editCampaignMasterDisplayName
+            : null,
       );
     },
   );
@@ -990,7 +1037,7 @@ extension _OculumCampaigns on _OculumHomePageState {
     saveActiveCampaignInMemory();
 
     final newId = generateCampaignId();
-    final directoryOwner = _isMasterForCampaignDirectory
+    final directoryOwner = _isMasterForPrivateCampaignDirectory
         ? campaignDirectoryAccountId
         : null;
     final emptySheet = statoVuotoPersonaggio(nome: '???');

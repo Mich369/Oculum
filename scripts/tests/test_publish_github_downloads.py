@@ -29,6 +29,7 @@ class DownloadPublicationTests(unittest.TestCase):
             self.assertEqual(entry["sha256"], "sha256:" + hashlib.sha256(file.read_bytes()).hexdigest())
             with ZipFile(file) as archive:
                 self.assertEqual({name: archive.read(name) for name in archive.namelist()}, scripts)
+                self.assertEqual({entry.create_system for entry in archive.infolist()}, {3})
             self.assertEqual(entry, publisher.build_windows_bootstrap_zip(file, scripts, "oculum-build-42"))
 
     def test_incremental_catalog_rejects_a_manifest_for_another_edition(self):

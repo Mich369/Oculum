@@ -425,6 +425,7 @@ def build_windows_bootstrap_zip(path, scripts, tag):
     with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
         for name in WINDOWS_BOOTSTRAP_SCRIPTS:
             info = ZipInfo(name)
+            info.create_system = 3  # Preserve the existing canonical Unix ZIP metadata on every host.
             bundle.writestr(info, scripts[name], compress_type=ZIP_DEFLATED, compresslevel=9)
     with path.open("rb") as stream:
         digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()

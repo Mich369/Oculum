@@ -30,7 +30,7 @@ Puoi avviare Oculum, giocare e salvare in locale senza accedere. Se usi un accou
 
 Un ospite online collega prima Google o conferma l’email sul profilo in uso. Così mantiene la stessa identità online e le schede associate. Poi può aggiungere una passkey.
 
-In Master, Sessione, Apri campagna, le campagne locali sono in alto. Altri dispositivi elenca le campagne Master sincronizzate dallo stesso account. La lista mostra i nomi. Per importare una campagna scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
+In Master, Sessione, Apri campagna, le campagne locali sono in alto. Sul dispositivo che contiene le campagne, usa Collega campagne al tuo account e scegli quali titoli rendere visibili allo stesso account. Puoi farlo anche a stanza chiusa. Su PC e telefono, Altri dispositivi mostra i nomi delle campagne collegate. Per importarne una, scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
 ''',
     contentEn: r'''
 You can open Oculum, play, and save locally without signing in. On a device that supports passkeys, a verified account can choose Add a passkey in Settings, Oculum Account. Use Sign in with a passkey to return. The device presents its available verification options, such as fingerprint, face, or PIN. Canceling leaves the current session and saves intact.

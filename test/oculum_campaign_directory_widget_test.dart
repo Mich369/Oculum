@@ -24,6 +24,8 @@ Future<void> _mount(
   WidgetTester tester,
   ValueNotifier<String?> account,
   Future<OculumCampaignDirectory> Function(String) load, {
+  Future<bool> Function(String)? publishOwn,
+  Future<void> Function(String)? linkLocal,
   Future<void> Function(String, OculumSharedCampaign)? openShared,
   Future<void> Function(String, OculumOtherDeviceCampaign)? openOwn,
 }) => tester.pumpWidget(
@@ -37,6 +39,8 @@ Future<void> _mount(
               accountChanges: account,
               currentAccountId: () => account.value,
               load: load,
+              publishOwn: publishOwn,
+              linkLocal: linkLocal,
               openOwn: openOwn ?? (_, _) async {},
               openShared: openShared ?? (_, _) async {},
               english: false,
@@ -50,6 +54,136 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets(
+    'refresh waits for name sync and a failed sync leaves shared access visible',
+    (tester) async {
+      final account = ValueNotifier<String?>('owner');
+      var publication = Completer<bool>();
+      var reads = 0;
+      await _mount(tester, account, (_) async {
+        reads++;
+        return OculumCampaignDirectory(shared: [_share()]);
+      }, publishOwn: (_) => publication.future);
+      expect(reads, 0);
+      publication.complete(false);
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(
+        find.textContaining('non sono stati sincronizzati'),
+        findsOneWidget,
+      );
+      expect(find.text('Master Ombra'), findsOneWidget);
+      expect(
+        find.textContaining('Elenco online non disponibile'),
+        findsNothing,
+      );
+      publication = Completer<bool>();
+      await tester.tap(_refresh);
+      await tester.pump();
+      expect(reads, 1);
+      publication.complete(true);
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(find.textContaining('non sono stati sincronizzati'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'private local linking is available without a share room and is opt-in per campaign',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 520));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final account = ValueNotifier<String?>('owner');
+      final navigator = GlobalKey<NavigatorState>();
+      Set<String>? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OculumCampaignDirectoryPanel(
+                accountChanges: account,
+                currentAccountId: () => account.value,
+                load: (_) async => const OculumCampaignDirectory(),
+                linkLocal: (_) async {
+                  result = await showOculumLocalCampaignLinkDialog(
+                    context: navigator.currentContext!,
+                    english: false,
+                    campaigns: {
+                      'legacy-a': 'Postea',
+                      'legacy-b': 'Master Luna',
+                      'local-c': 'Master Rame',
+                      for (var index = 0; index < 12; index++)
+                        'extra-$index': 'Altra campagna $index',
+                    },
+                  );
+                },
+                openOwn: (_, _) async {},
+                openShared: (_, _) async {},
+                english: false,
+                accent: Colors.deepOrange,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final link = find.text('Collega campagne al tuo account');
+      expect(find.text('Condividi campagna della stanza'), findsNothing);
+      await tester.tap(find.text('Altri dispositivi'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Sul dispositivo dove si trova'),
+        findsOneWidget,
+      );
+      await tester.tap(link);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final confirm = find.widgetWithText(FilledButton, 'Collega');
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.ensureVisible(find.text('Postea'));
+      await tester.tap(find.text('Postea'));
+      await tester.ensureVisible(find.text('Master Rame'));
+      await tester.tap(find.text('Master Rame'));
+      await tester.pump();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(result, {'legacy-a', 'local-c'});
+      await tester.tap(link);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.tap(find.text('Annulla'));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+    },
+  );
+
+  testWidgets(
+    'switching accounts during publication skips stale directory reads',
+    (tester) async {
+      final account = ValueNotifier<String?>('old');
+      final oldPublication = Completer<bool>();
+      final reads = <String>[];
+      await _mount(
+        tester,
+        account,
+        (id) async {
+          reads.add(id);
+          return const OculumCampaignDirectory();
+        },
+        publishOwn: (id) =>
+            id == 'old' ? oldPublication.future : Future.value(true),
+      );
+      account.value = 'current';
+      await tester.pumpAndSettle();
+      oldPublication.complete(false);
+      await tester.pumpAndSettle();
+      expect(reads, ['current']);
+      expect(find.textContaining('non sono stati sincronizzati'), findsNothing);
+    },
+  );
+
   testWidgets('guest has no access and sends no directory request', (
     tester,
   ) async {
@@ -58,11 +192,12 @@ void main() {
     await _mount(tester, account, (_) async {
       calls++;
       return OculumCampaignDirectory(shared: [_share()]);
-    });
+    }, linkLocal: (_) async => fail('guest cannot link local campaigns'));
     expect(calls, 0);
     expect(find.text('Master Ombra'), findsNothing);
     expect(find.text('Campagna locale sempre disponibile'), findsOneWidget);
     expect(find.textContaining('Accedi per vedere'), findsOneWidget);
+    expect(find.text('Collega campagne al tuo account'), findsNothing);
   });
 
   testWidgets(
