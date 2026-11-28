@@ -38,38 +38,47 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s scripts/tests -p test_publish_github_downloads.py
       - run: python -m unittest discover -s scripts/tests -p '*android_incremental_publish.py'
-      - name: Mirror verified artifacts and update public download page
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id || '' }}
-          GH_REPO: ${{ github.repository }}
-        run: python scripts/publish_github_downloads.py "$SOURCE_RUN_ID" --incremental-windows
-      - name: Identify a compatible latest Android client build
-        id: android
-        if: (github.event_name == 'workflow_dispatch' && inputs.android_incremental_updates) || github.event.workflow_run.head_branch == 'main'
+      - name: Select the source run and Android update policy
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id || '' }}
+          ALLOW_ANDROID: ${{ (github.event_name == 'workflow_dispatch' && inputs.android_incremental_updates) || github.event.workflow_run.head_branch == 'main' }}
         run: |
-          run_id="$(python -c 'from scripts.publish_github_downloads import resolve_run_id; print(resolve_run_id(None))')"
-          if [[ -n "$SOURCE_RUN_ID" && "$SOURCE_RUN_ID" != "$run_id" ]]; then
-            exit 0
+          run_id="$SOURCE_RUN_ID"
+          latest=""
+          if [[ -z "$run_id" || "$ALLOW_ANDROID" == true ]]; then
+            latest="$(python -c 'from scripts.publish_github_downloads import resolve_run_id; print(resolve_run_id(None))')"
+            run_id="${run_id:-$latest}"
           fi
-          revision="$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .head_sha)"
-          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          if gh api "repos/$GH_REPO/contents/lib/services/oculum_android_incremental.dart?ref=$revision" --silent; then
-            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          [[ "$run_id" =~ ^[1-9][0-9]*$ ]]
+          android=false
+          if [[ "$ALLOW_ANDROID" == true && "$run_id" == "$latest" ]]; then
+            revision="$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .head_sha)"
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+            if probe="$(gh api "repos/$GH_REPO/contents/lib/services/oculum_android_incremental.dart?ref=$revision" --silent 2>&1)"; then
+              android=true
+            elif [[ "$probe" != *'HTTP 404'* ]]; then
+              echo "$probe" >&2
+              exit 1
+            fi
           fi
+          printf 'run_id=%s\nandroid=%s\n' "$run_id" "$android" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
-        if: steps.android.outputs.run_id != ''
+        if: steps.source.outputs.android == 'true'
         with:
           distribution: temurin
           java-version: '17'
-      - name: Publish and verify signed Android incremental assets
-        if: steps.android.outputs.run_id != ''
+      - name: Mirror verified artifacts and update the public download page
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          ANDROID_RUN_ID: ${{ steps.android.outputs.run_id }}
-        run: python scripts/publish_github_downloads.py "$ANDROID_RUN_ID" --incremental-windows --incremental-android
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          ANDROID_INCREMENTAL: ${{ steps.source.outputs.android }}
+        run: |
+          options=(--incremental-windows)
+          if [[ "$ANDROID_INCREMENTAL" == true ]]; then
+            options+=(--incremental-android)
+          fi
+          python scripts/publish_github_downloads.py "$SOURCE_RUN_ID" "${options[@]}"

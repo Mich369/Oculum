@@ -85,7 +85,30 @@ jobs:
             python3 -c "from pathlib import Path; import os; [p.write_text(p.read_text().replace('__OCULUM_BUILD__', os.environ['OCULUM_SOURCE_COMMIT'])) for p in [Path('build/web/index.html'), Path('build/web/flutter_bootstrap.js')]]"
           fi
       - uses: actions/upload-pages-artifact@v3
+        id: pages-artifact
         with:
           path: build/web
+      - name: Wait for the exact Pages artifact
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ steps.pages-artifact.outputs.artifact_id }}
+        run: |
+          [[ "$PAGES_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages&per_page=10"
+          criterion=".total_count == 1 and ([.artifacts[] | select(
+            .name == \"github-pages\" and .expired == false and
+            .id == $PAGES_ARTIFACT_ID and .workflow_run.id == $GITHUB_RUN_ID
+          )] | length == 1)"
+          for attempt in {1..10}; do
+            if indexed="$(timeout 8s gh api "$endpoint" -H 'Cache-Control: no-cache' --jq "$criterion")" &&
+              [[ "$indexed" == true ]]; then
+              printf 'GitHub Pages artifact %s is indexed.\n' "$PAGES_ARTIFACT_ID"
+              exit 0
+            fi
+            [[ "$attempt" == 10 ]] || sleep 5
+          done
+          echo "::error::GitHub Pages artifact $PAGES_ARTIFACT_ID is not indexed for run $GITHUB_RUN_ID."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
