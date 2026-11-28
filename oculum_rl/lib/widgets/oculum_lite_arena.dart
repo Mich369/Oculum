@@ -45,17 +45,22 @@ class OculumLiteBlockControl extends StatelessWidget {
     required this.resistance,
     required this.capacity,
     required this.active,
+    this.exposed = false,
     required this.onHeld,
   });
 
   final double resistance;
   final int capacity;
   final bool active;
+  final bool exposed;
   final ValueChanged<bool> onHeld;
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: 'Tieni premuto F o il pulsante. Ogni oggetto curativo restituisce 10 Resistenza.',
+    message:
+        'Tieni F per bloccare. Puoi attaccare tenendo il blocco: '
+        'per 1 s i colpi consumano il 30% di Resistenza in più. '
+        'Gli oggetti curativi restituiscono 10 Resistenza.',
     child: Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (_) => onHeld(true),
@@ -63,8 +68,15 @@ class OculumLiteBlockControl extends StatelessWidget {
       onPointerCancel: (_) => onHeld(false),
       child: Chip(
         avatar: Icon(active ? Icons.shield : Icons.shield_outlined, size: 17),
-        backgroundColor: active ? const Color(0xff284d5c) : null,
-        label: Text('F · Blocco ${resistance.ceil()}/$capacity'),
+        backgroundColor: exposed && active
+            ? const Color(0xff694c29)
+            : active
+            ? const Color(0xff284d5c)
+            : null,
+        label: Text(
+          'F · Blocco ${resistance.ceil()}/$capacity'
+          '${exposed && active ? ' · Esposto' : ''}',
+        ),
       ),
     ),
   );
@@ -233,7 +245,9 @@ class OculumLiteArena extends StatefulWidget {
   static const lootArt = AssetImage('assets/oculum/lite/bottino-ink.png');
   static const infernalArt = AssetImage('assets/oculum/lite/infernali-ink.png');
   static const lusierArt = AssetImage('assets/oculum/lite/lusier-iii-ink.webp');
-  static const bunnysArt = AssetImage('assets/oculum/lite/bunnys-expressive-h.webp');
+  static const bunnysArt = AssetImage(
+    'assets/oculum/lite/bunnys-expressive-h.webp',
+  );
   static const bunnysGait = AssetImage(
     'assets/oculum/lite/bunnys-andature-ink.webp',
   );
@@ -260,9 +274,15 @@ class OculumLiteArena extends StatefulWidget {
     LiteEnemyKind.miruscyrus: AssetImage(
       'assets/oculum/lite/miruscyrus-movimento-ink.webp',
     ),
-    LiteEnemyKind.solrel: AssetImage('assets/oculum/lite/solrel-volo-expressive-ink.webp'),
-    LiteEnemyKind.moscaCampana: AssetImage('assets/oculum/lite/mosca-campana-andature-ink.webp'),
-    LiteEnemyKind.armadilloCorazzato: AssetImage('assets/oculum/lite/armadillo-corazzato-andature-ink.webp'),
+    LiteEnemyKind.solrel: AssetImage(
+      'assets/oculum/lite/solrel-volo-expressive-ink.webp',
+    ),
+    LiteEnemyKind.moscaCampana: AssetImage(
+      'assets/oculum/lite/mosca-campana-andature-ink.webp',
+    ),
+    LiteEnemyKind.armadilloCorazzato: AssetImage(
+      'assets/oculum/lite/armadillo-corazzato-andature-ink.webp',
+    ),
   };
   static const forgeMotion = AssetImage(
     'assets/oculum/lite/fabbro-forgia-ink.webp',
@@ -350,7 +370,12 @@ class OculumLiteArena extends StatefulWidget {
   static const artTutor = AssetImage(
     'assets/oculum/lite/pittrice-art-corpo-intero.webp',
   );
-  static const treasureChest = AssetImage('assets/oculum/lite/baule-mimic-ink.webp');
+  static const shopAmphora = AssetImage(
+    'assets/oculum/lite/anfora-mercante-ink.webp',
+  );
+  static const treasureChest = AssetImage(
+    'assets/oculum/lite/baule-mimic-ink.webp',
+  );
   static const devilTutor = AssetImage(
     'assets/oculum/lite/istruttore-diavolo-corpo-intero.webp',
   );
@@ -545,6 +570,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
         OculumLiteArena.hubArt,
         OculumLiteArena.artTutor,
         OculumLiteArena.devilTutor,
+        OculumLiteArena.shopAmphora,
         OculumLiteArena.treasureChest,
         OculumLiteArena.restGround,
         OculumLiteArena.faunaArt,
@@ -783,6 +809,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
         }
         _paintInkWorldGround(canvas, run);
       }
+
       if (run.usesSuspendedFloor) {
         _paintSuspendedTerrain(canvas, run, drawGround);
       } else {
@@ -1080,15 +1107,19 @@ class _OculumLiteHeroPreviewState extends State<OculumLiteHeroPreview> {
       LiteHero.lupoDiVaitern ||
       LiteHero.gablyn => OculumLiteArena.nightActors,
       LiteHero.funerys => OculumLiteArena.cryptGaits,
-      LiteHero.scostubanditoErrato || LiteHero.scostubanditoVeteranoErrato =>
-          OculumLiteArena.erratoMotion,
-      LiteHero.assassino => _assassinTacticalLook(widget.appearance, widget.weapon)
-          ? OculumLiteArena.assassinTacticalMotion
-          : OculumLiteArena.assassinMotion,
+      LiteHero.scostubanditoErrato ||
+      LiteHero.scostubanditoVeteranoErrato => OculumLiteArena.erratoMotion,
+      LiteHero.assassino =>
+        _assassinTacticalLook(widget.appearance, widget.weapon)
+            ? OculumLiteArena.assassinTacticalMotion
+            : OculumLiteArena.assassinMotion,
       LiteHero.solrel => OculumLiteArena.bestiaryBodies[LiteEnemyKind.solrel]!,
-      LiteHero.moscaCampana => OculumLiteArena.bestiaryBodies[LiteEnemyKind.moscaCampana]!,
-      LiteHero.armadilloCorazzato => OculumLiteArena.bestiaryBodies[LiteEnemyKind.armadilloCorazzato]!,
-      LiteHero.pustryth => OculumLiteArena.bestiaryBodies[LiteEnemyKind.pustryth]!,
+      LiteHero.moscaCampana =>
+        OculumLiteArena.bestiaryBodies[LiteEnemyKind.moscaCampana]!,
+      LiteHero.armadilloCorazzato =>
+        OculumLiteArena.bestiaryBodies[LiteEnemyKind.armadilloCorazzato]!,
+      LiteHero.pustryth =>
+        OculumLiteArena.bestiaryBodies[LiteEnemyKind.pustryth]!,
       LiteHero.pollo ||
       LiteHero.raganella ||
       LiteHero.pipistrello => OculumLiteArena.faunaArt,
@@ -2158,8 +2189,12 @@ class _ArenaPaint extends CustomPainter {
       );
     }
     if (run.banditCannonTarget case final mark?) {
-      _paintBanditFireMark(canvas, _offset(mark), run.banditCannonRadius,
-          run.banditWardenWindup);
+      _paintBanditFireMark(
+        canvas,
+        _offset(mark),
+        run.banditCannonRadius,
+        run.banditWardenWindup,
+      );
     }
     for (final enemy in run.enemies) {
       if (enemy.chamberWarning case final cue?
@@ -2277,7 +2312,8 @@ class _ArenaPaint extends CustomPainter {
         : run.dashPads;
     final local = follow ?? run.position;
     final localBush = run.bushAt(local);
-    bool masked(math.Point<double> target) => run.bushBlocksSight(local, target);
+    bool masked(math.Point<double> target) =>
+        run.bushBlocksSight(local, target);
     final controlled = followedFighterId == null
         ? null
         : run.coopFighters
@@ -2306,17 +2342,21 @@ class _ArenaPaint extends CustomPainter {
     }
     final jobs = _jobs..clear();
     if (run.vampireCoffinPosition case final coffin?
-        when visible.inflate(1.5).contains(_offset(coffin)) && !masked(coffin)) {
+        when visible.inflate(1.5).contains(_offset(coffin)) &&
+            !masked(coffin)) {
       final at = _offset(coffin);
-      jobs.add((at.dy, () {
-        _paintVampireCoffin(
-          canvas,
-          at,
-          time,
-          opened: run.vampireCoffinOpened,
-          ready: run.canOpenVampireCoffin(controlled),
-        );
-      }));
+      jobs.add((
+        at.dy,
+        () {
+          _paintVampireCoffin(
+            canvas,
+            at,
+            time,
+            opened: run.vampireCoffinOpened,
+            ready: run.canOpenVampireCoffin(controlled),
+          );
+        },
+      ));
     }
     if (run.wildPetEncounter case final pet?
         when visible.inflate(1.5).contains(_offset(pet.position)) &&
@@ -2326,30 +2366,37 @@ class _ArenaPaint extends CustomPainter {
         final at = _offset(pet.position);
         final ready = run.canRecruitWildPet(controlled);
         final side = local.x < pet.position.x ? -1.0 : 1.0;
-        jobs.add((at.dy, () {
-          _shadow(canvas, at, .43, .18, alpha: .36);
-          if (ready) {
-            canvas.drawOval(
-              Rect.fromCenter(center: at, width: 1.27, height: .37),
-              Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = .024
-                ..color = const Color(0xffa99a6b).withValues(
-                  alpha: .78 + .14 * math.sin(time * 5),
-                ),
-            );
-          }
-          _actor(canvas, at, side * .72, .72, () {
-            _paintBestiaryBody(
-              canvas, atlas, kind, null, time, animationLead,
-              fallen: false,
-              dashing: false,
-              striking: false,
-              quiet: true,
-              watching: ready,
-            );
-          });
-        }));
+        jobs.add((
+          at.dy,
+          () {
+            _shadow(canvas, at, .43, .18, alpha: .36);
+            if (ready) {
+              canvas.drawOval(
+                Rect.fromCenter(center: at, width: 1.27, height: .37),
+                Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = .024
+                  ..color = const Color(0xffa99a6b)
+                      .withValues(alpha: .78 + .14 * math.sin(time * 5)),
+              );
+            }
+            _actor(canvas, at, side * .72, .72, () {
+              _paintBestiaryBody(
+                canvas,
+                atlas,
+                kind,
+                null,
+                time,
+                animationLead,
+                fallen: false,
+                dashing: false,
+                striking: false,
+                quiet: true,
+                watching: ready,
+              );
+            });
+          },
+        ));
       }
     }
     for (final prop in run.looseProps) {
@@ -2371,15 +2418,20 @@ class _ArenaPaint extends CustomPainter {
           masked(chest.position)) {
         continue;
       }
-      jobs.add((at.dy, () => _paintSuspendedChest(canvas, at, chest, chestArt)));
+      jobs.add((
+        at.dy,
+        () => _paintSuspendedChest(canvas, at, chest, chestArt),
+      ));
     }
     final concealed = localBush != null;
     for (final bush in run.concealmentBushes) {
       final at = _offset(bush.center);
       if (!visible.inflate(bush.radiusX).contains(at)) continue;
       _paintBush(canvas, bush);
-      jobs.add((at.dy + bush.radiusY * .74,
-        () => _paintBush(canvas, bush, foreground: true)));
+      jobs.add((
+        at.dy + bush.radiusY * .74,
+        () => _paintBush(canvas, bush, foreground: true),
+      ));
     }
     for (final obstacle in run.obstacles) {
       final rect = Rect.fromLTWH(
@@ -2408,6 +2460,28 @@ class _ArenaPaint extends CustomPainter {
         rect.height * .66,
         alpha: .52,
       );
+      if (dropImages[OculumLiteArena.shopAmphora]?.image case final jar?
+          when obstacle.amphoraObser != null) {
+        jobs.add((
+          rect.bottom,
+          () {
+            const height = .94;
+            final width = height * jar.width / jar.height;
+            canvas.drawImageRect(
+              jar,
+              Rect.fromLTWH(0, 0, jar.width.toDouble(), jar.height.toDouble()),
+              Rect.fromLTWH(
+                rect.center.dx - width / 2,
+                rect.bottom - height,
+                width,
+                height,
+              ),
+              Paint()..filterQuality = FilterQuality.medium,
+            );
+          },
+        ));
+        continue;
+      }
       _paintInkCoverContact(canvas, rect, obstacle, surface);
       jobs.add((
         rect.bottom,
@@ -2467,7 +2541,9 @@ class _ArenaPaint extends CustomPainter {
       _paintBossRushMarker(canvas, rushGate, time, sealed: false);
     }
     final merchant = _offset(run.shopPosition);
-    final portalOpen = run.inBanditEscape ? run.banditEscapeExit : run.stageClear;
+    final portalOpen = run.inBanditEscape
+        ? run.banditEscapeExit
+        : run.stageClear;
     if (visible.contains(portal)) {
       if (objects != null) {
         _arenaProp(canvas, objects, 1, portal, 2.65, portalOpen);
@@ -2714,7 +2790,9 @@ class _ArenaPaint extends CustomPainter {
       for (final animal in run.fauna) {
         final species = LiteAnimal.forCreature(animal.kind);
         final at = _offset(animal.position);
-        if (species == null || !visible.contains(at) || masked(animal.position)) {
+        if (species == null ||
+            !visible.contains(at) ||
+            masked(animal.position)) {
           continue;
         }
         _shadow(canvas, at, .46, .17);
@@ -2858,15 +2936,18 @@ class _ArenaPaint extends CustomPainter {
       if (!onCamera) continue;
       final size = enemy.banditWarden ? 4.4 : _enemyScale(enemy.kind);
       if (run.isFloorMimic(enemy)) {
-        jobs.add((at.dy, () => _paintSuspendedMimic(
-          canvas,
-          at,
-          enemy,
-          chestArt,
-          target == null ? player : _offset(target),
-          time,
-          phase,
-        )));
+        jobs.add((
+          at.dy,
+          () => _paintSuspendedMimic(
+            canvas,
+            at,
+            enemy,
+            chestArt,
+            target == null ? player : _offset(target),
+            time,
+            phase,
+          ),
+        ));
         continue;
       }
       if (enemy.hp > 0 && target != null) {
@@ -2916,14 +2997,21 @@ class _ArenaPaint extends CustomPainter {
                 canvas.rotate(-.20 * math.sin(phase * math.pi));
               if (enemy.errato case final wrong?) {
                 if (_heroSprites.erratoMotion case final atlas?) {
-                  _paintErratoMotion(canvas, atlas, wrong, enemy.stride, time,
+                  _paintErratoMotion(
+                    canvas,
+                    atlas,
+                    wrong,
+                    enemy.stride,
+                    time,
                     casting: enemy.attacking || enemy.strikePose > 0,
-                    fallen: enemy.hp <= 0, ward: enemy.erratoWard);
+                    fallen: enemy.hp <= 0,
+                    ward: enemy.erratoWard,
+                  );
                   return;
                 }
               }
-              if (_heroSprites.costruttoGait
-                  case final atlas? when enemy.kind == LiteEnemyKind.costrutto) {
+              if (_heroSprites.costruttoGait case final atlas?
+                  when enemy.kind == LiteEnemyKind.costrutto) {
                 _paintCostruttoMinore(
                   canvas,
                   atlas,
@@ -2954,8 +3042,8 @@ class _ArenaPaint extends CustomPainter {
                 );
                 return;
               }
-              if (_heroSprites.bestiary[enemy.kind]
-                  case final atlas? when enemy.kind == LiteEnemyKind.solrel) {
+              if (_heroSprites.bestiary[enemy.kind] case final atlas?
+                  when enemy.kind == LiteEnemyKind.solrel) {
                 _paintSolrel(
                   canvas,
                   atlas,
@@ -2990,12 +3078,24 @@ class _ArenaPaint extends CustomPainter {
               if (enemy.kind != LiteEnemyKind.miruscyrus &&
                   OculumLiteArena.bestiaryBodies.containsKey(enemy.kind)) {
                 if (_heroSprites.bestiary[enemy.kind] case final atlas?) {
-                  _paintBestiaryBody(canvas, atlas, enemy.kind, enemy.stride,
-                    time, animationLead, fallen: enemy.hp <= 0,
-                    dashing: _enemyIsDashing(enemy) ||
-                      enemy.kind.armoredArmadillo && enemy.attacking && enemy.windup < .19,
+                  _paintBestiaryBody(
+                    canvas,
+                    atlas,
+                    enemy.kind,
+                    enemy.stride,
+                    time,
+                    animationLead,
+                    fallen: enemy.hp <= 0,
+                    dashing:
+                        _enemyIsDashing(enemy) ||
+                        enemy.kind.armoredArmadillo &&
+                            enemy.attacking &&
+                            enemy.windup < .19,
                     striking: enemy.strikePose > 0,
-                    quiet: neutralCreatures.contains(enemy) && enemy.attackTarget == null);
+                    quiet:
+                        neutralCreatures.contains(enemy) &&
+                        enemy.attackTarget == null,
+                  );
                 }
                 return;
               }
@@ -3627,7 +3727,8 @@ class _ArenaPaint extends CustomPainter {
               clone: true,
               phantom: veiled,
             ),
-            pigment: Paint()..color = Color(veiled || sneaking ? 0x54ffffff : 0xa4ffffff),
+            pigment: Paint()
+              ..color = Color(veiled || sneaking ? 0x54ffffff : 0xa4ffffff),
           ),
         ));
         continue;
@@ -3678,355 +3779,387 @@ class _ArenaPaint extends CustomPainter {
             LiteCompanion.granScostumato => 1.19,
             LiteCompanion.divoramituMini => .58,
             LiteCompanion.saldino || LiteCompanion.frammentoLapysrieth => .59,
-            LiteCompanion.armadilloCompagno || LiteCompanion.moscaCompagna => .72,
+            LiteCompanion.armadilloCompagno ||
+            LiteCompanion.moscaCompagna => .72,
             _ => .89,
           };
-          _actor(canvas, at, side * scale, scale, () {
-            if (LiteErrato.forCompanion(companion) case final wrong?) {
-              if (_heroSprites.erratoMotion case final atlas?) {
-                _paintErratoMotion(canvas, atlas, wrong, clone.stride, time,
-                    casting: clone.swing > 0 || clone.preparingPose > 0,
-                    fallen: clone.fallen, ward: clone.erratoWard);
-                return;
-              }
-            }
-            if (companion != null) {
-              if (companion.wildRecruitable &&
-                  _heroSprites.bestiary[companion.sprite] != null) {
-                final kind = companion.sprite;
-                _paintBestiaryBody(
-                  canvas, _heroSprites.bestiary[kind]!, kind, clone.stride,
-                  time, animationLead,
-                  fallen: clone.fallen,
-                  dashing: kind.armoredArmadillo && clone.swing > .18,
-                  striking: clone.swing > 0,
-                  quiet: sneaking,
-                );
-                return;
-              }
-              if (_RosterMotion.forEnemy(companion.sprite) case final motion?) {
-                if (_paintRosterMotion(
-                      canvas,
-                      _heroSprites.rosterMotion,
-                      motion,
-                      height: _enemyHeight(companion.sprite),
-                      stride: clone.stride,
-                      lead: animationLead,
-                      sprintSpeed: companion.sprite.speed * .84,
-                      down: clone.fallen,
-                      dashing: false,
-                      charging: clone.preparingPose > 0,
-                      striking: clone.swing > 0,
-                    ) !=
-                    null) {
-                  return;
-                }
-                if (_paintLegacyRosterCreature(
-                  canvas,
-                  _heroSprites,
-                  motion,
-                  height: _enemyHeight(companion.sprite),
-                  time: time,
-                  stride: clone.stride,
-                  fallen: clone.fallen,
-                  charging: clone.preparingPose > 0,
-                  strike: clone.swing,
-                )) {
-                  return;
-                }
-              }
-              if (companion == LiteCompanion.bunnys) {
-                if (dropImages[OculumLiteArena.bunnysArt]?.image
-                    case final atlas?) {
-                  _paintBunnys(
+          _actor(
+            canvas,
+            at,
+            side * scale,
+            scale,
+            () {
+              if (LiteErrato.forCompanion(companion) case final wrong?) {
+                if (_heroSprites.erratoMotion case final atlas?) {
+                  _paintErratoMotion(
                     canvas,
                     atlas,
-                    dropImages[OculumLiteArena.bunnysGait]?.image,
+                    wrong,
                     clone.stride,
-                    animationLead,
                     time,
-                    fallen: clone.hp <= 0,
-                    casting: clone.preparingPose > 0,
+                    casting: clone.swing > 0 || clone.preparingPose > 0,
+                    fallen: clone.fallen,
+                    ward: clone.erratoWard,
                   );
-                }
-                return;
-              }
-              if (companion.isSkeleton) {
-                final art = newActors;
-                if (art == null) {
-                  _paintSkeleton(canvas, clone, weapons[clone.weapon], time);
-                } else {
-                  _paintPlagueSkeleton(canvas, art, clone, time, animationLead);
-                }
-                return;
-              }
-              if (dropImages[OculumLiteArena.solarGaits]?.image
-                  case final atlas?
-                  when companion.sprite == LiteEnemyKind.guardiaSolare ||
-                      companion.sprite == LiteEnemyKind.eliteSolare) {
-                final finish = _RosterFinisher.forEnemy(companion.sprite)!;
-                if (_paintRosterFinish(
-                  canvas,
-                  _heroSprites.rosterFinish,
-                  finish,
-                  height: finish.height(hero: false),
-                  fallen: clone.fallen,
-                  charge: clone.preparingPose > 0 ? clone.preparingPose : null,
-                )) {
                   return;
                 }
-                if (clone.hp > 0 &&
-                    clone.swing <= 0 &&
-                    _paintSolarMarch(
-                      canvas,
-                      _heroSprites.rosterFinish,
-                      elite: companion.sprite == LiteEnemyKind.eliteSolare,
-                      stride: clone.stride,
-                      lead: animationLead,
-                      sprintSpeed: companion.sprite.speed * .94,
-                    )) {
-                  return;
-                }
-                _paintCreatureGait(
-                  canvas,
-                  atlas,
-                  companion.sprite == LiteEnemyKind.guardiaSolare ? 0 : 4,
-                  clone.stride,
-                  animationLead,
-                  fallen: clone.hp <= 0,
-                  winding: clone.preparingPose > 0,
-                  striking: clone.swing > 0,
-                  dashing: false,
-                  dashFrame: true,
-                );
-                return;
               }
-              if (_solarRow(companion.sprite) case final row?
-                  when solarArt != null) {
-                if (clone.fallen) canvas.rotate(1.20);
-                _solarActor(
-                  canvas,
-                  solarArt!,
-                  row,
-                  animationLead,
-                  clone.stride,
-                  clone.preparingPose,
-                  clone.swing,
-                  0,
-                );
-                return;
-              }
-              if (dropImages[OculumLiteArena.devilGait]?.image case final atlas?
-                  when companion.sprite == LiteEnemyKind.diavolo) {
-                _paintAuthoredGait(
-                  canvas,
-                  atlas,
-                  clone.stride,
-                  animationLead,
-                  fallen: clone.hp <= 0,
-                  dashing: false,
-                  windup: clone.preparingPose > 0,
-                  striking: clone.swing > 0,
-                  height: 2.95,
-                );
-                return;
-              }
-              if (companion == LiteCompanion.divoramituMini &&
-                  dropImages[OculumLiteArena.divoramituGait]?.image != null) {
-                _paintDivoramitu(
-                  canvas,
-                  dropImages[OculumLiteArena.divoramituGait]!.image,
-                  clone.stride,
-                  animationLead,
-                  juvenile: true,
-                  striking: clone.swing > 0,
-                  fallen: clone.hp <= 0,
-                );
-                return;
-              }
-              if (dropImages[OculumLiteArena.golemGait]?.image case final atlas?
-                  when companion.sprite == LiteEnemyKind.costrutto) {
-                _paintAuthoredGait(
-                  canvas,
-                  atlas,
-                  clone.stride,
-                  animationLead,
-                  fallen: clone.hp <= 0,
-                  dashing: false,
-                  windup: clone.preparingPose > 0,
-                  striking: clone.swing > 0,
-                  height: 2.8,
-                );
-                return;
-              }
-              if (dropImages[OculumLiteArena.lesserDemons]?.image
-                  case final atlas?
-                  when companion.sprite == LiteEnemyKind.demoneMinore ||
-                      companion.sprite == LiteEnemyKind.demoneIntermedio) {
-                _paintCreatureGait(
-                  canvas,
-                  atlas,
-                  companion.sprite == LiteEnemyKind.demoneMinore ? 0 : 4,
-                  clone.stride,
-                  animationLead,
-                  fallen: clone.hp <= 0,
-                  winding: clone.preparingPose > 0,
-                  striking: clone.swing > 0,
-                  dashing: false,
-                );
-                return;
-              }
-              if (dropImages[OculumLiteArena.posteaGaits]?.image
-                  case final atlas?
-                  when companion.sprite == LiteEnemyKind.dronePostea) {
-                _paintCreatureGait(
-                  canvas,
-                  atlas,
-                  4,
-                  clone.stride,
-                  animationLead,
-                  fallen: clone.hp <= 0,
-                  winding: clone.preparingPose > 0,
-                  striking: clone.swing > 0,
-                  dashing: false,
-                  height: 2.64,
-                );
-                return;
-              }
-              final demon = _infernalRow(companion.sprite);
-              if (demon != null && infernalArt != null) {
-                if (clone.fallen) canvas.rotate(1.20);
-                _solarActor(
-                  canvas,
-                  infernalArt!,
-                  demon,
-                  animationLead,
-                  clone.stride,
-                  clone.preparingPose,
-                  clone.swing,
-                  0,
-                  columns: 6,
-                );
-                return;
-              }
-              final isWolf = companion == LiteCompanion.lupoAlleato;
-              if (isWolf) {
-                canvas.saveLayer(
-                  const Rect.fromLTWH(-2.5, -3, 5, 4),
-                  Paint()
-                    ..colorFilter = const ColorFilter.mode(
-                      Color(0xb548c176),
-                      BlendMode.srcATop,
-                    ),
-                );
-              }
-              final nightRow = _nightEnemyRow(companion.sprite);
-              if (nightActors != null && nightRow != null) {
-                _newActor(
-                  canvas,
-                  nightActors!,
-                  nightRow,
-                  _newFrame(
-                    clone.stride,
-                    animationLead,
-                    hitting: clone.swing > 0,
-                  ),
-                  height: _enemyHeight(companion.sprite),
-                  stride: clone.stride,
-                  animationLead: animationLead,
-                  species: companion.sprite,
-                  strike: clone.swing,
-                  fallen: clone.fallen,
-                );
-                if (isWolf) canvas.restore();
-                return;
-              }
-              if (isWolf) {
-                _enemy(
-                  canvas,
-                  companion.sprite,
-                  fallen: clone.fallen,
-                  time: time,
-                  cannonRaised: false,
-                );
-                canvas.restore();
-                return;
-              }
-              final row = _newCreatureRow(companion.sprite);
-              if (newActors != null && row != null) {
-                _newActor(
-                  canvas,
-                  newActors!,
-                  row,
-                  _newFrame(
-                    clone.stride,
-                    animationLead,
-                    hitting: clone.swing > 0,
-                  ),
-                  height: _enemyHeight(companion.sprite) * .78,
-                  stride: clone.stride,
-                  animationLead: animationLead,
-                  species: companion.sprite,
-                  strike: math.max(0, clone.swing - animationLead),
-                  fallen: clone.fallen,
-                );
-                return;
-              }
-              final atlas = companion == LiteCompanion.drone
-                  ? posteaMonsters
-                  : monsters;
-              if (atlas == null ||
-                  !_paintMonster(
+              if (companion != null) {
+                if (companion.wildRecruitable &&
+                    _heroSprites.bestiary[companion.sprite] != null) {
+                  final kind = companion.sprite;
+                  _paintBestiaryBody(
                     canvas,
-                    atlas,
-                    companion.sprite,
-                    clone.id,
+                    _heroSprites.bestiary[kind]!,
+                    kind,
                     clone.stride,
                     time,
                     animationLead,
                     fallen: clone.fallen,
-                    banditGaits: banditGaits,
+                    dashing: kind.armoredArmadillo && clone.swing > .18,
+                    striking: clone.swing > 0,
+                    quiet: sneaking,
+                  );
+                  return;
+                }
+                if (_RosterMotion.forEnemy(companion.sprite)
+                    case final motion?) {
+                  if (_paintRosterMotion(
+                        canvas,
+                        _heroSprites.rosterMotion,
+                        motion,
+                        height: _enemyHeight(companion.sprite),
+                        stride: clone.stride,
+                        lead: animationLead,
+                        sprintSpeed: companion.sprite.speed * .84,
+                        down: clone.fallen,
+                        dashing: false,
+                        charging: clone.preparingPose > 0,
+                        striking: clone.swing > 0,
+                      ) !=
+                      null) {
+                    return;
+                  }
+                  if (_paintLegacyRosterCreature(
+                    canvas,
+                    _heroSprites,
+                    motion,
+                    height: _enemyHeight(companion.sprite),
+                    time: time,
+                    stride: clone.stride,
+                    fallen: clone.fallen,
+                    charging: clone.preparingPose > 0,
                     strike: clone.swing,
-                    windup:
-                        companion == LiteCompanion.granScostumato &&
-                            clone.swing > 0
-                        ? .12
+                  )) {
+                    return;
+                  }
+                }
+                if (companion == LiteCompanion.bunnys) {
+                  if (dropImages[OculumLiteArena.bunnysArt]?.image
+                      case final atlas?) {
+                    _paintBunnys(
+                      canvas,
+                      atlas,
+                      dropImages[OculumLiteArena.bunnysGait]?.image,
+                      clone.stride,
+                      animationLead,
+                      time,
+                      fallen: clone.hp <= 0,
+                      casting: clone.preparingPose > 0,
+                    );
+                  }
+                  return;
+                }
+                if (companion.isSkeleton) {
+                  final art = newActors;
+                  if (art == null) {
+                    _paintSkeleton(canvas, clone, weapons[clone.weapon], time);
+                  } else {
+                    _paintPlagueSkeleton(
+                      canvas,
+                      art,
+                      clone,
+                      time,
+                      animationLead,
+                    );
+                  }
+                  return;
+                }
+                if (dropImages[OculumLiteArena.solarGaits]?.image
+                    case final atlas?
+                    when companion.sprite == LiteEnemyKind.guardiaSolare ||
+                        companion.sprite == LiteEnemyKind.eliteSolare) {
+                  final finish = _RosterFinisher.forEnemy(companion.sprite)!;
+                  if (_paintRosterFinish(
+                    canvas,
+                    _heroSprites.rosterFinish,
+                    finish,
+                    height: finish.height(hero: false),
+                    fallen: clone.fallen,
+                    charge: clone.preparingPose > 0
+                        ? clone.preparingPose
                         : null,
                   )) {
-                _enemy(
-                  canvas,
-                  companion.sprite,
-                  fallen: clone.fallen,
-                  time: time,
-                  cannonRaised: false,
-                );
+                    return;
+                  }
+                  if (clone.hp > 0 &&
+                      clone.swing <= 0 &&
+                      _paintSolarMarch(
+                        canvas,
+                        _heroSprites.rosterFinish,
+                        elite: companion.sprite == LiteEnemyKind.eliteSolare,
+                        stride: clone.stride,
+                        lead: animationLead,
+                        sprintSpeed: companion.sprite.speed * .94,
+                      )) {
+                    return;
+                  }
+                  _paintCreatureGait(
+                    canvas,
+                    atlas,
+                    companion.sprite == LiteEnemyKind.guardiaSolare ? 0 : 4,
+                    clone.stride,
+                    animationLead,
+                    fallen: clone.hp <= 0,
+                    winding: clone.preparingPose > 0,
+                    striking: clone.swing > 0,
+                    dashing: false,
+                    dashFrame: true,
+                  );
+                  return;
+                }
+                if (_solarRow(companion.sprite) case final row?
+                    when solarArt != null) {
+                  if (clone.fallen) canvas.rotate(1.20);
+                  _solarActor(
+                    canvas,
+                    solarArt!,
+                    row,
+                    animationLead,
+                    clone.stride,
+                    clone.preparingPose,
+                    clone.swing,
+                    0,
+                  );
+                  return;
+                }
+                if (dropImages[OculumLiteArena.devilGait]?.image
+                    case final atlas?
+                    when companion.sprite == LiteEnemyKind.diavolo) {
+                  _paintAuthoredGait(
+                    canvas,
+                    atlas,
+                    clone.stride,
+                    animationLead,
+                    fallen: clone.hp <= 0,
+                    dashing: false,
+                    windup: clone.preparingPose > 0,
+                    striking: clone.swing > 0,
+                    height: 2.95,
+                  );
+                  return;
+                }
+                if (companion == LiteCompanion.divoramituMini &&
+                    dropImages[OculumLiteArena.divoramituGait]?.image != null) {
+                  _paintDivoramitu(
+                    canvas,
+                    dropImages[OculumLiteArena.divoramituGait]!.image,
+                    clone.stride,
+                    animationLead,
+                    juvenile: true,
+                    striking: clone.swing > 0,
+                    fallen: clone.hp <= 0,
+                  );
+                  return;
+                }
+                if (dropImages[OculumLiteArena.golemGait]?.image
+                    case final atlas?
+                    when companion.sprite == LiteEnemyKind.costrutto) {
+                  _paintAuthoredGait(
+                    canvas,
+                    atlas,
+                    clone.stride,
+                    animationLead,
+                    fallen: clone.hp <= 0,
+                    dashing: false,
+                    windup: clone.preparingPose > 0,
+                    striking: clone.swing > 0,
+                    height: 2.8,
+                  );
+                  return;
+                }
+                if (dropImages[OculumLiteArena.lesserDemons]?.image
+                    case final atlas?
+                    when companion.sprite == LiteEnemyKind.demoneMinore ||
+                        companion.sprite == LiteEnemyKind.demoneIntermedio) {
+                  _paintCreatureGait(
+                    canvas,
+                    atlas,
+                    companion.sprite == LiteEnemyKind.demoneMinore ? 0 : 4,
+                    clone.stride,
+                    animationLead,
+                    fallen: clone.hp <= 0,
+                    winding: clone.preparingPose > 0,
+                    striking: clone.swing > 0,
+                    dashing: false,
+                  );
+                  return;
+                }
+                if (dropImages[OculumLiteArena.posteaGaits]?.image
+                    case final atlas?
+                    when companion.sprite == LiteEnemyKind.dronePostea) {
+                  _paintCreatureGait(
+                    canvas,
+                    atlas,
+                    4,
+                    clone.stride,
+                    animationLead,
+                    fallen: clone.hp <= 0,
+                    winding: clone.preparingPose > 0,
+                    striking: clone.swing > 0,
+                    dashing: false,
+                    height: 2.64,
+                  );
+                  return;
+                }
+                final demon = _infernalRow(companion.sprite);
+                if (demon != null && infernalArt != null) {
+                  if (clone.fallen) canvas.rotate(1.20);
+                  _solarActor(
+                    canvas,
+                    infernalArt!,
+                    demon,
+                    animationLead,
+                    clone.stride,
+                    clone.preparingPose,
+                    clone.swing,
+                    0,
+                    columns: 6,
+                  );
+                  return;
+                }
+                final isWolf = companion == LiteCompanion.lupoAlleato;
+                if (isWolf) {
+                  canvas.saveLayer(
+                    const Rect.fromLTWH(-2.5, -3, 5, 4),
+                    Paint()
+                      ..colorFilter = const ColorFilter.mode(
+                        Color(0xb548c176),
+                        BlendMode.srcATop,
+                      ),
+                  );
+                }
+                final nightRow = _nightEnemyRow(companion.sprite);
+                if (nightActors != null && nightRow != null) {
+                  _newActor(
+                    canvas,
+                    nightActors!,
+                    nightRow,
+                    _newFrame(
+                      clone.stride,
+                      animationLead,
+                      hitting: clone.swing > 0,
+                    ),
+                    height: _enemyHeight(companion.sprite),
+                    stride: clone.stride,
+                    animationLead: animationLead,
+                    species: companion.sprite,
+                    strike: clone.swing,
+                    fallen: clone.fallen,
+                  );
+                  if (isWolf) canvas.restore();
+                  return;
+                }
+                if (isWolf) {
+                  _enemy(
+                    canvas,
+                    companion.sprite,
+                    fallen: clone.fallen,
+                    time: time,
+                    cannonRaised: false,
+                  );
+                  canvas.restore();
+                  return;
+                }
+                final row = _newCreatureRow(companion.sprite);
+                if (newActors != null && row != null) {
+                  _newActor(
+                    canvas,
+                    newActors!,
+                    row,
+                    _newFrame(
+                      clone.stride,
+                      animationLead,
+                      hitting: clone.swing > 0,
+                    ),
+                    height: _enemyHeight(companion.sprite) * .78,
+                    stride: clone.stride,
+                    animationLead: animationLead,
+                    species: companion.sprite,
+                    strike: math.max(0, clone.swing - animationLead),
+                    fallen: clone.fallen,
+                  );
+                  return;
+                }
+                final atlas = companion == LiteCompanion.drone
+                    ? posteaMonsters
+                    : monsters;
+                if (atlas == null ||
+                    !_paintMonster(
+                      canvas,
+                      atlas,
+                      companion.sprite,
+                      clone.id,
+                      clone.stride,
+                      time,
+                      animationLead,
+                      fallen: clone.fallen,
+                      banditGaits: banditGaits,
+                      strike: clone.swing,
+                      windup:
+                          companion == LiteCompanion.granScostumato &&
+                              clone.swing > 0
+                          ? .12
+                          : null,
+                    )) {
+                  _enemy(
+                    canvas,
+                    companion.sprite,
+                    fallen: clone.fallen,
+                    time: time,
+                    cannonRaised: false,
+                  );
+                }
+                return;
               }
-              return;
-            }
-            _hero(
-              canvas,
-              cloneLook,
-              clone.weapon,
-              time + at.dx * .3,
-              hero: cloneHero,
-              sprites: _heroSprites,
-              poseArt: _poses(cloneLook),
-              heads: _heads(cloneLook),
-              gearArt: weapons[clone.weapon],
-              figureArt:
-                  !guestOwned && _hasDefaultAppearance(cloneLook, cloneHero)
-                  ? heroFrames
-                  : null,
-              clone: true,
-              fallen: clone.fallen,
-              moving: clone.stride.strength > .05,
-              stride: clone.stride,
-              animationLead: animationLead,
-              aiming: direction * side,
-              front: direction.dy >= -.25,
-              attackElapsed: clone.swing > 0 ? .23 - clone.swing : null,
-            );
-          }, pigment: sneaking ? (Paint()..color = const Color(0x89ffffff)) : null);
+              _hero(
+                canvas,
+                cloneLook,
+                clone.weapon,
+                time + at.dx * .3,
+                hero: cloneHero,
+                sprites: _heroSprites,
+                poseArt: _poses(cloneLook),
+                heads: _heads(cloneLook),
+                gearArt: weapons[clone.weapon],
+                figureArt:
+                    !guestOwned && _hasDefaultAppearance(cloneLook, cloneHero)
+                    ? heroFrames
+                    : null,
+                clone: true,
+                fallen: clone.fallen,
+                moving: clone.stride.strength > .05,
+                stride: clone.stride,
+                animationLead: animationLead,
+                aiming: direction * side,
+                front: direction.dy >= -.25,
+                attackElapsed: clone.swing > 0 ? .23 - clone.swing : null,
+              );
+            },
+            pigment: sneaking
+                ? (Paint()..color = const Color(0x89ffffff))
+                : null,
+          );
           if ((companion != null || clone.summoned) && !clone.fallen) {
             _oval(
               canvas,
@@ -4096,29 +4229,38 @@ class _ArenaPaint extends CustomPainter {
       if (run.ghostStatus(fighter) case final ghost?) {
         jobs.add((
           at.dy,
-          () => _paintCoopGhost(canvas, this, ghost, at, time, fighter: fighter),
+          () =>
+              _paintCoopGhost(canvas, this, ghost, at, time, fighter: fighter),
         ));
         continue;
       }
       if (fighter.assassinBoxActive ||
           run.idleSceneAge(fighter.id) != null &&
               fighter.hero == LiteHero.assassino &&
-              fighter.weapon == LiteWeapon.pistolaRicognitore && cardboard != null) {
+              fighter.weapon == LiteWeapon.pistolaRicognitore &&
+              cardboard != null) {
         jobs.add((
           at.dy,
           () {
             if (fighter.assassinBoxActive) {
               _paintAssassinBush(canvas, run.disguiseBushKind, at);
             } else {
-              _paintAssassinBox(canvas, cardboard!, at, fighter.stride, time,
-                inBush: run.bushAt(fighter.position) != null);
+              _paintAssassinBox(
+                canvas,
+                cardboard!,
+                at,
+                fighter.stride,
+                time,
+                inBush: run.bushAt(fighter.position) != null,
+              );
             }
           },
         ));
         continue;
       }
       if (run.idleAssassinInvisible(fighter.id) &&
-          fighter.id != followedFighterId) continue;
+          fighter.id != followedFighterId)
+        continue;
       final direction = _offset(fighter.weaponAim);
       final phase = fighter.hero == LiteHero.evasore
           ? _activePhase(run.burstTraceFor(fighter.id), time)
@@ -4172,99 +4314,112 @@ class _ArenaPaint extends CustomPainter {
           final standard =
               guestAppearances[fighter.account] ??
               oculumLiteDefaultAppearance(fighter.hero);
-          _actor(canvas, at - Offset(0, run.banditAirborne(fighter.id)), side, 1, () {
-            final idleAge = run.idleSceneAge(fighter.id);
-            if (_paintIdleScene(canvas, idleScenes, fighter.hero, idleAge,
-                _heroSprites.fauna)) return;
-            final releaseAge = fighter.weaponReleaseAge(time);
-            _applyPlayablePose(
-              canvas,
-              fighter.hero,
-              fighter.weapon,
-              time,
-              fighter.stride,
-              down: fighter.hp <= 0,
-              phasing: phase != null,
-              blocking: fighter.blocking,
-              impact: playerImpacts[fighter.id],
-              cast: casts[fighter.id],
-              rescue: fighter.rescueStatus,
-              riseAge: fighter.rescuedAge(time),
-              openAge:
-                  LiteRun.openRecoveryFor(fighter.openGrade) -
-                  fighter.openCooldown,
-              releaseAge: releaseAge,
-              windup: fighter.weaponWindup,
-              compact: fighter.plagueForm || (fighter.night.bat > 0),
-            );
-            final phaseArt = _heroSprites.evasore;
-            if (phase != null &&
-                phaseArt != null &&
-                fighter.hp > 0 &&
-                _hasDefaultAppearance(standard, fighter.hero)) {
-              _heroFrame(
+          _actor(
+            canvas,
+            at - Offset(0, run.banditAirborne(fighter.id)),
+            side,
+            1,
+            () {
+              final idleAge = run.idleSceneAge(fighter.id);
+              if (_paintIdleScene(
                 canvas,
-                phaseArt,
+                idleScenes,
+                fighter.hero,
+                idleAge,
+                _heroSprites.fauna,
+              ))
+                return;
+              final releaseAge = fighter.weaponReleaseAge(time);
+              _applyPlayablePose(
+                canvas,
+                fighter.hero,
                 fighter.weapon,
+                time,
                 fighter.stride,
-                3,
-                standard.accent,
-                weapons[fighter.weapon],
-                animationLead,
-                phaseAge: time - phase.startedAt,
+                down: fighter.hp <= 0,
+                phasing: phase != null,
+                blocking: fighter.blocking,
+                impact: playerImpacts[fighter.id],
+                cast: casts[fighter.id],
+                rescue: fighter.rescueStatus,
+                riseAge: fighter.rescuedAge(time),
+                openAge:
+                    LiteRun.openRecoveryFor(fighter.openGrade) -
+                    fighter.openCooldown,
+                releaseAge: releaseAge,
+                windup: fighter.weaponWindup,
+                compact: fighter.plagueForm || (fighter.night.bat > 0),
               );
-              return;
-            }
-            _hero(
-              canvas,
-              standard,
-              fighter.weapon,
-              time,
-              hero: fighter.hero,
-              sprites: _heroSprites,
-              figureArt:
-                  fighter.hero == LiteHero.evasore &&
-                      _hasDefaultAppearance(standard, fighter.hero)
-                  ? _heroSprites.evasore
-                  : null,
-              giant: fighter.plagueForm,
-              plagueGrowth: growth,
-              phantom: phase != null,
-              dashing: fighter.burstRemaining > 0,
-              mimic: fighter.mimic,
-              night: fighter.night,
-              preparingTalent: fighter.springPunchActive,
-              springRemaining: fighter.springPoseRemaining,
-              punchPose: fighter.banditPunchPose,
-              poseArt: _poses(standard),
-              heads: _heads(standard),
-              gearArt: weapons[fighter.weapon],
-              chakramAway: run.chakramInFlight(fighter),
-              fallen: fighter.hp <= 0,
-              fallAge: run.finished
-                  ? null
-                  : _impactAge(playerImpacts[fighter.id], time),
-              aiming: direction * side,
-              front: direction.dy >= -.25,
-              moving: fighter.isMoving,
-              stride: fighter.stride,
-              animationLead: animationLead,
-              preparingAttack: fighter.preparingAttack,
-              releaseAge: releaseAge,
-              openAge:
-                  LiteRun.openRecoveryFor(fighter.openGrade) -
-                  fighter.openCooldown,
-              attackElapsed: _playedAttackElapsed(
+              final phaseArt = _heroSprites.evasore;
+              if (phase != null &&
+                  phaseArt != null &&
+                  fighter.hp > 0 &&
+                  _hasDefaultAppearance(standard, fighter.hero)) {
+                _heroFrame(
+                  canvas,
+                  phaseArt,
+                  fighter.weapon,
+                  fighter.stride,
+                  3,
+                  standard.accent,
+                  weapons[fighter.weapon],
+                  animationLead,
+                  phaseAge: time - phase.startedAt,
+                );
+                return;
+              }
+              _hero(
+                canvas,
+                standard,
                 fighter.weapon,
-                fighter.weaponWindup,
-                releaseAge,
-              ),
-            );
-          }, pigment: _concealedHeroPigment(
-            _heroLivery(fighter.hero, standard.inkFinish),
-            run.bushAt(fighter.position) != null,
-            veil: veiled || run.idleAssassinInvisible(fighter.id),
-          ));
+                time,
+                hero: fighter.hero,
+                sprites: _heroSprites,
+                figureArt:
+                    fighter.hero == LiteHero.evasore &&
+                        _hasDefaultAppearance(standard, fighter.hero)
+                    ? _heroSprites.evasore
+                    : null,
+                giant: fighter.plagueForm,
+                plagueGrowth: growth,
+                phantom: phase != null,
+                dashing: fighter.burstRemaining > 0,
+                mimic: fighter.mimic,
+                night: fighter.night,
+                preparingTalent: fighter.springPunchActive,
+                springRemaining: fighter.springPoseRemaining,
+                punchPose: fighter.banditPunchPose,
+                poseArt: _poses(standard),
+                heads: _heads(standard),
+                gearArt: weapons[fighter.weapon],
+                chakramAway: run.chakramInFlight(fighter),
+                fallen: fighter.hp <= 0,
+                fallAge: run.finished
+                    ? null
+                    : _impactAge(playerImpacts[fighter.id], time),
+                aiming: direction * side,
+                front: direction.dy >= -.25,
+                moving: fighter.isMoving,
+                stride: fighter.stride,
+                animationLead: animationLead,
+                preparingAttack: fighter.preparingAttack,
+                releaseAge: releaseAge,
+                openAge:
+                    LiteRun.openRecoveryFor(fighter.openGrade) -
+                    fighter.openCooldown,
+                attackElapsed: _playedAttackElapsed(
+                  fighter.weapon,
+                  fighter.weaponWindup,
+                  releaseAge,
+                ),
+              );
+            },
+            pigment: _concealedHeroPigment(
+              _heroLivery(fighter.hero, standard.inkFinish),
+              run.bushAt(fighter.position) != null,
+              veil: veiled || run.idleAssassinInvisible(fighter.id),
+            ),
+          );
           _health(
             canvas,
             at - Offset(0, 2.45 + growth * 1.08),
@@ -4305,129 +4460,166 @@ class _ArenaPaint extends CustomPainter {
         );
       }
       _paintProtection(canvas, player, run.hitProtectionRemaining);
-      _paintOpenPulse(canvas, player, run.hero, run.openCooldown, run.openGrade);
-      _paintInkFinish(canvas, player, appearance.inkFinish, run.stride.strength);
+      _paintOpenPulse(
+        canvas,
+        player,
+        run.hero,
+        run.openCooldown,
+        run.openGrade,
+      );
+      _paintInkFinish(
+        canvas,
+        player,
+        appearance.inkFinish,
+        run.stride.strength,
+      );
       if (run.blocking)
         _paintBlockGuard(
           canvas,
           player,
           run.blockResistance / run.maxBlockResistance,
         );
-      if (!masked(run.position)) jobs.add((
-        player.dy,
-        () {
-          if (run.assassinBoxActive) {
-            _paintAssassinBush(canvas, run.disguiseBushKind, player);
-            return;
-          }
-          if (run.hero == LiteHero.assassino &&
-              run.weapon == LiteWeapon.pistolaRicognitore &&
-              run.idleSceneAge(0) != null && cardboard != null) {
-            _paintAssassinBox(canvas, cardboard, player, run.stride, time,
-              inBush: run.bushAt(run.position) != null);
-            return;
-          }
-          if (run.idleAssassinInvisible(0) && followedFighterId != null) return;
-          _actor(canvas, player - Offset(0, run.banditAirborne()), facing, 1, () {
-            if (_paintIdleScene(canvas, idleScenes, run.hero, run.idleSceneAge(0),
-                _heroSprites.fauna)) return;
-            final secondBladeAge = run.secondBladeReleaseAge(time);
-            final releaseAge = secondBladeAge ?? run.weaponReleaseAge(time);
-            _applyPlayablePose(
-              canvas,
-              run.hero,
-              run.weapon,
-              time,
-              run.stride,
-              down: run.dead || run.hostDown,
-              phasing: run.intangible,
-              blocking: run.blocking,
-              impact: playerImpacts[0],
-              cast: casts[0],
-              rescue: run.rescueStatus,
-              riseAge: run.rescuedAge(time),
-              openAge: LiteRun.openRecoveryFor(run.openGrade) - run.openCooldown,
-              releaseAge: releaseAge,
-              windup: run.weaponWindup,
-              bladeReturn: secondBladeAge != null,
-              compact: run.plagueForm || run.night.bat > 0,
-            );
-            final strip = heroFrames;
-            final spriteFrame =
-                strip != null && _hasDefaultAppearance(appearance, run.hero)
-                ? (phase != null && !run.dead && !run.hostDown
-                      ? 3
-                      : _motionFrame(run, animationLead))
-                : null;
-            if (strip != null && spriteFrame != null) {
-              _heroFrame(
+      if (!masked(run.position))
+        jobs.add((
+          player.dy,
+          () {
+            if (run.assassinBoxActive) {
+              _paintAssassinBush(canvas, run.disguiseBushKind, player);
+              return;
+            }
+            if (run.hero == LiteHero.assassino &&
+                run.weapon == LiteWeapon.pistolaRicognitore &&
+                run.idleSceneAge(0) != null &&
+                cardboard != null) {
+              _paintAssassinBox(
                 canvas,
-                strip,
-                run.weapon,
+                cardboard,
+                player,
                 run.stride,
-                spriteFrame,
-                appearance.accent,
-                weapons[run.weapon],
-                animationLead,
-                phaseAge: phase == null ? 0 : time - phase.startedAt,
+                time,
+                inBush: run.bushAt(run.position) != null,
               );
               return;
             }
-            _hero(
+            if (run.idleAssassinInvisible(0) && followedFighterId != null)
+              return;
+            _actor(
               canvas,
-              appearance,
-              run.weapon,
-              time,
-              hero: run.hero,
-              sprites: _heroSprites,
-              giant: run.plagueForm,
-              plagueGrowth: plagueGrowth,
-              mimic: run.mimic,
-              night: run.night,
-              preparingTalent: run.springPunchActive,
-              springRemaining: run.springPoseRemaining,
-              punchPose: run.banditPunchPose,
-              poseArt: _poses(appearance),
-              heads: _heads(appearance),
-              gearArt: weapons[run.weapon],
-              chakramAway: run.chakramInFlight(),
-              figureArt: _hasDefaultAppearance(appearance, run.hero)
-                  ? heroFrames
-                  : null,
-              phantom: run.intangible,
-              dashing: run.burstRemaining > 0 || run.clashDashing,
-              fallen: run.dead || run.hostDown,
-              fallAge: run.finished ? null : _impactAge(playerImpacts[0], time),
-              aiming: weaponAim * facing,
-              front: weaponAim.dy >= -.25,
-              moving: run.isMoving,
-              stride: run.stride,
-              animationLead: animationLead,
-              preparingAttack: run.preparingAttack,
-              releaseAge: releaseAge,
-              openAge: LiteRun.openRecoveryFor(run.openGrade) - run.openCooldown,
-              attackElapsed: _playedAttackElapsed(
-                run.weapon,
-                run.weaponWindup,
-                releaseAge,
+              player - Offset(0, run.banditAirborne()),
+              facing,
+              1,
+              () {
+                if (_paintIdleScene(
+                  canvas,
+                  idleScenes,
+                  run.hero,
+                  run.idleSceneAge(0),
+                  _heroSprites.fauna,
+                ))
+                  return;
+                final secondBladeAge = run.secondBladeReleaseAge(time);
+                final releaseAge = secondBladeAge ?? run.weaponReleaseAge(time);
+                _applyPlayablePose(
+                  canvas,
+                  run.hero,
+                  run.weapon,
+                  time,
+                  run.stride,
+                  down: run.dead || run.hostDown,
+                  phasing: run.intangible,
+                  blocking: run.blocking,
+                  impact: playerImpacts[0],
+                  cast: casts[0],
+                  rescue: run.rescueStatus,
+                  riseAge: run.rescuedAge(time),
+                  openAge:
+                      LiteRun.openRecoveryFor(run.openGrade) - run.openCooldown,
+                  releaseAge: releaseAge,
+                  windup: run.weaponWindup,
+                  bladeReturn: secondBladeAge != null,
+                  compact: run.plagueForm || run.night.bat > 0,
+                );
+                final strip = heroFrames;
+                final spriteFrame =
+                    strip != null && _hasDefaultAppearance(appearance, run.hero)
+                    ? (phase != null && !run.dead && !run.hostDown
+                          ? 3
+                          : _motionFrame(run, animationLead))
+                    : null;
+                if (strip != null && spriteFrame != null) {
+                  _heroFrame(
+                    canvas,
+                    strip,
+                    run.weapon,
+                    run.stride,
+                    spriteFrame,
+                    appearance.accent,
+                    weapons[run.weapon],
+                    animationLead,
+                    phaseAge: phase == null ? 0 : time - phase.startedAt,
+                  );
+                  return;
+                }
+                _hero(
+                  canvas,
+                  appearance,
+                  run.weapon,
+                  time,
+                  hero: run.hero,
+                  sprites: _heroSprites,
+                  giant: run.plagueForm,
+                  plagueGrowth: plagueGrowth,
+                  mimic: run.mimic,
+                  night: run.night,
+                  preparingTalent: run.springPunchActive,
+                  springRemaining: run.springPoseRemaining,
+                  punchPose: run.banditPunchPose,
+                  poseArt: _poses(appearance),
+                  heads: _heads(appearance),
+                  gearArt: weapons[run.weapon],
+                  chakramAway: run.chakramInFlight(),
+                  figureArt: _hasDefaultAppearance(appearance, run.hero)
+                      ? heroFrames
+                      : null,
+                  phantom: run.intangible,
+                  dashing: run.burstRemaining > 0 || run.clashDashing,
+                  fallen: run.dead || run.hostDown,
+                  fallAge: run.finished
+                      ? null
+                      : _impactAge(playerImpacts[0], time),
+                  aiming: weaponAim * facing,
+                  front: weaponAim.dy >= -.25,
+                  moving: run.isMoving,
+                  stride: run.stride,
+                  animationLead: animationLead,
+                  preparingAttack: run.preparingAttack,
+                  releaseAge: releaseAge,
+                  openAge:
+                      LiteRun.openRecoveryFor(run.openGrade) - run.openCooldown,
+                  attackElapsed: _playedAttackElapsed(
+                    run.weapon,
+                    run.weaponWindup,
+                    releaseAge,
+                  ),
+                );
+              },
+              pigment: _concealedHeroPigment(
+                _heroLivery(run.hero, appearance.inkFinish),
+                run.bushAt(run.position) != null,
+                veil: veiled || run.idleAssassinInvisible(0),
               ),
             );
-          }, pigment: _concealedHeroPigment(
-            _heroLivery(run.hero, appearance.inkFinish),
-            run.bushAt(run.position) != null,
-            veil: veiled || run.idleAssassinInvisible(0),
-          ));
-          if (run.playerCount > 1) {
-            _health(
-              canvas,
-              player - Offset(0, 2.45 + plagueGrowth * 1.08),
-              run.hp / run.maxHp,
-              1,
-              _LifeBarRole.playerSeats[0],
-            );
-          }
-        },
-      ));
+            if (run.playerCount > 1) {
+              _health(
+                canvas,
+                player - Offset(0, 2.45 + plagueGrowth * 1.08),
+                run.hp / run.maxHp,
+                1,
+                _LifeBarRole.playerSeats[0],
+              );
+            }
+          },
+        ));
     }
     jobs.sort((a, b) => a.$1.compareTo(b.$1));
     for (final job in jobs) {
@@ -4474,7 +4666,11 @@ class _ArenaPaint extends CustomPainter {
     if (run.banditEscapeRoom == 0 && run.inBanditEscape) {
       _paintBanditRopes(canvas, player, run.banditRopes());
       for (final guest in run.coopFighters) {
-        _paintBanditRopes(canvas, _offset(guest.position), run.banditRopes(guest));
+        _paintBanditRopes(
+          canvas,
+          _offset(guest.position),
+          run.banditRopes(guest),
+        );
       }
     }
     if (hostGhost == null && !run.dead && !run.hostDown && !run.clashDashing) {
@@ -7043,7 +7239,8 @@ void _animalSprite(
   int? frameOverride,
 }) {
   final side = art.width / 4.0;
-  final frame = frameOverride ??
+  final frame =
+      frameOverride ??
       (talent
           ? 3
           : attacking
@@ -7145,15 +7342,27 @@ void _hero(
   final openRecovery = openAge >= .16 && openAge < .33;
   if (LiteErrato.forHero(hero) case final wrong?) {
     if (sprites.erratoMotion case final atlas?) {
-      _paintErratoMotion(canvas, atlas, wrong, stride ?? LiteStride(), time,
-        casting: preparingAttack || preparingTalent || weaponStrike > 0 || openRelease,
-        fallen: fallen);
+      _paintErratoMotion(
+        canvas,
+        atlas,
+        wrong,
+        stride ?? LiteStride(),
+        time,
+        casting:
+            preparingAttack ||
+            preparingTalent ||
+            weaponStrike > 0 ||
+            openRelease,
+        fallen: fallen,
+      );
       return;
     }
   }
   if (hero == LiteHero.assassino) {
     final tactical = _assassinTacticalLook(appearance, equipment);
-    final art = tactical ? sprites.assassinTacticalMotion : sprites.assassinMotion;
+    final art = tactical
+        ? sprites.assassinTacticalMotion
+        : sprites.assassinMotion;
     if (art case final atlas?) {
       _paintAssassin(
         canvas,
@@ -7184,12 +7393,15 @@ void _hero(
       fallen: fallen,
       fallProgress: ((fallAge ?? .53) / .53).clamp(0, 1),
       winding: preparingAttack || preparingTalent || openRecovery,
-      release: openRelease ? math.max(.16 - openAge, weaponStrike) : weaponStrike,
+      release: openRelease
+          ? math.max(.16 - openAge, weaponStrike)
+          : weaponStrike,
       dashing: dashing,
     );
     return;
   }
-  if (bodyKind == LiteEnemyKind.miruscyrus && sprites.bestiary[bodyKind] != null) {
+  if (bodyKind == LiteEnemyKind.miruscyrus &&
+      sprites.bestiary[bodyKind] != null) {
     _paintMiruscyrus(
       canvas,
       sprites.bestiary[bodyKind]!,
@@ -7203,8 +7415,8 @@ void _hero(
     );
     return;
   }
-  if (sprites.bestiary[bodyKind]
-      case final atlas? when bodyKind == LiteEnemyKind.solrel) {
+  if (sprites.bestiary[bodyKind] case final atlas?
+      when bodyKind == LiteEnemyKind.solrel) {
     _paintSolrel(
       canvas,
       atlas,
@@ -7214,12 +7426,14 @@ void _hero(
       fallen: fallen,
       dashing: dashing,
       winding: preparingAttack || preparingTalent || openRecovery,
-      release: openRelease ? math.max(.20 - openAge, weaponStrike) : weaponStrike,
+      release: openRelease
+          ? math.max(.20 - openAge, weaponStrike)
+          : weaponStrike,
     );
     return;
   }
-  if (sprites.bestiary[bodyKind]
-      case final atlas? when bodyKind == LiteEnemyKind.pustryth) {
+  if (sprites.bestiary[bodyKind] case final atlas?
+      when bodyKind == LiteEnemyKind.pustryth) {
     _paintPustryth(
       canvas,
       atlas,
@@ -7240,10 +7454,18 @@ void _hero(
   if (bodyKind != LiteEnemyKind.miruscyrus &&
       OculumLiteArena.bestiaryBodies.containsKey(bodyKind)) {
     if (sprites.bestiary[bodyKind] case final atlas?) {
-      _paintBestiaryBody(canvas, atlas, bodyKind!, stride, time, animationLead,
-        fallen: fallen, dashing: dashing,
+      _paintBestiaryBody(
+        canvas,
+        atlas,
+        bodyKind!,
+        stride,
+        time,
+        animationLead,
+        fallen: fallen,
+        dashing: dashing,
         striking: weaponStrike > 0 || preparingTalent || openRelease,
-        quiet: stride?.walking == true);
+        quiet: stride?.walking == true,
+      );
     }
     return;
   }
@@ -11440,12 +11662,7 @@ void _projectile(
       return;
     case LiteProjectileKind.looseRock:
       final tail = p - heading * .70;
-      _lines(
-        canvas,
-        [tail, p - heading * .13],
-        const Color(0x968a7778),
-        .048,
-      );
+      _lines(canvas, [tail, p - heading * .13], const Color(0x968a7778), .048);
       _paintLooseProp(
         canvas,
         p,
@@ -12052,11 +12269,13 @@ class _HeroPreviewPaint extends CustomPainter {
         pysciGait: hero == LiteHero.pysciwarden ? figure : null,
         funerysGait: hero == LiteHero.funerys ? figure : null,
         erratoMotion: LiteErrato.forHero(hero) == null ? null : figure,
-        assassinMotion: hero == LiteHero.assassino &&
+        assassinMotion:
+            hero == LiteHero.assassino &&
                 !_assassinTacticalLook(appearance, weapon)
             ? figure
             : null,
-        assassinTacticalMotion: hero == LiteHero.assassino &&
+        assassinTacticalMotion:
+            hero == LiteHero.assassino &&
                 _assassinTacticalLook(appearance, weapon)
             ? figure
             : null,

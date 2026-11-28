@@ -1536,11 +1536,13 @@ class LiteObstacle {
     this.dashGap = false,
     this.solarGate = false,
     this.atriumBarrier = false,
+    this.amphoraObser,
     this.hp = 20,
   });
   final double left, top, width, height;
   final bool breakable, secretGate, solarGate, mapShortcut, fixedMap, dashGap;
   final bool atriumBarrier;
+  final int? amphoraObser;
   double hp;
   Point<double> get center => Point(left + width / 2, top + height / 2);
 
@@ -1565,6 +1567,7 @@ class LiteObstacle {
     if (fixedMap) 'fixedMap': true,
     if (solarGate) 'solarGate': true,
     if (atriumBarrier) 'atriumBarrier': true,
+    if (amphoraObser case final amount?) 'amphoraObser': amount,
     'hp': hp,
   };
   static LiteObstacle _read(Map<String, dynamic> json) => LiteObstacle(
@@ -1579,6 +1582,9 @@ class LiteObstacle {
     fixedMap: json['fixedMap'] == true,
     solarGate: json['solarGate'] == true,
     atriumBarrier: json['atriumBarrier'] == true,
+    amphoraObser: json['amphoraObser'] is int
+        ? _int(json['amphoraObser']).clamp(0, 70)
+        : null,
     hp: _num(json['hp'], 20),
   );
 }
@@ -2394,6 +2400,9 @@ class _LiteBlock {
   final bool Function() fusedGuard;
   int get _baseCapacity => 100 + bonus();
   bool held = false;
+  double exposedFor = 0;
+  bool get exposed => exposedFor > 1e-9;
+
   double _baseWear = 0;
   double _shieldWear = 0;
   bool get worn => _baseWear + _shieldWear > 0;
@@ -2413,11 +2422,12 @@ class _LiteBlock {
   );
 
   double absorb(LiteWeapon weapon, double damage) {
-    final blocked = min(remaining(weapon), damage);
+    final wearScale = exposed ? 1.3 : 1.0;
+    final blocked = min(remaining(weapon), damage * wearScale);
     final base = min(_baseCapacity - _baseWear, blocked);
     _baseWear += base;
     _shieldWear += blocked - base;
-    return damage - blocked;
+    return max(0.0, damage - blocked / wearScale);
   }
 
   void recover(LiteWeapon weapon, [double amount = 10]) {
@@ -2574,6 +2584,7 @@ class LiteCoopFighter extends LiteClone {
   );
   int get maxBlockResistance => _block.capacity(weapon);
   double get blockResistance => _block.remaining(weapon);
+  bool get blockExposed => _block.exposed;
   bool get blocking =>
       connected && hp > 0 && _block.held && blockResistance > 0;
   final _bandit = _LiteBanditSkills();
@@ -2673,6 +2684,7 @@ class LiteCoopFighter extends LiteClone {
     if (_night.active) 'night': _night.frame,
     if (weaponArtCooldown > 0) 'weaponArtCooldown': weaponArtCooldown,
     if (_block.worn) 'blockWear': _block.frame,
+    if (_block.exposed) 'blockExposedFor': _block.exposedFor,
     if (includeEffects && blocking) 'blocking': true,
     if (hero == LiteHero.scostubandito) 'banditSkills': _bandit.frame,
     'aim': _savePoint(aim),
@@ -2765,6 +2777,7 @@ class LiteCoopFighter extends LiteClone {
           .clamp(0, LiteWeaponArt.weaponArtRecovery)
       .._teamBlockBonus = teamBlockBonus
       .._block.restore(data['blockWear'])
+      .._block.exposedFor = _num(data['blockExposedFor']).clamp(0.0, 1.0)
       .._block.held = data['blocking'] == true
       ..experience = _int(data['experience'])
       .._attributes.restore(
@@ -3038,12 +3051,12 @@ class LiteRun {
   );
   int get maxBlockResistance => _block.capacity(weapon);
   double get blockResistance => _block.remaining(weapon);
+  bool get blockExposed => _block.exposed;
   bool get blocking =>
       !finished && !hostDown && _block.held && blockResistance > 0;
 
   void setBlocking(bool held) {
     _block.held = held && !finished && !hostDown && !shopOpen;
-    if (blocking) _windup = 0;
   }
 
   final _bandit = _LiteBanditSkills();
@@ -3974,8 +3987,12 @@ class LiteRun {
     }
     if (usesExplorableFloor) {
       _stockExplorationCache();
+      if (explorationMerchant == LiteRestStation.merchant) {
+        _placeShopAmphorae(restStationPoint(LiteRestStation.merchant));
+      }
     } else {
       _placeStandardCover();
+      if (!usesSubArena) _placeShopAmphorae(shopPosition);
     }
     _placeSecretRoom();
     final count = _openingEnemyCount(stage, arenaTrial);
@@ -4596,7 +4613,7 @@ class LiteRun {
       endRescue(fighter);
     }
     fighter._block.held = block;
-    if (fighter.blocking || fighter._rescue != null) {
+    if (fighter._rescue != null) {
       fighter._assassinSideBlade = 0;
       fighter._windup = 0;
       fighter.firing = false;
@@ -4763,7 +4780,6 @@ class LiteRun {
           fighter._assassinSideBlade = 0;
           if (fighter.hero == LiteHero.assassino &&
               item == LiteWeapon.doppieLame &&
-              !fighter.blocking &&
               fighter._rescue == null) {
             _assassinBlade(
               fighter.position,
@@ -4873,7 +4889,6 @@ class LiteRun {
         fighter.hp <= 0 ||
         fighter._night.stun > 0 ||
         fighter._night.bat > 0 ||
-        fighter.blocking ||
         fighter._rescue != null ||
         fighter.cooldown > 0 ||
         fighter._windup > 0 ||
@@ -4885,6 +4900,7 @@ class LiteRun {
       return false;
     }
     fighter.firing = false;
+    if (fighter.blocking) fighter._block.exposedFor = 1;
     _openAssassinBox(fighter);
     final speed = attributeAttackSpeed(fighter);
     fighter.cooldown =
@@ -4909,6 +4925,9 @@ class LiteRun {
   }
 
   void _coopStrike(LiteCoopFighter fighter, Point<double> direction) {
+    if (fighter.blocking && !fighter.blockExposed) {
+      fighter._block.exposedFor = 1;
+    }
     fighter._weaponReleasedAt = time;
     _withLusierVolley(fighter.position, direction, fighter, () {
       _coopMainStrike(fighter, direction);
@@ -5091,6 +5110,7 @@ class LiteRun {
     double y,
     double radius, {
     bool ignoreBreakable = false,
+    bool ignoreAmphorae = false,
   }) {
     if (x - radius < 0 ||
         y - radius < 0 ||
@@ -5101,7 +5121,10 @@ class LiteRun {
     }
     final radiusSquared = radius * radius;
     for (final wall in obstacles) {
-      if (ignoreBreakable && wall.breakable) continue;
+      if (ignoreBreakable && wall.breakable ||
+          ignoreAmphorae && wall.amphoraObser != null) {
+        continue;
+      }
       if (wall._intersects(x, y, radiusSquared)) return true;
     }
     return false;
@@ -5123,9 +5146,13 @@ class LiteRun {
 
   Point<double> _move(Point<double> p, Point<double> offset, double r) {
     final x = p.x + offset.x;
-    final nextX = x == p.x || !_blockedAt(x, p.y, r) ? x : p.x;
+    final nextX = x == p.x || !_blockedAt(x, p.y, r, ignoreAmphorae: true)
+        ? x
+        : p.x;
     final y = p.y + offset.y;
-    final nextY = y == p.y || !_blockedAt(nextX, y, r) ? y : p.y;
+    final nextY = y == p.y || !_blockedAt(nextX, y, r, ignoreAmphorae: true)
+        ? y
+        : p.y;
     return nextX == p.x && nextY == p.y ? p : Point(nextX, nextY);
   }
 
@@ -5277,6 +5304,13 @@ class LiteRun {
     final boxed = assassinBoxActive;
     _walking = (walk || boxed) && _burstTime <= 0;
     time += elapsed;
+    _block.exposedFor = max(0.0, _block.exposedFor - spottingElapsed);
+    for (final fighter in coopFighters) {
+      fighter._block.exposedFor = max(
+        0.0,
+        fighter._block.exposedFor - spottingElapsed,
+      );
+    }
     _tickGhostTimers(spottingElapsed);
     _gripTick(elapsed);
     void tickArts(LiteRestLoadout kit) {
@@ -5393,6 +5427,7 @@ class LiteRun {
       _windup = max(0, _windup - attackElapsed);
       if (_windup <= 1e-9) {
         _windup = 0;
+        if (blocking && !blockExposed) _block.exposedFor = 1;
         if (weapon.moveset == LiteWeapon.doppieLame) {
           _secondBladeReleasedAt = time;
           if (hero == LiteHero.assassino && weapon == LiteWeapon.doppieLame) {
@@ -5719,7 +5754,6 @@ class LiteRun {
         _night.stun > 0 ||
         hostDown ||
         shopOpen ||
-        blocking ||
         rescuing ||
         _attackCooldown > 0 ||
         _windup > 0 ||
@@ -5737,6 +5771,7 @@ class LiteRun {
       }
       _arrows--;
     }
+    if (blocking) _block.exposedFor = 1;
     _openAssassinBox();
     lookAt(target);
     final speed = attributeAttackSpeed();
@@ -9648,7 +9683,7 @@ class LiteRun {
     obstacle.hp -= damage;
     if (obstacle.hp > 0) return;
     _destroyCover(obstacle);
-    if (obstacle.atriumBarrier) return;
+    if (obstacle.atriumBarrier || obstacle.amphoraObser != null) return;
     if (partyAttack &&
         !obstacle.mapShortcut &&
         !obstacle.secretGate &&
@@ -9691,6 +9726,13 @@ class LiteRun {
   void _destroyCover(LiteObstacle obstacle) {
     if (!obstacles.remove(obstacle)) return;
     _encounterNoise(obstacle.center, 8);
+    if (obstacle.amphoraObser case final amount?) {
+      if (amount > 0) {
+        loot.add(LiteLoot(obstacle.center, LiteLootKind.obser, amount));
+      }
+      _recordImpact(LiteImpactTarget.fissure, _nextId++, obstacle.center);
+      return;
+    }
     if (obstacle.atriumBarrier) {
       message = 'Barriera abbattuta · Passaggio diretto verso l’arena.';
       return;
@@ -11242,6 +11284,7 @@ class LiteRun {
     'burstSpeed': _burstSpeed,
     'dashCooldown': _dashCooldown,
     if (_block.worn) 'blockWear': _block.frame,
+    if (_block.exposed) 'blockExposedFor': _block.exposedFor,
     if (includeEffects && blocking) 'blocking': true,
     if (_openCombatRooms.isNotEmpty)
       'openCombatRooms': _openCombatRooms.toList(),
@@ -11617,6 +11660,7 @@ class LiteRun {
     run._burstSpeed = _num(json['burstSpeed']);
     run._dashCooldown = _num(json['dashCooldown']);
     run._block.restore(json['blockWear']);
+    run._block.exposedFor = _num(json['blockExposedFor']).clamp(0.0, 1.0);
     run._block.held = json['blocking'] == true;
     run._openCombatRooms.clear();
     if (json['openCombatRooms'] case final List<dynamic> rooms) {

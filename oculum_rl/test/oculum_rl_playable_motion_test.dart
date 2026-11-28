@@ -59,15 +59,17 @@ void main() {
     });
   }
 
-  test('a cancelled guard windup produces no release or projectile', () {
+  test('raising a guard preserves a charged weapon and exposes the guard on release', () {
     final run = _fixture(LiteWeapon.carabinaImpulsi);
     expect(run.attack(_aim), isTrue);
     _advance(run, 7);
     run.setBlocking(true);
     _advance(run, 46);
     expect(run.weaponWindup, 0);
-    expect(run.weaponReleaseAge(run.time), isNull);
-    expect(run.projectiles, isEmpty);
+    expect(run.weaponReleaseAge(run.time), isNotNull);
+    expect(run.projectiles, isNotEmpty);
+    expect(run.blocking, isTrue);
+    expect(run.blockExposed, isTrue);
   });
 
   test('the second blade only animates when the second strike resolves', () {
@@ -87,7 +89,8 @@ void main() {
     expect(blocked.attack(_aim), isTrue);
     blocked.setBlocking(true);
     _advance(blocked, 11);
-    expect(blocked.secondBladeReleaseAge(blocked.time), isNull);
+    expect(blocked.secondBladeReleaseAge(blocked.time), closeTo(0, .006));
+    expect(blocked.blockExposed, isTrue);
   });
 
   test('a guest receives a release for their own weapon', () {

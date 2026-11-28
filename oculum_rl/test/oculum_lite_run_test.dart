@@ -778,10 +778,15 @@ void main() {
         expect(run.useOpen(target.position), isFalse);
         expect(_restore(run).openCooldown, LiteRun.openRecovery);
         switch (hero) {
-          case LiteHero.scostubanditoErrato || LiteHero.scostubanditoVeteranoErrato:
+          case LiteHero.scostubanditoErrato ||
+              LiteHero.scostubanditoVeteranoErrato:
             expect(target.hp, lessThan(target.maxHp));
-            expect(run.projectiles.any((shot) => shot.kind == LiteProjectileKind.inkEmber),
-              isTrue);
+            expect(
+              run.projectiles.any(
+                (shot) => shot.kind == LiteProjectileKind.inkEmber,
+              ),
+              isTrue,
+            );
           case LiteHero.assassino:
             expect(
               run.clones.where((ally) => ally.assassinDecoy),
@@ -1761,13 +1766,111 @@ void main() {
     ownerCanHeal: own,
   );
 
+  test('attacking while blocking exposes guard for one second', () {
+    final run = _run()..shield = 5;
+    void hit(LiteRun world, double damage) {
+      world.projectiles.add(
+        LiteProjectile(
+          position: world.position,
+          direction: const Point(1, 0),
+          speed: 20,
+          remaining: 3,
+          damage: damage,
+          fromEnemy: true,
+        ),
+      );
+      world.step(.01);
+    }
+
+    run.setBlocking(true);
+    expect(run.attack(const Point(9, 11)), isTrue);
+    expect(run.blocking, isTrue);
+    expect(run.blockExposed, isTrue);
+    expect(run.projectiles, isNotEmpty);
+    run.projectiles.clear(); // Isolate the hit from projectile clashes.
+    hit(run, 10);
+    expect(run.blockResistance, closeTo(87, 1e-8));
+    expect(run.shield, 5);
+    expect(run.hp, 100);
+    final restored = _restore(run)..setBlocking(true);
+    expect(restored.blockExposed, isTrue);
+    for (var i = 0; i < 5; i++) {
+      restored.step(.2);
+    }
+    expect(restored.blockExposed, isFalse);
+    hit(restored, 10);
+    expect(restored.blockResistance, closeTo(77, 1e-8));
+    expect(restored.hp, 100);
+    expect(run.attack(const Point(9, 11)), isFalse);
+    hit(run, 80);
+    expect(run.blockResistance, 0);
+    expect(run.shield, 0);
+    expect(run.hp, closeTo(100 - (80 - 87 / 1.3 - 5), 1e-8));
+  });
+
+  test('shop amphorae are seeded, break once and keep drops after restore', () {
+    final initial = LiteRun(
+      seed: 72241,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      playerCount: 2,
+      explorationRoutes: true,
+      suspendedRoutes: true,
+    )..enemies.clear();
+    List<LiteObstacle> jars(LiteRun run) =>
+        run.obstacles.where((prop) => prop.amphoraObser != null).toList();
+    final stock = jars(initial);
+    expect(stock.length, inInclusiveRange(4, 6));
+    expect(stock.every((jar) => jar.breakable), isTrue);
+    expect(
+      stock.every(
+        (jar) =>
+            jar.amphoraObser == 0 ||
+            jar.amphoraObser! >= 21 && jar.amphoraObser! <= 70,
+      ),
+      isTrue,
+    );
+    final restored = _restore(initial);
+    expect(
+      jars(restored).map((jar) => (jar.center, jar.amphoraObser)),
+      stock.map((jar) => (jar.center, jar.amphoraObser)),
+    );
+    final loaded = stock.firstWhere((jar) => jar.amphoraObser! > 0);
+    initial.loot.clear();
+    for (var i = 0; i < 2; i++) {
+      initial.projectiles.add(
+        LiteProjectile(
+          position: loaded.center,
+          direction: const Point(1, 0),
+          speed: 5,
+          remaining: 1,
+          damage: 35,
+          fromEnemy: false,
+        ),
+      );
+    }
+    initial.step(.016);
+    expect(jars(initial), hasLength(stock.length - 1));
+    final drop = initial.loot.singleWhere(
+      (item) => item.kind == LiteLootKind.obser,
+    );
+    expect(drop.amount, loaded.amphoraObser);
+    final checkpoint = _restore(initial);
+    expect(jars(checkpoint), hasLength(stock.length - 1));
+    expect(
+      checkpoint.loot
+          .where((item) => item.kind == LiteLootKind.obser)
+          .map((item) => item.amount),
+      [loaded.amphoraObser],
+    );
+  });
+
   test(
     'block absorbs before shield and life and gains 10 per healing pickup',
     () {
       final run = _run()..shield = 4;
       run.setBlocking(true);
       expect(run.blockResistance, 100);
-      expect(run.attack(const Point(9, 11)), isFalse);
       void hit(double damage) {
         run.projectiles.add(
           LiteProjectile(
@@ -3410,14 +3513,13 @@ void main() {
   });
 
   test('Aerovyr revives once and pays out only at the final defeat', () {
-    final run =
-        _run()
-          ..stage = LiteRun.finalStage
-          ..thirdRoom = LiteThirdAct.rooms.length
-          ..position = const Point(20, 11)
-          ..obstacles.clear()
-          ..projectiles.clear()
-          ..enemies.clear();
+    final run = _run()
+      ..stage = LiteRun.finalStage
+      ..thirdRoom = LiteThirdAct.rooms.length
+      ..position = const Point(20, 11)
+      ..obstacles.clear()
+      ..projectiles.clear()
+      ..enemies.clear();
     final boss = LiteEnemy(
       1220,
       LiteEnemyKind.aerovyr,

@@ -2,6 +2,7 @@
 
 ## Oculum RL · Anteprima autonoma
 
+- **Oculum RL 0.8.0.** Attacco base con F e sovraccarico del blocco per un secondo. Cariche e seconde lame conservate, ripristino della guardia e danni residui coerenti. Quattro–sei anfore per negozio con il 60% di trovare 21–70 Obser, percorsi accessibili e bottino conservato al ripristino.
 - **Oculum RL 0.7.0.** Rilascio dei comandi co-op indipendente dai ritentativi, scatti ritrasmessi una sola volta, joystick proporzionale, comandi cancellati durante lo stordimento e volume cooperativo ridotto. Gli effetti spaziali conservano la distanza applicata quando si regola il mixer.
 - **Oculum RL 0.6.39.** Piani sospesi con gallerie, bivi e arena distante dall’atrio. Difensori protetti fino all’ingresso. Colpo di sorpresa al 500%, progressi per salvataggio, Solrel e Pustryth giocabili, due pet da reclutare e tre registrazioni della banda.
 - **Oculum RL 0.5.2.** Legenda fissa dei comandi in solo e co-op, con i tasti del Grimorio e le tecniche del personaggio. Tasti delle pergamene e Fucile schivata attivi in cooperativa. Tutte le pergamene dell’ospite vengono risolte dal Master. Controlli touch anche sui tablet larghi. Verificati combattimento, fuga e rientro del Master in stanze Supabase con due e sei client.

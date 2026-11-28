@@ -1,5 +1,5 @@
-# Oculum RL 0.7.0
+# Oculum RL 0.8.0
 
-- **Oculum RL 0.7.0.** Rilascio dei comandi co-op indipendente dai ritentativi, scatti ritrasmessi una sola volta, joystick proporzionale, comandi cancellati durante lo stordimento e volume cooperativo ridotto. Gli effetti spaziali conservano la distanza applicata quando si regola il mixer.
+- **Oculum RL 0.8.0.** Attacco base con F e sovraccarico del blocco per un secondo. Cariche e seconde lame conservate, ripristino della guardia e danni residui coerenti. Quattro–sei anfore per negozio con il 60% di trovare 21–70 Obser, percorsi accessibili e bottino conservato al ripristino.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)

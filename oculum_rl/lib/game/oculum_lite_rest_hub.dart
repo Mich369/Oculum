@@ -533,6 +533,7 @@ extension LiteRestHub on LiteRun {
     restHub = true;
     fauna.clear();
     obstacles.clear();
+    _placeShopAmphorae(restStationPoint(LiteRestStation.merchant));
     groundShots.clear();
     projectiles.clear();
     _combatImpacts.clear();
@@ -548,6 +549,48 @@ extension LiteRestHub on LiteRun {
       fighter.supply.promised = null;
     }
     message = 'Sala di ristoro · Botteghe aperte.';
+  }
+
+  void _placeShopAmphorae(Point<double> merchant) {
+    final random = _LiteRandom(
+      seed ^ (stage * 17417) ^ (restHub ? 0x70bc : 0xaec6),
+    );
+    final quantity = 4 + random.nextInt(3);
+    var placed = 0;
+    // The nearest ring stays clear for interactions. A second ring handles
+    // narrow walkways, other shopkeepers and procedural walls.
+    for (final radius in [1.65, 2.7, 3.5, 4.35]) {
+      for (var i = 0; i < 16; i++) {
+        final angle = i * pi / 8;
+        final at = merchant + Point(cos(angle) * radius, sin(angle) * radius);
+        if (at.x < .9 ||
+            at.y < .9 ||
+            at.x > width - .9 ||
+            at.y > height - .9 ||
+            (usesSuspendedFloor &&
+                !_supportedBySuspendedFloor(at.x, at.y, .8)) ||
+            portalPosition.distanceTo(at) < 1.6 ||
+            restStations.any(
+              (station) => restStationPoint(station).distanceTo(at) < 1.25,
+            ) ||
+            obstacles.any((cover) => cover.visibleAt(at, 1.03))) {
+          continue;
+        }
+        final amount = random.nextInt(100) < 60 ? 21 + random.nextInt(50) : 0;
+        obstacles.add(
+          LiteObstacle(
+            at.x - .32,
+            at.y - .28,
+            .64,
+            .56,
+            breakable: true,
+            hp: 12,
+            amphoraObser: amount,
+          ),
+        );
+        if (++placed == quantity) return;
+      }
+    }
   }
 
   int restPrice(LiteRestItem item, {LiteCoopFighter? fighter}) {

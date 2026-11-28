@@ -1345,6 +1345,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                         mine?.maxBlockResistance ??
                                         run.maxBlockResistance,
                                     active: mine?.blocking ?? run.blocking,
+                                    exposed:
+                                        mine?.blockExposed ?? run.blockExposed,
                                     onHeld: _session.setBlocking,
                                   ),
                                   if (run.hasPowerWell && !run.powerWellClaimed)

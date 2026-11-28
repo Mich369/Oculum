@@ -2656,6 +2656,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 resistance: run.blockResistance,
                                 capacity: run.maxBlockResistance,
                                 active: run.blocking,
+                                exposed: run.blockExposed,
                                 onHeld: (held) =>
                                     setState(() => run.setBlocking(held)),
                               ),
