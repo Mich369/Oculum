@@ -85,6 +85,7 @@ class DriverTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         self.app = self.base / "app"
+        (self.base / core.PORTABLE_MARKER).write_bytes(core.PORTABLE_MARKER_BYTES)
         self.target = self.base / "target"
         self.work = self.base / "oculum-update-2-abcdefgh"
         self.work.mkdir(mode=0o700)
@@ -130,16 +131,29 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(reads[0][1], preview["downloadBytes"])
         return config, old, candidate
 
-    def test_real_process_ack_uses_current_commit_and_keeps_new_app(self):
+    def test_real_process_validates_offline_and_restarts_normal_profile(self):
         body = (
-            "import json, os, time\nfrom pathlib import Path\n"
+            "import json, os, sys\nfrom pathlib import Path\n"
+            "if '--oculum-linux-update-probe' not in sys.argv:\n"
+            " assert 'OCULUM_UPDATE_ACK_PATH' not in os.environ\n"
+            " Path('normal-restarted').touch()\n"
+            " sys.exit(0)\n"
+            "home = Path.home()\n"
+            "assert home.name == 'home' and home.parent.name.startswith('probe-')\n"
+            "assert 'unavailable-dbus' in os.environ['DBUS_SESSION_BUS_ADDRESS']\n"
+            "cache = Path(os.environ['XDG_CACHE_HOME'])\n"
+            "assert cache.parent == home.parent\n"
             "ack = Path(os.environ['OCULUM_UPDATE_ACK_PATH'])\n"
+            "assert cache in ack.parents\n"
+            "(home / 'synthetic-save').write_text('probe data')\n"
             f"ack.write_text(json.dumps({{'token': os.environ['OCULUM_UPDATE_ACK_TOKEN'], 'commit':'{self.new}',"
             "'edition':'normal'}))\n"
-            "while not Path('finish-test').exists(): time.sleep(.02)\n"
-            "Path('app-finished').touch()\n"
         )
         config, _, candidate = self.stage(body)
+        real_profile = self.base / "original-profile"
+        real_profile.mkdir()
+        sentinel = real_profile / "synthetic-save"
+        sentinel.write_text("original data")
         processes = []
         popen = subprocess.Popen
 
@@ -148,19 +162,23 @@ class DriverTests(unittest.TestCase):
             processes.append(process)
             return process
 
-        with patch.object(driver.subprocess, "Popen", side_effect=launch):
-            try:
-                driver.apply_after_exit(self.work, config)
-                self.assertEqual((self.app / "oculum").read_bytes(), candidate)
-                self.assertEqual(driver.read_json(self.work / "update-status.json")["state"], "success")
-            finally:
-                (self.app / "finish-test").touch()
-                for process in processes:
-                    process.wait(timeout=4)
+        with patch.dict(os.environ, {"HOME": str(real_profile), "DBUS_SESSION_BUS_ADDRESS": "live"}):
+            with patch.object(driver.subprocess, "Popen", side_effect=launch):
+                try:
+                    driver.apply_after_exit(self.work, config)
+                    self.assertEqual((self.app / "oculum").read_bytes(), candidate)
+                    self.assertEqual(driver.read_json(self.work / "update-status.json")["state"], "success")
+                finally:
+                    for process in processes:
+                        process.wait(timeout=4)
+        self.assertEqual([p.returncode for p in processes], [0, 0])
+        self.assertEqual(sentinel.read_text(), "original data")
+        self.assertEqual(list(self.work.glob("probe-*")), [])
+        self.assertTrue((self.app / "normal-restarted").is_file())
 
     def test_failed_boot_rolls_back_and_reopens_only_old_app(self):
         config, old, _ = self.stage("raise SystemExit(2)\n")
-        with self.assertRaisesRegex(TimeoutError, "boot confirmation"):
+        with self.assertRaisesRegex(ValueError, "boot confirmation"):
             driver.apply_after_exit(self.work, config)
         self.assertEqual((self.app / "oculum").read_bytes(), old)
         self.assertEqual(driver.read_json(self.work / "update-status.json")["state"], "error")

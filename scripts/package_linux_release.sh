@@ -69,6 +69,7 @@ mkdir -p "${distribution_root}"
 rm -rf "${package_root}"
 mkdir -p "${package_root}/app" "${package_root}/update"
 cp -a "${bundle_source}/." "${package_root}/app/"
+printf '%s\n' 'oculum-linux-portable-v2' > "${package_root}/.oculum-linux-portable-v2"
 for updater in linux_delta.py linux_delta_driver.py linux_delta_bootstrap.py; do
   cp "${project_root}/assets/update/${updater}" "${package_root}/update/${updater}"
 done

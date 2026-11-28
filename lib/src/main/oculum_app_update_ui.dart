@@ -83,6 +83,10 @@ Future<OculumAndroidIncrementalPlan?> _oculumPrepareAndroidUpdate(
   throw StateError('Manifesto Android non disponibile.');
 }
 
+// This build channel has not qualified an update between real Flutter bundles.
+bool get _oculumLinuxIncrementalQualified =>
+    const bool.fromEnvironment('OculumLinuxIncrementalQualified');
+
 class _OculumLinuxUpdatePlan {
   const _OculumLinuxUpdatePlan(
     this.work,
@@ -681,7 +685,8 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
           );
         }
         if (!mounted) return;
-        if (update.incremental?.edition == 'linux-x64') {
+        if (_oculumLinuxIncrementalQualified &&
+            update.incremental?.edition == 'linux-x64') {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Confronto dei file Linux installati…'),
@@ -749,7 +754,9 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
           ? '${linuxPlan.changed} file da aggiornare, '
                 '${linuxPlan.removed} obsoleti da rimuovere. '
                 'Download di ${_oculumUpdateMegabytes(linuxPlan.bytes)}.'
-          : windows || android || linux
+          : linux
+          ? 'Puoi scaricare il pacchetto completo ed estrarlo in una cartella separata.'
+          : windows || android
           ? 'Aggiornamento incrementale non disponibile. Puoi riprovare più tardi o scegliere il pacchetto intero.'
           : 'Scarica 1 pacchetto completo ($fullSize) e conserva un backup del runtime.';
       final confirmed = await oculumConfirmAppUpdate(
@@ -768,6 +775,15 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
       );
 
       if (!confirmed || !mounted) return;
+      if (linux && linuxPlan == null) {
+        if (!await launchUrl(
+          Uri.parse(update.url),
+          mode: LaunchMode.externalApplication,
+        )) {
+          throw StateError('Impossibile aprire il download Linux.');
+        }
+        return;
+      }
       final incremental = plan;
 
       if (!kIsWeb) {

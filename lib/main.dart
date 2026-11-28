@@ -396,9 +396,55 @@ bool oculumSupabaseConfigurationIsValid({
 }
 
 bool oculumDesktopRequestedAtLaunch = false;
+Completer<bool>? _oculumLinuxUpdateProbe;
+
+class _OculumLinuxProbeOffline extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    throw StateError('Network disabled in the Linux update probe.');
+  }
+}
+
+bool _configureOculumLinuxUpdateProbe(List<String> arguments) {
+  if (!arguments.contains('--oculum-linux-update-probe')) return true;
+  if (kIsWeb || !Platform.isLinux) return false;
+  final env = Platform.environment;
+  final home = Directory(env['HOME'] ?? '');
+  final sandbox = home.parent.path;
+  if (!home.isAbsolute ||
+      home.uri.pathSegments.where((segment) => segment.isNotEmpty).lastOrNull !=
+          'home' ||
+      !RegExp(r'(?:^|/)probe-[a-zA-Z0-9_-]+$').hasMatch(sandbox) ||
+      !RegExp(
+        r'^[a-f0-9]{32}$',
+      ).hasMatch(env['OCULUM_UPDATE_ACK_TOKEN'] ?? '') ||
+      !RegExp(r'^[0-9]+$').hasMatch(env['OCULUM_LINUX_PROBE_LOCK_FD'] ?? '')) {
+    return false;
+  }
+  const locations = {
+    'XDG_CACHE_HOME': 'cache',
+    'XDG_CONFIG_HOME': 'config',
+    'XDG_DATA_HOME': 'data',
+    'XDG_STATE_HOME': 'state',
+    'XDG_RUNTIME_DIR': 'runtime',
+    'TMPDIR': 'tmp',
+  };
+  if (locations.entries.any(
+    (entry) => env[entry.key] != '$sandbox/${entry.value}',
+  )) {
+    return false;
+  }
+  _oculumLinuxUpdateProbe = Completer<bool>();
+  HttpOverrides.global = _OculumLinuxProbeOffline();
+  return true;
+}
 
 Future<void> main([List<String> arguments = const []]) async {
   oculumDesktopRequestedAtLaunch = arguments.contains('--desktop');
+  if (!_configureOculumLinuxUpdateProbe(arguments)) {
+    exitCode = 64;
+    return;
+  }
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await configureOculumSmokeStorage(arguments);
@@ -484,7 +530,10 @@ Future<void> main([List<String> arguments = const []]) async {
       );
       return;
     }
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+    final linuxProbe = _oculumLinuxUpdateProbe;
+    if (linuxProbe != null) {
+      unawaited(_completeOculumLinuxUpdateProbe(linuxProbe));
+    } else if (!kIsWeb && Platform.isWindows) {
       unawaited(_acknowledgeOculumUpdatedStartup());
     }
   });
@@ -493,22 +542,32 @@ Future<void> main([List<String> arguments = const []]) async {
   unawaited(_initializeOculumOptionalStartupServices());
 }
 
-Future<void> _acknowledgeOculumUpdatedStartup() async {
-  if (oculumSmokeStorageActive) return;
+Future<void> _completeOculumLinuxUpdateProbe(Completer<bool> loaded) async {
+  final ok = await loaded.future && await _acknowledgeOculumUpdatedStartup();
+  exit(ok ? 0 : 65);
+}
+
+Future<bool> _acknowledgeOculumUpdatedStartup() async {
+  if (oculumSmokeStorageActive) return false;
   try {
     final cache = await getApplicationCacheDirectory();
-    await oculumWriteUpdateStartupAck(
+    return await oculumWriteUpdateStartupAck(
       cacheRoot: cache.path,
       commit: oculumSourceCommit,
       edition: oculumUsesIsolatedSaveProfile ? 'test' : 'normal',
     );
   } catch (_) {
     // A missing optional update receipt must never prevent local startup.
+    return false;
   }
 }
 
 Future<void> _initializeOculumOptionalStartupServices() async {
-  if (oculumSmokeStorageActive || oculumUsesIsolatedSaveProfile) return;
+  if (_oculumLinuxUpdateProbe != null ||
+      oculumSmokeStorageActive ||
+      oculumUsesIsolatedSaveProfile) {
+    return;
+  }
   try {
     await OculumAuthService.instance.initialize();
   } catch (error, stackTrace) {
@@ -707,7 +766,7 @@ Future<void> _preloadOculumStartupServices({
 }
 
 Future<bool> ensureOculumSupabaseInitialized() {
-  if (oculumSmokeStorageActive) {
+  if (_oculumLinuxUpdateProbe != null || oculumSmokeStorageActive) {
     OculumRealtimeService.supabaseAvailable = false;
     OculumRealtimeService.startupStatus =
         'Modalità smoke locale: online disattivato.';
@@ -4204,6 +4263,12 @@ class _OculumHomePageState extends State<OculumHomePage>
     assicuraArtiBase();
     ensureCoreOculumRecipes();
     initialSheetLoad = caricaDati().then((_) {
+      final probe = _oculumLinuxUpdateProbe;
+      if (probe != null && !probe.isCompleted) {
+        probe.complete(
+          mounted && datiCaricati && !salvataggioBloccatoPerErrore,
+        );
+      }
       if (!mounted) return;
       var coreRecipesAdded = false;
       setState(() {
@@ -4215,6 +4280,7 @@ class _OculumHomePageState extends State<OculumHomePage>
       }
     });
     unawaited(initialSheetLoad);
+    if (_oculumLinuxUpdateProbe != null) return;
     avviaControlloConnessioneOnline();
     if (oculumSourceCommit.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(

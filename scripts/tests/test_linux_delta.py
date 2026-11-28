@@ -110,7 +110,7 @@ class LinuxDeltaTests(unittest.TestCase):
         paths = {path.relative_to(staged).as_posix() for path in staged.rglob("*") if path.is_file()}
         self.assertEqual(paths, set(plan.changed))
         ack = []
-        delta.apply(plan, staged, startup_check=lambda: ack.append(True))
+        delta.apply(plan, staged, startup_check=lambda _lock: ack.append(True))
         self.assertEqual(ack, [True])
         self.assertEqual(stable, self.stable_files())
         self.assertEqual((self.base / "oculum").read_bytes(), self.records_after["oculum"])
@@ -174,8 +174,35 @@ class LinuxDeltaTests(unittest.TestCase):
         self.assertFalse((self.base / "data/flutter_assets/subdir").exists())
 
     @staticmethod
-    def raise_timeout():
+    def raise_timeout(_lock):
         raise RuntimeError("startup timeout")
+
+    def test_rollback_if_committing_after_probe_fails(self):
+        plan = self.prepare()
+        staged, _ = self.stage(plan)
+        committed = []
+        write = delta.write_transaction
+        phases_during_rollback = []
+        rollback = delta.rollback
+
+        def receipt(work, journal):
+            write(work, journal)
+            if journal["phase"] == "committed":
+                raise OSError("fixture could not persist successful commit")
+
+        def checked_rollback(root, work, journal):
+            phases_during_rollback.append(delta.read_transaction(work)["phase"])
+            rollback(root, work, journal)
+
+        with patch.object(delta, "write_transaction", side_effect=receipt), patch.object(
+            delta, "rollback", side_effect=checked_rollback
+        ):
+            with self.assertRaisesRegex(OSError, "persist successful commit"):
+                delta.apply(plan, staged, startup_check=lambda _lock: committed.append(True))
+        self.assertEqual(committed, [True])
+        self.assertEqual(phases_during_rollback, ["pending"])
+        self.assertEqual(delta.read_transaction(self.work)["phase"], "rolledBack")
+        self.assertEqual((self.base / "oculum").read_bytes(), self.records_before["oculum"])
 
     def test_rollback_on_partial_replace(self):
         plan = self.prepare()

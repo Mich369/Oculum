@@ -50,8 +50,8 @@ def command():
     lifecycle.add_argument("--pid", type=int, help="Wait for this Oculum PID after downloading")
     lifecycle.add_argument("--closed", action="store_true", help="Confirm that Oculum is already closed")
     args = parser.parse_args()
-    if args.apply and not (args.pid or args.closed):
-        parser.error("--apply requires --pid or --closed")
+    if args.apply:
+        parser.error("Linux incremental installation awaits native qualification. Extract the full package alongside the current installation.")
     if args.source_run >= args.target_run:
         parser.error("The target must be a newer verified build")
     # Input digests come from the release metadata verified by the operator.
@@ -69,13 +69,6 @@ def command():
     driver.run(work, "preview")
     preview = driver.read_json(work / "linux-preview.json", 12 * core.BLOCK)
     print(json.dumps(preview, ensure_ascii=False), flush=True)
-    if not args.apply or not (preview["changed"] or preview["removed"]):
-        return
-    driver.run(work, "stage")
-    if args.closed:
-        driver.apply_after_exit(work, config)
-    else:
-        driver.run(work, "apply")
 
 
 def recovery(arguments, check_only=False):

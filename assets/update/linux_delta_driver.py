@@ -9,7 +9,7 @@ import re
 import secrets
 import subprocess
 import sys
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 import time
 
 # Trusted bundled files share an owner-only directory. Python is run with -I.
@@ -76,6 +76,7 @@ def installation(config):
         scope = directory.stat()
         if scope.st_uid != os.getuid() or scope.st_mode & 0o022:
             raise ValueError("Linux portable installation must belong to the current user")
+    core.portable_installation(executable.parent)
     return executable.parent
 
 
@@ -118,35 +119,56 @@ def wait_for_exit(pid, timeout=90):
     raise TimeoutError("Oculum has not closed")
 
 
-def verified_start(work, plan, edition, timeout=45):
-    ack = work / "startup-ack.json"
-    if ack.exists() or ack.is_symlink():
-        raise ValueError("Linux startup receipt already exists")
-    token = secrets.token_hex(16)
-    env = {**os.environ, "OCULUM_UPDATE_ACK_PATH": str(ack), "OCULUM_UPDATE_ACK_TOKEN": token}
-    app = subprocess.Popen([str(plan.root / "oculum")], cwd=plan.root, env=env, start_new_session=True)
-    deadline = time.monotonic() + timeout
-    wanted = {"token": token, "commit": plan.target.commit, "edition": edition}
-    try:
-        while time.monotonic() < deadline and app.poll() is None:
-            if ack.is_file() and not ack.is_symlink():
+def verified_start(work, plan, edition, lock, timeout=45):
+    if type(lock) is not int:
+        raise ValueError("Linux probe requires the exclusive install lock")
+    with TemporaryDirectory(prefix="probe-", dir=work) as temp:
+        profile = Path(temp)
+        paths = {
+            "HOME": profile / "home",
+            "XDG_CACHE_HOME": profile / "cache",
+            "XDG_CONFIG_HOME": profile / "config",
+            "XDG_DATA_HOME": profile / "data",
+            "XDG_STATE_HOME": profile / "state",
+            "XDG_RUNTIME_DIR": profile / "runtime",
+            "TMPDIR": profile / "tmp",
+        }
+        for entry in paths.values():
+            entry.mkdir(mode=0o700)
+        cache = paths["XDG_CACHE_HOME"] / "com.mich.oculum"
+        attempt = cache / work.name
+        attempt.mkdir(parents=True, mode=0o700)
+        ack = attempt / "startup-ack.json"
+        token = secrets.token_hex(16)
+        env = {key: os.environ[key] for key in ("DISPLAY", "XAUTHORITY", "LANG", "LC_ALL")
+               if key in os.environ}
+        # A known-unavailable bus prevents auto-discovery of the current desktop
+        # keyring. X11 is the qualified graphical path for this gated probe.
+        offline_bus = f"unix:path={profile / 'unavailable-dbus'}"
+        env.update({key: str(folder) for key, folder in paths.items()})
+        env.update({
+            "PATH": os.defpath, "GDK_BACKEND": "x11", "NO_AT_BRIDGE": "1",
+            "XDG_SESSION_TYPE": "x11", "GIO_USE_VFS": "local",
+            "DBUS_SESSION_BUS_ADDRESS": offline_bus, "DBUS_SYSTEM_BUS_ADDRESS": offline_bus,
+            "OCULUM_LINUX_PROBE_LOCK_FD": str(lock),
+            "OCULUM_UPDATE_ACK_PATH": str(ack), "OCULUM_UPDATE_ACK_TOKEN": token,
+        })
+        app = subprocess.Popen([str(plan.root / "oculum"), "--oculum-linux-update-probe"],
+                               cwd=profile, env=env, start_new_session=True, pass_fds=(lock,))
+        try:
+            wanted = {"token": token, "commit": plan.target.commit, "edition": edition}
+            if app.wait(timeout=timeout) != 0 or read_json(ack, 1024) != wanted:
+                raise ValueError("Linux boot confirmation not received")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError("Linux boot confirmation not received") from exc
+        finally:
+            if app.poll() is None:
+                app.terminate()
                 try:
-                    if read_json(ack, 1024) == wanted and app.poll() is None:
-                        return
-                except (ValueError, OSError):
-                    # The app writes once and may still be flushing the initial receipt.
-                    pass
-            time.sleep(.15)
-        raise TimeoutError("Linux boot confirmation not received")
-    except Exception:
-        if app.poll() is None:
-            app.terminate()
-            try:
-                app.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                app.kill()
-                app.wait()
-        raise
+                    app.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait()
 
 
 def run(work, operation):
@@ -184,16 +206,32 @@ def apply_after_exit(work, config):
         stage_work = plan.root.parent / stage["name"]
         if not private_directory(stage_work):
             raise ValueError("Linux staging is no longer private")
-        core.apply(plan, stage_work / "changed", lambda: verified_start(work, plan, config["edition"]))
+        core.apply(plan, stage_work / "changed",
+                   lambda lock: verified_start(work, plan, config["edition"], lock))
     except Exception:
         status(work, config, "error")
         # A failed rollback is escalated to manual recovery. Never relaunch a
         # modified executable following a failed transaction.
-        if previous is not None and not core.pending_journals(root) and core.state(root, "oculum") == previous:
-            env = {k: v for k, v in os.environ.items() if not k.startswith("OCULUM_UPDATE_ACK_")}
-            subprocess.Popen([str(root / "oculum")], cwd=root, env=env, start_new_session=True)
+        if (previous is not None and not core.pending_journals(root)
+                and core.state(root, "oculum") == previous):
+            # If another old instance already holds the installation, leave it
+            # running. Starting another process could reopen the same profile.
+            try:
+                with core.update_lock(root):
+                    core.assert_runtime_closed(root)
+            except BlockingIOError:
+                pass
+            else:
+                relaunch(root)
         raise
     status(work, config, "success")
+    relaunch(root)
+
+
+def relaunch(root):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("OCULUM_UPDATE_ACK_", "OCULUM_LINUX_PROBE_"))}
+    subprocess.Popen([str(root / "oculum")], cwd=root, env=env, start_new_session=True)
 
 
 if __name__ == "__main__":

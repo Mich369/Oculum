@@ -10,6 +10,7 @@ import re
 import secrets
 import stat
 import struct
+import sys
 from types import MappingProxyType
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -26,6 +27,9 @@ LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 REQUIRED = frozenset({"oculum", "lib/libflutter_linux_gtk.so", "data/icudtl.dat"})
 DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 TRANSACTION = "transaction.json"
+LOCK_NAME = ".oculum-linux-update.lock"
+PORTABLE_MARKER = ".oculum-linux-portable-v2"
+PORTABLE_MARKER_BYTES = b"oculum-linux-portable-v2\n"
 
 
 def sha256(data):
@@ -343,15 +347,48 @@ def stage(plan, work, read_range):
 def update_lock(root):
     if os.name != "posix":
         # Windows exercises transaction fixtures only. Linux uses flock.
-        yield
+        yield None
         return
     import fcntl
-    lock = os.open(root.parent / ".oculum-linux-update.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    lock = os.open(root.parent / LOCK_NAME, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+        info = os.fstat(lock)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise ValueError("Invalid Linux installation lock")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BlockingIOError("Close every Oculum instance before updating Linux") from exc
+        yield lock
     finally:
         os.close(lock)
+
+
+def portable_installation(root):
+    marker = root.parent / PORTABLE_MARKER
+    if (root.name != "app" or marker.is_symlink() or not marker.is_file()
+            or marker.stat().st_size != len(PORTABLE_MARKER_BYTES)
+            or marker.read_bytes() != PORTABLE_MARKER_BYTES):
+        raise ValueError("Extract the current Linux portable package into a separate directory first")
+
+
+def assert_runtime_closed(root):
+    """Called under the install lock before applying or restoring managed files."""
+    if not sys.platform.startswith("linux"):
+        return
+    expected = str(root / "oculum")
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            executable = os.readlink(process / "exe")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        if executable in {expected, expected + " (deleted)"}:
+            raise BlockingIOError("Close the running Oculum executable before updating Linux")
 
 
 def sync_dir(path):
@@ -517,6 +554,7 @@ def recover(root, work):
         if scope.st_uid != os.getuid() or scope.st_mode & 0o077:
             raise ValueError("Linux recovery stage must be private")
     with update_lock(root):
+        assert_runtime_closed(root)
         journal = read_transaction(work)
         if journal["runtime"] != str(root):
             raise ValueError("Linux recovery is for a different installation")
@@ -526,7 +564,7 @@ def recover(root, work):
         return False
 
 
-def apply(plan, staged, startup_check=lambda: None):
+def apply(plan, staged, startup_check=lambda _lock: None):
     """Apply verified changed files on the same volume, restoring on a failed start."""
     if plan.no_op:
         return
@@ -546,7 +584,8 @@ def apply(plan, staged, startup_check=lambda: None):
             seen.add(name)
     if seen != expected_files:
         raise ValueError("Linux stage is not sparse or is incomplete")
-    with update_lock(plan.root):
+    with update_lock(plan.root) as lock:
+        assert_runtime_closed(plan.root)
         work = staged.parent
         if pending_journals(plan.root):
             raise ValueError("An unfinished Linux update must be recovered first")
@@ -575,8 +614,12 @@ def apply(plan, staged, startup_check=lambda: None):
                 sync_dir(path.parent)
             if any(not matches(state(plan.root, name), member.snapshot) for name, member in plan.target.files.items()):
                 raise ValueError("Installed Linux runtime does not match the target")
-            startup_check()
+            startup_check(lock)
+            write_transaction(work, {**journal, "phase": "committed"})
         except Exception:
+            if read_transaction(work)["phase"] == "committed":
+                # The rename can have succeeded before the directory fsync
+                # failed. Publish a durable pending receipt before undoing it.
+                write_transaction(work, journal)
             rollback(plan.root, work, journal)
             raise
-        write_transaction(work, {**journal, "phase": "committed"})

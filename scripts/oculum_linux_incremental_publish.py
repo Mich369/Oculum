@@ -38,7 +38,7 @@ def expand_verified_runtime(outer, root):
                 if not item.isfile() or item.name in seen:
                     raise ValueError("Invalid or repeated Linux package member")
                 seen.add(item.name)
-                if len(parts) == 2 and parts[1] in {"Avvia-Oculum.sh", "LEGGIMI-LINUX.txt"}:
+                if len(parts) == 2 and parts[1] in {"Avvia-Oculum.sh", "LEGGIMI-LINUX.txt", core.PORTABLE_MARKER}:
                     continue
                 if len(parts) == 3 and parts[1] == "update" and parts[2] in {
                         "linux_delta.py", "linux_delta_driver.py", "linux_delta_bootstrap.py"}:
