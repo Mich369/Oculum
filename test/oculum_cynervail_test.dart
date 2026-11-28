@@ -125,7 +125,22 @@ void main() {
       state.scudoOculumController.text = '0';
       state.scudoCriticoController.text = '0';
       state.hpTempController.text = '0';
+      // This fixture checks phase and target selection after a hit, so keep
+      // random passive defenses from changing whether the hit lands.
+      state.campaignDifficulty = 'normale';
+      state.fortuna = 0;
+      state.karmaController.text =
+          '-${readIntValue(state.livelloController.text) ~/ 2}';
+      state.oculumController.text = '0';
+      state.currentOculumController.text = '0';
+      for (final dynamic stat in state.hiddenEyeStats) {
+        if (const {'resistenza', 'riflessi'}.contains(stat.id)) {
+          stat.valore = -50;
+        }
+      }
       p.invalidateDerivedCaches();
+      expect(p.subtraitValue('fortuna'), lessThanOrEqualTo(0));
+      expect(p.subtraitValue('resistenza'), lessThanOrEqualTo(0));
 
       Future<Map<String, dynamic>> physicalHit(
         String id, {
