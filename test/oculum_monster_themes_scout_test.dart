@@ -1217,7 +1217,7 @@ void main() {
       await tester.pump();
       expect(
         p.homeHeroArtwork(),
-        'assets/oculum/theme_stories/webp/hidenas.webp',
+        oculumThemeAssetPacks['hidenas']!.storyScene,
       );
       expect(p.snapshot()['homeArtworkFollowsTheme'], isTrue);
       expect(state.homeArtworkChoice, 'amber_shore');
