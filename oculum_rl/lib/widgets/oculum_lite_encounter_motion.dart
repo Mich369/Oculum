@@ -586,6 +586,63 @@ void _paintForgedWeapon(
   canvas.restore();
 }
 
+/// The atlas has one baseline and horizontal foot anchor in each of its cells.
+void _paintStandingMerchant(
+  Canvas canvas,
+  ui.Image atlas,
+  Offset feet,
+  Offset visitor,
+  double time, {
+  required double height,
+  bool swatsFlies = false,
+}) {
+  final nearby = (visitor - feet).distanceSquared < 10.24;
+  final beat = (time + feet.dx * .12) % 5.4;
+  final frame = !nearby
+      ? 0
+      : switch (beat) {
+          >= .18 && < .36 => 1,
+          >= .36 && < .80 => 2,
+          >= .80 && < 1.05 => 3,
+          _ => 0,
+        };
+  final cell = atlas.width / 2;
+  _shadow(canvas, feet, height * .25, .19);
+  canvas.drawImageRect(
+    atlas,
+    Rect.fromLTWH(frame % 2 * cell, frame ~/ 2 * cell, cell, cell),
+    Rect.fromLTWH(
+      feet.dx - height / 2,
+      feet.dy - height * .975,
+      height,
+      height,
+    ),
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+  if (swatsFlies) {
+    for (var i = 0; i < 3; i++) {
+      final phase = time * (3.6 + i * .42) + i * 2.12;
+      final fly =
+          feet +
+          Offset(
+            math.cos(phase) * (.38 + i * .095),
+            -height * .73 + math.sin(phase * 1.31) * .13,
+          );
+      canvas.drawCircle(fly, .028, Paint()..color = _ink);
+      _lines(
+        canvas,
+        [
+          fly + const Offset(-.038, -.035),
+          fly,
+          fly + const Offset(.026, -.045),
+        ],
+        const Color(0xff7e7865),
+        .012,
+      );
+    }
+  }
+}
+
 void _paintRestStation(
   Canvas canvas,
   ui.Image art,

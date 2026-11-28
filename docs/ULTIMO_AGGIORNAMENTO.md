@@ -1,5 +1,5 @@
-# Oculum RL 0.8.0
+# Oculum RL 0.9.63
 
-- **Oculum RL 0.8.0.** Attacco base con F e sovraccarico del blocco per un secondo. Cariche e seconde lame conservate, ripristino della guardia e danni residui coerenti. Quattro–sei anfore per negozio con il 60% di trovare 21–70 Obser, percorsi accessibili e bottino conservato al ripristino.
+- **Oculum RL 0.9.63.** Saluti a figura intera per Pittrice di Art, Istruttore, Armaiola e Goblin. Profondità dei mercanti, texture proporzionate, ripieghi coerenti e terreno aggiornato al cambio di arena. Nuove lastre runiche di Postea. Verificati 534 test locali e una prova co-op con due client autenticati.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)

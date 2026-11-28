@@ -370,6 +370,21 @@ class OculumLiteArena extends StatefulWidget {
   static const artTutor = AssetImage(
     'assets/oculum/lite/pittrice-art-corpo-intero.webp',
   );
+  static const merchantArmorer = AssetImage(
+    'assets/oculum/lite/mercante-armaiola-saluto-ink.webp',
+  );
+  static const merchantGoblin = AssetImage(
+    'assets/oculum/lite/mercante-goblin-saluto-ink.webp',
+  );
+  static const artTutorMotion = AssetImage(
+    'assets/oculum/lite/pittrice-art-saluto-ink.webp',
+  );
+  static const devilTutorMotion = AssetImage(
+    'assets/oculum/lite/istruttore-diavolo-saluto-ink.webp',
+  );
+  static const posteaGround = AssetImage(
+    'assets/oculum/lite/pavimento-postea-lastre-ink.webp',
+  );
   static const shopAmphora = AssetImage(
     'assets/oculum/lite/anfora-mercante-ink.webp',
   );
@@ -407,7 +422,8 @@ class OculumLiteArena extends StatefulWidget {
 
 class _OculumLiteArenaState extends State<OculumLiteArena> {
   ui.Picture? _floor;
-  (int, int, LiteBiome, bool, bool, LiteRealm?, int, int, bool)? _floorKey;
+  (int, int, LiteBiome, bool, bool, LiteRealm?, int, int, bool, String)?
+  _floorKey;
   ImageStream? _coverStream;
   ImageInfo? _cover;
   ImageStream? _heroStream;
@@ -569,6 +585,11 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
         OculumLiteArena.lootArt,
         OculumLiteArena.hubArt,
         OculumLiteArena.artTutor,
+        OculumLiteArena.artTutorMotion,
+        OculumLiteArena.devilTutorMotion,
+        OculumLiteArena.merchantArmorer,
+        OculumLiteArena.merchantGoblin,
+        OculumLiteArena.posteaGround,
         OculumLiteArena.devilTutor,
         OculumLiteArena.shopAmphora,
         OculumLiteArena.treasureChest,
@@ -656,6 +677,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
           _extraImages[art]?.dispose();
           _extraImages[art] = frame;
           if (art == OculumLiteArena.thirdGround ||
+              art == OculumLiteArena.posteaGround ||
               art == OculumLiteArena.desertoGround ||
               art == OculumLiteArena.infernoGround ||
               art == OculumLiteArena.caramellaGround ||
@@ -767,6 +789,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
       run.actRoom,
       run.thirdRoom,
       run.usesSuspendedFloor,
+      run.inputArena,
     );
     if (_floorKey != key) {
       _floor?.dispose();
@@ -776,7 +799,14 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
         final chapterPanel =
             run.thirdEncounter?.region.index ??
             (run.realm == LiteRealm.postea ? 3 : null);
-        if (chapterPanel != null) {
+        final postea =
+            key.$3 == LiteBiome.postea &&
+                !key.$4 &&
+                !key.$5 &&
+                run.thirdEncounter == null
+            ? _extraImages[OculumLiteArena.posteaGround]?.image
+            : null;
+        if (chapterPanel != null && postea == null) {
           _paintChapterGround(
             canvas,
             run,
@@ -790,21 +820,23 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
             run.height.toDouble(),
             (key.$1, key.$2, key.$3),
             _ground?.image,
-            key.$4
-                ? _extraImages[OculumLiteArena.restGround]?.image
-                : key.$5
-                ? _extraImages[OculumLiteArena.solarGround]?.image
-                : key.$6 == LiteRealm.inferno
-                ? _extraImages[OculumLiteArena.infernoGround]?.image
-                : key.$6 == LiteRealm.caramella
-                ? _extraImages[OculumLiteArena.caramellaGround]?.image
-                : switch (key.$3) {
-                    LiteBiome.deserto =>
-                      _extraImages[OculumLiteArena.desertoGround]?.image,
-                    LiteBiome.orea =>
-                      _extraImages[OculumLiteArena.oreaGround]?.image,
-                    _ => null,
-                  },
+            postea ??
+                (key.$4
+                    ? _extraImages[OculumLiteArena.restGround]?.image
+                    : key.$5
+                    ? _extraImages[OculumLiteArena.solarGround]?.image
+                    : key.$6 == LiteRealm.inferno
+                    ? _extraImages[OculumLiteArena.infernoGround]?.image
+                    : key.$6 == LiteRealm.caramella
+                    ? _extraImages[OculumLiteArena.caramellaGround]?.image
+                    : switch (key.$3) {
+                        LiteBiome.deserto =>
+                          _extraImages[OculumLiteArena.desertoGround]?.image,
+                        LiteBiome.orea =>
+                          _extraImages[OculumLiteArena.oreaGround]?.image,
+                        _ => null,
+                      }),
+            tiledMetal: postea != null,
           );
         }
         _paintInkWorldGround(canvas, run);
@@ -1351,8 +1383,9 @@ void _paintFloor(
   double height,
   (int, int, LiteBiome) key,
   ui.Image? brush,
-  ui.Image? scene,
-) {
+  ui.Image? scene, {
+  bool tiledMetal = false,
+}) {
   final palette = _palette(key.$3);
   final random = math.Random(key.$1 ^ (key.$2 * 9176) ^ key.$3.index);
   final room = Rect.fromLTWH(0, 0, width, height);
@@ -1363,15 +1396,38 @@ void _paintFloor(
   );
   canvas.save();
   canvas.clipRect(room);
-  if (scene != null) {
+  final biome = key.$3;
+  final useAtlas =
+      brush != null && biome != LiteBiome.deserto && biome != LiteBiome.orea;
+  if (scene != null && tiledMetal) {
+    const tileSpan = 17.0;
+    final matrix = Matrix4.diagonal3Values(
+      tileSpan / scene.width,
+      tileSpan / scene.height,
+      1,
+    ).storage;
+    canvas.drawRect(
+      room,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..shader = ui.ImageShader(
+          scene,
+          TileMode.mirror,
+          TileMode.mirror,
+          matrix,
+        ),
+    );
+  } else if (scene != null) {
+    final size = Size(scene.width.toDouble(), scene.height.toDouble());
+    final crop = applyBoxFit(BoxFit.cover, size, room.size).source;
     canvas.drawImageRect(
       scene,
-      Rect.fromLTWH(0, 0, scene.width.toDouble(), scene.height.toDouble()),
+      Alignment.center.inscribe(crop, Offset.zero & size),
       room,
       Paint()..filterQuality = FilterQuality.medium,
     );
     canvas.drawRect(room, Paint()..color = const Color(0x32140e18));
-  } else if (brush != null) {
+  } else if (useAtlas) {
     _paintBrushedGround(canvas, brush, room, key);
   }
 
@@ -1391,12 +1447,12 @@ void _paintFloor(
         Offset(x - length * .8, y + .56),
       ],
       (i.isEven ? palette.fleck : _ink).withValues(
-        alpha: brush == null ? .24 : .10,
+        alpha: tiledMetal ? .055 : (useAtlas || scene != null ? .10 : .24),
       ),
     );
   }
-  if (brush == null) {
-    switch (key.$3) {
+  if (scene == null && !useAtlas) {
+    switch (biome) {
       case LiteBiome.dungeon:
         _paving(canvas, width, height, palette, random);
       case LiteBiome.postea:
@@ -2560,14 +2616,18 @@ class _ArenaPaint extends CustomPainter {
         !run.inActTwo &&
         !run.inThirdAct &&
         visible.contains(merchant)) {
-      if (objects != null) {
-        _arenaProp(canvas, objects, 0, merchant, 2.85, run.stageClear);
-      } else {
-        _merchant(canvas, merchant, active: run.stageClear, time: time);
-      }
+      jobs.add((
+        merchant.dy,
+        () {
+          if (objects != null) {
+            _arenaProp(canvas, objects, 0, merchant, 2.85, run.stageClear);
+          } else {
+            _merchant(canvas, merchant, active: run.stageClear, time: time);
+          }
+        },
+      ));
     }
-    if (hubArt case final ui.Image art
-        when run.restHub || run.usesExplorableFloor) {
+    if (run.restHub || run.usesExplorableFloor) {
       void stationLabel(Offset at, String name) {
         final label = TextPainter(
           text: TextSpan(
@@ -2596,28 +2656,54 @@ class _ArenaPaint extends CustomPainter {
         if (!booths.contains(station)) continue;
         final at = _offset(run.restStationPoint(station));
         if (!visible.contains(at)) continue;
-        _shadow(canvas, at, .72, .22);
-        _paintRestStation(
-          canvas,
-          art,
-          index,
-          at,
-          time,
-          _offset(local),
-          forge: dropImages[OculumLiteArena.forgeMotion]?.image,
-          smithPresent: !run.partyHasSmith,
-        );
-        stationLabel(at, run.restStationName(station));
+        jobs.add((
+          at.dy,
+          () {
+            _shadow(canvas, at, .72, .22);
+            if (hubArt case final art?) {
+              _paintRestStation(
+                canvas,
+                art,
+                index,
+                at,
+                time,
+                _offset(local),
+                forge: dropImages[OculumLiteArena.forgeMotion]?.image,
+                smithPresent: !run.partyHasSmith,
+              );
+            }
+            stationLabel(at, run.restStationName(station));
+          },
+        ));
       }
       final trader = _offset(run.restStationPoint(LiteRestStation.merchant));
       if (booths.contains(LiteRestStation.merchant) &&
           visible.contains(trader)) {
-        if (objects != null) {
-          _arenaProp(canvas, objects, 0, trader, 2.6, true);
-        } else {
-          _merchant(canvas, trader, active: true, time: time);
-        }
-        stationLabel(trader, LiteRestStation.merchant.label);
+        jobs.add((
+          trader.dy,
+          () {
+            final goblin = run.hubGoblin;
+            final portrait = goblin
+                ? OculumLiteArena.merchantGoblin
+                : OculumLiteArena.merchantArmorer;
+            if (dropImages[portrait]?.image case final atlas?) {
+              _paintStandingMerchant(
+                canvas,
+                atlas,
+                trader,
+                _offset(local),
+                time,
+                height: goblin ? 1.88 : 2.48,
+                swatsFlies: goblin,
+              );
+            } else if (objects != null) {
+              _arenaProp(canvas, objects, 0, trader, 2.6, true);
+            } else {
+              _merchant(canvas, trader, active: true, time: time);
+            }
+            stationLabel(trader, LiteRestStation.merchant.label);
+          },
+        ));
       }
       if (run.petTraderPosition case final trader? when monsters != null) {
         final at = _offset(trader);
@@ -2641,26 +2727,50 @@ class _ArenaPaint extends CustomPainter {
         }
       }
       final teacher = _offset(run.restStationPoint(LiteRestStation.art));
-      final portrait = run.devilArtTutor
-          ? OculumLiteArena.devilTutor
-          : OculumLiteArena.artTutor;
-      final image = dropImages[portrait]?.image;
-      if (run.artDealerOpen && visible.contains(teacher) && image != null) {
-        final height = run.devilArtTutor ? 2.50 : 2.38;
-        final width = height * image.width / image.height;
-        _shadow(canvas, teacher, .58, .21);
-        canvas.drawImageRect(
-          image,
-          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-          Rect.fromLTWH(
-            teacher.dx - width / 2,
-            teacher.dy - height,
-            width,
-            height,
-          ),
-          Paint()..filterQuality = FilterQuality.medium,
-        );
-        stationLabel(teacher, run.restStationName(LiteRestStation.art));
+      if (booths.contains(LiteRestStation.art) && visible.contains(teacher)) {
+        jobs.add((
+          teacher.dy,
+          () {
+            final devil = run.devilArtTutor;
+            final motion = devil
+                ? OculumLiteArena.devilTutorMotion
+                : OculumLiteArena.artTutorMotion;
+            final portrait = devil
+                ? OculumLiteArena.devilTutor
+                : OculumLiteArena.artTutor;
+            final height = devil ? 2.60 : 2.48;
+            if (dropImages[motion]?.image case final atlas?) {
+              _paintStandingMerchant(
+                canvas,
+                atlas,
+                teacher,
+                _offset(local),
+                time,
+                height: height,
+              );
+            } else if (dropImages[portrait]?.image case final image?) {
+              final width = (height - .1) * image.width / image.height;
+              _shadow(canvas, teacher, .58, .21);
+              canvas.drawImageRect(
+                image,
+                Rect.fromLTWH(
+                  0,
+                  0,
+                  image.width.toDouble(),
+                  image.height.toDouble(),
+                ),
+                Rect.fromLTWH(
+                  teacher.dx - width / 2,
+                  teacher.dy - height + .1,
+                  width,
+                  height - .1,
+                ),
+                Paint()..filterQuality = FilterQuality.medium,
+              );
+            }
+            stationLabel(teacher, run.restStationName(LiteRestStation.art));
+          },
+        ));
       }
     }
     if (run.reysercthPosition case final station?) {
