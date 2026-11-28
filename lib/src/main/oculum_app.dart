@@ -307,7 +307,9 @@ class OculumApp extends StatelessWidget {
           );
         },
         theme: oculumWithArtButtons(oculumBaseTheme),
-        home: const OculumStartupPreloader(),
+        home: _oculumLinuxUpdateProbe == null
+            ? const OculumStartupPreloader()
+            : const OculumHomePage(),
       ),
     );
   }
