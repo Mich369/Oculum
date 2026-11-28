@@ -207,8 +207,9 @@ class _OculumCampaignRecoveryCopyDialogState
                       ),
                       trailing: const Icon(Icons.add),
                       onTap: () {
-                        if (widget.stillAuthorized())
+                        if (widget.stillAuthorized()) {
                           Navigator.pop(context, copy.id);
+                        }
                       },
                     ),
                   if (_busy) const LinearProgressIndicator(),
