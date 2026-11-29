@@ -7822,6 +7822,9 @@ class LiteRun {
 
   void _enemyTick(LiteEnemy enemy, double elapsed) {
     enemy.hitFlash = max(0, enemy.hitFlash - elapsed);
+    if (enemy.kind == LiteEnemyKind.veyrth) {
+      _tickVeyrthSummons(enemy, elapsed);
+    }
     if (isFloorMimic(enemy)) {
       _tickFloorMimic(enemy, elapsed);
       return;
@@ -8200,7 +8203,7 @@ class LiteRun {
     }
   }
 
-  void _tickVeyrth(LiteEnemy boss, double elapsed) {
+  void _tickVeyrthSummons(LiteEnemy boss, double elapsed) {
     boss.summonIn -= elapsed;
     if (boss.summonIn <= 1e-9) {
       boss.summonIn += finalSummonInterval;
@@ -8208,6 +8211,9 @@ class LiteRun {
       final near = boss.position + Point(cos(angle), sin(angle)) * 2.0;
       _spawnEnemy(LiteEnemyKind.minionVeyrth, near);
     }
+  }
+
+  void _tickVeyrth(LiteEnemy boss, double elapsed) {
     boss.beamReadyIn = max(0, boss.beamReadyIn - elapsed);
     if (_activeBeam != null) return;
     if (boss.windup > 0) {

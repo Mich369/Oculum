@@ -4116,6 +4116,23 @@ void main() {
     expect(run.finalBossTangible, isFalse);
   });
 
+  test('Veyrth keeps summoning while its attack is interrupted', () {
+    final run = _reachFloor(LiteRun.veyrthStage)..clones.clear();
+    final boss = run.enemies.single
+      ..summonIn = 1 / 120
+      ..windup = .3
+      ..stunned = .55;
+
+    run.step(1 / 120);
+
+    final echo = run.enemies.singleWhere((enemy) => enemy.kind.echo);
+    expect(echo.hp, 1);
+    expect(echo.maxHp, 1);
+    expect(boss.stunned, greaterThan(0));
+    expect(boss.windup, 0);
+    expect(run.finalBossPhase, LiteFinalBossPhase.intangible);
+  });
+
   test('Veyrth beam only starts tangible, persists across summons and burns cover at 2.5s', () {
     final run = _reachFloor(LiteRun.veyrthStage)..clones.clear();
     while (run.activeBeam == null) {
