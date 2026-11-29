@@ -73,7 +73,7 @@ void main() {
   });
 
   test(
-    'boss cue waits for real sight and stays unique across co-op frames',
+    'the standard Gran Scostumato keeps the theme without the giant’s intro',
     () {
       final director = LiteAdaptiveSoundtrack();
       final boss = _patrol(LiteEnemyKind.granScostumato);
@@ -90,8 +90,16 @@ void main() {
       final firstFrame = LiteRun.fromJson(run.toJson(includeEffects: true));
       expect(director.cue(firstFrame), (
         track: 'boss-banda',
-        banditIntro: true,
+        banditIntro: false,
       ));
+      expect(
+        firstFrame.combatImpacts.any(
+          (impact) =>
+              impact.target == LiteImpactTarget.banditSpotted &&
+              impact.enemyKind == LiteEnemyKind.granScostumato,
+        ),
+        isTrue,
+      );
       expect(director.cue(LiteRun.fromJson(run.toJson(includeEffects: true))), (
         track: 'boss-banda',
         banditIntro: false,
@@ -108,7 +116,7 @@ void main() {
       run.step(.02);
       expect(director.cue(run), (track: 'boss-banda', banditIntro: false));
       director.reset();
-      expect(director.cue(run), (track: 'boss-banda', banditIntro: true));
+      expect(director.cue(run), (track: 'boss-banda', banditIntro: false));
     },
   );
 

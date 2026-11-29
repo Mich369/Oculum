@@ -1,5 +1,5 @@
-# Oculum RL 0.9.63
+# Oculum RL 0.9.64
 
-- **Oculum RL 0.9.63.** Saluti a figura intera per Pittrice di Art, Istruttore, Armaiola e Goblin. Profondità dei mercanti, texture proporzionate, ripieghi coerenti e terreno aggiornato al cambio di arena. Nuove lastre runiche di Postea. Verificati 534 test locali e una prova co-op con due client autenticati.
+- **Oculum RL 0.9.64.** Il Gran Scostumato gigante usa una sola volta la registrazione del boss all’inizio dello scontro. Il Gran Scostumato base usa la sua registrazione all’avvistamento, anche senza pattuglia. Rimossa la seconda battuta del gigante. Verificati 535 test locali.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)

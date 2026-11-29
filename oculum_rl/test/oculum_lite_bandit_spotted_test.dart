@@ -85,6 +85,23 @@ void main() {
     expect(run.alertCalls, isEmpty);
   });
 
+  test('a Gran Scostumato without patrol AI still emits the base cue', () {
+    final run = _run(LiteEnemyKind.granScostumato);
+    run.enemies.single
+      ..guard = null
+      ..attackTarget = _target;
+    run.obstacles.add(LiteObstacle(21.8, 6, .5, 2, fixedMap: true));
+    run.step(1 / 120);
+    expect(_sightings(run), isEmpty);
+    run.obstacles.clear();
+    run.step(1 / 120);
+    final call = _sightings(run).single;
+    expect(call.enemyKind, LiteEnemyKind.granScostumato);
+    expect(call.end, _target);
+    run.step(.1);
+    expect(_sightings(run).single, same(call));
+  });
+
   test('a targetable old clone with ID zero does not impersonate the host', () {
     final run = _run(LiteEnemyKind.scostubandito)
       ..position = const Point(30, 7);

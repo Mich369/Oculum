@@ -99,6 +99,16 @@ void main() {
     final replica = LiteRun.fromJson(run.toJson(includeEffects: true));
     expect(soundtrack.cue(replica), (track: 'boss-banda', banditIntro: true));
     expect(soundtrack.cue(run), (track: 'boss-banda', banditIntro: false));
+    run.enemies.removeWhere((enemy) => !enemy.banditWarden);
+    run.hp = run.maxHp;
+    warden.cooldown = 80;
+    _step(run, 2.1);
+    expect(
+      run.alertCalls.where(
+        (call) => call.enemy == LiteEnemyKind.granScostumato,
+      ),
+      isEmpty,
+    );
     _kill(run, warden);
     expect(soundtrack.cue(run).track, isNot('boss-banda'));
   });

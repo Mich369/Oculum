@@ -173,7 +173,10 @@ extension LiteAlertAudio on LiteRun {
       final total = min(delay, previous + elapsed + 1e-10);
       state.enemyTimers[enemy.id] = total;
       if (total == delay && previous < delay) {
-        if (enemy.errato == null) state.add(time, enemy: enemy);
+        // The giant uses the recorded boss intro on the encounter channel.
+        if (enemy.errato == null && !enemy.banditWarden) {
+          state.add(time, enemy: enemy);
+        }
         if (special && sighting != null) {
           _relayBanditSighting(enemy, sighting);
         } else {

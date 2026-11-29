@@ -273,7 +273,22 @@ extension LiteCampStealth on LiteRun {
   }
 
   bool banditBossIntroReady(LiteEnemy enemy) =>
-      enemy.guard == null || enemy.guard!._banditSighting != null;
+      enemy.banditWarden &&
+      (enemy.guard == null || enemy.guard!._banditSighting != null);
+
+  void _recordBanditSpotting(LiteEnemy enemy, int viewer, Point<double> target) {
+    if (_combatImpacts.length >= 32) _combatImpacts.removeAt(0);
+    _combatImpacts.add(
+      LiteCombatImpact(
+        LiteImpactTarget.banditSpotted,
+        viewer,
+        enemy.position,
+        time,
+        enemyKind: enemy.kind,
+        end: target,
+      ),
+    );
+  }
 
   bool companionConcealed(LiteClone ally) {
     if (ally is LiteCoopFighter || ally.hp <= 0 || ally.corrupted) return false;
@@ -547,8 +562,18 @@ extension LiteCampStealth on LiteRun {
             box == null && actor.quiet,
             ignoreBush: mind._bushEntries[actor.id],
           )) {
-            mind._seenHumans |= 1 << seat;
-            if (enemy.guard == null) mind.lastSeen = actor.at;
+            final bit = 1 << seat;
+            mind._seenHumans |= bit;
+            if (enemy.guard == null) {
+              mind.lastSeen = actor.at;
+              if (enemy.kind == LiteEnemyKind.granScostumato &&
+                  !enemy.banditWarden &&
+                  enemy.errato == null &&
+                  mind._banditSighting == null) {
+                mind._banditSighting = (subject: actor.id, point: actor.at);
+                _recordBanditSpotting(enemy, actor.id, actor.at);
+              }
+            }
           } else {
             box?.witnesses.remove(enemy.id);
           }
@@ -990,17 +1015,7 @@ extension LiteCampStealth on LiteRun {
         if (_forgetfulBandit(enemy)) {
           final viewer = seenSubject!;
           if (guard._banditSighting == null) {
-            if (_combatImpacts.length >= 32) _combatImpacts.removeAt(0);
-            _combatImpacts.add(
-              LiteCombatImpact(
-                LiteImpactTarget.banditSpotted,
-                viewer,
-                enemy.position,
-                time,
-                enemyKind: enemy.kind,
-                end: target,
-              ),
-            );
+            _recordBanditSpotting(enemy, viewer, target);
           }
           guard._banditSighting = (subject: viewer, point: target);
         }
