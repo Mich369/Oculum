@@ -5,6 +5,9 @@
 - Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.
 - Otto sfondi desktop scelti per i temi esistenti. Strati pergamena (C), Spiritualità (D), Carrozza cupa (B), Ghiaccio · Canva (C), Regno demoniaco (E), Leggenda JRPG (E), Isole volanti (E) e Regno affogato (E).
 - Due reliquie trasparenti aggiornate nel selettore. Demone del bosco profondo (C) e Natura (E). L’editor continua a usare gli stessi temi e le selezioni salvate continuano a risolvere gli stessi ID.
+- Dieci reliquie aggiuntive nel selettore. Vetro strega (B), Griglia ossidiana (C), Falò d’eclissi (B), Giorno di scuola (B), Lanterna dei mostri (C), Sangue (D), Oracolo di cenere (F), Rosa cattedrale (C), Porta d’ombra (C) e Rito di brace (D).
+- Fayrek arriva nel Monster Book e nel Fight Creator del Regno Mezzano. È un boss cremisi di livello 1 con 29 PT, corpo ispirato all’aye-aye e muso da lupo. Il Tronco grezzo parte equipaggiato e dà +2 Danni fisici. Arma, Morso cremisi e Guardia ferina sono modificabili nella scheda.
+- Il Cinghiale del Fango Bipede ha la propria tavola Expressive Ink e la tecnica Zanna d’argilla. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario. Il Master può selezionarlo direttamente.
 - Nuove illustrazioni per 12 creature. Nel selettore sono disponibili 24 varianti visive, tra cui Marmo e Natura per il Golem di Carne. Gambio usa C · Capriola nella conca fino al Grado I incluso e la tavola H dal Grado II. Le sue varianti Indaco e salvia e Gelso e ambra restano selezionabili a ogni Grado.
 
 ## Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026

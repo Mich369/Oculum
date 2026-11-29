@@ -9,6 +9,39 @@ import 'package:pointycastle/digests/sha256.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'both new creatures have their exact theme and no imposed Book portrait',
+    () async {
+      final receipt =
+          jsonDecode(
+                File(
+                  'docs/theme-art/approved-fayrek-and-mud-boar-20261129.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final choices = (receipt['choices'] as List).cast<Map<String, dynamic>>();
+      expect(choices.map((choice) => choice['id']), [
+        'fayrek',
+        oculumBipedMudBoarId,
+      ]);
+      for (final choice in choices) {
+        final entry = monsterBookEntryById(choice['id'] as String)!;
+        final asset = choice['runtimeWebP'] as String;
+        expect(entry.spriteAssetPath, isEmpty);
+        expect(oculumCreatureRecognitionTheme(entry).illustration, asset);
+        final data = await rootBundle.load(asset);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final hash = SHA256Digest()
+            .process(bytes)
+            .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+            .join();
+        expect(hash, choice['sha256']);
+      }
+    },
+  );
 
   test('approved monster art loads and cosmetic choices weigh zero', () async {
     final choices =

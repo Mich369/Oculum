@@ -1,5 +1,13 @@
 # Oculum — registro delle regole confermate
 
+## Fayrek — 29 novembre 2026
+
+L’utente ha confermato il nome Fayrek. È un boss iniziale del Regno Mezzano. Ha un corpo rosso massiccio ispirato all’aye-aye, muso e orecchie da lupo e una statura quasi pari a un albero. Combatte con un grande tronco di legno non lavorato e tiene la mano libera a pugno nella tavola. Al livello 1 deve avere 29 PT, di cui 28 derivano dalle statistiche di base.
+
+Il preset usa Resilienza 11, Volontà 6, Materia 9 e Oculum 2. Il Tronco grezzo parte equipaggiato come arma fisica con Danni +2 e peso 16 kg. È modificabile dalla Borsa.
+
+L’utente assegna la precedente tavola del cinghiale rosso al Cinghiale del Fango Bipede, come variante molto rara. Il preset applica l’1% alle generazioni della forma ordinaria.
+
 ## Varianti scelte dei mostri — 28 novembre 2026
 
 - Armadillo Corazzato G e I sono due forme più forti. Costrutto Minore D è la tavola base. La forma difensiva I da cava ha +6 CM e +3 Resistenza per ogni 12 livelli. La forma Rapida J ha più Materia, meno Vita e meno Movimento. Le Skill restano modificabili con i normali editor.

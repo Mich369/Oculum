@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "run": "20261129-0812",
+  "choices": [
+    {
+      "id": "witch_glass_relic",
+      "catalogueId": "witch_glass",
+      "name": "Vetro strega · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "56dd637754d37bc263c688fed37c38f68361727eae671e4c35cd60e2204ddae6",
+      "dimensions": [
+        1230,
+        1278
+      ],
+      "originalSha256": "87006a19799b19670754bd95c5b31baf024c415af5294c92df31cd57e77ec036",
+      "originalAsset": "assets/themes/witch_glass/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_witch_glass_canon_20261129_b_56dd6377.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/witch_glass_canon_20261128_c_c006b5dc.webp"
+    },
+    {
+      "id": "vtt_obsidian_grid_relic",
+      "catalogueId": "vtt_obsidian_grid",
+      "name": "Griglia ossidiana · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "c9bf22cd6beb247c6e09280ae4dcfc2f38e89c47f217a636adb05736a8f903d9",
+      "dimensions": [
+        1312,
+        1199
+      ],
+      "originalSha256": "8b90aea7c81c2c4f913040ce9e48a616f01b65f850c0b9d0aace739989051ea1",
+      "originalAsset": "assets/themes/vtt_obsidian_grid/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_vtt_obsidian_grid_canon_20261129_c_c9bf22cd.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/vtt_obsidian_grid_canon_20261128_f_77bc6eda.webp"
+    },
+    {
+      "id": "eclipse_bonfire_relic",
+      "catalogueId": "eclipse_bonfire",
+      "name": "Falò d eclissi · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "ccd5fba899f74a6066f6e65db49f2fb9b88f14812759a08c0c6a130124d5b539",
+      "dimensions": [
+        1230,
+        1278
+      ],
+      "originalSha256": "fe679065008f68b1f6b1d525dd23df0e7b06f16c94fb73741f17d75f911f2aa6",
+      "originalAsset": "assets/themes/eclipse_bonfire/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_eclipse_bonfire_canon_20261129_b_ccd5fba8.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/eclipse_bonfire_canon_20261128_f1_306c4289.webp"
+    },
+    {
+      "id": "modern_school_day_relic",
+      "catalogueId": "modern_school_day",
+      "name": "Giorno di scuola · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "326fb2d76efa5345cf1856d6fa9dbe04da8e17b908b963c67c4bc201cdf4b468",
+      "dimensions": [
+        1312,
+        1199
+      ],
+      "originalSha256": "c6d35c9d1eb5bb3199fa310a6cb41e91b12f0f50977d577a6fc2730e643bb197",
+      "originalAsset": "assets/themes/modern_school_day/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_modern_school_day_canon_20261129_b_326fb2d7.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/modern_school_day_canon_20261128_e_de621adc.webp"
+    },
+    {
+      "id": "monster_lantern_relic",
+      "catalogueId": "monster_lantern",
+      "name": "Lanterna dei mostri · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "7f671494ef0bb7e4efefd9876a514a41798c03f39cdd24af0b80ea65c4409aff",
+      "dimensions": [
+        1105,
+        1423
+      ],
+      "originalSha256": "a6a5b648215507ccefd73124b8775a332b76351f537363b839502b9ae4b4fede",
+      "originalAsset": "assets/themes/monster_lantern/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_monster_lantern_canon_20261129_c_7f671494.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/monster_lantern_canon_20261128_b1_8a6a19c4.webp"
+    },
+    {
+      "id": "restyle_sangue_relic",
+      "catalogueId": "restyle_sangue",
+      "name": "Sangue · Reliquia",
+      "surface": "relic",
+      "slot": "D",
+      "sha256": "4dbb6ef6532c571d72c0d9a31bcc5852c43c963cbfb2fb713c727a87d2476f64",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "originalSha256": "b73da5c38d8cf7f2cfc9789fa5ba9421734c49ccff823b3a98601abda1e0c166",
+      "originalAsset": "assets/themes/restyle_sangue/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_restyle_sangue_canon_20261129_d_4dbb6ef6.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/restyle_sangue_canon_20261128_b_f79dd1e6.webp"
+    },
+    {
+      "id": "ash_oracle_relic",
+      "catalogueId": "ash_oracle",
+      "name": "Oracolo di cenere · Reliquia",
+      "surface": "relic",
+      "slot": "F",
+      "sha256": "95e6c8d0b0effe72289d0949c3a58f0f327c8569e18cd7f0792ad99a5892397f",
+      "dimensions": [
+        1162,
+        1353
+      ],
+      "originalSha256": "5d2b0ac472f866bc934710f4889efa4b40b59060ae1455cff11a93fb7a74a41a",
+      "originalAsset": "assets/themes/ash_oracle/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_ash_oracle_canon_20261129_f_95e6c8d0.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/ash_oracle_canon_20261128_e_026cd05e.webp"
+    },
+    {
+      "id": "cathedral_rose_relic",
+      "catalogueId": "cathedral_rose",
+      "name": "Rosa cattedrale · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "b39a0e756f5ef7d916222816ed36b950830b1a05fa8d3a1eb94e89f3e38c3333",
+      "dimensions": [
+        1268,
+        1241
+      ],
+      "originalSha256": "3ec4777f206a9117c0c3730f3758dbf70f1c1709c6ef6aae68f61f18b544b546",
+      "originalAsset": "assets/themes/cathedral_rose/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_cathedral_rose_canon_20261129_c_b39a0e75.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/cathedral_rose_canon_20261128_c_dd6d45be.webp"
+    },
+    {
+      "id": "shadow_gate_rank_relic",
+      "catalogueId": "shadow_gate_rank",
+      "name": "Porta d ombra · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "ce8fdb3c6087dad9a1769b62886e29583c9e809ed5a2f7eb839a92c049df141c",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "originalSha256": "8e87112742b85132ceaffa509c3630405eb98413556ce03347de04a0aaa8bd0e",
+      "originalAsset": "assets/themes/shadow_gate_rank/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_shadow_gate_rank_canon_20261129_c_ce8fdb3c.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/shadow_gate_rank_canon_20261128_b_35118eac.webp"
+    },
+    {
+      "id": "ember_rite_relic",
+      "catalogueId": "ember_rite",
+      "name": "Rito di brace · Reliquia",
+      "surface": "relic",
+      "slot": "D",
+      "sha256": "7a32e35eff2e1060e7e71882a9bcd117314690004d372c056f37786dda05019b",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "originalSha256": "8fbb4333aff73b20bc3fc448fa589cfb977c8d6fd0769cbe5ed8a61b959ed6a6",
+      "originalAsset": "assets/themes/ember_rite/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_ember_rite_canon_20261129_d_7a32e35e.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/ember_rite_canon_20261128_b_8a098210.webp"
+    }
+  ]
+}

@@ -5,6 +5,24 @@ part of '../../main.dart';
 
 const List<ManualSection> oculumManualSections = [
   ManualSection(
+    titleIt: 'Fayrek, boss iniziale del Regno Mezzano',
+    titleEn: 'Fayrek, early boss of the Middle Realm',
+    contentIt: r'''
+Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
+
+Il Tronco grezzo è un enorme pezzo di legno spezzato e ancora coperto di corteccia. Fayrek lo porta già equipaggiato. Pesa 16 kg e aggiunge +2 Danni fisici agli attacchi con l’arma. Lo puoi modificare o togliere dall’equipaggiamento nella Borsa.
+
+Morso cremisi infligge Danni +2 fisici a un bersaglio in mischia. Guardia ferina dà +2 Difesa per un turno. Ogni tecnica costa 1 Oculum. Puoi regolare valori, costi e durata negli editor della scheda.
+''',
+    contentEn: r'''
+Fayrek is a hulking crimson biped nearly as tall as a tree, with a wolf’s muzzle and ears and long aye-aye fingers. Find it in the Monster Book and the Middle Realm Fight Creator. Its default is level 1, Grade 0, with 29 total power. Its starting stats are 11 Resilience, 6 Will, 9 Matter, and 2 Oculum.
+
+Fayrek starts with a Rough Log equipped. The bark-covered, splintered log weighs 16 kg and grants +2 Physical Damage when used as a weapon. You can edit or unequip it from the bag.
+
+Crimson Bite deals Damage +2 physical damage to one creature in melee. Feral Guard grants +2 Defense for one turn. Each technique costs 1 Oculum. The sheet editors let you adjust effects, costs, and duration.
+''',
+  ),
+  ManualSection(
     titleIt: 'Varianti Expressive Ink e Oculum di Aberion',
     titleEn: 'Expressive Ink variants and Aberion Oculum',
     contentIt: r'''
@@ -13,6 +31,8 @@ Le forme scelte hanno la propria scheda, tecnica e tavola. Il Costrutto Minore d
 Chikar lascia 1d6+3 kg di carne pregiata per il riparto quando muore davvero nello scontro. Un KO, un’evocazione o un allenamento non danno questa porzione. Aberion può aggiungere fino a 10 Oculum a ogni colpo lanciato con una tecnica pagata in Oculum. La scelta vale per quel colpo, consuma le unità immesse e aggiunge 1,5 Danni per unità, arrotondati per difetto. Per esempio, 2 Oculum aggiungono 3 Danni e 10 aggiungono 15.
 
 Le forme di Ferrynox e Anfravyre hanno tecniche diverse secondo l’ambiente. Apri le tecniche e gli editor della scheda per cambiare i valori delle Skill, i costi, le durate e i recuperi secondo il tuo Fight.
+
+Il Cinghiale del Fango Bipede è una forma a fango rosso con due zoccoli e due braccia. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario e il Master può selezionarlo direttamente per un Fight.
 ''',
     contentEn: r'''
 The selected forms have their own sheets, techniques and art. The defensive Minor Construct has +6 CM and +3 Resistance per 12 completed levels. The quick form has more Matter, lower Health and less Movement, with a technique that adds a quick Reaction. The Oculum Bell fires energy rays, the venomous Larva applies Poisoned, and the spellcasting Turtle protects and heals using water.
@@ -20,6 +40,8 @@ The selected forms have their own sheets, techniques and art. The defensive Mino
 Chikar drops 1d6+3 kg of fine meat for distribution when its death is confirmed. Knockouts, summons and training do not award the portion. Aberion can spend up to 10 additional Oculum on each strike from an Oculum-paid technique. The choice applies to that strike, consumes the additional units and adds 1.5 Damage per unit, rounded down. For example, 2 Oculum add 3 Damage and 10 add 15.
 
 Ferrynox and Anfravyre forms have different techniques according to their environment. Use the sheet's editors to change skills, costs, durations and cooldowns for your Fight.
+
+The Bipedal Mud Boar has red mud, two hooves and two arms. It appears in 1% of ordinary Mud Boar generations, and the Master can select it directly for a Fight.
 ''',
   ),
   ManualSection(

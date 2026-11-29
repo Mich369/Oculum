@@ -2,7 +2,9 @@
 
 - Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.
 - Otto sfondi desktop approvati, tra cui Strati pergamena, Spiritualità e Regno affogato.
-- Due reliquie trasparenti approvate per Demone del bosco profondo e Natura.
+- Dodici reliquie trasparenti approvate, incluse Vetro strega, Griglia ossidiana, Sangue e Rito di brace.
+- Fayrek è un boss iniziale del Regno Mezzano di livello 1 con 29 PT. Parte con il Tronco grezzo equipaggiato e +2 Danni fisici con l’arma.
+- Il Cinghiale del Fango Bipede è una variante molto rara, con l’1% di possibilità nella generazione della forma ordinaria.
 - Nuove illustrazioni per 12 creature e 24 varianti visive selezionabili. Gambio usa Capriola nella conca fino al Grado I incluso e passa alla tavola H dal Grado II.
 
 [Log cumulativo](REGISTRO_AGGIORNAMENTI.md)

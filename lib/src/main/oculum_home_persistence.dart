@@ -8132,6 +8132,18 @@ extension _OculumHomePersistence on _OculumHomePageState {
           nome = nextGeneratedSheetName(matchedMonster.nameIt);
         }
       }
+      if (matchedMonster?.id == oculumMudBoarCycleId) {
+        final form = oculumMudBoarVariantForRoll(
+          Random.secure().nextInt(100) + 1,
+        );
+        if (form != oculumMudBoarCycleId) {
+          final rare = monsterById(form);
+          if (rare != null) {
+            matchedMonster = rare;
+            nome = nextGeneratedSheetName(rare.nameIt);
+          }
+        }
+      }
       if (matchedMonster?.id == 'uomo_maschera') {
         matchedMonster = monsterById(
           const [

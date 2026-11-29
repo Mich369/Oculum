@@ -1081,6 +1081,50 @@ CharacterArt oculumMonsterBookArt(MonsterBookEntry monster) {
   if (oculumIsSoulFighter(monster.id)) {
     return oculumSoulFighterArt(monster.skillIds);
   }
+  if (monster.id == 'fayrek' &&
+      monster.skillIds.every(
+        (id) => id == 'fayrek_morso' || id == 'fayrek_guardia',
+      )) {
+    return CharacterArt(
+      nome: 'Istinto cremisi',
+      tipo: 'Art Mostro',
+      descrizione: monster.descIt,
+      skills: [
+        for (final id in monsterBookUsableSkillIds(monster))
+          ArtSkill(
+            nome: monsterBookSkillText(id).split(' — ').first,
+            livello: 1,
+            evo1: monsterBookSkillForms(id).first,
+            oculumMinimiPerLivello: const [1],
+            oculumMassimiPerLivello: const [1],
+            risorseCostoPerLivello: const ['oculum'],
+            tipiPerLivello: [id == 'fayrek_morso' ? 'Attacco' : 'Supporto'],
+            effettiPerLivello: [
+              [
+                if (id == 'fayrek_morso')
+                  OculumStructuredEffect(
+                    id: 'fayrek_morso',
+                    type: 'danno',
+                    valueExpression: 'danni+2',
+                    recipient: 'bersaglio',
+                    elementType: 'Fisico',
+                    mode: 'immediato',
+                  )
+                else
+                  OculumStructuredEffect(
+                    id: 'fayrek_guardia',
+                    type: 'difesa',
+                    valueExpression: '2',
+                    recipient: 'se_stesso',
+                    mode: 'finche_attivo',
+                    duration: '1',
+                  ),
+              ],
+            ],
+          ),
+      ],
+    );
+  }
   if (monster.id == 'durafur') {
     const bonuses = [30, 40, 60];
     return CharacterArt(
@@ -2723,7 +2767,11 @@ Map<String, int> oculumMonsterCreationStats(
     }
   }
   final growth = oculumDistributeMonsterStats(
-    oculumGeneratedMonsterBudget(monster.creationStatType, level),
+    oculumGeneratedMonsterBudget(monster.creationStatType, level) -
+        oculumGeneratedMonsterBudget(
+          monster.creationStatType,
+          readIntValue(monster.encounterRules['creationBaseStatLevel']),
+        ),
     hasSkills: monsterBookUsableSkillIds(monster).isNotEmpty,
     hasOculumArt: oculumMonsterHasOculumArt(monster),
     role: creationRole,

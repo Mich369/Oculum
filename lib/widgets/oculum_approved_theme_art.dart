@@ -170,6 +170,26 @@ const oculumApprovedThemeRelicAssets = <String, String>{
       'assets/oculum/home_art_authored/relic_deep_forest_demon_canon_20261129_c_8c921bd4.webp',
   'restyle_natura':
       'assets/oculum/home_art_authored/relic_restyle_natura_canon_20261129_e_f636f1d1.webp',
+  'witch_glass':
+      'assets/oculum/home_art_authored/relic_witch_glass_canon_20261129_b_56dd6377.webp',
+  'vtt_obsidian_grid':
+      'assets/oculum/home_art_authored/relic_vtt_obsidian_grid_canon_20261129_c_c9bf22cd.webp',
+  'eclipse_bonfire':
+      'assets/oculum/home_art_authored/relic_eclipse_bonfire_canon_20261129_b_ccd5fba8.webp',
+  'modern_school_day':
+      'assets/oculum/home_art_authored/relic_modern_school_day_canon_20261129_b_326fb2d7.webp',
+  'monster_lantern':
+      'assets/oculum/home_art_authored/relic_monster_lantern_canon_20261129_c_7f671494.webp',
+  'restyle_sangue':
+      'assets/oculum/home_art_authored/relic_restyle_sangue_canon_20261129_d_4dbb6ef6.webp',
+  'ash_oracle':
+      'assets/oculum/home_art_authored/relic_ash_oracle_canon_20261129_f_95e6c8d0.webp',
+  'cathedral_rose':
+      'assets/oculum/home_art_authored/relic_cathedral_rose_canon_20261129_c_b39a0e75.webp',
+  'shadow_gate_rank':
+      'assets/oculum/home_art_authored/relic_shadow_gate_rank_canon_20261129_c_ce8fdb3c.webp',
+  'ember_rite':
+      'assets/oculum/home_art_authored/relic_ember_rite_canon_20261129_d_7a32e35e.webp',
 };
 
 /// Independent votes for portrait scenes, keyed by the same saved theme ID.

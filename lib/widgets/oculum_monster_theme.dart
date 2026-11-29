@@ -947,6 +947,10 @@ class OculumMonsterTheme {
   ) => switch (monsterId) {
     final id when _selectedInkDesktopIds.contains(id) =>
       'assets/oculum/home_art_authored/theme_${id}_ink_20261128.webp',
+    'fayrek' =>
+      'assets/oculum/home_art_authored/theme_fayrek_canon_20261129_a_d1ff4573.webp',
+    oculumBipedMudBoarId =>
+      'assets/oculum/home_art_authored/theme_ciclo_cinghiale_fango_variante_bipede_canon_20261129_a_baa6a58b.webp',
     'baby_forest_demon_variante_rituale' =>
       'assets/oculum/home_art_authored/theme_baby_forest_demon_variante_rituale_canon_20261118_ink_f.webp',
     'granscostumato_empatico' =>

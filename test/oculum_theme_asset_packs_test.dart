@@ -1,13 +1,53 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/widgets/oculum_theme_asset_packs.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
+import 'package:pointycastle/digests/sha256.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'the ten voted relics load the exact WebP alongside their desktop art',
+    () async {
+      final decoded =
+          jsonDecode(
+                File(
+                  'docs/theme-art/approved-relics-20261129-0812.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final choices = (decoded['choices'] as List).cast<Map<String, dynamic>>();
+      expect(choices, hasLength(10));
+      for (final choice in choices) {
+        final id = choice['catalogueId'] as String;
+        final asset = choice['runtimeWebP'] as String;
+        final pack = oculumThemeAssetPacks[id]!;
+        expect(pack.relic, asset, reason: id);
+        expect(pack.storyScene, choice['desktopAsset'], reason: id);
+        expect(pack.scene(mobile: false), endsWith('/decorations/scene.png'));
+        expect(
+          pack.scene(mobile: true),
+          endsWith('/decorations/scene-mobile.png'),
+        );
+        expect(File(choice['originalAsset'] as String).existsSync(), isTrue);
+        final data = await rootBundle.load(asset);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final hash = SHA256Digest()
+            .process(bytes)
+            .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+            .join();
+        expect(hash, choice['sha256'], reason: id);
+      }
+    },
+  );
   test(
     'the approved relics stay separate from scenes and sheet decorations',
     () {

@@ -2,11 +2,60 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum/game/oculum_combat_scout_rules.dart';
 import 'package:oculum/main.dart';
 import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 import 'oculum_theme_effects_portrait_test.dart' as fixtures;
 
 void main() {
+  test('Fayrek spawns in Mezzano at level one with 29 total power', () {
+    final boss = monsterBookEntryById('fayrek')!;
+    expect(boss.isBoss, isTrue);
+    expect(boss.planeIds, ['mezzano']);
+    expect(boss.fightsAlone, isTrue);
+    expect(oculumMonsterBookPower(boss), 29);
+    final base = oculumMonsterCreationStats(boss, 1);
+    expect(base, {'resilienza': 11, 'volonta': 6, 'materia': 9, 'oculum': 2});
+    expect(oculumScoutPower(1, base.values), 29);
+    expect(boss.canWieldWeapons, isTrue);
+    final trunk = InventoryItem.fromJson(boss.inventoryItems.single);
+    expect(trunk.nome, 'Tronco grezzo');
+    expect(trunk.peso, 16);
+    expect(trunk.peso, lessThanOrEqualTo(base['volonta']! * 3));
+    expect(trunk.arma, isTrue);
+    expect(trunk.equipaggiata, isTrue);
+    expect(trunk.bonusDanno, 2);
+    expect(trunk.elementoDanno, 'Fisico');
+    trunk.bonusDanno = 3;
+    trunk.equipaggiata = false;
+    final customizedTrunk = InventoryItem.fromJson(trunk.toJson());
+    expect(customizedTrunk.bonusDanno, 3);
+    expect(customizedTrunk.equipaggiata, isFalse);
+    expect(boss.inventoryItems.single['bonusDanno'], 2);
+    final equipped = oculumMonsterBookLoadout(
+      boss,
+      random: Random(1),
+      level: 1,
+    );
+    final art = CharacterArt.fromJson(equipped.art!.toJson());
+    expect(art.skills.map((skill) => skill.nome), [
+      'Morso cremisi',
+      'Guardia ferina',
+    ]);
+    for (final skill in art.skills) {
+      expect(skill.oculumMinimoPerLivello(1), 1);
+      expect(skill.oculumMassimoPerLivello(1), 1);
+    }
+    final hit = art.skills.first.effettiPerLivello.first.single;
+    expect(hit.type, 'danno');
+    expect(hit.recipient, 'bersaglio');
+    expect(hit.valueExpression, 'danni+2');
+    final guard = art.skills.last.effettiPerLivello.first.single;
+    expect(guard.type, 'difesa');
+    expect(guard.recipient, 'se_stesso');
+    expect(guard.duration, '1');
+  });
+
   test(
     'reading costs and prose preserve forms, custom JSON and canonical mechanics',
     () {

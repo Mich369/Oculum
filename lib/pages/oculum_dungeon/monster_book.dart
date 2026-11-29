@@ -615,6 +615,65 @@ List<Map<String, dynamic>> _monsterBookMaps(dynamic value) {
 /// presente un fallback (non crashare).
 const List<MonsterBookEntry> _craftedMonsterBookEntries = [
   MonsterBookEntry(
+    id: 'fayrek',
+    planeIds: ['mezzano'],
+    nameIt: 'Fayrek',
+    nameEn: 'Fayrek',
+    descIt:
+        'Boss iniziale del Regno Mezzano. Enorme bestia cremisi bipede, '
+        'quasi alta quanto un albero. Ha il muso e le orecchie di un lupo, '
+        'spalle massicce, lunghe dita da aye-aye e una coda folta. '
+        'Presidia da solo i passaggi del bosco e combatte con un tronco '
+        'spezzato, tenendo l’altra mano a pugno. '
+        'Al livello 1, Senza Grado, ha 29 PT.',
+    descEn:
+        'An early boss of the Middle Realm. This hulking crimson beast '
+        'stands on two legs and nearly reaches the tree canopy. A wolf’s '
+        'muzzle and ears sit above massive shoulders, long aye-aye fingers '
+        'and a bushy tail. It guards forest crossings alone, wielding a '
+        'splintered log with its free hand clenched. '
+        'At level 1, Grade 0, it has 29 total power.',
+    elementId: 'fisico',
+    spriteAssetPath: '',
+    isMiniBoss: false,
+    isBoss: true,
+    isNullFateless: false,
+    stats: {
+      'level': 1,
+      'grade': 0,
+      'resilienza': 11,
+      'volonta': 6,
+      'materia': 9,
+      'oculum': 2,
+    },
+    weakPointIt: 'Quando alza entrambe le braccia scopre i fianchi.',
+    weakPointEn: 'Raising both arms exposes its flanks.',
+    skillIds: ['fayrek_morso', 'fayrek_guardia'],
+    classificationTags: ['Bestia', 'Bipede'],
+    canWieldWeapons: true,
+    weaponTags: ['tronco grezzo'],
+    inventoryItems: [
+      {
+        'nome': 'Tronco grezzo',
+        'peso': 16.0,
+        'quantita': 1,
+        'note':
+            'Un enorme tronco spezzato con corteccia, nodi e rami troncati.',
+        'arma': true,
+        'equipaggiata': true,
+        'bonusDanno': 2,
+        'elementoDanno': 'Fisico',
+      },
+    ],
+    encounterRules: {
+      'authoredCanonical': true,
+      'authoredSkillPool': true,
+      'fixedInkLoadout': true,
+      'solitaryEncounter': true,
+      'creationBaseStatLevel': 1,
+    },
+  ),
+  MonsterBookEntry(
     id: 'pawn_guardiano',
     nameIt: 'Pawn',
     nameEn: 'Pawn',
@@ -5346,6 +5405,10 @@ String monsterBookSkillText(String rawId) {
     '',
   );
   switch (baseId) {
+    case 'fayrek_morso':
+      return 'Morso cremisi — I/Colpisci un bersaglio in mischia e infliggi Danni +2 fisici (1/1 Oculum).';
+    case 'fayrek_guardia':
+      return 'Guardia ferina — I/Stringi le braccia davanti al torace: +2 Difesa per un turno (1/1 Oculum).';
     case 'rock_slime_ball':
       return 'Palla di Roccia Slime — I/Infliggi Oculum immesso +15 danni. Richiede livello 0. (1/4 Oculum). II/Infliggi Oculum immesso danni oppure crei un blocco indurito con Oculum immesso ×3 Vita che concede una Reazione contro il bersaglio. Richiede livello 5. (5/10 Oculum). III/Infliggi Oculum immesso danni oppure crei un blocco indurito con Oculum immesso ×10 Vita che concede una Reazione contro il bersaglio. Richiede livello 13. (11/20 Oculum).';
     case 'rock_slime_bounce':
