@@ -655,7 +655,10 @@ Future<void> preloadOculumStartupServices({
   final existing = _oculumStartupServicesFuture;
   if (existing != null) return existing;
 
-  final future = _preloadOculumStartupServices(onProgress: onProgress);
+  final future = _preloadOculumStartupServices(onProgress: onProgress)
+      .whenComplete(() {
+        _oculumStartupServicesFuture = null;
+      });
   _oculumStartupServicesFuture = future;
   return future;
 }
@@ -682,11 +685,8 @@ Future<void> _preloadOculumStartupServices({
     await SharedPreferences.getInstance();
   });
 
-  await step(0.56, 'Preparazione testi e pagine...', () async {
+  await step(0.56, 'Preparazione testi e pagine...', () {
     oculumManualSections.length;
-    await rootBundle.load('AssetManifest.json').catchError((_) {
-      return ByteData(0);
-    });
   });
 
   await step(0.70, 'Preparazione interfaccia...', () {});

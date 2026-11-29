@@ -1,5 +1,9 @@
 # Registro cumulativo per i giocatori
 
+## Caricamento della scheda dopo la scelta del ruolo — 29 novembre 2026
+
+- Durante l’ingresso come Player o Master, Oculum evita il caricamento dell’indice delle risorse usato dalle vecchie build. Anche dopo un precaricamento interrotto può riprovare ad aprire la scheda.
+
 ## Sfondi e reliquie Expressive Ink — 29 novembre 2026
 
 - Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.

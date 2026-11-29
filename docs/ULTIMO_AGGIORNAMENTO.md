@@ -1,5 +1,6 @@
-# Sfondi e reliquie Expressive Ink — 29 novembre 2026
+# Avvio, Fayrek e reliquie Expressive Ink — 29 novembre 2026
 
+- Corretto il precaricamento della scheda dopo la scelta Player o Master.
 - Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.
 - Otto sfondi desktop approvati, tra cui Strati pergamena, Spiritualità e Regno affogato.
 - Dodici reliquie trasparenti approvate, incluse Vetro strega, Griglia ossidiana, Sangue e Rito di brace.
