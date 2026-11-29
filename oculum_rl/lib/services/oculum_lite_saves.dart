@@ -879,7 +879,15 @@ class OculumLiteSaveSlot {
     final data = jsonDecode(source) as Map<String, dynamic>;
     if (data['schema'] != 1) throw const FormatException('Versione ignota');
     final savedRun = data['run'] as Map<String, dynamic>;
-    final look = OculumLiteAppearance.fromJson(data['look']);
+    final rawLook = data['look'];
+    final savedHero =
+        LiteHero.values
+            .where((hero) => hero.name == savedRun['hero'])
+            .firstOrNull ??
+        LiteHero.evasore;
+    final look = rawLook is Map && rawLook.isNotEmpty
+        ? OculumLiteAppearance.fromJson(rawLook)
+        : oculumLiteDefaultAppearance(savedHero);
     if (savedRun['hero'] == LiteHero.duplicatore.name &&
         !savedRun.containsKey('customAttributes')) {
       final name = data['name'] as String;

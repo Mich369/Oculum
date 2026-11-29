@@ -262,7 +262,10 @@ extension LiteFloorTreasures on LiteRun {
       if (!within(null) && !coopFighters.any(within)) continue;
       _markChestOpened(index);
       final life =
-          (39 + stage * 4.0) * difficulty.enemyStrength * monsterLifeMultiplier;
+          (39 + stage * 4.0) *
+          difficulty.enemyStrength *
+          monsterLifeMultiplier *
+          LiteEnemyKind.slime.spawnLifeScale;
       enemies.add(
         LiteEnemy(_nextId++, LiteEnemyKind.slime, at, life)
           .._floorChestIndex = index

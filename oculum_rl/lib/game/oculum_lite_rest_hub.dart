@@ -295,6 +295,7 @@ class LiteRestLoadout {
   double extraArtCooldown = 0;
   bool emberSpent = false;
   double emberCooldown = 0;
+  int emberVolley = 0;
   int forgeRank(LiteWeapon item) => _forgeRanks[item] ?? 0;
   Iterable<LiteRestItem> get receipts => _receipts.keys;
   int rank(LiteRestItem item) => _evolutions[item] ?? 0;
@@ -325,6 +326,7 @@ class LiteRestLoadout {
       art != null ||
       emberSpent ||
       emberCooldown > 0 ||
+      emberVolley > 0 ||
       scrolls.isNotEmpty ||
       promised != null ||
       carriedId != null;
@@ -334,6 +336,7 @@ class LiteRestLoadout {
     if (token) 'token': true,
     if (emberSpent) 'emberSpent': true,
     if (emberCooldown > 0) 'emberCooldown': emberCooldown,
+    if (emberVolley > 0) 'emberVolley': emberVolley,
     if (hasGrimoire || art != null) 'grimoire': true,
     if (_learnedArts.isNotEmpty)
       'learnedArts': _learnedArts.map((entry) => entry.name).toList(),
@@ -379,6 +382,7 @@ class LiteRestLoadout {
         : null;
     emberSpent = data['emberSpent'] == true;
     emberCooldown = _num(data['emberCooldown']).clamp(0, 1.45);
+    emberVolley = _int(data['emberVolley']).clamp(0, 3);
     art = LiteLearnedArt.values
         .where((entry) => entry.name == data['chosenArt'])
         .firstOrNull;

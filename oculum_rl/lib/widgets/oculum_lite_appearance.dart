@@ -2,6 +2,15 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../game/oculum_lite_run.dart';
+
+OculumLiteAppearance oculumLiteDefaultAppearance(LiteHero hero) =>
+    switch (hero) {
+      LiteHero.evasore => OculumLiteAppearance.evasore,
+      LiteHero.scostubandito => OculumLiteAppearance.scostubandito,
+      _ => const OculumLiteAppearance(),
+    };
+
 enum OculumLiteHair {
   cropped('Corti'),
   tied('Legati'),

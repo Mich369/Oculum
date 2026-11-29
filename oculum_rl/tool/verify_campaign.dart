@@ -511,7 +511,7 @@ String play(
       move = open(run, run.position + side) ? side : side * -1.0;
       if (track.warning < .30) run.special(run.position + move);
     }
-    if (hardest && run.inThirdAct) move = avoidGroundAttacks(run, move);
+    if (hardest) move = avoidGroundAttacks(run, move);
     final storm = run.stormWarning(target);
     if (storm != null) {
       move = avoidAerovyr(run, storm, move);

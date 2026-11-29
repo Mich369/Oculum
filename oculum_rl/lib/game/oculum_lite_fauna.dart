@@ -43,7 +43,7 @@ extension LiteFauna on LiteRun {
             _nextId++,
             wolf,
             _safePoint(floorPoint(offset), wolf.radius, _spawnForFauna),
-            wolf.health.toDouble(),
+            LiteCompanion.lupoAlleato.life,
           ),
         );
       }
@@ -60,6 +60,25 @@ extension LiteFauna on LiteRun {
         ),
       );
     }
+    if (biome == LiteBiome.orea) {
+      const kind = LiteEnemyKind.gambio;
+      final colors = _LiteRandom(seed ^ stage * 5521 ^ 0xa54f);
+      final palette = colors.nextInt(100) < 24
+          ? kind.canonicalLiveries[colors.nextInt(2)]
+          : null;
+      fauna.add(
+        LiteEnemy(
+          _nextId++,
+          kind,
+          _safePoint(
+            floorPoint(const Point<double>(12.7, 15.4)),
+            kind.radius,
+            _spawnForFauna,
+          ),
+          kind.health * (palette?.lifeScale ?? 1),
+        )..livery = palette,
+      );
+    }
     if (biome == LiteBiome.orea && stage.isOdd) {
       const orb = LiteEnemyKind.orbryx;
       const point = Point<double>(19, 15.3);
@@ -72,6 +91,7 @@ extension LiteFauna on LiteRun {
         ),
       );
     }
+    _addFordFauna();
     final rng = _LiteRandom(seed ^ (stage + 1) * 7889);
     var lane = 0;
     for (final animal in species) {
@@ -215,12 +235,15 @@ extension LiteFauna on LiteRun {
       animal._strikePose = max(0, animal._strikePose - elapsed);
       final wild =
           animal.kind == LiteEnemyKind.lupoLunare ||
-          animal.kind == LiteEnemyKind.orbryx;
+          animal.kind == LiteEnemyKind.orbryx ||
+          animal.kind == LiteEnemyKind.gambio;
       if (wild) {
         animal.shockRemaining = max(0, animal.shockRemaining - elapsed);
         if (animal.shockRemaining <= 0) animal.shockSource = null;
       }
-      if (animal.kind.armoredArmadillo) {
+      if (animal.kind.fordBoar) {
+        _tickFordBoar(animal, elapsed);
+      } else if (animal.kind.armoredArmadillo) {
         _tickTerritorialArmadillo(animal, elapsed);
       } else if (faunaAggressive && !wild) {
         if (!_combatantsSheltered) _enemyTick(animal, elapsed);
@@ -235,10 +258,21 @@ extension LiteFauna on LiteRun {
         }
         final source = animal.shockSource;
         final phase = time * .58 + animal.id * 1.47;
-        final direction = source == null
-            ? Point(cos(phase), sin(phase))
-            : LiteRun._unit(animal.position - source);
-        if (source != null || sin(phase * 1.6) > .1) {
+        final curious =
+            animal.kind == LiteEnemyKind.gambio &&
+            source == null &&
+            !hostDown &&
+            !isGhost() &&
+            animal.position.distanceTo(position) < 4.1;
+        final direction = source != null
+            ? LiteRun._unit(animal.position - source)
+            : curious
+            ? LiteRun._unit(position - animal.position)
+            : Point(cos(phase), sin(phase));
+        final someoneNearby =
+            curious && animal.position.distanceTo(position) < 1.1;
+        if (!someoneNearby &&
+            (source != null || curious || sin(phase * 1.6) > .1)) {
           animal.position = _move(
             animal.position,
             direction * (elapsed * (source == null ? .82 : animal.kind.speed)),
@@ -248,11 +282,19 @@ extension LiteFauna on LiteRun {
       }
       if (inExplorationAtrium(animal.position)) animal.position = previous;
       animal.stride._track(previous, animal.position, elapsed);
+      if (animal.kind == LiteEnemyKind.gambio || animal.kind.fordBoar) {
+        final travel = animal.position.x - previous.x;
+        if (travel.abs() > .002) animal._bodyFacingRight = travel > 0;
+      }
     }
     fauna.removeWhere((animal) => animal.hp <= 0);
   }
 
   void _noteFaunaHit(LiteEnemy creature, Point<double> from) {
+    if (creature.kind == LiteEnemyKind.gambio) {
+      final fromSide = creature.position.x - from.x;
+      if (fromSide.abs() > .002) creature._bodyFacingRight = fromSide > 0;
+    }
     creature.shockSource = from;
     creature.shockRemaining = 1;
     if (_provokedRooms.add(stage) && _provokedRooms.length == 6) {

@@ -31,6 +31,8 @@ part 'oculum_lite_art_selection.dart';
 part 'oculum_lite_grimoire.dart';
 part 'oculum_lite_mirror_skills.dart';
 part 'oculum_lite_ember.dart';
+part 'oculum_lite_ally_trade.dart';
+part 'oculum_lite_middle_realm_creatures.dart';
 part 'oculum_lite_dash_crossings.dart';
 part 'oculum_lite_milestones.dart';
 part 'oculum_lite_aerovyr.dart';
@@ -40,6 +42,7 @@ part 'oculum_lite_five_flames.dart';
 part 'oculum_lite_lusier_bunnys.dart';
 part 'oculum_lite_vampire_pact.dart';
 part 'oculum_lite_pets.dart';
+part 'oculum_lite_pet_combat.dart';
 part 'oculum_lite_wild_pets.dart';
 part 'oculum_lite_fabbro.dart';
 part 'oculum_lite_open_scene.dart';
@@ -1009,7 +1012,13 @@ enum LiteEnemyKind {
   moscaCampana('Mosca Campana', 30, .49, 3.35, 10),
   armadilloCorazzato('Armadillo Corazzato', 42, .55, 2.75, 13),
   solrel('Solrel · Osservatore del Sole', 37, .62, 3.28, 13),
-  pustryth('Pustryth', 72, .74, 2.48, 16);
+  pustryth('Pustryth', 72, .74, 2.48, 16),
+  golemCarne('Golem di Carne', 108, .97, 1.93, 19),
+  rondineGuglie('Rondine delle guglie', 39, .53, 3.72, 12),
+  gambio('Gambio', 24, .39, 3.65, 0),
+  fayrek('Fayrek', 118, 1.12, 2.45, 19),
+  mudBoar('Cinghiale del Fango', 52, .68, 2.85, 13),
+  bipedMudBoar('Cinghiale del Fango Bipede', 72, .75, 3.03, 15);
 
   const LiteEnemyKind(
     this.label,
@@ -1035,7 +1044,8 @@ enum LiteEnemyKind {
       this == vegliante ||
       this == gelycryn ||
       this == nymboryth ||
-      this == pustryth;
+      this == pustryth ||
+      this == golemCarne;
 
   LiteHero? get playableBoss => switch (this) {
     luce => LiteHero.luce,
@@ -1056,8 +1066,44 @@ enum LiteEnemyKind {
       this == vesanybel ||
       this == thalvyr ||
       this == aerovyr ||
-      this == baghest;
+      this == baghest ||
+      this == fayrek;
   bool get echo => this == minionVeyrth || this == ecoSpeculare;
+
+  String? get canonicalId => switch (this) {
+    golemCarne => 'golem_carne',
+    rondineGuglie => 'eiva_rondine_guglie',
+    gambio => 'orea_gambio',
+    fayrek => 'fayrek',
+    mudBoar => 'ciclo_cinghiale_fango',
+    bipedMudBoar => 'ciclo_cinghiale_fango_variante_bipede',
+    _ => null,
+  };
+
+  List<LiteEnemyLivery> get canonicalLiveries => switch (this) {
+    golemCarne => const [LiteEnemyLivery.marmo, LiteEnemyLivery.natura],
+    rondineGuglie => const [LiteEnemyLivery.ocra, LiteEnemyLivery.perlaMagenta],
+    gambio => const [LiteEnemyLivery.indacoSalvia, LiteEnemyLivery.gelsoAmbra],
+    _ => const [],
+  };
+
+  static LiteEnemyKind readId(Object? source) =>
+      values
+          .where(
+            (kind) =>
+                kind.name == source ||
+                source != null && kind.canonicalId == source,
+          )
+          .firstOrNull ??
+      slime;
+
+  static const regularLifeScale = 1.10;
+  static const championLifeScale = 1.15;
+
+  double get spawnLifeScale {
+    if (echo) return 1;
+    return elite || boss ? championLifeScale : regularLifeScale;
+  }
 }
 
 enum LiteCompanion {
@@ -1285,7 +1331,7 @@ enum LiteCompanion {
     this.unlocksAfter,
     this.sprite,
     this.weapon,
-    this.life,
+    this._baseLife,
     this.damage,
   );
 
@@ -1293,8 +1339,10 @@ enum LiteCompanion {
   final LiteEnemyKind? unlocksAfter;
   final LiteEnemyKind sprite;
   final LiteWeapon weapon;
-  final double life;
+  final double _baseLife;
   final double damage;
+
+  double get life => _baseLife * 1.15;
 
   String get unlockKey => 'compagno-$name';
   LiteHero? get questHero => switch (this) {
@@ -1329,8 +1377,8 @@ enum LiteCompanion {
     moscaCompagna => null,
   };
   String? get discovery => switch (this) {
-    piccolaMarea => 'Spaccascheletri · abbatti tre Rasvyr durante la run',
-    orbietto => 'Occhio per i segreti · trova una sala segreta a Orea Zalira',
+    piccolaMarea => 'Spaccascheletri · abbatti tre Rasvyr durante la run. La sua chela respinge il bersaglio.',
+    orbietto => 'Occhio per i segreti · trova una sala segreta a Orea Zalira. Rotolando, colpisce i nemici vicini.',
     divoramituMini => 'Sconfiggi il miniboss Divoramitù. Ogni 10 s si interra, colpisce riemergendo e lascia un cratere che rallenta i nemici ai bordi e li danneggia al centro. Gli alleati si muovono più in fretta e al centro attaccano al doppio della velocità.',
     bunnys => 'Sconfiggi un Bunnys: ti segue e cura un alleato. Se cade, la sua ultima cura raggiunge la squadra e non può essere rianimato.',
     saldino =>
@@ -1338,7 +1386,7 @@ enum LiteCompanion {
     frammentoLapysrieth => 'Sconfiggi un Lapysrieth. Il frammento protegge il proprietario con Scudo in pericolo.',
     armadilloCompagno => 'Avvicina un Armadillo nelle Isole delle radici. Il suo carapace assorbe parte dei danni mentre sperona.',
     moscaCompagna => 'Avvicina una Mosca nelle Isole delle radici. Il suo rintocco interrompe i nemici vicini.',
-    lumin => 'Predatore speculare · un Doppelganger copia uno Slime',
+    lumin => 'Predatore speculare · un Doppelganger copia uno Slime. La sua scarica rallenta il bersaglio e fa più danni durante un attacco nemico.',
     goblinColla => 'Fanteria goblin · abbatti uno Spara-colla per arruolarlo nell’Open del Re',
     _ => null,
   };
@@ -1636,7 +1684,13 @@ class LiteStride {
 
 enum LiteEnemyLivery {
   braci('Braci', 1.22, 1.14),
-  eclissi('Eclissi', 1.35, 1.23);
+  eclissi('Eclissi', 1.35, 1.23),
+  marmo('Marmo', 1.23, 1.11),
+  natura('Natura', 1.18, 1.12),
+  ocra('Ocra', 1.16, 1.08),
+  perlaMagenta('Perla e magenta', 1.22, 1.10),
+  indacoSalvia('Indaco e salvia', 1.08, 1),
+  gelsoAmbra('Gelso e ambra', 1.12, 1);
 
   const LiteEnemyLivery(this.label, this.lifeScale, this.damageScale);
   final String label;
@@ -1705,8 +1759,9 @@ class LiteEnemy {
   double _strikePose = 0;
   double get strikePose => _strikePose;
 
-  bool? _bunnysFacingRight;
-  bool? get bunnysFacingRight => _bunnysFacingRight;
+  bool? _bodyFacingRight;
+  bool? get bodyFacingRight => _bodyFacingRight;
+  bool? get bunnysFacingRight => _bodyFacingRight;
 
   bool _banditWarden = false;
   int? _floorChestIndex;
@@ -1763,10 +1818,12 @@ class LiteEnemy {
 
   Map<String, dynamic> _json({bool includeEffects = false}) => {
     'id': id,
-    'kind': kind.name,
+    'kind': kind.canonicalId ?? kind.name,
     'position': _savePoint(position),
     'maxHp': maxHp,
-    if (_bunnysFacingRight case final side?) 'bunnysFacingRight': side,
+    if (_bodyFacingRight case final side?)
+      (kind == LiteEnemyKind.bunnys ? 'bunnysFacingRight' : 'bodyFacingRight'):
+          side,
     'hp': hp,
     'hitFlash': hitFlash,
     if (guard case final senses?) 'guard': senses.frame,
@@ -1827,7 +1884,7 @@ class LiteEnemy {
   static LiteEnemy _read(Map<String, dynamic> json) =>
       LiteEnemy(
           _int(json['id']),
-          _enum(LiteEnemyKind.values, json['kind'], LiteEnemyKind.slime),
+          LiteEnemyKind.readId(json['kind']),
           _point(json['position']),
           max(1, _num(json['maxHp'], 1)),
         )
@@ -1846,10 +1903,9 @@ class LiteEnemy {
             .firstOrNull
         ..profile = LiteEnemyProfile._read(json['attributes'])
         ..guard = LiteGuard.read(json['guard'])
-        .._bunnysFacingRight = switch (json['bunnysFacingRight']) {
-          final bool facingRight
-              when json['kind'] == LiteEnemyKind.bunnys.name =>
-            facingRight,
+        .._bodyFacingRight = switch (json['bodyFacingRight'] ??
+            json['bunnysFacingRight']) {
+          final bool facingRight => facingRight,
           _ => null,
         }
         ..hitFlash = _num(json['hitFlash'])
@@ -2244,6 +2300,9 @@ class LiteClone {
   double downRemaining = 0;
   String? _revivalEyeCorpseArena;
   Point<double>? _escortLanding;
+  _LitePetDash? _petDash;
+  double _petDashCooldown = 0;
+  bool get petDashing => hp > 0 && !corrupted && _petDash != null;
   double _burrowCooldown = 0;
   Point<double>? _burrowDestination;
   double _burrowTime = 0;
@@ -2269,6 +2328,7 @@ class LiteClone {
     if (hp == 0 && expiresAfter == null) {
       _revivalEyeCorpseArena = null;
       _escortLanding = null;
+      _petDash = null;
       _burrowDestination = null;
       _burrowTime = 0;
       if (canBeRevived) downRemaining = LiteRun.allyRescueWindow;
@@ -2300,6 +2360,8 @@ class LiteClone {
     if (corrupted) 'corrupted': true,
     if (_escortLanding case final landing? when hp > 0)
       'escortLanding': _savePoint(landing),
+    if (petDashing) 'petDash': _petDash!.frame,
+    if (_petDashCooldown > 0) 'petDashCooldown': _petDashCooldown,
     if (_burrowCooldown > 0) 'petBurrowCooldown': _burrowCooldown,
     if (burrowing) ...{
       'petBurrowDestination': _savePoint(_burrowDestination!),
@@ -2349,6 +2411,11 @@ class LiteClone {
       .._swing = _num(json['swing'])
           .clamp(0.0, species?.wildRecruitable == true ? .45 : .23)
       .._preparingPose = _num(json['preparingPose']).clamp(0.0, 1.0)
+      .._petDash = species?.discovery == null
+          ? null
+          : _LitePetDash.read(json['petDash'])
+      .._petDashCooldown = _num(json['petDashCooldown'])
+          .clamp(0, _LitePetDash.recovery)
       .._burrowCooldown = _num(json['petBurrowCooldown']).clamp(0, 10)
       .._burrowDestination = json['petBurrowDestination'] == null
           ? null
@@ -3011,6 +3078,8 @@ class LiteRun {
   bool _finalBossDefeated = false;
   LiteBeam? _activeBeam;
   int _nextId = 1;
+  final _allyTrades = <LiteAllyTrade>[];
+  int _allyTradeRevision = 0;
   double _attackCooldown = 0;
   bool _attackHeld = false;
   double _heldRecovery = .30;
@@ -3530,6 +3599,7 @@ class LiteRun {
       },
       LiteBiome.dungeon => switch (order % 3) {
         1 when floor >= 2 => LiteEnemyKind.pustryth,
+        2 when floor >= 4 => LiteEnemyKind.golemCarne,
         2 when floor > 0 => LiteEnemyKind.gablyn,
         _ => LiteEnemyKind.slime,
       },
@@ -3854,6 +3924,7 @@ class LiteRun {
   }
 
   void _clearArenaActions() {
+    _allyTrades.clear();
     _openScenes.clear();
     _idleFor.clear();
     _shadowRays.clear();
@@ -3863,6 +3934,7 @@ class LiteRun {
       clone._burrowDestination = null;
       clone._burrowTime = 0;
       clone._escortLanding = null;
+      _stopPetDash(clone);
     }
     clones.removeWhere(
       (companion) =>
@@ -4276,6 +4348,9 @@ class LiteRun {
         return LiteEnemyKind.diavolo;
     }
     if (explorationRoutes && floor == 0) {
+      if (_startingBiome == LiteBiome.campo && seed % 7 == 5) {
+        return LiteEnemyKind.fayrek;
+      }
       return switch (_startingBiome) {
         LiteBiome.postea => LiteEnemyKind.ragnoSaldatore,
         LiteBiome.deserto => LiteEnemyKind.rasvyr,
@@ -4348,6 +4423,7 @@ class LiteRun {
     final ordinal = _nextId++;
     final hueSeed = _LiteRandom(seed ^ (stage * 7919) ^ (ordinal * 461));
     final hueChance = hueSeed.nextInt(100);
+    final palettes = kind.canonicalLiveries;
     final livery =
         alternateLivery &&
             stage >= 4 &&
@@ -4356,7 +4432,9 @@ class LiteRun {
             kind != LiteEnemyKind.luce &&
             kind != LiteEnemyKind.ombra &&
             hueChance < (kind.boss ? 9 : 14)
-        ? (hueSeed.nextInt(2) == 0
+        ? (palettes.isNotEmpty
+              ? palettes[hueSeed.nextInt(palettes.length)]
+              : hueSeed.nextInt(2) == 0
               ? LiteEnemyLivery.braci
               : LiteEnemyLivery.eclissi)
         : null;
@@ -4378,6 +4456,7 @@ class LiteRun {
             kind,
             p,
             maxHp *
+                kind.spawnLifeScale *
                 profile.lifeScale *
                 (livery?.lifeScale ?? 1) *
                 (fiveFlames ? 1.34 : 1),
@@ -4930,8 +5009,9 @@ class LiteRun {
     }
     fighter._weaponReleasedAt = time;
     _withLusierVolley(fighter.position, direction, fighter, () {
+      final firstShot = projectiles.length;
       _coopMainStrike(fighter, direction);
-      _castFusedAttack(fighter.position, direction, fighter);
+      _castFusedAttack(fighter.position, direction, fighter, firstShot);
     });
   }
 
@@ -5499,9 +5579,10 @@ class LiteRun {
           }
         }
         enemy.stride._track(beforeMove, enemy.position, elapsed);
-        if (enemy.kind == LiteEnemyKind.bunnys) {
+        if (enemy.kind == LiteEnemyKind.bunnys ||
+            enemy.kind.canonicalId != null) {
           final travel = enemy.position.x - beforeMove.x;
-          if (travel.abs() > .002) enemy._bunnysFacingRight = travel > 0;
+          if (travel.abs() > .002) enemy._bodyFacingRight = travel > 0;
         }
       }
       if (dead || (soloOpenFrozen && _presentingFrame)) return;
@@ -5525,15 +5606,23 @@ class LiteRun {
       if (clone.hp > 0) {
         final beforeMove = clone.position;
         clone._swing = max(0, clone._swing - elapsed);
+        clone._petDashCooldown = max(
+          0,
+          clone._petDashCooldown - elapsed / arenaSpeed,
+        );
         if (clone.corrupted) {
+          _stopPetDash(clone);
           clone._escortLanding = null;
           clone._burrowDestination = null;
           clone._burrowTime = 0;
           _redAllyTick(clone, elapsed);
         } else if (companionConcealed(clone)) {
+          _stopPetDash(clone);
           _followWhileHidden(clone, elapsed);
         } else if (!sheltered || !inExplorationAtrium(clone.position)) {
           _cloneTick(clone, elapsed);
+        } else {
+          _stopPetDash(clone);
         }
         clone.stride._track(beforeMove, clone.position, elapsed);
         if (clone._swing <= 0 && clone.position != beforeMove) {
@@ -5857,8 +5946,9 @@ class LiteRun {
 
   void _releaseWeaponWithFusion(Point<double> from, Point<double> facing) {
     _withLusierVolley(from, facing, null, () {
+      final firstShot = projectiles.length;
       _weaponAction(from, facing, weapon, _damageFor(weapon));
-      if (!clashDashing) _castFusedAttack(from, facing);
+      if (!clashDashing) _castFusedAttack(from, facing, null, firstShot);
     });
   }
 
@@ -5869,6 +5959,7 @@ class LiteRun {
     double damage, {
     bool ownerCanHeal = true,
     int? sourceCloneId,
+    bool continuesChakramVolley = false,
   }) {
     final item = equipped.moveset;
     final firstShot = projectiles.length;
@@ -5886,6 +5977,7 @@ class LiteRun {
         rangeScale,
         ownerCanHeal,
         sourceCloneId,
+        continuesChakramVolley: continuesChakramVolley,
       );
       for (var i = firstShot; i < projectiles.length; i++) {
         projectiles[i].lusierVolley = _activeLusierAttack;
@@ -7788,6 +7880,7 @@ class LiteRun {
       return;
     }
     if (enemy.fiveFlames) _tickFiveFlames(enemy, elapsed);
+    if (_tickMiddleRealmEnemy(enemy, elapsed)) return;
     if (_tickChamber(enemy, elapsed) && enemy.kind != LiteEnemyKind.veyrth) {
       return;
     }
@@ -9012,12 +9105,26 @@ class LiteRun {
       _tickForgedWeapon(clone, elapsed);
       return;
     }
+    final owner = _coopFighterById(clone.ownerId);
+    if (clone.ownerId != 0 && owner?.connected != true) {
+      _stopPetDash(clone);
+      return;
+    }
+    if (_advancePetDash(clone, elapsed)) return;
+    final ownerPosition = owner?.position ?? position;
     if (clone.companion == LiteCompanion.bunnys) {
+      final toOwner = ownerPosition + const Point(-.9, 1.4) - clone.position;
+      if (clone._preparingPose == 0 && toOwner.magnitude > 3.8) {
+        final threat = _companionTarget(clone, ownerPosition);
+        if (threat != null &&
+            _tryPetDash(clone, threat, _unit(toOwner), toOwner.magnitude - 1)) {
+          return;
+        }
+      }
       _tickPetBunnys(clone, elapsed);
       return;
     }
     clone._preparingPose = 0;
-    final owner = _coopFighterById(clone.ownerId);
     final rooms = clone.recruitedFloor == null
         ? ((owner?.level ?? level) - 1).clamp(0, 12)
         : (stage - clone.recruitedFloor! + actRoom + thirdRoom).clamp(0, 12);
@@ -9040,9 +9147,7 @@ class LiteRun {
       0,
       clone._burrowCooldown - elapsed / arenaSpeed,
     );
-    if (owner != null && !owner.connected) return;
     _frontierPetWard(clone, owner);
-    final ownerPosition = owner?.position ?? position;
     final enemy = _companionTarget(clone, ownerPosition);
     if (clone.companion == LiteCompanion.divoramituMini &&
         _tickPetDivoramitu(clone, enemy, ownerPosition, training, elapsed)) {
@@ -9060,7 +9165,12 @@ class LiteRun {
             _distanceSquared(clone.position, ownerPosition) > 150)) {
       final angle = (clone.id % 8) * pi / 4;
       final goal = ownerPosition + Point(cos(angle), sin(angle)) * 1.48;
-      if (_distanceSquared(clone.position, goal) > .40) {
+      final delta = goal - clone.position;
+      if (enemy != null &&
+          _tryPetDash(clone, enemy, _unit(delta), delta.magnitude - 1.0)) {
+        return;
+      }
+      if (delta.magnitude > sqrt(.40)) {
         clone.position = _chooseLane(
           clone.position,
           _unit(goal - clone.position),
@@ -9084,6 +9194,7 @@ class LiteRun {
     final ranged =
         clone.weapon.range > 5 && clone.weapon != LiteWeapon.boomerang;
     if (ranged && _distanceSquared(clone.position, enemy.position) < 9) {
+      if (_tryPetDash(clone, enemy, direction * -1, 2.2, evasive: true)) return;
       final retreat = _move(
         clone.position,
         direction * (-movementTime * 3.6 * paceScale),
@@ -9105,6 +9216,15 @@ class LiteRun {
       return;
     }
     if (!close) {
+      final gap = clone.position.distanceTo(enemy.position);
+      if (_tryPetDash(
+        clone,
+        enemy,
+        direction,
+        gap - clone.weapon.range * .65,
+      )) {
+        return;
+      }
       clone.position = _chooseLane(
         clone.position,
         direction,
@@ -9136,7 +9256,8 @@ class LiteRun {
       return;
     }
     if (_wildPetStrike(clone, enemy, direction, training) ||
-        _frontierPetStrike(clone, direction, training)) {
+        _frontierPetStrike(clone, direction, training) ||
+        _petSignatureStrike(clone, enemy, direction, training)) {
       return;
     }
     final cannon = clone.companion == LiteCompanion.granScostumato;
@@ -10040,7 +10161,9 @@ class LiteRun {
     }
     if (mortal?.vampirePact == LiteVampirePact.ferocia) amount *= 1.60;
     final mirror = enemy.mirror;
-    final defense = enemy.kind.elite
+    final defense = enemy.fordGuarding
+        ? 3
+        : enemy.kind.elite || enemy.fayrekGuarding
         ? 2
         : mirror?.weapon.moveset == LiteWeapon.spadaScudo
         ? 1
@@ -10233,7 +10356,10 @@ class LiteRun {
       );
     }
     if (LiteAnimal.forCreature(enemy.kind) != null ||
-        enemy.kind.armoredArmadillo && fauna.contains(enemy)) {
+        (enemy.kind.armoredArmadillo ||
+                enemy.kind == LiteEnemyKind.gambio ||
+                enemy.kind.fordBoar) &&
+            fauna.contains(enemy)) {
       if (lifeLost > 0 && (ownerCanHeal || attacker != null)) {
         _noteFaunaHit(enemy, attacker?.position ?? position);
       }
@@ -11270,6 +11396,9 @@ class LiteRun {
     'restUsed': restUsed,
     'eliteReleased': _eliteReleased,
     'nextId': _nextId,
+    if (_allyTradeRevision > 0) 'allyTradeRevision': _allyTradeRevision,
+    if (includeEffects && _allyTrades.isNotEmpty)
+      'allyTrades': _allyTrades.map((trade) => trade._frame).toList(),
     'attackCooldown': _attackCooldown,
     'windup': _windup,
     if (includeEffects && weaponReleaseAge(time) != null)
@@ -11483,6 +11612,8 @@ class LiteRun {
       (animal) =>
           animal.kind != LiteEnemyKind.lupoLunare &&
           animal.kind != LiteEnemyKind.orbryx &&
+          animal.kind != LiteEnemyKind.gambio &&
+          !animal.kind.fordBoar &&
           !animal.kind.armoredArmadillo &&
           LiteAnimal.forCreature(animal.kind) == null,
     );
@@ -11644,6 +11775,13 @@ class LiteRun {
       );
     }
     run._nextId = _int(json['nextId']);
+    run._allyTradeRevision = max(0, _int(json['allyTradeRevision']));
+    for (final frame in _list(json['allyTrades']).take(maxCoopPlayers)) {
+      if (LiteAllyTrade._read(frame) case final trade?) {
+        run._allyTrades.add(trade);
+        run._nextId = max(run._nextId, trade.id + 1);
+      }
+    }
     run._attackCooldown = _num(json['attackCooldown']);
     run._windup = _num(json['windup']);
     run._weaponReleasedAt = _readArenaPoseTime(json['weaponReleasedAt']);

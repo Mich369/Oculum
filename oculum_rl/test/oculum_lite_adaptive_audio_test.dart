@@ -1,4 +1,8 @@
+import 'dart:io';
 import 'dart:math';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_audio.dart';
@@ -34,6 +38,80 @@ void _tick(LiteRun run, double seconds) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('an interrupted dungeon combat track starts on a retry', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const global = 'xyz.luan/audioplayers.global';
+    const player = 'xyz.luan/audioplayers';
+    const track = 'oculum/lite/audio/scontro-dungeon.wav';
+    const codec = StandardMethodCodec();
+    final channels = <MethodChannel>[];
+    void mock(String name, Future<Object?> Function(MethodCall) handler) {
+      final channel = MethodChannel(name);
+      messenger.setMockMethodCallHandler(channel, handler);
+      channels.add(channel);
+    }
+
+    final cached = AudioCache.instance.loadedFiles;
+    final original = cached[track];
+    cached[track] = File('assets/$track').absolute.uri;
+    var resumes = 0;
+    var playing = false;
+    mock(global, (_) async => null);
+    mock('$global/events', (_) async => null);
+    mock(player, (call) async {
+      final arguments = call.arguments as Map;
+      final events = '$player/events/${arguments['playerId']}';
+      if (call.method == 'create') mock(events, (_) async => null);
+      if (call.method == 'setSourceUrl') {
+        await messenger.handlePlatformMessage(
+          events,
+          codec.encodeSuccessEnvelope({
+            'event': 'audio.onPrepared',
+            'value': true,
+          }),
+          (_) {},
+        );
+      }
+      if (call.method == 'resume') {
+        resumes++;
+        if (resumes == 1)
+          throw PlatformException(code: 'temporary-output-busy');
+        playing = true;
+      }
+      return null;
+    });
+    final audio = OculumLiteAudio();
+    addTearDown(() async {
+      audio.dispose();
+      await Future<void>.delayed(Duration.zero);
+      for (final channel in channels) {
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+      if (original == null) {
+        cached.remove(track);
+      } else {
+        cached[track] = original;
+      }
+    });
+
+    final run = _run(LiteBiome.dungeon)
+      ..enemies.add(
+        LiteEnemy(12, LiteEnemyKind.slime, _enemyAt, 120)
+          ..attackTarget = _heroAt,
+      );
+    expect(LiteAdaptiveSoundtrack().cue(run).track, 'scontro-dungeon');
+    audio.update(run, playing: true);
+    for (var tick = 0; tick < 20 && !playing; tick++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      audio.update(run, playing: true);
+    }
+    expect(resumes, 2);
+    expect(playing, isTrue);
+  });
+
   test('co-op applies attenuation after personal volume and mute', () {
     final solo = OculumLiteAudio()
       ..musicVolume = .8

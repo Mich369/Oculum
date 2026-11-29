@@ -33,8 +33,17 @@ extension LiteThirdStrike on LiteEnemy {
     final mark = attackTarget;
     if (mark == null) return const [];
     return switch (kind) {
+      LiteEnemyKind.fayrek ||
+      LiteEnemyKind.mudBoar ||
+      LiteEnemyKind.bipedMudBoar => middleRealmImpacts(),
       LiteEnemyKind.vegliante => [
         (center: mark, radius: 1.48, damageScale: 1.0),
+      ],
+      LiteEnemyKind.golemCarne => [
+        (center: mark, radius: 1.60, damageScale: 1.0),
+      ],
+      LiteEnemyKind.rondineGuglie => [
+        (center: landed ? position : mark, radius: 1.12, damageScale: 1.0),
       ],
       LiteEnemyKind.vesanybel => [
         (center: mark, radius: 2.15, damageScale: 1.0),
@@ -88,7 +97,7 @@ extension LiteThirdAct on LiteRun {
     ]),
     LiteThirdRoom(LiteThirdRegion.sommerso, 'Cappella allagata', [
       LiteEnemyKind.sacrycrab,
-      LiteEnemyKind.rasvyr,
+      LiteEnemyKind.rondineGuglie,
       LiteEnemyKind.sacrycrab,
     ], well: true),
     LiteThirdRoom(LiteThirdRegion.sommerso, 'Scalinata di brina', [
@@ -104,7 +113,7 @@ extension LiteThirdAct on LiteRun {
     ], well: true),
     LiteThirdRoom(LiteThirdRegion.sommerso, 'Abside delle maree', [
       LiteEnemyKind.thalvyr,
-      LiteEnemyKind.sacrycrab,
+      LiteEnemyKind.rondineGuglie,
     ]),
     LiteThirdRoom(LiteThirdRegion.nuvole, 'Passerelle sospese', [
       LiteEnemyKind.lapysrieth,
@@ -206,7 +215,9 @@ extension LiteThirdAct on LiteRun {
       fighter.position = _coopSpawn(i);
       fighter.stride._reset();
       fighter.restUsed = false;
-      if (fighter.hp <= 0 && !isSpectating(fighter) && !_revivalTokenPending(fighter)) {
+      if (fighter.hp <= 0 &&
+          !isSpectating(fighter) &&
+          !_revivalTokenPending(fighter)) {
         fighter.hp = fighter.maxHp * .30;
         _downedCoopDeadlines.remove(fighter.id);
       }
@@ -334,12 +345,19 @@ extension LiteThirdAct on LiteRun {
       LiteEnemyKind.gelycryn => (4.4, .59, 1.75),
       LiteEnemyKind.thalvyr => (6.6, .8, 2.10),
       LiteEnemyKind.nymboryth => (7.2, .63, 1.75),
+      LiteEnemyKind.golemCarne => (3.55, .92, 2.35),
+      LiteEnemyKind.rondineGuglie => (5.1, .69, 1.85),
       LiteEnemyKind.aerovyr => (9.1, .84, 1.95),
       _ => null,
     };
     if (profile == null) return false;
+    final golem = kind == LiteEnemyKind.golemCarne;
+    final rondine = kind == LiteEnemyKind.rondineGuglie;
     final leaps =
-        kind == LiteEnemyKind.gelycryn || kind == LiteEnemyKind.thalvyr;
+        kind == LiteEnemyKind.gelycryn ||
+        kind == LiteEnemyKind.thalvyr ||
+        rondine;
+    if (golem && enemy.strikePose > 0) return true;
     if (enemy.windup > 0 && enemy.attackTarget == null) enemy.windup = 0;
     if (enemy.windup > 0) {
       final center = enemy.attackTarget!;
@@ -363,7 +381,11 @@ extension LiteThirdAct on LiteRun {
         }
       }
       if (enemy.windup > 0) return true;
-      enemy._strikePose = .24;
+      enemy._strikePose = golem
+          ? .46
+          : rondine
+          ? .32
+          : .24;
       final damage =
           enemy.attackDamage *
           difficulty.enemyStrength *
@@ -373,6 +395,23 @@ extension LiteThirdAct on LiteRun {
       enemy.cooldown = profile.$3 * (enraged ? .74 : 1);
       for (final hit in enemy.thirdGroundImpacts(landed: true)) {
         _astralImpact(hit.center, hit.radius, damage * hit.damageScale);
+        if (golem || rondine) {
+          final cue = switch (enemy.livery) {
+            LiteEnemyLivery.marmo => LiteBestiaryCue.golemMarble,
+            LiteEnemyLivery.natura => LiteBestiaryCue.golemRoots,
+            LiteEnemyLivery.ocra => LiteBestiaryCue.ochreWake,
+            LiteEnemyLivery.perlaMagenta => LiteBestiaryCue.pearlWake,
+            _ =>
+              golem ? LiteBestiaryCue.golemImpact : LiteBestiaryCue.waterWake,
+          };
+          _bestiaryCue(
+            cue,
+            hit.center,
+            direction.magnitude > .01 ? direction : const Point(1, 0),
+            hit.radius,
+            -enemy.id,
+          );
+        }
       }
       if (kind == LiteEnemyKind.thalvyr) {
         for (final spread in const [-.55, 0.0, .55]) {
@@ -393,6 +432,8 @@ extension LiteThirdAct on LiteRun {
         !_lineBlocked(enemy.position, target)) {
       enemy.attackTarget = leaps
           ? _thirdLeapLanding(enemy, toward, distance)
+          : golem
+          ? enemy.position + toward * min(distance, 2.22)
           : target;
       enemy.windup = profile.$2;
       return true;
@@ -580,9 +621,8 @@ extension LiteThirdAct on LiteRun {
     return stage >= 2 && stage < lastStage && (stage - 2) % 3 == 0;
   }
 
-  Point<double> get powerWellPosition => _hasRoutedFloor
-      ? const Point(17.1, 29.9)
-      : const Point(5.7, 10.5);
+  Point<double> get powerWellPosition =>
+      _hasRoutedFloor ? const Point(17.1, 29.9) : const Point(5.7, 10.5);
   bool get powerWellClaimed => _claimedWell == inputArena;
   bool get canClaimPowerWell => hasPowerWell && stageClear && !powerWellClaimed;
   bool powerWellAt(Point<double> at) =>

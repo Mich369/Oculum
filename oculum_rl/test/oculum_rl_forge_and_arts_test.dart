@@ -268,6 +268,74 @@ void main() {
     },
   );
 
+  test('the two distinct chakram weapons both throw after resuming', () {
+    final run = restHub(stage: 11);
+    expect(run.enterRestHub(), isTrue);
+    run.ownedWeapons.addAll([LiteWeapon.chakram, LiteWeapon.segugio5]);
+    expect(run.fuseWeapons(LiteWeapon.chakram, LiteWeapon.segugio5), isTrue);
+    final copy = LiteRun.fromJson(run.toJson())
+      ..restHub = false
+      ..position = const Point(14, 11)
+      ..obstacles.clear();
+    expect(copy.fusedWeapon(), LiteWeapon.segugio5);
+    expect(copy.attack(const Point(20, 11)), isTrue);
+    final rings = copy.projectiles
+        .where((shot) => shot.kind == LiteProjectileKind.chakram)
+        .toList();
+    expect(rings, hasLength(4));
+    expect(rings.where((shot) => shot.chakramOrbit), hasLength(4));
+    expect(rings[2].damage, greaterThan(rings[0].damage));
+    wait(copy, .4);
+    expect(copy.attack(const Point(20, 11)), isFalse);
+    expect(
+      copy.projectiles.where((shot) => shot.kind == LiteProjectileKind.chakram),
+      hasLength(4),
+    );
+  });
+
+  test('the guest keeps both chakram volleys in a co-op snapshot', () {
+    final run = restHub(stage: 11, players: 2);
+    expect(run.enterRestHub(), isTrue);
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    final guest = run.coopFighter('guest')!..obser = 500;
+    guest.ownedWeapons.addAll([LiteWeapon.segugio5, LiteWeapon.chakram]);
+    expect(
+      run.fuseWeapons(LiteWeapon.segugio5, LiteWeapon.chakram, guest),
+      isTrue,
+    );
+    final copy = LiteRun.fromJson(run.toJson(includeEffects: true))
+      ..restHub = false
+      ..obstacles.clear();
+    final restored = copy.coopFighter('guest')!..cooldown = 0;
+    const at = Point<double>(16, 11);
+    restored.position = at;
+    expect(
+      copy.setCoopControls(
+        'guest',
+        const Point(0, 0),
+        at + const Point(3, 0),
+        attack: true,
+      ),
+      isTrue,
+    );
+    copy.step(.016);
+    final snapshot = LiteRun.fromJson(copy.toJson(includeEffects: true));
+    final rings = snapshot.projectiles
+        .where((shot) => shot.kind == LiteProjectileKind.chakram)
+        .toList();
+    expect(rings, hasLength(4));
+    expect(
+      rings.every(
+        (shot) => shot.sourceCloneId == restored.id && shot.chakramOrbit,
+      ),
+      isTrue,
+    );
+    expect(rings[0].damage, greaterThan(rings[2].damage));
+  });
+
   test('a guest can buy, combine and save signature equipment', () {
     final run = restHub(stage: 0, players: 2);
     expect(

@@ -85,6 +85,9 @@ class OculumLiteAudio {
   static const defaultMusicVolume = .35;
   static const defaultEffectsVolume = .50;
   AudioPlayer? _music;
+  Timer? _musicRetry;
+  int _musicRequest = 0;
+  int _musicRetries = 0;
   AudioPlayer? _merchantVoice;
   AudioPlayer? _alertVoice;
   AudioPlayer? _shadowRay;
@@ -152,7 +155,9 @@ class OculumLiteAudio {
     final wanted = muted || musicVolume == 0 ? null : cue?.track;
     if (wanted == _wantedTrack) return;
     _wantedTrack = wanted;
-    _transition = _transition.then((_) => _applyTrack(wanted));
+    _musicRetry?.cancel();
+    _musicRetries = 0;
+    _queueTrack(wanted, ++_musicRequest);
   }
 
   void _useAudioArena((int, String)? arena) {
@@ -168,25 +173,51 @@ class OculumLiteAudio {
     }
   }
 
-  Future<void> _applyTrack(String? track) => _try(() async {
-    if (_closed || track != _wantedTrack) return;
-    if (track == null) {
-      await _music?.pause();
-      return;
-    }
-    final player = _music ??= AudioPlayer();
-    await player.setVolume(musicOutput);
-    if (track != _wantedTrack || _closed) return;
-    if (_loadedTrack == track) {
-      await player.resume();
-    } else {
-      await player.stop();
-      await player.setReleaseMode(ReleaseMode.loop);
-      if (track != _wantedTrack || _closed) return;
-      await player.play(AssetSource('$_prefix$track.wav'), volume: musicOutput);
-      _loadedTrack = track;
-    }
-  });
+  void _queueTrack(String? track, int request) {
+    _transition = _transition.then((_) => _applyTrack(track, request));
+  }
+
+  bool _currentTrackRequest(int request) =>
+      !_closed && request == _musicRequest;
+
+  Future<void> _applyTrack(String? track, int request) => _try(
+    () async {
+      if (!_currentTrackRequest(request)) return;
+      if (track == null) {
+        await _music?.pause();
+        return;
+      }
+      final player = _music ??= AudioPlayer();
+      await player.setVolume(musicOutput);
+      if (!_currentTrackRequest(request)) return;
+      if (_loadedTrack == track) {
+        await player.resume();
+      } else {
+        _loadedTrack = null;
+        await player.stop();
+        await player.setReleaseMode(ReleaseMode.loop);
+        if (!_currentTrackRequest(request)) return;
+        await player.play(
+          AssetSource('$_prefix$track.wav'),
+          volume: musicOutput,
+        );
+        _loadedTrack = track;
+      }
+    },
+    onFailure: () {
+      _loadedTrack = null;
+      if (track == null ||
+          !_currentTrackRequest(request) ||
+          musicOutput == 0 ||
+          _musicRetries >= 3) {
+        return;
+      }
+      // A temporary output or decoding error must not leave this cue silent.
+      final backoff = Duration(milliseconds: 250 << _musicRetries);
+      _musicRetries++;
+      _musicRetry = Timer(backoff, () => _queueTrack(track, request));
+    },
+  );
 
   void applyVolumes() {
     final player = _music;
@@ -457,6 +488,7 @@ class OculumLiteAudio {
 
   void dispose() {
     _closed = true;
+    _musicRetry?.cancel();
     unawaited(
       _alertTransition.then((_) => _try(() async => _alertVoice?.dispose())),
     );
@@ -486,15 +518,19 @@ class OculumLiteAudio {
     );
   }
 
-  static Future<void> _try(Future<void> Function() operation) async {
+  static Future<void> _try(
+    Future<void> Function() operation, {
+    void Function()? onFailure,
+  }) async {
     try {
       await operation();
     } on MissingPluginException {
       // The combat loop remains usable on hosts without an audio output.
     } on Exception {
-      // A missing, suspended or busy output must never stop the run.
+      onFailure?.call();
     } on StateError {
       // The page can close while a platform player is still preparing.
+      onFailure?.call();
     }
   }
 }

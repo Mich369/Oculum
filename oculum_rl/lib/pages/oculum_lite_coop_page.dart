@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../game/oculum_lite_alert_dialogue.dart';
 import '../game/oculum_lite_audio.dart';
 import '../game/oculum_lite_coop.dart';
+import '../widgets/oculum_lite_trade.dart';
 import '../game/oculum_lite_run.dart';
 import '../widgets/oculum_lite_alert_subtitle.dart';
 import '../widgets/oculum_lite_arena.dart';
@@ -800,6 +801,35 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     appBar: AppBar(
       title: const Text('Oculum RL · Cooperativa'),
       actions: [
+        AnimatedBuilder(
+          animation: _session,
+          builder: (context, _) {
+            final mine = _session.host ? 0 : _session.localFighter?.id;
+            final incoming =
+                _session.run?.allyTrades
+                    .where((offer) => offer.receiver == mine)
+                    .length ??
+                0;
+            return IconButton(
+              tooltip: 'Scambio tra alleati',
+              icon: Badge(
+                isLabelVisible: incoming > 0,
+                label: Text('$incoming'),
+                child: const Icon(Icons.swap_horiz),
+              ),
+              onPressed: !_session.canAct
+                  ? null
+                  : () {
+                      _clear();
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            OculumLiteTradeDialog(session: _session),
+                      );
+                    },
+            );
+          },
+        ),
         IconButton(
           tooltip: 'Impostazioni · Esc',
           icon: const Icon(Icons.settings_outlined),

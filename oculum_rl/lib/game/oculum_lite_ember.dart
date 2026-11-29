@@ -9,6 +9,21 @@ extension LiteEmberSentinel on LiteRun {
   Point<double> emberPosition([LiteCoopFighter? fighter]) =>
       (fighter?.position ?? position) - (fighter?.aim ?? aim) * 1.2;
 
+  static const flameCount = 4;
+
+  Iterable<Point<double>> emberOrbit([LiteCoopFighter? fighter]) sync* {
+    if (!hasEmberSentinel(fighter)) return;
+    for (var index = 0; index < flameCount; index++) {
+      yield _emberOrb(index, fighter);
+    }
+  }
+
+  Point<double> _emberOrb(int index, LiteCoopFighter? fighter) {
+    final at = fighter?.position ?? position;
+    final angle = time * 1.7 + index * pi / 2 + (fighter?.id ?? 0) * .8;
+    return at + Point(cos(angle) * 1.36, sin(angle) * 1.10);
+  }
+
   void _tickEmber(double elapsed, [LiteCoopFighter? fighter]) {
     if (!hasEmberSentinel(fighter) ||
         restHub ||
@@ -22,20 +37,33 @@ extension LiteEmberSentinel on LiteRun {
             (_assassinVeiled || _waitingForOwnerAlert(fighter))) {
       return;
     }
-    final at = emberPosition(fighter);
-    final target = _nearestEnemy(at);
-    if (target == null ||
-        at.distanceTo(target.position) > 9 ||
-        _lineBlocked(at, target.position))
+    final characterLevel = fighter?.level ?? level;
+    final grade = LiteRun.openGradeFor(characterLevel);
+    for (var offset = 0; offset < flameCount; offset++) {
+      final slot = (kit.emberVolley + offset) % flameCount;
+      final at = _emberOrb(slot, fighter);
+      if (_blocked(at, .08)) continue;
+      var range = 9.0;
+      LiteEnemy? target;
+      for (final enemy in enemies) {
+        if (!enemyEngagedForMusic(enemy) || _enemyIntangible(enemy)) continue;
+        final distance = at.distanceTo(enemy.position);
+        if (distance >= range || _lineBlocked(at, enemy.position)) continue;
+        range = distance;
+        target = enemy;
+      }
+      if (target == null) continue;
+      _launchFireball(
+        at,
+        LiteRun._unit(target.position - at),
+        7 + characterLevel * 1.65,
+        0,
+        fighter?.id,
+      );
+      kit.emberVolley = (slot + 1) % flameCount;
+      kit.emberCooldown = .64 - (grade - 1) * .05;
       return;
-    _launchFireball(
-      at,
-      LiteRun._unit(target.position - at),
-      8 + (fighter?.level ?? level) * 2.0,
-      0,
-      fighter?.id,
-    );
-    kit.emberCooldown = 1.45;
+    }
   }
 
   bool _emberRebirth([LiteCoopFighter? fighter]) {
@@ -73,7 +101,7 @@ extension LiteEmberSentinel on LiteRun {
       fighter?.id ?? 0,
       push: 2.7,
     );
-    message = 'Fiammela di Pyrel · Rinascita di brace · 35% Vita.';
+    message = 'Fiamme di Pyrel · Rinascita di brace · 35% Vita.';
     return true;
   }
 }

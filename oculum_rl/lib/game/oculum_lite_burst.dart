@@ -76,8 +76,8 @@ extension _BurstPresentation on LiteRun {
   }
 
   void _restoreBurstTraces(Object? frames) {
-    // Six fighters and the other participant in a melee clash can all be visible.
-    for (final raw in _list(frames).take(7)) {
+    // Six fighters, one clash opponent and six companion dashes can be visible.
+    for (final raw in _list(frames).take(13)) {
       if (raw is! List || raw.length < 8) continue;
       final kind = _int(raw[1], -1);
       final start = _num(raw[2], -1);

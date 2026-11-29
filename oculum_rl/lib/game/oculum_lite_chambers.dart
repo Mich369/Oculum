@@ -180,6 +180,13 @@ extension LiteChambers on LiteRun {
   }
 
   void _seatChampion(LiteEnemy enemy, {bool boost = true, int? originalSeat}) {
+    final kind = enemy.kind;
+    if (enemy.chamberSeat == null && !kind.boss && !kind.elite && !kind.echo) {
+      const promotion =
+          LiteEnemyKind.championLifeScale / LiteEnemyKind.regularLifeScale;
+      enemy._maxHp *= promotion;
+      enemy.hp *= promotion;
+    }
     final room =
         originalSeat ??
         (inThirdAct

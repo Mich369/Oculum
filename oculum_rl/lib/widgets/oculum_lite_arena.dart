@@ -267,7 +267,32 @@ class OculumLiteArena extends StatefulWidget {
   static const costruttoMinoreMotion = AssetImage(
     'assets/oculum/lite/costrutto-minore-andature-ink.webp',
   );
+  static const canonicalVariantBodies = <LiteEnemyKind, AssetImage>{
+    LiteEnemyKind.golemCarne: AssetImage(
+      'assets/oculum/lite/golem-carne-varianti-ink.webp',
+    ),
+    LiteEnemyKind.rondineGuglie: AssetImage(
+      'assets/oculum/lite/rondine-guglie-varianti-ink.webp',
+    ),
+    LiteEnemyKind.gambio: AssetImage(
+      'assets/oculum/lite/gambio-varianti-ink.webp',
+    ),
+  };
   static const bestiaryBodies = <LiteEnemyKind, AssetImage>{
+    LiteEnemyKind.fayrek: AssetImage('assets/oculum/lite/fayrek-ink.webp'),
+    LiteEnemyKind.mudBoar: AssetImage(
+      'assets/oculum/lite/cinghiale-fango-ink.webp',
+    ),
+    LiteEnemyKind.bipedMudBoar: AssetImage(
+      'assets/oculum/lite/cinghiale-fango-bipede-ink.webp',
+    ),
+    LiteEnemyKind.golemCarne: AssetImage(
+      'assets/oculum/lite/golem-carne-ink.webp',
+    ),
+    LiteEnemyKind.rondineGuglie: AssetImage(
+      'assets/oculum/lite/rondine-guglie-ink.webp',
+    ),
+    LiteEnemyKind.gambio: AssetImage('assets/oculum/lite/gambio-ink.webp'),
     LiteEnemyKind.pustryth: AssetImage(
       'assets/oculum/lite/pustryth-andature-ink.webp',
     ),
@@ -610,6 +635,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena> {
         OculumLiteArena.erratoMotion,
         OculumLiteArena.assassinTacticalMotion,
         ...OculumLiteArena.bestiaryBodies.values,
+        ...OculumLiteArena.canonicalVariantBodies.values,
         OculumLiteArena.costruttoMinoreMotion,
         OculumLiteArena.forgeMotion,
         OculumLiteArena.smithCombat,
@@ -1239,13 +1265,6 @@ class _OculumLiteHeroPreviewState extends State<OculumLiteHeroPreview> {
     ),
   );
 }
-
-OculumLiteAppearance oculumLiteDefaultAppearance(LiteHero hero) =>
-    switch (hero) {
-      LiteHero.evasore => OculumLiteAppearance.evasore,
-      LiteHero.scostubandito => OculumLiteAppearance.scostubandito,
-      _ => const OculumLiteAppearance(),
-    };
 
 const _ink = Color(0xff100d17);
 const _sand = Color(0xffe6b976);
@@ -1958,6 +1977,15 @@ void _thirdAttackWarning(Canvas canvas, LiteEnemy enemy) {
     LiteEnemyKind.vegliante ||
     LiteEnemyKind.vesanybel => const Color(0xffeeb77d),
     LiteEnemyKind.gelycryn || LiteEnemyKind.thalvyr => const Color(0xffa2e0dc),
+    LiteEnemyKind.golemCarne => switch (enemy.livery) {
+      LiteEnemyLivery.marmo => const Color(0xffd5c7bc),
+      LiteEnemyLivery.natura => const Color(0xffbed282),
+      _ => const Color(0xffe8a58a),
+    },
+    LiteEnemyKind.rondineGuglie => _wakePigment(enemy.livery),
+    LiteEnemyKind.fayrek => const Color(0xffe19b69),
+    LiteEnemyKind.mudBoar ||
+    LiteEnemyKind.bipedMudBoar => const Color(0xffd4a776),
     _ => const Color(0xff9ed3ff),
   };
   final phase = (1 - enemy.windup).clamp(0.0, 1.0);
@@ -2872,12 +2900,13 @@ class _ArenaPaint extends CustomPainter {
       _paintBurstTrace(canvas, trace, time, visible);
     }
 
-    if (run.hasEmberSentinel()) {
-      _paintEmberSentinel(canvas, _offset(run.emberPosition()), time);
+    for (final origin in run.emberOrbit()) {
+      _paintEmberSentinel(canvas, _offset(origin), time);
     }
     for (final fighter in run.coopFighters) {
-      if (fighter.connected && run.hasEmberSentinel(fighter)) {
-        _paintEmberSentinel(canvas, _offset(run.emberPosition(fighter)), time);
+      if (!fighter.connected) continue;
+      for (final origin in run.emberOrbit(fighter)) {
+        _paintEmberSentinel(canvas, _offset(origin), time);
       }
     }
     final player = _offset(run.position);
@@ -2951,6 +2980,8 @@ class _ArenaPaint extends CustomPainter {
           (animal) =>
               animal.kind == LiteEnemyKind.lupoLunare ||
               animal.kind == LiteEnemyKind.orbryx ||
+              animal.kind == LiteEnemyKind.gambio ||
+              animal.kind.fordBoar ||
               animal.kind.armoredArmadillo,
         )
         .toSet();
@@ -3011,6 +3042,16 @@ class _ArenaPaint extends CustomPainter {
         _paintStormWarning(canvas, storm);
       } else if (thirdWarning) {
         _thirdAttackWarning(canvas, enemy);
+      } else if (enemy.fayrekGuarding || enemy.fordGuarding) {
+        _oval(
+          canvas,
+          at,
+          2.48,
+          1.52,
+          const Color(0x386b3928),
+          stroke: const Color(0xffe5ba83),
+          strokeWidth: .055,
+        );
       } else if (enemy.kind == LiteEnemyKind.pustryth && enemy.attacking) {
         _paintPustrythWindup(canvas, run, enemy);
       } else if (archon && enemy.attacking) {
@@ -3068,16 +3109,19 @@ class _ArenaPaint extends CustomPainter {
         at.dy,
         () {
           final guard = enemy.guard;
-          final bunnysFacing =
-              enemy.kind == LiteEnemyKind.bunnys &&
-                  !enemy.attacking &&
-                  enemy.strikePose <= 0
-              ? enemy.bunnysFacingRight
+          final bodyFacing =
+              (enemy.kind == LiteEnemyKind.bunnys ||
+                      enemy.kind.canonicalId != null) &&
+                  ((!enemy.attacking && enemy.strikePose <= 0) ||
+                      (enemy.kind == LiteEnemyKind.rondineGuglie &&
+                          target != null &&
+                          (target.x - at.dx).abs() < .04))
+              ? enemy.bodyFacingRight
               : null;
           final facingTarget = flight != null
               ? at.dx + flight.position.x - flight.end!.x
-              : bunnysFacing != null
-              ? at.dx + (bunnysFacing ? 1 : -1)
+              : bodyFacing != null
+              ? at.dx + (bodyFacing ? 1 : -1)
               : guard != null && target == null
               ? at.dx + guard.facing.x
               : target == null
@@ -3185,6 +3229,28 @@ class _ArenaPaint extends CustomPainter {
                 }
                 return;
               }
+              if (enemy.kind.canonicalLiveries.isNotEmpty) {
+                if (_heroSprites.bestiary[enemy.kind] case final atlas?) {
+                  _paintCanonicalCreature(
+                    canvas,
+                    atlas,
+                    enemy.kind,
+                    enemy.stride,
+                    time + enemy.id * .31,
+                    animationLead,
+                    livery: enemy.livery,
+                    variants:
+                        dropImages[OculumLiteArena.canonicalVariantBodies[enemy
+                                .kind]]
+                            ?.image,
+                    fallen: enemy.hp <= 0,
+                    windup: enemy.windup,
+                    release: enemy.strikePose,
+                    fleeing: enemy.shockSource != null,
+                  );
+                }
+                return;
+              }
               if (enemy.kind != LiteEnemyKind.miruscyrus &&
                   OculumLiteArena.bestiaryBodies.containsKey(enemy.kind)) {
                 if (_heroSprites.bestiary[enemy.kind] case final atlas?) {
@@ -3198,6 +3264,9 @@ class _ArenaPaint extends CustomPainter {
                     fallen: enemy.hp <= 0,
                     dashing:
                         _enemyIsDashing(enemy) ||
+                        ((enemy.kind.fordBoar ||
+                                enemy.kind == LiteEnemyKind.fayrek) &&
+                            enemy.attacking) ||
                         enemy.kind.armoredArmadillo &&
                             enemy.attacking &&
                             enemy.windup < .19,
@@ -3768,7 +3837,7 @@ class _ArenaPaint extends CustomPainter {
             pigment: switch (enemy.livery) {
               LiteEnemyLivery.braci => _emberLivery,
               LiteEnemyLivery.eclissi => _eclipseLivery,
-              null => null,
+              _ => null,
             },
           );
           if (enemy.hp > 0) {
@@ -7561,6 +7630,23 @@ void _hero(
     );
     return;
   }
+  if (bodyKind != null && bodyKind.canonicalLiveries.isNotEmpty) {
+    if (sprites.bestiary[bodyKind] case final atlas?) {
+      _paintCanonicalCreature(
+        canvas,
+        atlas,
+        bodyKind,
+        stride,
+        time,
+        animationLead,
+        fallen: fallen,
+        windup: preparingAttack ? .5 : 0,
+        release: weaponStrike,
+        fleeing: dashing,
+      );
+    }
+    return;
+  }
   if (bodyKind != LiteEnemyKind.miruscyrus &&
       OculumLiteArena.bestiaryBodies.containsKey(bodyKind)) {
     if (sprites.bestiary[bodyKind] case final atlas?) {
@@ -9990,6 +10076,12 @@ double _enemyScale(LiteEnemyKind kind) => switch (kind) {
   LiteEnemyKind.moscaCampana => .78,
   LiteEnemyKind.armadilloCorazzato => .88,
   LiteEnemyKind.pustryth => 1.49,
+  LiteEnemyKind.golemCarne => 1.42,
+  LiteEnemyKind.rondineGuglie => 1.12,
+  LiteEnemyKind.gambio => .88,
+  LiteEnemyKind.fayrek => 1.57,
+  LiteEnemyKind.mudBoar => .95,
+  LiteEnemyKind.bipedMudBoar => 1.11,
 };
 
 double _enemyHeight(LiteEnemyKind kind) => switch (kind) {
@@ -10031,6 +10123,12 @@ double _enemyHeight(LiteEnemyKind kind) => switch (kind) {
   LiteEnemyKind.moscaCampana => 2.18,
   LiteEnemyKind.armadilloCorazzato => 1.30,
   LiteEnemyKind.pustryth => 1.89,
+  LiteEnemyKind.golemCarne => 2.19,
+  LiteEnemyKind.rondineGuglie => 1.95,
+  LiteEnemyKind.gambio => 1.04,
+  LiteEnemyKind.fayrek => 2.87,
+  LiteEnemyKind.mudBoar => 1.52,
+  LiteEnemyKind.bipedMudBoar => 2.13,
   LiteEnemyKind.divoramitu || LiteEnemyKind.divoramituBoss => 2.25,
   LiteEnemyKind.cuccioloDivoramitu => 1.6,
   LiteEnemyKind.funerys => 1.30,
@@ -10057,7 +10155,13 @@ void _enemy(
   }
   final step = fallen ? 0.0 : math.sin(time * 6.0) * .048;
   switch (kind) {
-    case LiteEnemyKind.bunnys ||
+    case LiteEnemyKind.golemCarne ||
+        LiteEnemyKind.fayrek ||
+        LiteEnemyKind.mudBoar ||
+        LiteEnemyKind.bipedMudBoar ||
+        LiteEnemyKind.rondineGuglie ||
+        LiteEnemyKind.gambio ||
+        LiteEnemyKind.bunnys ||
         LiteEnemyKind.solrel ||
         LiteEnemyKind.pustryth ||
         LiteEnemyKind.moscaCampana ||

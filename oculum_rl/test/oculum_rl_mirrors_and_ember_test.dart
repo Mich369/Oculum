@@ -99,49 +99,62 @@ void main() {
     expect(counts.last, greaterThan(counts.first));
   });
 
-  test('Pyrel has one flame and one saved explosive resurrection', () {
-    final run =
-        LiteRun(seed: 251, hero: LiteHero.pyrel, weapon: LiteWeapon.scettro)
-          ..enemies.clear()
-          ..obstacles.clear()
-          ..hp = 4;
-    run.enemies.add(
-      LiteEnemy(100, LiteEnemyKind.slime, const Point(7, 11), 150)
-        ..cooldown = 100,
-    );
-    expect(run.hasEmberSentinel(), isTrue);
-    expect(run.emberPosition().x, lessThan(run.position.x));
-    run.step(.02);
-    expect(
-      run.projectiles.where(
-        (shot) => !shot.fromEnemy && shot.kind == LiteProjectileKind.fireball,
-      ),
-      hasLength(1),
-    );
-    run.projectiles.add(
-      LiteProjectile(
-        position: run.position,
-        direction: const Point(1, 0),
-        speed: 0,
-        remaining: 1,
-        damage: 200,
-        fromEnemy: true,
-      ),
-    );
-    run.step(.02);
-    expect(run.dead, isFalse);
-    expect(run.hp, closeTo(run.maxHp * .35, 1e-5));
-    expect(run.hasEmberSentinel(), isFalse);
-    expect(run.enemies.first.hp, lessThan(150));
-    expect(
-      run.combatImpacts.where(
-        (hit) => hit.target == LiteImpactTarget.emberRebirth,
-      ),
-      hasLength(1),
-    );
-    expect(
-      LiteRun.fromJson(run.toJson(includeEffects: true)).supply.emberSpent,
-      isTrue,
-    );
-  });
+  test(
+    'Pyrel has four orbiting flames and one saved explosive resurrection',
+    () {
+      final run =
+          LiteRun(seed: 251, hero: LiteHero.pyrel, weapon: LiteWeapon.scettro)
+            ..enemies.clear()
+            ..obstacles.clear()
+            ..hp = 4;
+      run.enemies.add(
+        LiteEnemy(100, LiteEnemyKind.slime, const Point(8, 11), 150)
+          ..guard = (LiteGuard(const Point(8, 11))..facing = const Point(1, 0))
+          ..cooldown = 100,
+      );
+      expect(run.hasEmberSentinel(), isTrue);
+      expect(run.emberOrbit().toSet(), hasLength(4));
+      final orbit = run.emberOrbit().toList();
+      run.step(.02);
+      expect(run.emberOrbit().toList(), isNot(orbit));
+      expect(run.projectiles, isEmpty, reason: 'undetected opponent');
+      run.enemies.first
+        ..guard = null
+        ..windup = .8
+        ..attackTarget = run.position;
+      run.step(.02);
+      expect(
+        run.projectiles.where(
+          (shot) => !shot.fromEnemy && shot.kind == LiteProjectileKind.fireball,
+        ),
+        hasLength(1),
+      );
+      run.projectiles.add(
+        LiteProjectile(
+          position: run.position,
+          direction: const Point(1, 0),
+          speed: 0,
+          remaining: 1,
+          damage: 200,
+          fromEnemy: true,
+        ),
+      );
+      run.step(.02);
+      expect(run.dead, isFalse);
+      expect(run.hp, closeTo(run.maxHp * .35, 1e-5));
+      expect(run.hasEmberSentinel(), isFalse);
+      expect(run.emberOrbit(), isEmpty);
+      expect(run.enemies.first.hp, lessThan(150));
+      expect(
+        run.combatImpacts.where(
+          (hit) => hit.target == LiteImpactTarget.emberRebirth,
+        ),
+        hasLength(1),
+      );
+      expect(
+        LiteRun.fromJson(run.toJson(includeEffects: true)).supply.emberSpent,
+        isTrue,
+      );
+    },
+  );
 }

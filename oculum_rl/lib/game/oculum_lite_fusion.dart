@@ -227,13 +227,14 @@ extension LiteForgeFusion on LiteRun {
     double damage,
     double rangeScale,
     bool ownerCanHeal,
-    int? id,
-  ) {
+    int? id, {
+    bool continuesChakramVolley = false,
+  }) {
     final fighter = _coopFighterById(id);
     final player = ownerCanHeal || fighter != null;
-    if (player && !_chakramReady(fighter)) return;
+    if (player && !continuesChakramVolley && !_chakramReady(fighter)) return;
     final orbit = player && fusedWeapon(fighter) != null;
-    if (player) {
+    if (player && !continuesChakramVolley) {
       if (fighter == null) {
         _chakramRecovery = .30;
       } else {
@@ -311,9 +312,29 @@ extension LiteForgeFusion on LiteRun {
     Point<double> at,
     Point<double> direction, [
     LiteCoopFighter? fighter,
+    int? primaryProjectileStart,
   ]) {
     final item = fusedWeapon(fighter);
     if (item == null || restHub || (fighter?.hp ?? hp) <= 0) return;
+    // The two equipped chakram weapons share the return lock, but the second
+    // pair belongs to the same throw that just launched the first pair.
+    final continuesChakramVolley =
+        item.moveset == LiteWeapon.chakram &&
+        (fighter?.weapon ?? weapon).moveset == LiteWeapon.chakram &&
+        primaryProjectileStart != null &&
+        projectiles
+            .skip(primaryProjectileStart)
+            .any(
+              (shot) =>
+                  shot.kind == LiteProjectileKind.chakram &&
+                  shot.sourceCloneId == fighter?.id &&
+                  !shot.fromEnemy,
+            );
+    if (item.moveset == LiteWeapon.chakram &&
+        !continuesChakramVolley &&
+        !_chakramReady(fighter)) {
+      return;
+    }
     if (item.moveset == LiteWeapon.arco) {
       if ((fighter?.arrows ?? _arrows) <= 0 ||
           (fighter?._reload ?? _reloadRemaining) > 0)
@@ -331,6 +352,7 @@ extension LiteForgeFusion on LiteRun {
       fighter == null ? _damageFor(item) : _guestWeaponDamage(fighter, item),
       ownerCanHeal: fighter == null,
       sourceCloneId: fighter?.id,
+      continuesChakramVolley: continuesChakramVolley,
     );
     if (_combatImpacts.length >= 32) _combatImpacts.removeAt(0);
     _combatImpacts.add(

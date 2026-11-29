@@ -649,6 +649,12 @@ class OculumLiteCoop extends ChangeNotifier {
     notifyListeners();
   }
 
+  void proposeTrade(int recipient, LiteTradeItem item, [LiteTradeItem? ask]) =>
+      _orderRest('allyOffer', '$recipient/${item.key}/${ask?.key ?? ''}');
+
+  void respondTrade(int id, {required bool accept}) =>
+      _orderRest(accept ? 'allyAccept' : 'allyDecline', '$id');
+
   void tradePet(int give, LiteCompanion take) =>
       _orderRest('tradePet', give.toString() + ':' + take.name);
   void buyRestItem(LiteRestItem item) => _orderRest('buy', item.name);
@@ -709,6 +715,30 @@ class OculumLiteCoop extends ChangeNotifier {
     LiteCoopFighter? fighter,
     Point<double> aim,
   ) {
+    if (kind == 'allyOffer' && id is String && id.length <= 160) {
+      final values = id.split('/');
+      if (values.length != 3) return;
+      final recipient = int.tryParse(values.first);
+      final item = LiteTradeItem.read(values[1]);
+      final ask = LiteTradeItem.read(values.last);
+      if (recipient != null &&
+          item != null &&
+          (values.last.isEmpty || ask != null)) {
+        world.proposeAllyTrade(fighter?.id ?? 0, recipient, item, ask);
+      }
+      return;
+    }
+    if ((kind == 'allyAccept' || kind == 'allyDecline') && id is String) {
+      final offer = int.tryParse(id);
+      if (offer != null) {
+        world.respondAllyTrade(
+          fighter?.id ?? 0,
+          offer,
+          accept: kind == 'allyAccept',
+        );
+      }
+      return;
+    }
     if (kind == 'grimoireCast' && id is String) {
       final slot = int.tryParse(id);
       if (slot != null) world.useGrimoire(slot, aim, fighter);

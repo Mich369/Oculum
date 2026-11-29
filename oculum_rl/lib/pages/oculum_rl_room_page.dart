@@ -94,7 +94,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   int _epoch = 0;
   bool _checkpointBusy = false;
   int _nextNewRunCheckpointMs = 0;
-  (String, bool, bool, int)? _checkpointMilestone;
+  int _nextRegularCheckpointMs = 0;
+  (String, bool, bool, int, int)? _checkpointMilestone;
   int _failedMilestoneFloors = 0;
   int _failedClearedFloor = -1;
   String? _room;
@@ -680,8 +681,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         )
         .firstOrNull;
     if (hero == null) return null;
-    final proposedLook = value['look'] is Map
-        ? OculumLiteAppearance.fromJson(value['look'])
+    final rawLook = value['look'];
+    final proposedLook = rawLook is Map && rawLook.isNotEmpty
+        ? OculumLiteAppearance.fromJson(rawLook)
         : null;
     final tactical = _usesTacticalLook(hero, proposedLook);
     final look = proposedLook?.inkFinish == LiteInkFinish.tattica && !tactical
@@ -1127,10 +1129,24 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         run.stageClear,
         run.finished,
         run.revivalEyeCharges,
+        run.allyTradeRevision,
       );
-      if (_checkpointMilestone != milestone) {
-        _checkpointMilestone = milestone;
-        unawaited(_saveCheckpoint());
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (_checkpointMilestone != milestone &&
+          !_checkpointBusy &&
+          now >= _nextRegularCheckpointMs) {
+        unawaited(
+          _saveCheckpoint().then((saved) {
+            if (!mounted || _run != play) return;
+            if (saved) {
+              _checkpointMilestone = milestone;
+              _nextRegularCheckpointMs = 0;
+            } else {
+              _nextRegularCheckpointMs =
+                  DateTime.now().millisecondsSinceEpoch + 1250;
+            }
+          }),
+        );
       }
     }
     if (_savingUnlocks) return;

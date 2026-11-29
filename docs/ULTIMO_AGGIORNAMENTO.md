@@ -1,5 +1,5 @@
-# Oculum RL 0.9.67
+# Oculum RL 0.9.68
 
-- **Oculum RL 0.9.67.** Quando il portale cambia sala, il Master rilascia i comandi tenuti nella sala precedente. Un ospite che rientra con lo stesso account può riprendere i comandi dopo che la vecchia sessione è inattiva.
+- **Oculum RL 0.9.68.** Scambi di Obser, armi e Art tra alleati. Scatti e mosse dei pet e quattro fiamme orbitanti per Pyrel. Corretti fusione dei chakram, musica di lotta e tentativi di salvataggio cooperativo. Nuovi incontri nel Mezzano e nel Regno Sommerso.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)
