@@ -1,7 +1,23 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../pages/oculum_dungeon/monster_book.dart';
+import '../services/oculum_save_profile.dart';
 import 'oculum_optimized_monster_art_assets.dart';
+
+bool _showGambioArtworkH = false;
+
+/// Selects one Gambio base illustration per launch and remembers the next one.
+Future<void> loadOculumGambioArtworkForLaunch() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final key = oculumProfiledStorageKey('oculum_gambio_next_artwork_h');
+    _showGambioArtworkH = prefs.get(key) == true;
+    await prefs.setBool(key, !_showGambioArtworkH);
+  } on Exception catch (error) {
+    debugPrint('Oculum Gambio artwork preference: ${error.runtimeType}');
+  }
+}
 
 /// Maps a canonical stock artwork key to its bundled lossless derivative.
 /// The original key remains valid in saved sheets, themes and campaigns.
@@ -170,6 +186,33 @@ List<OculumCreatureColor> oculumMonsterColors(MonsterBookEntry monster) {
         Color(0xffbda5c7),
         0,
       ),
+    if (id == 'eiva_rondine_guglie') ...const [
+      OculumCreatureColor('ink_ocra', 'Ocra', Color(0xffc49151), 0),
+      OculumCreatureColor(
+        'ink_perla_magenta',
+        'Perla magenta',
+        Color(0xffbf8bb4),
+        0,
+      ),
+    ],
+    if (id == 'orea_gambio') ...const [
+      OculumCreatureColor(
+        'ink_indaco_salvia',
+        'Indaco e salvia',
+        Color(0xff849695),
+        0,
+      ),
+      OculumCreatureColor(
+        'ink_gelso_ambra',
+        'Gelso e ambra',
+        Color(0xffad7584),
+        0,
+      ),
+    ],
+    if (id == 'golem_carne') ...const [
+      OculumCreatureColor('ink_marmo', 'Marmo', Color(0xffccc5b3), 0),
+      OculumCreatureColor('ink_natura', 'Natura', Color(0xff738957), 0),
+    ],
   ];
 }
 
@@ -871,6 +914,30 @@ class OculumMonsterTheme {
       'occhio_quadrilama',
       'ink_perla',
     ): 'assets/oculum/home_art_authored/theme_occhio_quadrilama_alt_perla_ink_20261128.webp',
+    (
+      'eiva_rondine_guglie',
+      'ink_ocra',
+    ): 'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_i_61e2536d.webp',
+    (
+      'eiva_rondine_guglie',
+      'ink_perla_magenta',
+    ): 'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_j_0fca3cdf.webp',
+    (
+      'orea_gambio',
+      'ink_indaco_salvia',
+    ): 'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+    (
+      'orea_gambio',
+      'ink_gelso_ambra',
+    ): 'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+    (
+      'golem_carne',
+      'ink_marmo',
+    ): 'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_i1_96bec9b8.webp',
+    (
+      'golem_carne',
+      'ink_natura',
+    ): 'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_j1_5994475a.webp',
   };
 
   String? get illustration => oculumMonsterArtworkAsset(
@@ -920,6 +987,14 @@ class OculumMonsterTheme {
   static String? desktopIllustrationForId(
     String monsterId,
   ) => switch (monsterId) {
+    'orea_gambio' when _showGambioArtworkH =>
+      'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_h_12051427.webp',
+    'orea_gambio' =>
+      'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+    'eiva_rondine_guglie' =>
+      'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_f_86255a0f.webp',
+    'golem_carne' =>
+      'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_g_e0a77fed.webp',
     final id when _selectedInkDesktopIds.contains(id) =>
       'assets/oculum/home_art_authored/theme_${id}_ink_20261128.webp',
     'baby_forest_demon_variante_rituale' =>

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -553,6 +554,15 @@ const _reliquaryPreviousAsset =
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  final november29Choices =
+      (jsonDecode(
+                File(
+                  'docs/theme-art/approved-art-20261129-0101.json',
+                ).readAsStringSync(),
+              )['choices']
+              as List)
+          .cast<Map<String, dynamic>>();
+
   test('The canon contains exactly the approved desktop IDs', () {
     expect(
       oculumApprovedThemeStoryAssets.keys,
@@ -562,6 +572,9 @@ void main() {
         ..._lot0605Votes.map((vote) => vote.id),
         ..._lot2101Votes.map((vote) => vote.id),
         ..._lot1903Votes.map((vote) => vote.id),
+        ...november29Choices
+            .where((choice) => choice['surface'] == 'desktop')
+            .map((choice) => choice['catalogueId']),
         'kingi_wrong_future',
         'element_pack_oculum',
       ]),
@@ -570,6 +583,21 @@ void main() {
     expect(oculumApprovedThemeStoryAsset('element_pack_laser'), isNull);
     expect(oculumApprovedThemeStoryAsset('senka_kamaria'), isNull);
   });
+
+  test(
+    'The 29 November theme scenes and relics load the voted files',
+    () async {
+      expect(november29Choices, hasLength(10));
+      for (final choice in november29Choices) {
+        final pack = oculumThemeAssetPacks[choice['catalogueId']]!;
+        final path = choice['surface'] == 'desktop'
+            ? pack.storyScene
+            : pack.relic;
+        expect(path, choice['runtimeWebP'], reason: pack.id);
+        await _expectDigest(path, choice['sha256'] as String);
+      }
+    },
+  );
 
   test('The 28 November choices load in their existing theme packs', () async {
     for (final vote in [

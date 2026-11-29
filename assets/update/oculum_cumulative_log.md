@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Sfondi e reliquie Expressive Ink — 29 novembre 2026
+
+- Otto sfondi desktop scelti per i temi esistenti. Strati pergamena (C), Spiritualità (D), Carrozza cupa (B), Ghiaccio · Canva (C), Regno demoniaco (E), Leggenda JRPG (E), Isole volanti (E) e Regno affogato (E).
+- Due reliquie trasparenti aggiornate nel selettore. Demone del bosco profondo (C) e Natura (E). L’editor continua a usare gli stessi temi e le selezioni salvate continuano a risolvere gli stessi ID.
+- Nuove tavole per Rondine delle guglie, Gambio e Golem di Carne. Il tema base di Gambio alterna C e H da un avvio all’altro. Nel selettore si possono scegliere due varianti visive per ogni creatura, tra cui Marmo e Natura per il Golem di Carne.
+
 ## Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026
 
 - Dopo un salvataggio interrotto, Oculum verifica che le copie siano leggibili prima di sceglierne una. Può recuperare la copia verificata o quella lasciata a metà di una sostituzione da una versione precedente. Le nuove scritture verificano il file temporaneo prima di sostituire il salvataggio.

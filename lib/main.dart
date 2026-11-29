@@ -457,10 +457,10 @@ Future<void> main([List<String> arguments = const []]) async {
       onTimeout: () => null,
     );
   }
-  await loadOculumGraphicsPreference().timeout(
-    const Duration(seconds: 3),
-    onTimeout: () => null,
-  );
+  await Future.wait([
+    loadOculumGraphicsPreference(),
+    loadOculumGambioArtworkForLaunch(),
+  ]).timeout(const Duration(seconds: 3), onTimeout: () => []);
   _configureOculumRuntimeCaches();
   if (oculumSmokeStorageActive) {
     final smokePreferences = await SharedPreferences.getInstance();

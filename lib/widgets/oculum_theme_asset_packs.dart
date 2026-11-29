@@ -31,7 +31,9 @@ class OculumThemeAssetPack {
   String get identitySurface =>
       "assets/themes/$_frameId/frames/$identityPrefix-surface.png";
   String get relic =>
-      relicAsset ?? "assets/themes/$_frameId/overlays/relic.png";
+      relicAsset ??
+      oculumApprovedThemeRelicAssets[id] ??
+      "assets/themes/$_frameId/overlays/relic.png";
   String get storyScene =>
       storySceneAsset ??
       oculumApprovedThemeStoryAsset(id) ??

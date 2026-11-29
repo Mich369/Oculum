@@ -8,6 +8,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'the approved relics stay separate from scenes and sheet decorations',
+    () {
+      const approvedRelics = {
+        'deep_forest_demon':
+            'relic_deep_forest_demon_canon_20261129_c_8c921bd4',
+        'restyle_natura': 'relic_restyle_natura_canon_20261129_e_f636f1d1',
+      };
+      for (final entry in approvedRelics.entries) {
+        final pack = oculumThemeAssetPacks[entry.key]!;
+        expect(
+          pack.relic,
+          'assets/oculum/home_art_authored/${entry.value}.webp',
+        );
+        expect(pack.storyScene, contains('${entry.key}_canon_20261128_'));
+        expect(
+          pack.scene(mobile: false),
+          'assets/themes/${entry.key}/decorations/scene.png',
+        );
+        expect(
+          pack.scene(mobile: true),
+          'assets/themes/${entry.key}/decorations/scene-mobile.png',
+        );
+      }
+    },
+  );
+
   test('every theme frame has a fully transparent reading center', () async {
     for (final pack in oculumThemeAssetPacks.values) {
       for (final role in [

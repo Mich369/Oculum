@@ -143,10 +143,34 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/element_pack_cura_canon_20261128_c_a3f28901.webp',
   'plane_sotterraneo':
       'assets/oculum/theme_stories/webp/plane_sotterraneo_canon_20261128_f_980a106c.webp',
+  'vtt_parchment_layers':
+      'assets/oculum/theme_stories/webp/vtt_parchment_layers_canon_20261129_c_0ca85e46.webp',
+  'restyle_spiritualita':
+      'assets/oculum/theme_stories/webp/restyle_spiritualita_canon_20261129_d_22e8b879.webp',
+  'darkest_stagecoach':
+      'assets/oculum/theme_stories/webp/darkest_stagecoach_canon_20261129_b_6fceddea.webp',
+  'canva_ice':
+      'assets/oculum/theme_stories/webp/canva_ice_canon_20261129_c_ad45003c.webp',
+  'plane_demoniaco':
+      'assets/oculum/theme_stories/webp/plane_demoniaco_canon_20261129_e_bcc1e397.webp',
+  'jrpg_legend':
+      'assets/oculum/theme_stories/webp/jrpg_legend_canon_20261129_e_da7491fc.webp',
+  'plane_isole':
+      'assets/oculum/theme_stories/webp/plane_isole_canon_20261129_e_40f5aaa4.webp',
+  'plane_affogato':
+      'assets/oculum/theme_stories/webp/plane_affogato_canon_20261129_e_6f82123c.webp',
 };
 
 String? oculumApprovedThemeStoryAsset(String id) =>
     oculumApprovedThemeStoryAssets[id];
+
+/// Independent votes for the small ornaments used in the relic picker.
+const oculumApprovedThemeRelicAssets = <String, String>{
+  'deep_forest_demon':
+      'assets/oculum/home_art_authored/relic_deep_forest_demon_canon_20261129_c_8c921bd4.webp',
+  'restyle_natura':
+      'assets/oculum/home_art_authored/relic_restyle_natura_canon_20261129_e_f636f1d1.webp',
+};
 
 /// Independent votes for portrait scenes, keyed by the same saved theme ID.
 const oculumApprovedThemePhoneStoryAssets = <String, String>{

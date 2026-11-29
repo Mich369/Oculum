@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "run": "mostri-senza-immagine-20261129",
+  "source": "Scelte esplicite in chat",
+  "choices": [
+    {
+      "id": "eiva_rondine_guglie",
+      "slot": "F",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "86255a0fffaa36451741ac7332aad9f8199805878a1af3f626fff7d95b325927",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_f_86255a0f.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_rondine_guglie/MANIFEST.json"
+    },
+    {
+      "id": "eiva_rondine_guglie",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_ocra",
+      "sha256": "61e2536de264c29be7c14deea4bc85f4f224fff50af80c564aea4c4328266f14",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_i_61e2536d.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_rondine_guglie/MANIFEST.json"
+    },
+    {
+      "id": "eiva_rondine_guglie",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_perla_magenta",
+      "sha256": "0fca3cdf9b9f301ba68854965909ec16d2201d706896e3073e6c2ce438265fc4",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_j_0fca3cdf.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_rondine_guglie/MANIFEST.json"
+    },
+    {
+      "id": "orea_gambio",
+      "slot": "C",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "83871ed07dc8548b32628e121cfca9e3386acc789f9dd75cac142a8cda5c6959",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+    },
+    {
+      "id": "orea_gambio",
+      "slot": "H",
+      "role": "baseAlternateAtLaunch",
+      "visualVariantId": null,
+      "sha256": "12051427a554a6dfca84a2ddec27736820cc810beb79711c60c0ad5090ad27d5",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_h_12051427.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+    },
+    {
+      "id": "orea_gambio",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_indaco_salvia",
+      "sha256": "86fc6b7eadddde3e58002b1357ea4dc1cae7e666bf829c47063bbb57eb229b6b",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+    },
+    {
+      "id": "orea_gambio",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_gelso_ambra",
+      "sha256": "3f4deb9d2387466de68c9675784daec3123d9dbb921c530e0a6371b4be21ea6f",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+    },
+    {
+      "id": "golem_carne",
+      "slot": "G",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "e0a77fedf0160223f90d59c75ab62758b86a4d1f1d8bca40da7b497c56e1451f",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_g_e0a77fed.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/golem_carne/MANIFEST.json"
+    },
+    {
+      "id": "golem_carne",
+      "slot": "I1",
+      "role": "variant",
+      "visualVariantId": "ink_marmo",
+      "sha256": "96bec9b8cf369a87617ba1aecd84517fae891277fff0992a5b2764d2651481ef",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_i1_96bec9b8.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/golem_carne/revisioni-marmo-natura/MANIFEST.json"
+    },
+    {
+      "id": "golem_carne",
+      "slot": "J1",
+      "role": "variant",
+      "visualVariantId": "ink_natura",
+      "sha256": "5994475a01bfd53b89e601c14a30815b2749d240cb462bba17d70003e52f21e4",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_j1_5994475a.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/golem_carne/revisioni-marmo-natura/MANIFEST.json"
+    }
+  ]
+}
