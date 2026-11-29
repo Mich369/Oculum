@@ -19,7 +19,18 @@ extension LiteBestiaryCreature on LiteEnemyKind {
   bool get armoredArmadillo => this == LiteEnemyKind.armadilloCorazzato;
 }
 
-enum LiteBestiaryCue { bell, roll, gold, miasma }
+enum LiteBestiaryCue {
+  bell,
+  roll,
+  gold,
+  miasma,
+  golemImpact,
+  golemMarble,
+  golemRoots,
+  waterWake,
+  ochreWake,
+  pearlWake,
+}
 
 extension _LiteBestiaryCombat on LiteRun {
   void _bestiaryCue(
@@ -281,7 +292,8 @@ extension _LiteBestiaryCombat on LiteRun {
         notice(position, stride, dash: _burstTime > 0);
       }
       for (final fighter in coopFighters) {
-        if (fighter.hp <= 0 || !fighter.connected ||
+        if (fighter.hp <= 0 ||
+            !fighter.connected ||
             _boxHiddenFrom(fighter.id, animal.id)) {
           continue;
         }

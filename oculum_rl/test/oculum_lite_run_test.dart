@@ -1053,7 +1053,7 @@ void main() {
           final kind = run.enemies.first.kind;
           expect(
             run.enemies.first.maxHp,
-            (kind.health * 1.2 * 1.25).roundToDouble(),
+            closeTo((kind.health * 1.2 * 1.25).round() * 1.10, 1e-8),
           );
         }
         final resumed = _restore(run);
@@ -1525,7 +1525,10 @@ void main() {
       expect(run.stage, 3);
       expect(
         run.enemies.first.maxHp,
-        (LiteEnemyKind.scostubandito.health * 1.3 * 1.15).round(),
+        closeTo(
+          (LiteEnemyKind.scostubandito.health * 1.3 * 1.15).round() * 1.10,
+          1e-8,
+        ),
       );
       run.projectiles.add(
         LiteProjectile(
@@ -1545,7 +1548,10 @@ void main() {
       expect(light.kind, LiteEnemyKind.luce);
       expect(
         light.maxHp,
-        (LiteEnemyKind.luce.health * 1.3 * 1.15 * 1.25).round(),
+        closeTo(
+          (LiteEnemyKind.luce.health * 1.3 * 1.15 * 1.25).round() * 1.15,
+          1e-8,
+        ),
       );
       expect(LiteRun.challengeBonus(0, LiteEnemyKind.granScostumato), (
         life: 0,
@@ -1720,7 +1726,12 @@ void main() {
         final foe = run.enemies.first;
         expect(
           foe.maxHp,
-          (foe.kind.health * difficulty.enemyStrength * (1 + 5 * step)).round(),
+          closeTo(
+            (foe.kind.health * difficulty.enemyStrength * (1 + 5 * step))
+                    .round() *
+                1.10,
+            1e-8,
+          ),
         );
         for (var index = 0; index < 5; index++) {
           expect(

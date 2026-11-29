@@ -175,9 +175,52 @@ void main() {
                 world.difficulty.enemyStrength *
                 world.monsterLifeMultiplier)
             .roundToDouble();
-    expect(enemy.maxHp, closeTo(beforeProfile * profile.lifeScale, 1e-8));
+    final lifeScale = enemy.kind.elite || enemy.kind.boss ? 1.15 : 1.10;
+    expect(
+      enemy.maxHp,
+      closeTo(beforeProfile * lifeScale * profile.lifeScale, 1e-8),
+    );
     final loaded = LiteRun.fromJson(world.toJson()).enemies.first;
     expect(loaded.maxHp, enemy.maxHp);
+  });
+
+  test(
+    'co-op stacks the Life bonus for enemies and leaves saved Life intact',
+    () {
+      final world = LiteRun(
+        seed: 41120,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.arco,
+        difficulty: LiteDifficulty.medio,
+        biome: LiteBiome.campo,
+        playerCount: 2,
+      );
+      expect(world.monsterLifeMultiplier, closeTo(1.06, 1e-8));
+      final enemy = world.enemies.firstWhere(
+        (enemy) =>
+            !enemy.kind.elite && !enemy.kind.boss && enemy.chamberSeat == null,
+      );
+      final oldLife =
+          (enemy.kind.health * world.difficulty.enemyStrength * 1.06)
+              .roundToDouble();
+      expect(enemy.maxHp, closeTo(oldLife * 1.10, 1e-8));
+      enemy.hp *= .60;
+      final loaded = LiteRun.fromJson(world.toJson()).enemies
+          .firstWhere((saved) => saved.id == enemy.id);
+      expect(loaded.maxHp, enemy.maxHp);
+      expect(loaded.hp, enemy.hp);
+    },
+  );
+
+  test('a recruited pet gains fifteen percent Life only at creation', () {
+    final world = _world();
+    expect(world.bringStarterPet(LiteCompanion.bunnys), isTrue);
+    final pet = world.clones.single;
+    expect(pet.maxHp, closeTo(39.1, 1e-8));
+    pet.hp -= 5;
+    final loaded = LiteRun.fromJson(world.toJson()).clones.single;
+    expect(loaded.maxHp, pet.maxHp);
+    expect(loaded.hp, pet.hp);
   });
 
   test('an actual Veyrth echo keeps its authored single point of Life', () {
@@ -228,7 +271,7 @@ void main() {
                   (1 + LiteRun.challengeBonus(floor, boss.kind).life / 100) *
                   world.monsterLifeMultiplier)
               .roundToDouble();
-      expect(boss.maxHp, previousLife);
+      expect(boss.maxHp, closeTo(previousLife * 1.15, 1e-8));
       expect(boss.attackDamage, boss.kind.damage.toDouble());
     },
   );

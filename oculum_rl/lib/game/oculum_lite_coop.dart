@@ -84,7 +84,8 @@ class OculumLiteCoop extends ChangeNotifier {
     int epoch = 0,
     this.localSessionId,
   }) : run = authority,
-       _epoch = epoch;
+       _epoch = epoch,
+       _authorityArena = authority?.inputArena;
 
   final String runId;
   final String localAccount;
@@ -106,6 +107,8 @@ class OculumLiteCoop extends ChangeNotifier {
   final _lastRestAction = <String, int>{};
   final _satSession = <String, String>{};
   final _watching = <String, double>{};
+  final _lastControlAt = <String, double>{};
+  String? _authorityArena;
   final _confirmed = <String>{};
   final _retryVotes = <String, bool>{};
   bool? _retryDecision;
@@ -416,6 +419,15 @@ class OculumLiteCoop extends ChangeNotifier {
     setRescuing(false);
     holdFire(false);
     _lastAttackHeld = false;
+  }
+
+  void _syncAuthorityArena(LiteRun world) {
+    final arena = world.inputArena;
+    if (_authorityArena == arena) return;
+    _authorityArena = arena;
+    _resetInputs();
+    destination = null;
+    _confirmed.clear();
   }
 
   LiteCoopFighter? get localFighter => run?.coopFighter(localAccount);
@@ -839,9 +851,7 @@ class OculumLiteCoop extends ChangeNotifier {
       }
     }
     if (world.advanceCoop(next)) {
-      destination = null;
-      _confirmed.clear();
-      _timeOfSend = -1;
+      _syncAuthorityArena(world);
     }
   }
 
@@ -864,9 +874,9 @@ class OculumLiteCoop extends ChangeNotifier {
     }
     final world = authority;
     if (world != null) {
+      _syncAuthorityArena(world);
       final target = aim;
       if (target != null) world.lookAt(target);
-      final beforeArena = world.inputArena;
       if (newRunDecision != true) {
         world.advanceFrame(
           (now - _timeOfStep).clamp(0.0, .12),
@@ -874,12 +884,7 @@ class OculumLiteCoop extends ChangeNotifier {
           walk: slowed,
         );
       }
-      if (world.inputArena != beforeArena) {
-        _resetInputs();
-        destination = null;
-        _confirmed.clear();
-        _timeOfSend = -1;
-      }
+      _syncAuthorityArena(world);
       _finishNewRunVote(world, now);
       if (world.finished) _finishRetryVote(world, now);
       _timeOfStep = now;
@@ -1142,12 +1147,13 @@ class OculumLiteCoop extends ChangeNotifier {
     if (prior != sessionId) {
       if (prior != null &&
           fighter.connected &&
-          now - (_watching[account] ?? -10) <= 1.1) {
+          now - (_lastControlAt[account] ?? -10) <= 1.1) {
         return;
       }
       _satSession[account] = sessionId;
       _lastInput.remove(account);
       _lastControl.remove(account);
+      _lastControlAt.remove(account);
       _lastRestAction.remove(account);
     }
     if (packet['kind'] == 'playVote') {
@@ -1209,6 +1215,7 @@ class OculumLiteCoop extends ChangeNotifier {
     final newInput = input > lastInput;
     _lastInput[account] = input;
     _lastControl[account] = control;
+    _lastControlAt[account] = now;
     _watching[account] = now;
     world.setCoopControls(
       account,

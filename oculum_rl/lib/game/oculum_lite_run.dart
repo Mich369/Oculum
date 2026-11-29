@@ -1009,7 +1009,10 @@ enum LiteEnemyKind {
   moscaCampana('Mosca Campana', 30, .49, 3.35, 10),
   armadilloCorazzato('Armadillo Corazzato', 42, .55, 2.75, 13),
   solrel('Solrel · Osservatore del Sole', 37, .62, 3.28, 13),
-  pustryth('Pustryth', 72, .74, 2.48, 16);
+  pustryth('Pustryth', 72, .74, 2.48, 16),
+  golemCarne('Golem di Carne', 108, .97, 1.93, 19),
+  rondineGuglie('Rondine delle guglie', 39, .53, 3.72, 12),
+  gambio('Gambio', 24, .39, 3.65, 0);
 
   const LiteEnemyKind(
     this.label,
@@ -1035,7 +1038,8 @@ enum LiteEnemyKind {
       this == vegliante ||
       this == gelycryn ||
       this == nymboryth ||
-      this == pustryth;
+      this == pustryth ||
+      this == golemCarne;
 
   LiteHero? get playableBoss => switch (this) {
     luce => LiteHero.luce,
@@ -1058,6 +1062,38 @@ enum LiteEnemyKind {
       this == aerovyr ||
       this == baghest;
   bool get echo => this == minionVeyrth || this == ecoSpeculare;
+
+  String? get canonicalId => switch (this) {
+    golemCarne => 'golem_carne',
+    rondineGuglie => 'eiva_rondine_guglie',
+    gambio => 'orea_gambio',
+    _ => null,
+  };
+
+  List<LiteEnemyLivery> get canonicalLiveries => switch (this) {
+    golemCarne => const [LiteEnemyLivery.marmo, LiteEnemyLivery.natura],
+    rondineGuglie => const [LiteEnemyLivery.ocra, LiteEnemyLivery.perlaMagenta],
+    gambio => const [LiteEnemyLivery.indacoSalvia, LiteEnemyLivery.gelsoAmbra],
+    _ => const [],
+  };
+
+  static LiteEnemyKind readId(Object? source) =>
+      values
+          .where(
+            (kind) =>
+                kind.name == source ||
+                source != null && kind.canonicalId == source,
+          )
+          .firstOrNull ??
+      slime;
+
+  static const regularLifeScale = 1.10;
+  static const championLifeScale = 1.15;
+
+  double get spawnLifeScale {
+    if (echo) return 1;
+    return elite || boss ? championLifeScale : regularLifeScale;
+  }
 }
 
 enum LiteCompanion {
@@ -1285,7 +1321,7 @@ enum LiteCompanion {
     this.unlocksAfter,
     this.sprite,
     this.weapon,
-    this.life,
+    this._baseLife,
     this.damage,
   );
 
@@ -1293,8 +1329,10 @@ enum LiteCompanion {
   final LiteEnemyKind? unlocksAfter;
   final LiteEnemyKind sprite;
   final LiteWeapon weapon;
-  final double life;
+  final double _baseLife;
   final double damage;
+
+  double get life => _baseLife * 1.15;
 
   String get unlockKey => 'compagno-$name';
   LiteHero? get questHero => switch (this) {
@@ -1636,7 +1674,13 @@ class LiteStride {
 
 enum LiteEnemyLivery {
   braci('Braci', 1.22, 1.14),
-  eclissi('Eclissi', 1.35, 1.23);
+  eclissi('Eclissi', 1.35, 1.23),
+  marmo('Marmo', 1.23, 1.11),
+  natura('Natura', 1.18, 1.12),
+  ocra('Ocra', 1.16, 1.08),
+  perlaMagenta('Perla e magenta', 1.22, 1.10),
+  indacoSalvia('Indaco e salvia', 1.08, 1),
+  gelsoAmbra('Gelso e ambra', 1.12, 1);
 
   const LiteEnemyLivery(this.label, this.lifeScale, this.damageScale);
   final String label;
@@ -1705,8 +1749,9 @@ class LiteEnemy {
   double _strikePose = 0;
   double get strikePose => _strikePose;
 
-  bool? _bunnysFacingRight;
-  bool? get bunnysFacingRight => _bunnysFacingRight;
+  bool? _bodyFacingRight;
+  bool? get bodyFacingRight => _bodyFacingRight;
+  bool? get bunnysFacingRight => _bodyFacingRight;
 
   bool _banditWarden = false;
   int? _floorChestIndex;
@@ -1763,10 +1808,12 @@ class LiteEnemy {
 
   Map<String, dynamic> _json({bool includeEffects = false}) => {
     'id': id,
-    'kind': kind.name,
+    'kind': kind.canonicalId ?? kind.name,
     'position': _savePoint(position),
     'maxHp': maxHp,
-    if (_bunnysFacingRight case final side?) 'bunnysFacingRight': side,
+    if (_bodyFacingRight case final side?)
+      (kind == LiteEnemyKind.bunnys ? 'bunnysFacingRight' : 'bodyFacingRight'):
+          side,
     'hp': hp,
     'hitFlash': hitFlash,
     if (guard case final senses?) 'guard': senses.frame,
@@ -1827,7 +1874,7 @@ class LiteEnemy {
   static LiteEnemy _read(Map<String, dynamic> json) =>
       LiteEnemy(
           _int(json['id']),
-          _enum(LiteEnemyKind.values, json['kind'], LiteEnemyKind.slime),
+          LiteEnemyKind.readId(json['kind']),
           _point(json['position']),
           max(1, _num(json['maxHp'], 1)),
         )
@@ -1846,10 +1893,9 @@ class LiteEnemy {
             .firstOrNull
         ..profile = LiteEnemyProfile._read(json['attributes'])
         ..guard = LiteGuard.read(json['guard'])
-        .._bunnysFacingRight = switch (json['bunnysFacingRight']) {
-          final bool facingRight
-              when json['kind'] == LiteEnemyKind.bunnys.name =>
-            facingRight,
+        .._bodyFacingRight = switch (json['bodyFacingRight'] ??
+            json['bunnysFacingRight']) {
+          final bool facingRight => facingRight,
           _ => null,
         }
         ..hitFlash = _num(json['hitFlash'])
@@ -3530,6 +3576,7 @@ class LiteRun {
       },
       LiteBiome.dungeon => switch (order % 3) {
         1 when floor >= 2 => LiteEnemyKind.pustryth,
+        2 when floor >= 4 => LiteEnemyKind.golemCarne,
         2 when floor > 0 => LiteEnemyKind.gablyn,
         _ => LiteEnemyKind.slime,
       },
@@ -4348,6 +4395,7 @@ class LiteRun {
     final ordinal = _nextId++;
     final hueSeed = _LiteRandom(seed ^ (stage * 7919) ^ (ordinal * 461));
     final hueChance = hueSeed.nextInt(100);
+    final palettes = kind.canonicalLiveries;
     final livery =
         alternateLivery &&
             stage >= 4 &&
@@ -4356,7 +4404,9 @@ class LiteRun {
             kind != LiteEnemyKind.luce &&
             kind != LiteEnemyKind.ombra &&
             hueChance < (kind.boss ? 9 : 14)
-        ? (hueSeed.nextInt(2) == 0
+        ? (palettes.isNotEmpty
+              ? palettes[hueSeed.nextInt(palettes.length)]
+              : hueSeed.nextInt(2) == 0
               ? LiteEnemyLivery.braci
               : LiteEnemyLivery.eclissi)
         : null;
@@ -4378,6 +4428,7 @@ class LiteRun {
             kind,
             p,
             maxHp *
+                kind.spawnLifeScale *
                 profile.lifeScale *
                 (livery?.lifeScale ?? 1) *
                 (fiveFlames ? 1.34 : 1),
@@ -5499,9 +5550,10 @@ class LiteRun {
           }
         }
         enemy.stride._track(beforeMove, enemy.position, elapsed);
-        if (enemy.kind == LiteEnemyKind.bunnys) {
+        if (enemy.kind == LiteEnemyKind.bunnys ||
+            enemy.kind.canonicalId != null) {
           final travel = enemy.position.x - beforeMove.x;
-          if (travel.abs() > .002) enemy._bunnysFacingRight = travel > 0;
+          if (travel.abs() > .002) enemy._bodyFacingRight = travel > 0;
         }
       }
       if (dead || (soloOpenFrozen && _presentingFrame)) return;
@@ -10233,7 +10285,8 @@ class LiteRun {
       );
     }
     if (LiteAnimal.forCreature(enemy.kind) != null ||
-        enemy.kind.armoredArmadillo && fauna.contains(enemy)) {
+        (enemy.kind.armoredArmadillo || enemy.kind == LiteEnemyKind.gambio) &&
+            fauna.contains(enemy)) {
       if (lifeLost > 0 && (ownerCanHeal || attacker != null)) {
         _noteFaunaHit(enemy, attacker?.position ?? position);
       }
@@ -11483,6 +11536,7 @@ class LiteRun {
       (animal) =>
           animal.kind != LiteEnemyKind.lupoLunare &&
           animal.kind != LiteEnemyKind.orbryx &&
+          animal.kind != LiteEnemyKind.gambio &&
           !animal.kind.armoredArmadillo &&
           LiteAnimal.forCreature(animal.kind) == null,
     );

@@ -31,7 +31,8 @@ void _paintBestiaryBody(
       : 1 + (strideB ? 1 : 0);
   final size = kind.bellFly ? 2.30 : 2.55;
   final rise = !fallen && kind.bellFly
-      ? .15 + .031 * math.sin(time * 10) +
+      ? .15 +
+            .031 * math.sin(time * 10) +
             (watching ? .085 * (1 + math.sin(time * 4.4)) : 0)
       : 0.0;
   const side = 256.0;
@@ -66,12 +67,253 @@ void _paintBestiaryBody(
   canvas.restore();
 }
 
+void _paintCanonicalCreature(
+  Canvas canvas,
+  ui.Image atlas,
+  LiteEnemyKind kind,
+  LiteStride? stride,
+  double time,
+  double lead, {
+  required bool fallen,
+  required double windup,
+  required double release,
+  bool fleeing = false,
+  LiteEnemyLivery? livery,
+  ui.Image? variants,
+}) {
+  final golem = kind == LiteEnemyKind.golemCarne;
+  final fish = kind == LiteEnemyKind.rondineGuglie;
+  final speed = stride?.speed ?? 0;
+  final travel = (stride?.distance ?? 0) + speed * lead;
+  final moving = speed > .08 && !fallen;
+  final winding = windup > lead && !fallen;
+  final strike = math.max(0.0, release - lead);
+  final pace = golem
+      ? 2.3
+      : fish
+      ? 3.1
+      : 4.7;
+  final gait = (travel * pace).floor() % 4;
+  final step = const [1, 0, 2, 0][gait];
+  final frame = switch (kind) {
+    LiteEnemyKind.golemCarne when fallen => 5,
+    LiteEnemyKind.golemCarne when winding => 3,
+    LiteEnemyKind.golemCarne when strike > .24 => 4,
+    LiteEnemyKind.golemCarne when strike > 0 => 5,
+    LiteEnemyKind.rondineGuglie when winding => windup > .22 ? 3 : 4,
+    LiteEnemyKind.rondineGuglie when strike > 0 => 5,
+    LiteEnemyKind.gambio when fleeing && moving => gait.isEven ? 3 : 2,
+    LiteEnemyKind.gambio when !moving && !fallen => switch ((time * 4).floor() %
+        14) {
+      10 || 11 => 4,
+      12 => 5,
+      _ => 0,
+    },
+    _ => moving ? step : 0,
+  };
+  final row = livery == null ? -1 : kind.canonicalLiveries.indexOf(livery);
+  final useVariants = variants != null && row >= 0;
+  final paletteFrame = switch (kind) {
+    LiteEnemyKind.golemCarne =>
+      winding
+          ? 1
+          : strike > 0 || fallen
+          ? 2
+          : 0,
+    LiteEnemyKind.rondineGuglie =>
+      winding
+          ? 1
+          : strike > 0
+          ? 2
+          : 0,
+    _ =>
+      fleeing && moving
+          ? (gait.isEven ? 2 : 1)
+          : moving && step != 0
+          ? 1
+          : 0,
+  };
+  final index = useVariants ? row * 3 + paletteFrame : frame;
+  const side = 256.0;
+  final size = golem
+      ? 3.44
+      : fish
+      ? 2.78
+      : 1.88;
+  final bob = fallen
+      ? 0.0
+      : fish
+      ? .09 * math.sin(time * 6.2) + (winding && windup < .22 ? .09 : 0)
+      : moving
+      ? .035 * (1 - math.cos(travel * pace * math.pi))
+      : 0.0;
+
+  if (fish && moving && !fallen) {
+    _paintSwimWake(
+      canvas,
+      const Offset(-.77, -.93),
+      0,
+      _wakePigment(livery),
+      (travel * .8) % 1,
+      length: .49,
+    );
+  }
+
+  final region = Rect.fromLTWH(
+    (index % 3) * side,
+    (index ~/ 3) * side,
+    side,
+    side,
+  );
+  canvas.save();
+  if (fallen) {
+    canvas.translate(0, fish ? .43 : .09);
+    canvas.rotate(fish ? -.17 : -.11);
+  } else if (fish && !winding) {
+    const bodyCenter = -.96;
+    canvas.translate(0, bodyCenter);
+    canvas.rotate(.065 * math.sin(time * 4.8));
+    canvas.translate(0, -bodyCenter);
+  } else if (useVariants && golem && moving && !winding && strike <= 0) {
+    canvas.rotate(.038 * math.sin(travel * 7.3));
+  }
+  canvas.drawImageRect(
+    useVariants ? variants : atlas,
+    region,
+    Rect.fromLTWH(-size / 2, -size * 236 / side - bob, size, size),
+    fallen
+        ? (Paint()
+            ..color = const Color(0x9effffff)
+            ..filterQuality = FilterQuality.medium)
+        : _monsterSampler,
+  );
+  canvas.restore();
+}
+
+Color _wakePigment(LiteEnemyLivery? livery) => switch (livery) {
+  LiteEnemyLivery.ocra => const Color(0xffdac28b),
+  LiteEnemyLivery.perlaMagenta => const Color(0xffefb3d9),
+  _ => const Color(0xffa9e2e3),
+};
+
+void _paintSwimWake(
+  Canvas canvas,
+  Offset at,
+  double angle,
+  Color tint,
+  double t, {
+  required double length,
+}) {
+  canvas.save();
+  canvas.translate(at.dx, at.dy);
+  canvas.rotate(angle);
+  final brush = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = .035
+    ..color = tint.withValues(alpha: (1 - t) * .77);
+  for (var streak = -1; streak <= 1; streak++) {
+    final y = streak * (.18 + t * .10);
+    final x = -.12 - t * .22;
+    final path = Path()
+      ..moveTo(x - length, y * 1.4)
+      ..quadraticBezierTo(x - length * .46, y * .44, x, y);
+    canvas.drawPath(path, brush);
+  }
+  canvas.restore();
+}
+
+void _paintGolemImpact(
+  Canvas canvas,
+  Offset at,
+  double reach,
+  LiteBestiaryCue cue,
+  double t,
+) {
+  final rooted = cue == LiteBestiaryCue.golemRoots;
+  final tint = switch (cue) {
+    LiteBestiaryCue.golemMarble => const Color(0xffe2d4c6),
+    LiteBestiaryCue.golemRoots => const Color(0xffa8b365),
+    _ => const Color(0xffc6856f),
+  };
+  final fade = 1 - t;
+  final ink = const Color(0xff25181d).withValues(alpha: fade * .89);
+  for (var chip = 0; chip < 9; chip++) {
+    final angle = chip * 2.39996;
+    final ray = Offset(math.cos(angle), math.sin(angle));
+    final side = Offset(-ray.dy, ray.dx);
+    final growth = .14 + math.sqrt(t) * (.54 + chip % 3 * .13);
+    final point = at + ray * (reach * growth);
+    final lift = math.sin(math.pi * t) * (.07 + chip % 3 * .12);
+    final edge = point - Offset(0, lift);
+    if (rooted) {
+      final line = [
+        at + ray * .17,
+        at + ray * (reach * growth * .48) + side * .10,
+        point - side * .08,
+        point + side * .10,
+      ];
+      _lines(canvas, line, ink, .105 * fade + .022);
+      _lines(canvas, line, tint.withValues(alpha: fade * .76), .032);
+    }
+    _poly(canvas, [
+      edge - ray * .11,
+      edge + side * .09,
+      edge + ray * .15,
+      edge - side * .05,
+    ], ink);
+    _lines(
+      canvas,
+      [edge + side * .09, edge + ray * .15],
+      tint.withValues(alpha: fade),
+      .038,
+    );
+    _oval(
+      canvas,
+      point,
+      .20 + t * .26,
+      .08 + t * .16,
+      tint.withValues(alpha: fade * .20),
+    );
+  }
+}
+
 void _paintBestiaryCue(Canvas canvas, LiteCombatImpact impact, double age) {
   if (age < 0 || age >= .50) return;
   final at = _offset(impact.position);
   final facing = _offset(impact.end ?? impact.position) - at;
   final t = age / .50;
   final fade = 1 - t;
+  final cueIndex = impact.life.toInt() - 1;
+  final cue = cueIndex < 0
+      ? null
+      : LiteBestiaryCue.values.elementAtOrNull(cueIndex);
+  switch (cue) {
+    case LiteBestiaryCue.golemImpact ||
+        LiteBestiaryCue.golemMarble ||
+        LiteBestiaryCue.golemRoots:
+      _paintGolemImpact(canvas, at, impact.shield, cue!, t);
+      return;
+    case LiteBestiaryCue.waterWake ||
+        LiteBestiaryCue.ochreWake ||
+        LiteBestiaryCue.pearlWake:
+      final livery = switch (cue) {
+        LiteBestiaryCue.ochreWake => LiteEnemyLivery.ocra,
+        LiteBestiaryCue.pearlWake => LiteEnemyLivery.perlaMagenta,
+        _ => null,
+      };
+      _paintSwimWake(
+        canvas,
+        at,
+        facing.direction,
+        _wakePigment(livery),
+        t,
+        length: .64 + impact.shield * .50,
+      );
+      return;
+    default:
+      break;
+  }
   if (impact.life == LiteBestiaryCue.gold.index + 1) {
     _paintSolrelSeal(canvas, at, t);
     return;
@@ -259,33 +501,27 @@ void _paintSolrel(
   const cell = 256.0;
   canvas.drawImageRect(
     atlas,
-    Rect.fromLTWH(
-      (index % 4) * cell,
-      (index ~/ 4) * cell,
-      cell,
-      cell,
-    ),
+    Rect.fromLTWH((index % 4) * cell, (index ~/ 4) * cell, cell, cell),
     Rect.fromLTWH(-size / 2, -size * 220 / cell - rise, size, size),
     _monsterSampler,
   );
 }
 
-void _paintSolrelDisc(
-  Canvas canvas,
-  Offset at,
-  Offset heading,
-  double age,
-) {
+void _paintSolrelDisc(Canvas canvas, Offset at, Offset heading, double age) {
   final left = Offset(-heading.dy, heading.dx);
   final rim = Path()
     ..moveTo((at - heading * .34).dx, (at - heading * .34).dy)
     ..quadraticBezierTo(
-      (at + left * .26).dx, (at + left * .26).dy,
-      (at + heading * .23).dx, (at + heading * .23).dy,
+      (at + left * .26).dx,
+      (at + left * .26).dy,
+      (at + heading * .23).dx,
+      (at + heading * .23).dy,
     )
     ..quadraticBezierTo(
-      (at - left * .23).dx, (at - left * .23).dy,
-      (at - heading * .34).dx, (at - heading * .34).dy,
+      (at - left * .23).dx,
+      (at - left * .23).dy,
+      (at - heading * .34).dx,
+      (at - heading * .34).dy,
     )
     ..close();
   canvas.drawPath(rim, Paint()..color = const Color(0xff37211d));

@@ -58,6 +58,19 @@ void main() {
     expect(save.startingWeapon, LiteWeapon.piccaOssidiana);
   });
 
+  test('an old evasore slot without a look uses the canonical Ink sprite', () {
+    final source = jsonDecode(_slot().encode()) as Map<String, dynamic>;
+    (source['run'] as Map<String, dynamic>)['hero'] = LiteHero.evasore.name;
+    source['look'] = <String, dynamic>{};
+    final restored = OculumLiteSaveSlot.decode(jsonEncode(source));
+    expect(restored.appearance.sameAs(OculumLiteAppearance.evasore), isTrue);
+
+    final customized = _slot().appearance;
+    source['look'] = customized.toJson();
+    final withLook = OculumLiteSaveSlot.decode(jsonEncode(source));
+    expect(withLook.appearance.sameAs(customized), isTrue);
+  });
+
   test('Gran Scostumato is granted for a won Scostubandito run only', () {
     final bandit = LiteRun(
       seed: 29,

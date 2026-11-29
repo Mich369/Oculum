@@ -1,5 +1,50 @@
 # Arretrati di Oculum RL
 
+## 0.9.67 · Comandi cooperativi al cambio di sala
+
+- Quando il voto al portale apre la sala successiva, il Master rilascia movimento, camminata, attacco, blocco e soccorso ereditati dalla sala precedente.
+- Le richieste di ingresso di una nuova sessione ricevono i frame della stanza. Quando la sessione che occupava il posto smette di inviare comandi, il giocatore può rientrare e tornare a muoversi con lo stesso account.
+- Include la Vita e gli aspetti corretti dalla 0.9.65 e i tre incontri canonici della 0.9.66.
+
+## 0.9.66 · Creature canoniche
+
+- Gambio vive a Orea Zalira. Si avvicina con curiosità e si allontana se ferito. È pacifico anche quando il resto della fauna diventa aggressivo.
+- La Rondine delle guglie nuota nelle cappelle del Regno Sommerso. Prima di attaccare cambia assetto e lascia una breve scia d’acqua. Le livree ocra e perla/magenta mantengono colori e scie distinti.
+- Il Golem di Carne può comparire nei dungeon. Base, Marmo e Natura condividono la nuova taglia, con ingombro e barra Vita adeguati. Prepara il colpo sollevando un braccio, colpisce nell’area segnalata e si assesta; Marmo produce schegge e polvere calcarea, Natura fa emergere radici e corteccia.
+- Le fonti approvate e gli hash dei sei atlanti Expressive Ink sono registrati in CREATURE-CANONICHE-20261129.json.
+
+## 0.9.65 · Vita e resa dei personaggi
+
+- I nemici comuni generati hanno il 10% di Vita in più. Mini boss, Elité, boss e NPC alleati, compresi i pet, ne hanno il 15% in più. Il bonus si combina con la difficoltà e il numero di giocatori.
+- Gli Echi di Veyrth mantengono un solo punto Vita. Chi riprende una stanza conserva la Vita salvata delle creature presenti.
+- I vecchi salvataggi senza aspetto recuperano la resa Ink canonica del personaggio. Gli aspetti salvati dall’utente si conservano.
+
+## 0.9.64 · Voci del Gran Scostumato
+
+- Il Gran Scostumato gigante della fuga usa la registrazione del boss all'inizio dello scontro. È l'unico a farla partire.
+- Il Gran Scostumato normale usa la registrazione base all'avvistamento. Funziona anche negli incontri in cui combatte senza pattuglia.
+- Rimossa la seconda battuta del gigante prodotta dal normale richiamo d'allerta. Il richiamo della banda resta attivo.
+
+## 0.9.63 · Mercanti e pavimenti
+
+- Pittrice, Istruttore di Art, Armaiola e Goblin hanno quattro pose a figura intera con i piedi allineati. Da vicino la Pittrice traccia un piccolo sigillo, l'Istruttore si inchina, l'Armaiola saluta e il Goblin scaccia le mosche.
+- L'ordine di disegno dei mercanti segue la posizione dei piedi. L'Istruttore e i mercanti possono apparire anche mentre l'atlante comune del Ristoro è ancora in caricamento.
+- La superficie di Postea usa lastre di metallo con rune incassate. Le immagini degli altri terreni conservano le proporzioni. Il terreno viene ricalcolato a ogni cambio d'arena e Deserto e Orea hanno un ripiego coerente con la loro zona.
+- 534 test locali superati. Il test co-op su due client autenticati è stato eseguito separatamente e ha verificato combattimento, obiettivi e sincronizzazione.
+
+## 0.8.0 · Guardia e bottino
+
+- L'attacco base funziona con F premuto, anche in cooperativa. Per un secondo il blocco consuma il 30% di Resistenza in più. Oltre la Resistenza esaurita si applica il normale danno residuo.
+- Alzare il blocco durante la carica conserva il colpo e il secondo fendente. Il sovraccarico del blocco viene ripristinato dal salvataggio e dai frame co-op.
+- Il negozio ha da quattro a sei anfore Expressive Ink. Ogni anfora ha il 60% di lasciare 21–70 Obser, si rompe una volta e lascia accessibili le botteghe. Il risultato è salvato con la stanza.
+
+## 0.7.0 · Controlli co-op e audio
+
+- Il rilascio del movimento, del blocco e della presa di soccorso viaggia anche mentre il client ritenta un'azione. Gli scatti e gli acquisti ritrasmessi non si duplicano e un pacchetto fuori ordine non ripristina la direzione precedente.
+- Il joystick touch rispetta l'intensità del movimento. Le diagonali da tastiera mantengono la stessa velocità degli altri assi.
+- L'ospite in stordimento perde gli ordini di movimento e attacco trattenuti. Una modifica di volume preserva l'attenuazione della voce spaziale già in corso.
+- Il mixer co-op applica −25% alla musica e −40% agli effetti dopo i controlli personali. Muto e volumi salvati restano utilizzabili.
+
 ## Lavori per la prossima versione
 
 | Intervento | Stato |
@@ -14,7 +59,7 @@
 
 | Intervento | Regola e verifica |
 | --- | --- |
-| Assassino | Sblocco al piano 3 con un’eliminazione furtiva per piano eleggibile. Metà Vita, rigenerazione fuori pericolo, lame incrociate, due copie evasive e velo condiviso. Il costume Ricognitore di cenere parte con la pistola. C comanda il nascondiglio in scatola per ogni livrea. Verificati avvio solo, kit, pressione C, selezione touch, avvistamento, autorità ospite e ripresa dal checkpoint locale. |
+| Assassino | Sblocco al piano 3 con un’eliminazione furtiva per piano eleggibile. Metà Vita, rigenerazione fuori pericolo, lame incrociate, due copie evasive e velo condiviso. Il costume Ricognitore di cenere parte con la pistola. Nella 0.5.2, C comanda il nascondiglio in scatola. Nella candidata, C usa la vegetazione del luogo per tutte le livree. La scatola rimane come scenetta dopo sei secondi con la Pistola del ricognitore. Le altre livree diventano invisibili finché non agiscono. Verificati avvio solo, kit, pressione C, selezione touch, avvistamento, autorità ospite e ripresa dal checkpoint locale. |
 | Scostubanditi e Gran Scostumato | Gli MP3 forniti segnalano l’avvistamento diretto. L’allerta si diffonde nella stanza dopo 2 s per lo Scostubandito e 3 s per il Gran Scostumato. Perdono le tracce dopo 3 s senza contatto visivo da alcun nemico. Dopo 0,9 s il controllo passa al 35% in sospetto e al 60% se sono già allertati. Gli altri incontri mantengono i propri valori. I due MP3 originali sono stati verificati nel bundle di test e decodificati con Chrome. |
 | Audio adattivo | Campo, Foresta, Sotterraneo, Postea, Deserto e Orea hanno due brani originali ciascuno. Il mixer passa da quiete a scontro quando il mondo conferma l’allerta e ripristina la quiete dopo che si perdono le tracce. I temi boss hanno precedenza. La firma del Gran Scostumato scatta una sola volta per incontro, su un canale condiviso con gli avvistamenti, e segue il volume effetti. Verificati i 14 file nel bundle di test, il routing dai frame della cooperativa e i volumi salvati. |
 | Furtività dei compagni | Pet, alleati, copie ed evocazioni seguono in silenzio il proprietario finché le guardie non lo rilevano. Gli avvistamenti sono separati tra giocatori. I compagni rientrano in combattimento dopo il rilevamento. Nella Boss Rush e contro l’Elité già aggressivo l’incontro parte in combattimento. |

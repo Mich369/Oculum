@@ -680,8 +680,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         )
         .firstOrNull;
     if (hero == null) return null;
-    final proposedLook = value['look'] is Map
-        ? OculumLiteAppearance.fromJson(value['look'])
+    final rawLook = value['look'];
+    final proposedLook = rawLook is Map && rawLook.isNotEmpty
+        ? OculumLiteAppearance.fromJson(rawLook)
         : null;
     final tactical = _usesTacticalLook(hero, proposedLook);
     final look = proposedLook?.inkFinish == LiteInkFinish.tattica && !tactical

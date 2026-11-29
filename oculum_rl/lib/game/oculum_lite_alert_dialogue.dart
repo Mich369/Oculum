@@ -277,11 +277,7 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
     'Ascoltate. Persino la cenere si sta alzando.',
     LiteAlertSound.ombra,
   ),
-  LiteHero.solrel => (
-    'Solrel',
-    'Krii… klin!',
-    LiteAlertSound.campana,
-  ),
+  LiteHero.solrel => ('Solrel', 'Krii… klin!', LiteAlertSound.campana),
   LiteHero.moscaCampana => (
     'Mosca Campana',
     'Bzzzz… DLINN!',
@@ -335,6 +331,9 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
     LiteEnemyKind.ecoSpeculare => ('Hssh… tssh.', LiteAlertSound.ombra),
     LiteEnemyKind.rasvyr => ('KLAK! KLAK!', LiteAlertSound.zampa),
     LiteEnemyKind.orbryx => ('Brrup! PRRÒ!', LiteAlertSound.liquido),
+    LiteEnemyKind.golemCarne => ('KRRR… THUM!', LiteAlertSound.roccia),
+    LiteEnemyKind.rondineGuglie => ('Fshhh… bluup!', LiteAlertSound.liquido),
+    LiteEnemyKind.gambio => ('Prr? Pip!', LiteAlertSound.zampa),
     LiteEnemyKind.lupoLunare => ('Grrr… AUUUH!', LiteAlertSound.lupo),
     LiteEnemyKind.gablyn => (
       'Chi mette piede qui risponde a me!',

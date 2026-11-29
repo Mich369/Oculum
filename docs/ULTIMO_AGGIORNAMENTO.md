@@ -1,5 +1,5 @@
-# Oculum RL 0.9.64
+# Oculum RL 0.9.67
 
-- **Oculum RL 0.9.64.** Il Gran Scostumato gigante usa una sola volta la registrazione del boss all’inizio dello scontro. Il Gran Scostumato base usa la sua registrazione all’avvistamento, anche senza pattuglia. Rimossa la seconda battuta del gigante. Verificati 535 test locali.
+- **Oculum RL 0.9.67.** Il cambio sala rilascia i comandi tenuti dal Master. Gli ospiti che rientrano con lo stesso account recuperano i comandi quando la sessione precedente è inattiva. La versione include gli aggiornamenti locali di Vita e aspetto e gli incontri con Golem di Carne, Rondine delle guglie e Gambio.
 
 [Registro cumulativo](REGISTRO_AGGIORNAMENTI.md)
