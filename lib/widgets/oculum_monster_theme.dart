@@ -1,23 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../pages/oculum_dungeon/monster_book.dart';
-import '../services/oculum_save_profile.dart';
 import 'oculum_optimized_monster_art_assets.dart';
 
-bool _showGambioArtworkH = false;
-
-/// Selects one Gambio base illustration per launch and remembers the next one.
-Future<void> loadOculumGambioArtworkForLaunch() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final key = oculumProfiledStorageKey('oculum_gambio_next_artwork_h');
-    _showGambioArtworkH = prefs.get(key) == true;
-    await prefs.setBool(key, !_showGambioArtworkH);
-  } on Exception catch (error) {
-    debugPrint('Oculum Gambio artwork preference: ${error.runtimeType}');
-  }
-}
+part 'oculum_monster_ink_20261129.dart';
 
 /// Maps a canonical stock artwork key to its bundled lossless derivative.
 /// The original key remains valid in saved sheets, themes and campaigns.
@@ -46,13 +32,24 @@ int oculumMonsterArtSeed(String value) =>
     value.codeUnits.fold(17, (seed, unit) => (seed * 31 + unit) & 0x7fffffff);
 
 /// Pending variant art may use its labelled base form without changing stats.
-OculumMonsterTheme oculumCreatureRecognitionTheme(MonsterBookEntry entry) {
-  final exact = OculumMonsterTheme(entry, oculumMonsterColors(entry).first);
+OculumMonsterTheme oculumCreatureRecognitionTheme(
+  MonsterBookEntry entry, {
+  int grade = 0,
+}) {
+  final exact = OculumMonsterTheme(
+    entry,
+    oculumMonsterColors(entry).first,
+    grade: grade,
+  );
   if (exact.illustration != null) return exact;
   final baseId = entry.id.replaceFirst(RegExp(r'_variante_[a-z]+$'), '');
   final base = baseId == entry.id ? null : monsterBookEntryById(baseId);
   if (base == null) return exact;
-  final fallback = OculumMonsterTheme(base, oculumMonsterColors(base).first);
+  final fallback = OculumMonsterTheme(
+    base,
+    oculumMonsterColors(base).first,
+    grade: grade,
+  );
   return fallback.illustration == null ? exact : fallback;
 }
 
@@ -186,33 +183,9 @@ List<OculumCreatureColor> oculumMonsterColors(MonsterBookEntry monster) {
         Color(0xffbda5c7),
         0,
       ),
-    if (id == 'eiva_rondine_guglie') ...const [
-      OculumCreatureColor('ink_ocra', 'Ocra', Color(0xffc49151), 0),
-      OculumCreatureColor(
-        'ink_perla_magenta',
-        'Perla magenta',
-        Color(0xffbf8bb4),
-        0,
-      ),
-    ],
-    if (id == 'orea_gambio') ...const [
-      OculumCreatureColor(
-        'ink_indaco_salvia',
-        'Indaco e salvia',
-        Color(0xff849695),
-        0,
-      ),
-      OculumCreatureColor(
-        'ink_gelso_ambra',
-        'Gelso e ambra',
-        Color(0xffad7584),
-        0,
-      ),
-    ],
-    if (id == 'golem_carne') ...const [
-      OculumCreatureColor('ink_marmo', 'Marmo', Color(0xffccc5b3), 0),
-      OculumCreatureColor('ink_natura', 'Natura', Color(0xff738957), 0),
-    ],
+    ...?_november29MonsterArt[id]?.variants.values.map(
+      (variant) => variant.color,
+    ),
   ];
 }
 
@@ -581,7 +554,8 @@ const _forestDemonErratoDesktopIds = {
 
 @immutable
 class OculumMonsterTheme {
-  const OculumMonsterTheme(this.monster, this.color);
+  const OculumMonsterTheme(this.monster, this.color, {this.grade = 0});
+  final int grade;
   // BEGIN APPROVED-GALLERY-1205-DESKTOPS-20261118
   static const _november18ApprovedDesktopIds = <String>{
     'habitat_caramella_rospo_di_crema_variante_veterana',
@@ -914,35 +888,12 @@ class OculumMonsterTheme {
       'occhio_quadrilama',
       'ink_perla',
     ): 'assets/oculum/home_art_authored/theme_occhio_quadrilama_alt_perla_ink_20261128.webp',
-    (
-      'eiva_rondine_guglie',
-      'ink_ocra',
-    ): 'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_i_61e2536d.webp',
-    (
-      'eiva_rondine_guglie',
-      'ink_perla_magenta',
-    ): 'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_j_0fca3cdf.webp',
-    (
-      'orea_gambio',
-      'ink_indaco_salvia',
-    ): 'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
-    (
-      'orea_gambio',
-      'ink_gelso_ambra',
-    ): 'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
-    (
-      'golem_carne',
-      'ink_marmo',
-    ): 'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_i1_96bec9b8.webp',
-    (
-      'golem_carne',
-      'ink_natura',
-    ): 'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_j1_5994475a.webp',
   };
 
   String? get illustration => oculumMonsterArtworkAsset(
-    _selectedInkAlternativeAssets[(monster.id, color.id)] ??
-        desktopIllustrationForId(monster.id),
+    _november29MonsterArt[monster.id]?.variants[color.id]?.asset ??
+        _selectedInkAlternativeAssets[(monster.id, color.id)] ??
+        desktopIllustrationForId(monster.id, grade: grade),
   );
 
   static const _selectedInkDesktopIds = {
@@ -984,17 +935,16 @@ class OculumMonsterTheme {
     'anfravyre_variante_pietra_nera',
   };
 
-  static String? desktopIllustrationForId(
+  static String? desktopIllustrationForId(String monsterId, {int grade = 0}) =>
+      switch (_november29MonsterArt[monsterId]) {
+        final art? when grade >= 2 => art.gradeTwoBase ?? art.base,
+        final art? => art.base,
+        null => _legacyDesktopIllustrationForId(monsterId),
+      };
+
+  static String? _legacyDesktopIllustrationForId(
     String monsterId,
   ) => switch (monsterId) {
-    'orea_gambio' when _showGambioArtworkH =>
-      'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_h_12051427.webp',
-    'orea_gambio' =>
-      'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
-    'eiva_rondine_guglie' =>
-      'assets/oculum/home_art_authored/theme_eiva_rondine_guglie_canon_20261129_f_86255a0f.webp',
-    'golem_carne' =>
-      'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_g_e0a77fed.webp',
     final id when _selectedInkDesktopIds.contains(id) =>
       'assets/oculum/home_art_authored/theme_${id}_ink_20261128.webp',
     'baby_forest_demon_variante_rituale' =>
@@ -1486,14 +1436,16 @@ class OculumMonsterTheme {
         };
 }
 
-OculumMonsterTheme? oculumMonsterThemeById(String key) {
+OculumMonsterTheme? oculumMonsterThemeById(String key, {int grade = 0}) {
   final parts = key.split('/');
   if (parts.length != 3 || parts.first != 'monster') return null;
   final monster = monsterBookEntryById(parts[1]);
   if (monster == null) return null;
   final colors = oculumMonsterColors(monster);
   final color = colors.where((c) => c.id == parts[2]).firstOrNull;
-  return color == null ? null : OculumMonsterTheme(monster, color);
+  return color == null
+      ? null
+      : OculumMonsterTheme(monster, color, grade: grade);
 }
 
 /// Artwork and access are separate. Owning a creature never unlocks its theme

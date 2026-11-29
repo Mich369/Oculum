@@ -53,12 +53,13 @@
         1672,
         941
       ],
-      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json",
+      "maximumGrade": 1
     },
     {
       "id": "orea_gambio",
       "slot": "H",
-      "role": "baseAlternateAtLaunch",
+      "role": "baseFromGradeTwo",
       "visualVariantId": null,
       "sha256": "12051427a554a6dfca84a2ddec27736820cc810beb79711c60c0ad5090ad27d5",
       "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_h_12051427.webp",
@@ -66,7 +67,8 @@
         1672,
         941
       ],
-      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json"
+      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json",
+      "minimumGrade": 2
     },
     {
       "id": "orea_gambio",
@@ -132,6 +134,358 @@
         941
       ],
       "sourceManifest": "gruppo-abissi-carne/golem_carne/revisioni-marmo-natura/MANIFEST.json"
+    },
+    {
+      "id": "eiva_pteroi_delle_fronde",
+      "slot": "A",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "b8424fc7e334b1bb5b1478636a3672bb760ca55e3d3c57761de76d7f48700420",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_pteroi_delle_fronde_canon_20261129_a_b8424fc7.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_pteroi_delle_fronde/MANIFEST.json"
+    },
+    {
+      "id": "eiva_pteroi_delle_fronde",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_rame_alghe",
+      "sha256": "cb9c513297e10e9aee1422629d88fc50c931e143130e0205f6bf7275bc0e143a",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_pteroi_delle_fronde_canon_20261129_i_cb9c5132.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_pteroi_delle_fronde/MANIFEST.json"
+    },
+    {
+      "id": "eiva_pteroi_delle_fronde",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_avorio_ruggine",
+      "sha256": "f6c4d83ad00c228be0aca6a43f166e996e96f51b1857f165bd9883a95eafb868",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_pteroi_delle_fronde_canon_20261129_j_f6c4d83a.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_pteroi_delle_fronde/MANIFEST.json"
+    },
+    {
+      "id": "eiva_stella_fratture",
+      "slot": "B",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "3dadf4c238f9b62ee1bc2bbebf81d446337d6a9bd91d88ce102ee46456fa3551",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_stella_fratture_canon_20261129_b_3dadf4c2.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_stella_fratture/MANIFEST.json"
+    },
+    {
+      "id": "eiva_stella_fratture",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_rosetta_indaco",
+      "sha256": "334103b7a80f03c55be21ebdcc90363c028bebd90541420cfa2f0d0a8de27f4a",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_stella_fratture_canon_20261129_i_334103b7.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_stella_fratture/MANIFEST.json"
+    },
+    {
+      "id": "eiva_stella_fratture",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_ocra_corallina",
+      "sha256": "ee17296bde474f5535fed985c3a261f1910e04641700032d356bd537e54d15a0",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_stella_fratture_canon_20261129_j_ee17296b.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_stella_fratture/MANIFEST.json"
+    },
+    {
+      "id": "eiva_chiocciola_condotte",
+      "slot": "A",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "52f798516295ad3e422e916702c28d6d8b3c7eb33606daee39615f533b79ec5f",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_chiocciola_condotte_canon_20261129_a_52f79851.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_chiocciola_condotte/MANIFEST.json"
+    },
+    {
+      "id": "eiva_chiocciola_condotte",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_ardesia_verderame",
+      "sha256": "fbdd35ec2e4d9d46f6d2763820edb355d882865b5f976d0edf278ba7a4043d05",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_chiocciola_condotte_canon_20261129_i_fbdd35ec.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_chiocciola_condotte/MANIFEST.json"
+    },
+    {
+      "id": "eiva_chiocciola_condotte",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_rame_condotte",
+      "sha256": "e45078f391a3c5000d0f44da0c8222bd9185088c6eee6569aedbaee5cc8cf132",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_chiocciola_condotte_canon_20261129_j_e45078f3.webp",
+      "dimensions": [
+        1586,
+        992
+      ],
+      "sourceManifest": "gruppo-eiva/eiva_chiocciola_condotte/MANIFEST.json"
+    },
+    {
+      "id": "affogato_pesce_scalpellino",
+      "slot": "E",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "588e0f9ef6ff7cb1943dd36ae4d4d9f87aaf5c820c3f92c83271c820988eeb62",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_pesce_scalpellino_canon_20261129_e_588e0f9e.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_pesce_scalpellino/MANIFEST.json"
+    },
+    {
+      "id": "affogato_pesce_scalpellino",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_avorio_fondale",
+      "sha256": "af0a45bceecc4f8c54c3f7a93be373a6742b1906181ed481bbe827713d652bf7",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_pesce_scalpellino_canon_20261129_i_af0a45bc.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_pesce_scalpellino/MANIFEST.json"
+    },
+    {
+      "id": "affogato_pesce_scalpellino",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_ardesia_vino",
+      "sha256": "0ac687315944a117910f69cb68662c5500451182403a0fdc286d0a485e22af48",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_pesce_scalpellino_canon_20261129_j_0ac68731.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_pesce_scalpellino/MANIFEST.json"
+    },
+    {
+      "id": "affogato_rospo_riccio_ocra",
+      "slot": "F",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "6189ebae699aa2c1e6adc6c24f42f01441b1a0ba11743988f80adf5ce00a5f1d",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_rospo_riccio_ocra_canon_20261129_f_6189ebae.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_rospo_riccio_ocra/MANIFEST.json"
+    },
+    {
+      "id": "affogato_rospo_riccio_ocra",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_porcellana_cinabro",
+      "sha256": "fbf8103a72d16100b19b0ab37db104cb0c60d3c53bec7c99af16f14517d97aa9",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_rospo_riccio_ocra_canon_20261129_i_fbf8103a.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_rospo_riccio_ocra/MANIFEST.json"
+    },
+    {
+      "id": "affogato_rospo_riccio_ocra",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_indaco_rame_verde",
+      "sha256": "b695aab44275211920796970d487cf83d2412ad4c132255f1ad69aec76cf375f",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_rospo_riccio_ocra_canon_20261129_j_b695aab4.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/affogato_rospo_riccio_ocra/MANIFEST.json"
+    },
+    {
+      "id": "eiva_bocca_tonante",
+      "slot": "F",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "1380531a532c604a5beee14f6f9c94e843fd4e13947d1272c416541383e65e28",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_bocca_tonante_canon_20261129_f_1380531a.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/eiva_bocca_tonante/MANIFEST.json"
+    },
+    {
+      "id": "eiva_bocca_tonante",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_mandibola_granato",
+      "sha256": "50d213234fa1d6ed623b53c7f2fb88dc7e784dd7ad0229da088c8444264b5894",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_bocca_tonante_canon_20261129_i_50d21323.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/eiva_bocca_tonante/MANIFEST.json"
+    },
+    {
+      "id": "eiva_bocca_tonante",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_mandibola_indaco",
+      "sha256": "906dba849880cba2ff7754fc7542515126c2e84b256663458e03608fb3a8c978",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_bocca_tonante_canon_20261129_j_906dba84.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-abissi-carne/eiva_bocca_tonante/MANIFEST.json"
+    },
+    {
+      "id": "eiva_razza_cisterne",
+      "slot": "B",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "d2b547fbcfad5e8f527b4992bb8875a244d147727c41c4ea9e7e6bf293ca7f9d",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_razza_cisterne_canon_20261129_b_d2b547fb.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_razza_cisterne/MANIFEST.json"
+    },
+    {
+      "id": "eiva_razza_cisterne",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_prugna_screziata",
+      "sha256": "7aa10213cfe5010bdf1bcd8709d08474ed54fa0815f712ad63d173a9fd097dd7",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_razza_cisterne_canon_20261129_i_7aa10213.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_razza_cisterne/MANIFEST.json"
+    },
+    {
+      "id": "eiva_razza_cisterne",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_rame_sabbia",
+      "sha256": "604d0c9de059ede05343be691ae62399db570fbefb7c0b7be80f2e938f7170f5",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_razza_cisterne_canon_20261129_j_604d0c9d.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_razza_cisterne/MANIFEST.json"
+    },
+    {
+      "id": "eiva_spugna_salmastra",
+      "slot": "A",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "4c61eb9a2f1792bd9081a8ba5087b9fd8d4fdc1f487be9a8ceefbea188da2690",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_spugna_salmastra_canon_20261129_a_4c61eb9a.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_spugna_salmastra/MANIFEST.json"
+    },
+    {
+      "id": "eiva_spugna_salmastra",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_corallo_menta",
+      "sha256": "eb2662037ddaa2ffdc13e10c0a4dbc180d18d9b629de702444705e804dfb33d2",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_spugna_salmastra_canon_20261129_i_eb266203.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_spugna_salmastra/MANIFEST.json"
+    },
+    {
+      "id": "eiva_spugna_salmastra",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_avorio_viola",
+      "sha256": "f275150179852e4cea65e67a9324aab3fbd40c979ec1d57b12aeef8fbea7d7b1",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_eiva_spugna_salmastra_canon_20261129_j_f2751501.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/eiva_spugna_salmastra/MANIFEST.json"
+    },
+    {
+      "id": "affogato_granchio_delle_cappelle",
+      "slot": "C",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "d7bcaf377f92789ee912d230207f0c65656abb0faf98919858c80b76e92bbfbd",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_granchio_delle_cappelle_canon_20261129_c_d7bcaf37.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/affogato_granchio_delle_cappelle/MANIFEST.json"
+    },
+    {
+      "id": "affogato_granchio_delle_cappelle",
+      "slot": "I",
+      "role": "variant",
+      "visualVariantId": "ink_cupola_ametista",
+      "sha256": "fd0307f60d9f246408541413e0294916d5fb498df8bd0a0dddf527507b7cd938",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_granchio_delle_cappelle_canon_20261129_i_fd0307f6.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/affogato_granchio_delle_cappelle/MANIFEST.json"
+    },
+    {
+      "id": "affogato_granchio_delle_cappelle",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_cupola_ambra",
+      "sha256": "a3d64d82930606c2aca2cd103385502b0c8b07ff6d8c35818826e3f1a655ab53",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_affogato_granchio_delle_cappelle_canon_20261129_j_a3d64d82.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "gruppo-forme/affogato_granchio_delle_cappelle/MANIFEST.json"
     }
-  ]
+  ],
+  "newChoicesSha256": "e44050cf4105064281c87e576b7c1a85325f0f69c019612938471d213882139a"
 }

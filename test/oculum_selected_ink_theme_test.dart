@@ -6,14 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 import 'package:oculum/widgets/oculum_monster_theme.dart';
 import 'package:pointycastle/digests/sha256.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('approved monster art loads and cosmetic choices weigh zero', () async {
-    SharedPreferences.setMockInitialValues({});
-    await loadOculumGambioArtworkForLaunch();
     final choices =
         (jsonDecode(
                   File(
@@ -22,7 +19,7 @@ void main() {
                 )['choices']
                 as List)
             .cast<Map<String, dynamic>>();
-    expect(choices, hasLength(10));
+    expect(choices, hasLength(37));
     for (final choice in choices) {
       final id = choice['id'] as String;
       final path = choice['runtimeWebP'] as String;
@@ -33,8 +30,12 @@ void main() {
         ).singleWhere((color) => color.id == choice['visualVariantId']);
         expect(color.weight, 0);
         expect(OculumMonsterTheme(entry, color).illustration, path);
-      } else if (choice['role'] == 'base') {
-        expect(OculumMonsterTheme.desktopIllustrationForId(id), path);
+      } else {
+        final grade = (choice['minimumGrade'] as int?) ?? 0;
+        expect(
+          OculumMonsterTheme.desktopIllustrationForId(id, grade: grade),
+          path,
+        );
       }
       final bundle = await rootBundle.load(path);
       final bytes = bundle.buffer.asUint8List(
@@ -49,17 +50,21 @@ void main() {
     }
   });
 
-  test('Gambio cycles C, H, C, one choice per app start', () async {
-    SharedPreferences.setMockInitialValues({});
-    final expected = ['c_83871ed0.webp', 'h_12051427.webp', 'c_83871ed0.webp'];
-    for (final suffix in expected) {
-      await loadOculumGambioArtworkForLaunch();
-      for (var render = 0; render < 2; render++) {
-        expect(
-          OculumMonsterTheme.desktopIllustrationForId('orea_gambio'),
-          endsWith(suffix),
-        );
-      }
+  test('Gambio uses C through Grade I and H from Grade II', () {
+    final gambio = monsterBookEntryById('orea_gambio')!;
+    final color = oculumMonsterColors(gambio).first;
+    for (final grade in [0, 1, 2, 3]) {
+      final suffix = grade < 2 ? 'c_83871ed0.webp' : 'h_12051427.webp';
+      final theme = OculumMonsterTheme(gambio, color, grade: grade);
+      expect(theme.illustration, endsWith(suffix));
+      expect(
+        oculumMonsterThemeById(theme.id, grade: grade)?.illustration,
+        theme.illustration,
+      );
+      expect(
+        oculumCreatureRecognitionTheme(gambio, grade: grade).illustration,
+        theme.illustration,
+      );
     }
   });
 

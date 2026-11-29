@@ -457,10 +457,10 @@ Future<void> main([List<String> arguments = const []]) async {
       onTimeout: () => null,
     );
   }
-  await Future.wait([
-    loadOculumGraphicsPreference(),
-    loadOculumGambioArtworkForLaunch(),
-  ]).timeout(const Duration(seconds: 3), onTimeout: () => []);
+  await loadOculumGraphicsPreference().timeout(
+    const Duration(seconds: 3),
+    onTimeout: () => null,
+  );
   _configureOculumRuntimeCaches();
   if (oculumSmokeStorageActive) {
     final smokePreferences = await SharedPreferences.getInstance();
@@ -5648,9 +5648,13 @@ class _OculumHomePageState extends State<OculumHomePage>
                           ),
                         ),
                         Positioned.fill(
-                          child: OculumNarrativeBackground(
-                            sheetId: currentSheetScrollId(),
-                            senkaMaskActive: senkaMaskActive,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: gradoController,
+                            builder: (_, value, _) => OculumNarrativeBackground(
+                              sheetId: currentSheetScrollId(),
+                              monsterGrade: readIntValue(value.text),
+                              senkaMaskActive: senkaMaskActive,
+                            ),
                           ),
                         ),
                         Positioned.fill(child: corruptionBackdrop()),

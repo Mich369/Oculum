@@ -2,6 +2,6 @@
 
 - Otto sfondi desktop approvati, tra cui Strati pergamena, Spiritualità e Regno affogato.
 - Due reliquie trasparenti approvate per Demone del bosco profondo e Natura.
-- Tavole e varianti per Rondine delle guglie, Gambio e Golem di Carne. Il tema base di Gambio alterna due illustrazioni a ogni avvio.
+- Nuove illustrazioni per 12 creature e 24 varianti visive selezionabili. Gambio usa Capriola nella conca fino al Grado I incluso e passa alla tavola H dal Grado II.
 
 [Log cumulativo](REGISTRO_AGGIORNAMENTI.md)

@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
+import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 import 'package:oculum/widgets/oculum_approved_theme_art.dart';
 import 'package:oculum/widgets/oculum_custom_theme.dart';
 import 'package:oculum/widgets/oculum_goth_ornaments.dart';
+import 'package:oculum/widgets/oculum_monster_theme.dart';
 import 'package:oculum/widgets/oculum_narrative_background.dart';
 import 'package:oculum/widgets/oculum_theme_asset_packs.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
@@ -944,6 +946,92 @@ void main() {
       }
     },
   );
+
+  testWidgets('the active Gambio sheet changes artwork across grades', (
+    tester,
+  ) async {
+    final dynamic state = await fixtures.mountSheet(
+      tester,
+      const Size(1440, 1000),
+    );
+    final previous = oculumSheetRelicSelections.value;
+    addTearDown(() => oculumSheetRelicSelections.value = previous);
+    state.updateOculumHomeUi(() {
+      state.modalitaDesktop = true;
+      state.nuovoDesignOculum = 'cattedrale';
+      state.temiOldSchool = false;
+      state.paginaCorrente = 0;
+    });
+    await tester.pump();
+    final layer = find.byType(OculumNarrativeBackground);
+    final sheetId = tester.widget<OculumNarrativeBackground>(layer).sheetId;
+    final gambio = oculumCreatureRecognitionTheme(
+      monsterBookEntryById('orea_gambio')!,
+    );
+    oculumSheetRelicSelections.value = {sheetId: gambio.id};
+    final gradeOneArt = gambio.illustration!;
+    final gradeTwoArt = OculumMonsterTheme.desktopIllustrationForId(
+      'orea_gambio',
+      grade: 2,
+    )!;
+    final token = <String, dynamic>{
+      'side': 'enemy',
+      'name': 'Gambio',
+      'monsterBookId': 'orea_gambio',
+      'spriteAssetPath': gradeOneArt,
+    };
+    expect(
+      state.masterInitiativeTokenSpriteAsset({...token, 'grade': 2}),
+      gradeTwoArt,
+    );
+    // Other players get the resolved sprite without the private Grade.
+    expect(
+      state.masterInitiativeTokenSpriteAsset({
+        'side': 'enemy',
+        'name': 'Gambio',
+        'spriteAssetPath': gradeTwoArt,
+      }),
+      gradeTwoArt,
+    );
+    const customAsset = 'assets/oculum/custom-gambio.webp';
+    expect(
+      state.masterInitiativeTokenSpriteAsset({
+        ...token,
+        'grade': 2,
+        'spriteAssetPath': customAsset,
+      }),
+      customAsset,
+    );
+    final TextEditingController grade = state.gradoController;
+    for (final (value, suffix) in [
+      ('1', 'c_83871ed0.webp'),
+      ('2', 'h_12051427.webp'),
+      ('1', 'c_83871ed0.webp'),
+    ]) {
+      grade.text = value;
+      await tester.pump();
+      expect(
+        tester.widget<OculumNarrativeBackground>(layer).monsterGrade,
+        int.parse(value),
+      );
+      final images = tester.widgetList<Image>(
+        find.descendant(of: layer, matching: find.byType(Image)),
+      );
+      final providers = images
+          .map((image) => image.image)
+          .map(
+            (provider) =>
+                provider is ResizeImage ? provider.imageProvider : provider,
+          );
+      expect(
+        providers.whereType<AssetImage>().map((provider) => provider.assetName),
+        anyElement(endsWith(suffix)),
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('Voted Home artwork remains selectable through the real menu', (
     tester,

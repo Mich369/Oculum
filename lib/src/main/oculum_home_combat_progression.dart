@@ -3190,6 +3190,51 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         type.contains('enemy');
   }
 
+  bool _isGambioToken(Map<String, dynamic> token) {
+    final id = monsterBookIdForCombatToken(token);
+    return id == 'orea_gambio' ||
+        (id.isEmpty &&
+            oculumNormalizeText('${token['name'] ?? ''}') == 'gambio');
+  }
+
+  bool _isStockGambioTokenArtwork(String asset) =>
+      asset == OculumMonsterTheme.desktopIllustrationForId('orea_gambio') ||
+      asset ==
+          OculumMonsterTheme.desktopIllustrationForId('orea_gambio', grade: 2);
+
+  String _gambioTokenArtwork(Map<String, dynamic> token) {
+    final index = localSheetIndexForOculumTag(onlineCombatTokenTag(token));
+    var grade = readIntValue(
+      token['grade'],
+      fallback: readIntValue(token['grado'], fallback: -1),
+    );
+    if (index >= 0) {
+      final sheet = schedePersonaggio[index];
+      grade = sheetIntValueAt(
+        index,
+        'grado',
+        fallback: oculumGradeForLevel(
+          sheetIntValueAt(index, 'livello'),
+          rebirth: readBoolValue(sheet['rebirthato']),
+        ),
+      );
+    }
+    if (grade < 0) {
+      // The public encounter sends the resolved sprite but hides the Grade.
+      final published = '${token['spriteAssetPath'] ?? ''}'.trim();
+      if (_isStockGambioTokenArtwork(published)) return published;
+      grade = oculumGradeForLevel(
+        masterInitiativeTokenLevel(token),
+        rebirth: readBoolValue(token['rebirthato']),
+      );
+    }
+    return OculumMonsterTheme.desktopIllustrationForId(
+          'orea_gambio',
+          grade: grade,
+        ) ??
+        '';
+  }
+
   String masterInitiativeTokenBackgroundAsset(Map<String, dynamic> token) {
     if (!masterInitiativeTokenUsesHex(token)) return '';
     final sourceId = monsterBookIdForCombatToken(token);
@@ -3207,13 +3252,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     }
     if (entry == null) return '';
+    if (entry.id == 'orea_gambio') return _gambioTokenArtwork(token);
     final theme = oculumCreatureRecognitionTheme(entry);
     return theme.illustration ?? theme.illustrationMobile ?? '';
   }
 
   String masterInitiativeTokenSpriteAsset(Map<String, dynamic> token) {
     final existing = '${token['spriteAssetPath'] ?? ''}'.trim();
-    if (existing.isNotEmpty) return existing;
+    if (existing.isNotEmpty &&
+        (!_isStockGambioTokenArtwork(existing) || !_isGambioToken(token))) {
+      return existing;
+    }
     if (!masterInitiativeTokenUsesHex(token)) return '';
 
     final background = masterInitiativeTokenBackgroundAsset(token);
@@ -3704,7 +3753,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       token['status'] = '${token['status'] ?? 'ready'}';
       token['notes'] = '${token['notes'] ?? ''}';
       token['tokenSize'] = masterInitiativeTokenSize(token);
-      token['spriteAssetPath'] = masterInitiativeTokenSpriteAsset(token);
       token['initiativeRoll'] = readIntValue(token['initiativeRoll']);
       token['initiativeBase'] = readIntValue(token['initiativeBase']);
       token['initiativeTotal'] = readIntValue(token['initiativeTotal']);
@@ -3744,9 +3792,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       token['level'] = sheetIndex >= 0
           ? sheetCriticalLevelAt(sheetIndex)
           : max(0, readIntValue(token['level']));
-      token['grade'] = sheetIndex >= 0
-          ? max(0, sheetIntValueAt(sheetIndex, 'grado'))
-          : max(0, readIntValue(token['grade']));
+      if (sheetIndex >= 0) {
+        token['grade'] = max(0, sheetIntValueAt(sheetIndex, 'grado'));
+      } else if (_isGambioToken(token)) {
+        if (token['grade'] != null || token['grado'] != null) {
+          token['grade'] = masterInitiativeTokenGrade(token);
+        }
+      } else {
+        token['grade'] = max(0, readIntValue(token['grade']));
+      }
+      token['spriteAssetPath'] = masterInitiativeTokenSpriteAsset(token);
       final reactionManual = readBoolValue(token['reactionManual']);
       final reactionFastManual = readBoolValue(token['reactionFastManual']);
       token['reactionManual'] = reactionManual;
@@ -7725,7 +7780,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           ).toString();
         }
         if (integrityBroken.isNotEmpty) {
-          final names = integrityBroken.map((item) => item.nome.trim()).join(', ');
+          final names = integrityBroken
+              .map((item) => item.nome.trim())
+              .join(', ');
           final brokenText = t(
             'Scudo d\'integrità spezzato: $names. I suoi parser/effetti non sono più attivi fino alla ricarica.',
             'Integrity shield broken: $names. Its parser/effects stay disabled until it is recharged.',
@@ -7763,7 +7820,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
               item.note +=
                   ' Scudo consumato: armatura logora, tutti i bonus passivi dimezzati; non si ricarica automaticamente.';
               if (effects.isEmpty) {
-                combatArmorBreakLog += '\n[POSTEA] ${item.nome}: bonus dimezzati.';
+                combatArmorBreakLog +=
+                    '\n[POSTEA] ${item.nome}: bonus dimezzati.';
               }
             }
             for (final (index, effect) in effects.indexed) {

@@ -170,7 +170,10 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
     final selection = oculumThemePresentationForSheet(
       currentSheetScrollId(),
     ).artPackId;
-    final monster = oculumMonsterThemeById(selection);
+    final monster = oculumMonsterThemeById(
+      selection,
+      grade: sheetIntValueAt(schedaCorrente, 'grado'),
+    );
     if (monster != null) {
       return monster.illustration ??
           'assets/oculum/theme_stories/webp/plane_${monster.monster.planeIds.firstOrNull ?? 'mezzano'}.webp';

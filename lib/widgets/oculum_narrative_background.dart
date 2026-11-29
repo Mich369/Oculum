@@ -22,9 +22,11 @@ class OculumNarrativeBackground extends StatelessWidget {
   const OculumNarrativeBackground({
     super.key,
     required this.sheetId,
+    this.monsterGrade = 0,
     this.senkaMaskActive = false,
   });
   final String sheetId;
+  final int monsterGrade;
   final bool senkaMaskActive;
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -37,7 +39,10 @@ class OculumNarrativeBackground extends StatelessWidget {
       final spec = Theme.of(context).extension<OculumGothOrnaments>();
       if (spec == null) return const SizedBox.shrink();
       final presentation = oculumThemePresentationForSheet(sheetId);
-      final monster = oculumMonsterThemeById(presentation.artPackId);
+      final monster = oculumMonsterThemeById(
+        presentation.artPackId,
+        grade: monsterGrade,
+      );
       final pack = oculumResolveThemeArt(spec, presentation);
       final viewport = MediaQuery.sizeOf(context);
       final portrait = viewport.height > viewport.width;
