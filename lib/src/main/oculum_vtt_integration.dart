@@ -758,7 +758,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
   }
 
   Future<void> sendAuthoritativeVttTokenPosition(
-    Map<String, dynamic> token,
+    Map<String, dynamic> token, {bool suppressFx = false}
   ) async {
     final service = realtimeService;
     if (service?.isConnected != true || !vttUsesLocalMasterRoomState) return;
@@ -769,6 +769,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       sceneId: activeVttScene.id,
       tokenId: tokenId,
       senderRole: 'master',
+      suppressFx: suppressFx,
       senderTag: currentLocalMapOwnerTag(),
       x: localMapTokenAxis(token, 'x'),
       y: localMapTokenAxis(token, 'y'),
@@ -792,6 +793,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       );
       if (index < 0) return;
       final token = scene.tokens[index];
+      final before = (localMapTokenAxis(token, 'x'), localMapTokenAxis(token, 'y'));
       token['x'] = _oculumVttDouble(
         payload['x'],
         localMapTokenAxis(token, 'x'),
@@ -804,6 +806,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         0.0,
         _oculumVttDouble(payload['movementUsedMeters']),
       );
+      _appliedMonsterMove(payload, token, before);
       vttCanvasRevision.value++;
       return;
     }
@@ -854,7 +857,8 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final carried = syncOculiathPassenger(token);
     notifyVttCanvasChanged(save: true, publish: carried);
     evaluateVttTriggersForToken(token);
-    unawaited(sendAuthoritativeVttTokenPosition(token));
+    _appliedMonsterMove(payload, token, (start.dx, start.dy));
+    unawaited(sendAuthoritativeVttTokenPosition(token, suppressFx: payload['historicalFx'] == true));
   }
 
   Future<void> sendRealtimeVttDoorState(

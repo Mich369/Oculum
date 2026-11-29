@@ -6478,6 +6478,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         );
       }
       request['outcome'] = outcome.name;
+      _appliedMonsterImpact(request, payload, outcome);
       resolveAculotideDodge(
         request,
         choice: '${payload['defenseChoice']}',

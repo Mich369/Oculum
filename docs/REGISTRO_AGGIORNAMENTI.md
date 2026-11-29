@@ -2,6 +2,7 @@
 
 ## Sfondi e reliquie Expressive Ink — 29 novembre 2026
 
+- Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.
 - Otto sfondi desktop scelti per i temi esistenti. Strati pergamena (C), Spiritualità (D), Carrozza cupa (B), Ghiaccio · Canva (C), Regno demoniaco (E), Leggenda JRPG (E), Isole volanti (E) e Regno affogato (E).
 - Due reliquie trasparenti aggiornate nel selettore. Demone del bosco profondo (C) e Natura (E). L’editor continua a usare gli stessi temi e le selezioni salvate continuano a risolvere gli stessi ID.
 - Nuove illustrazioni per 12 creature. Nel selettore sono disponibili 24 varianti visive, tra cui Marmo e Natura per il Golem di Carne. Gambio usa C · Capriola nella conca fino al Grado I incluso e la tavola H dal Grado II. Le sue varianti Indaco e salvia e Gelso e ambra restano selezionabili a ogni Grado.

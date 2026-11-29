@@ -7836,6 +7836,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           (localMapTokenAxis(token, 'y') +
                   allowedDelta.dy / max(1.0, canvasHeight))
               .clamp(0.0, 1.0);
+      if (allowedDelta != Offset.zero) movedFxTokens.add("${token['id']}");
       consumeLocalMapTokenMovement(
         token,
         allowedDelta,
@@ -7908,6 +7909,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
     notifyVttCanvasChanged(save: true, publish: carried);
     for (final token in group) {
+      if (movedFxTokens.remove("${token['id']}") && vttUsesLocalMasterRoomState) {
+        _showMonsterEffect(token, token, false);
+      }
       if (modalitaMaster && realtimeService?.isConnected == true) {
         unawaited(sendAuthoritativeVttTokenPosition(token));
       }

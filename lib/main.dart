@@ -1,5 +1,6 @@
 import 'widgets/oculum_element_theme_registry.dart';
 import 'dart:async';
+import 'game/oculum_monster_effect_gate.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
@@ -164,6 +165,7 @@ part 'src/main/oculum_home_secondary_pages.dart';
 part 'src/main/oculum_dodge_dialog.dart';
 part 'src/main/oculum_vtt.dart';
 part 'src/main/oculum_vtt_integration.dart';
+part 'src/main/oculum_vtt_monster_effects.dart';
 part 'src/main/oculum_vtt_ui.dart';
 part 'src/main/oculum_vtt_panels.dart';
 part 'src/main/oculum_home_map_attachments.dart';
@@ -1969,6 +1971,10 @@ class _OculumHomePageState extends State<OculumHomePage>
   OculumVttState vttState = OculumVttState.empty();
   OculumVttTool vttTool = OculumVttTool.pan;
   String vttFogAudience = 'party';
+  MonsterEffectGate? monsterEffectGate;
+  final monsterFx = <({String room, String scene, String token, String source, String asset, int serial})>[];
+  int monsterFxSerial = 0;
+  final movedFxTokens = <String>{};
   final ValueNotifier<int> vttCanvasRevision = ValueNotifier<int>(0);
   bool vttCanvasFrameRefreshScheduled = false;
   final List<Offset> vttDraftPoints = <Offset>[];
