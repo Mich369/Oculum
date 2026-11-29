@@ -980,28 +980,36 @@ void main() {
       'monsterBookId': 'orea_gambio',
       'spriteAssetPath': gradeOneArt,
     };
-    expect(
-      state.masterInitiativeTokenSpriteAsset({...token, 'grade': 2}),
-      gradeTwoArt,
-    );
-    // Other players get the resolved sprite without the private Grade.
-    expect(
-      state.masterInitiativeTokenSpriteAsset({
-        'side': 'enemy',
-        'name': 'Gambio',
-        'spriteAssetPath': gradeTwoArt,
-      }),
-      gradeTwoArt,
-    );
     const customAsset = 'assets/oculum/custom-gambio.webp';
+    final probe = OculumPerformanceProbe(state);
+    probe.ensureEncounters();
+    state.masterInitiativePublished = true;
+    final List<Map<String, dynamic>> tokens = state.masterInitiativeTokens;
+    tokens
+      ..clear()
+      ..addAll([
+        {...token, 'id': 'gambio-grade-one', 'grade': 1},
+        {...token, 'id': 'gambio-grade-two', 'grade': 2},
+        {
+          ...token,
+          'id': 'gambio-custom',
+          'grade': 2,
+          'spriteAssetPath': customAsset,
+        },
+      ]);
+    final publicTokens = (probe.initiativeSnapshot()['tokens'] as List)
+        .cast<Map<String, dynamic>>();
     expect(
-      state.masterInitiativeTokenSpriteAsset({
-        ...token,
-        'grade': 2,
-        'spriteAssetPath': customAsset,
-      }),
-      customAsset,
+      tokens.map((entry) => entry['spriteAssetPath']),
+      unorderedEquals([gradeOneArt, gradeTwoArt, customAsset]),
     );
+    // Enemy artwork and Grade remain subject to encounter visibility.
+    expect(publicTokens, hasLength(3));
+    expect(
+      publicTokens.map((entry) => entry['spriteAssetPath']),
+      everyElement(''),
+    );
+    expect(publicTokens.every((entry) => !entry.containsKey('grade')), isTrue);
     final TextEditingController grade = state.gradoController;
     for (final (value, suffix) in [
       ('1', 'c_83871ed0.webp'),
