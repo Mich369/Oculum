@@ -2,6 +2,7 @@
 
 ## Oculum RL · Anteprima autonoma
 
+- **Oculum RL 0.9.67.** Quando il portale cambia sala, il Master rilascia i comandi tenuti nella sala precedente. Un ospite che rientra con lo stesso account può riprendere i comandi dopo che la vecchia sessione è inattiva.
 - **Oculum RL 0.9.64.** Il Gran Scostumato gigante usa una sola volta la registrazione del boss all’inizio dello scontro. Il Gran Scostumato base usa la sua registrazione all’avvistamento, anche senza pattuglia. Rimossa la seconda battuta del gigante. Verificati 535 test locali.
 - **Oculum RL 0.9.63.** Saluti a figura intera per Pittrice di Art, Istruttore, Armaiola e Goblin. Profondità dei mercanti, texture proporzionate, ripieghi coerenti e terreno aggiornato al cambio di arena. Nuove lastre runiche di Postea. Verificati 534 test locali e una prova co-op con due client autenticati.
 - **Oculum RL 0.8.0.** Attacco base con F e sovraccarico del blocco per un secondo. Cariche e seconde lame conservate, ripristino della guardia e danni residui coerenti. Quattro–sei anfore per negozio con il 60% di trovare 21–70 Obser, percorsi accessibili e bottino conservato al ripristino.
