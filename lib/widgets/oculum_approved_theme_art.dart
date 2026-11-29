@@ -190,6 +190,26 @@ const oculumApprovedThemeRelicAssets = <String, String>{
       'assets/oculum/home_art_authored/relic_shadow_gate_rank_canon_20261129_c_ce8fdb3c.webp',
   'ember_rite':
       'assets/oculum/home_art_authored/relic_ember_rite_canon_20261129_d_7a32e35e.webp',
+  'slime_prince':
+      'assets/oculum/home_art_authored/relic_slime_prince_canon_20261129_c_88bbc822.webp',
+  'restyle_legno':
+      'assets/oculum/home_art_authored/relic_restyle_legno_canon_20261129_d_3d795154.webp',
+  'element_pack_perforante':
+      'assets/oculum/home_art_authored/relic_element_pack_perforante_canon_20261129_b_dfb7c21f.webp',
+  'restyle_originale':
+      'assets/oculum/home_art_authored/relic_restyle_originale_canon_20261129_c_24663ff4.webp',
+  'element_pack_acqua':
+      'assets/oculum/home_art_authored/relic_element_pack_acqua_canon_20261129_a_c2ded693.webp',
+  'element_pack_sacro':
+      'assets/oculum/home_art_authored/relic_element_pack_sacro_canon_20261129_b_a709a6df.webp',
+  'plane_postea':
+      'assets/oculum/home_art_authored/relic_plane_postea_canon_20261129_d_3b763512.webp',
+  'element_pack_solare':
+      'assets/oculum/home_art_authored/relic_element_pack_solare_canon_20261129_b_de162669.webp',
+  'canva_physical':
+      'assets/oculum/home_art_authored/relic_canva_physical_canon_20261129_d_a7556eee.webp',
+  'element_pack_metallo':
+      'assets/oculum/home_art_authored/relic_element_pack_metallo_canon_20261129_f_5e4ae50c.webp',
 };
 
 /// Independent votes for portrait scenes, keyed by the same saved theme ID.

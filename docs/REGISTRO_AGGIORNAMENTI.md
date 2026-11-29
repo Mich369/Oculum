@@ -1,5 +1,10 @@
 # Registro cumulativo per i giocatori
 
+## Dieci reliquie Expressive Ink — 29 novembre 2026
+
+- Nel selettore delle reliquie, dieci tavole trasparenti scelte. Principe slime (C), Legno (D), Spine del bastione (B), Originale (C), Reliquia della risacca (A), Navata consacrata (B), Postea (D), Disco del vespro (B), Fisico · Canva (D) e Placche del fabbro (F).
+- La reliquia è selezionabile separatamente dallo sfondo. Le scelte salvate continuano a usare gli stessi identificativi del catalogo.
+
 ## Caricamento della scheda dopo la scelta del ruolo — 29 novembre 2026
 
 - Durante l’ingresso come Player o Master, Oculum evita il caricamento dell’indice delle risorse usato dalle vecchie build. Anche dopo un precaricamento interrotto può riprovare ad aprire la scheda.
