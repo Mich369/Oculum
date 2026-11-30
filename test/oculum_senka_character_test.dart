@@ -183,7 +183,7 @@ void main() {
 
     oculumSheetRelicSelections.value = {sheetId: otherPack.id};
     await tester.pump();
-    expect(assetName(), otherPack.storyScene);
+    expect(assetName(), otherPack.storySceneMobileAsset ?? otherPack.storyScene);
     expect(tester.takeException(), isNull);
   });
 }

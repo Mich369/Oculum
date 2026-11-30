@@ -1,5 +1,12 @@
 # Registro cumulativo per i giocatori
 
+## Reliquie e sfondi telefono — 30 novembre 2026
+
+- Trenta reliquie trasparenti passano alla resa Expressive Ink. Sono inclusi i temi prioritari Sogno, Ferro lunare, Angelico, Radice, Marea abissale, Eclissi lunare, Lume, Benedict, Vervain, Kingi e Reliquiario solare e le diciannove reliquie dei lotti più recenti.
+- Cinque scene verticali dedicate su telefono: Marea abissale (D), Benedict (F), Ferro lunare (B), Sogno (F) e Kingi (D). Gli sfondi desktop conservano le tavole già scelte.
+- Le selezioni sono delegate dall’utente. Restano gli stessi ID del catalogo e le impostazioni salvate; gli artwork personali mantengono la precedenza. Angelico su telefono e le quattro superfici di Senka conservano i propri canoni.
+- La reliquia resta selezionabile separatamente dallo sfondo. Dimensione, opacità, variante e movimento si regolano dagli editor esistenti.
+
 ## Dieci reliquie Expressive Ink — 29 novembre 2026
 
 - Nel selettore delle reliquie, dieci tavole trasparenti scelte. Principe slime (C), Legno (D), Spine del bastione (B), Originale (C), Reliquia della risacca (A), Navata consacrata (B), Postea (D), Disco del vespro (B), Fisico · Canva (D) e Placche del fabbro (F).

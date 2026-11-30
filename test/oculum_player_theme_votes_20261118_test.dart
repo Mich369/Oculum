@@ -554,6 +554,28 @@ const _reliquaryPreviousAsset =
     'assets/oculum/theme_stories/webp/home_anime_reliquary.webp';
 
 void main() {
+  final laterChoices = [
+    for (final name in [
+      'approved-relics-20261129-0812',
+      'approved-relics-20261129-1617',
+      'approved-delegated-art-20261130',
+    ])
+      ...((jsonDecode(File('docs/theme-art/$name.json').readAsStringSync())
+              as Map<String, dynamic>)['choices']
+          as List),
+  ];
+  String latestRelic(String id) =>
+      laterChoices
+          .where((c) => c['catalogueId'] == id && c['surface'] == 'relic')
+          .map((c) => c['runtimeWebP'] as String)
+          .firstOrNull ??
+      'assets/themes/$id/overlays/relic.png';
+  String? latestPhone(String id) =>
+      laterChoices
+          .where((c) => c['catalogueId'] == id && c['surface'] == 'phone')
+          .map((c) => c['runtimeWebP'] as String)
+          .firstOrNull ??
+      (id == 'element_pack_angelico' ? _angelicoPhone : null);
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final november29Choices =
@@ -624,8 +646,8 @@ void main() {
     for (final vote in _lot2101Votes) {
       final pack = oculumThemeAssetPacks[vote.id]!;
       expect(pack.id, vote.id);
-      expect(pack.storySceneMobileAsset, isNull, reason: vote.id);
-      expect(pack.relic, 'assets/themes/${vote.id}/overlays/relic.png');
+      expect(pack.storySceneMobileAsset, latestPhone(vote.id), reason: vote.id);
+      expect(pack.relic, latestRelic(vote.id));
     }
   });
 
@@ -683,7 +705,7 @@ void main() {
         'assets/oculum/theme_stories/webp/kingi_wrong_future_canon_20261119_f_cd1a4468.webp';
     final pack = oculumThemeAssetPacks[id]!;
     expect(pack.storyScene, chosen);
-    expect(pack.relic, 'assets/themes/$id/overlays/relic.png');
+    expect(pack.relic, latestRelic(id));
     await _expectDigest(
       chosen,
       'cd1a44685152467a7f6d03a7f88741005b90211fd8e592f84f554c21243f53b1',
@@ -721,13 +743,13 @@ void main() {
         expect(pack, isNotNull, reason: vote.id);
         expect(pack!.id, vote.id);
         expect(pack.storyScene, _votedPath(vote), reason: vote.id);
-        // Angelico has a separate user vote for phone.
+        // Later independent phone/relic selections do not alter desktop votes.
         expect(
           pack.storySceneMobileAsset,
-          vote.id == 'element_pack_angelico' ? _angelicoPhone : null,
+          latestPhone(vote.id),
           reason: vote.id,
         );
-        expect(pack.relic, 'assets/themes/${vote.id}/overlays/relic.png');
+        expect(pack.relic, latestRelic(vote.id));
       }
     },
   );
@@ -775,10 +797,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pump();
     expect(scenePath(), _angelicoPhone);
-    expect(
-      pack.relic,
-      'assets/themes/element_pack_angelico/overlays/relic.png',
-    );
+    expect(pack.relic, latestRelic('element_pack_angelico'));
     expect(tester.takeException(), isNull);
   });
 

@@ -1,16 +1,131 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/widgets/oculum_theme_asset_packs.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
+import 'package:oculum/widgets/oculum_goth_ornaments.dart';
+import 'package:oculum/widgets/oculum_narrative_background.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final delegated =
+      (jsonDecode(
+                File(
+                  'docs/theme-art/approved-delegated-art-20261130.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>)['choices']
+          as List;
+  test(
+    'delegated relic and phone choices preserve desktop and source assets',
+    () async {
+      expect(delegated.where((c) => c['surface'] == 'relic'), hasLength(30));
+      expect(delegated.where((c) => c['surface'] == 'phone'), hasLength(5));
+      for (final choice in delegated) {
+        final id = choice['catalogueId'] as String;
+        final pack = oculumThemeAssetPacks[id]!;
+        final actual = choice['surface'] == 'relic'
+            ? pack.relic
+            : pack.storySceneMobileAsset;
+        expect(actual, choice['runtimeWebP'], reason: id);
+        expect(pack.storyScene, choice['desktopAsset'], reason: id);
+        for (final pair in [
+          [choice['runtimeWebP'], choice['sha256']],
+          [choice['originalAsset'], choice['originalSha256']],
+          [choice['desktopAsset'], choice['desktopSha256']],
+        ]) {
+          final data = await rootBundle.load(pair[0] as String);
+          final bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+          expect(
+            SHA256Digest()
+                .process(bytes)
+                .map((v) => v.toRadixString(16).padLeft(2, '0'))
+                .join(),
+            pair[1],
+            reason: '$id ${pair[0]}',
+          );
+        }
+        final codec = await ui.instantiateImageCodec(
+          await File(actual!).readAsBytes(),
+        );
+        final picture = (await codec.getNextFrame()).image;
+        expect(
+          [picture.width, picture.height],
+          choice['dimensions'],
+          reason: id,
+        );
+        picture.dispose();
+        codec.dispose();
+      }
+    },
+  );
+  testWidgets(
+    'dedicated phone scenes switch on narrow and tablet portrait viewports',
+    (tester) async {
+      final previous = Map<String, String>.of(oculumSheetRelicSelections.value);
+      final previousPresentation = oculumThemePresentation.value;
+      addTearDown(() => oculumSheetRelicSelections.value = previous);
+      addTearDown(() => oculumThemePresentation.value = previousPresentation);
+      oculumThemePresentation.value = previousPresentation.copyWith(
+        motion: OculumThemeMotion.disabled,
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      for (final choice in delegated.where((c) => c['surface'] == 'phone')) {
+        final id = choice['catalogueId'] as String;
+        oculumSheetRelicSelections.value = {'delegated-phone-qa': id};
+        for (final size in [
+          const Size(320, 694),
+          const Size(390, 844),
+          const Size(834, 1194),
+          const Size(1440, 1000),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData.dark().copyWith(
+                extensions: const [
+                  OculumGothOrnaments(
+                    family: OculumGothFamily.crystal,
+                    ink: Colors.white,
+                    accent: Colors.blueGrey,
+                    opacity: .3,
+                    themeId: 'classic_reliquary',
+                  ),
+                ],
+              ),
+              home: const OculumNarrativeBackground(
+                sheetId: 'delegated-phone-qa',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final provider = tester.widget<Image>(find.byType(Image).first).image;
+          final asset = provider is ResizeImage
+              ? provider.imageProvider
+              : provider;
+          expect(
+            (asset as AssetImage).assetName,
+            size.height > size.width
+                ? choice['runtimeWebP']
+                : choice['desktopAsset'],
+            reason: '$id $size',
+          );
+          expect(tester.takeException(), isNull, reason: '$id $size');
+        }
+      }
+    },
+  );
   for (final run in ['0812', '1617']) {
     test(
       'relics voted at $run load the exact WebP alongside their desktop art',
