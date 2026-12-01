@@ -823,6 +823,12 @@ class OculumPerformanceProbe {
   Future<void> readRecipeBook(InventoryItem item) =>
       _state.readRecipeBook(item);
   bool recipeKnown(OculumRecipe recipe) => _state.recipeKnown(recipe);
+  Future<double?> requestMaterialWeight() => _state._chiediKg(
+    title: 'Raccogli materiali',
+    label: 'Quanto prendi/spendi (kg)',
+  );
+  Future<void> craftRecipe(OculumRecipe recipe, {int quantity = 1}) =>
+      _state._craftRecipe(recipe, quantity: quantity);
   void retainRecipes() => _state.retainPartyRecipeKnowledge();
   void recordPersonalKills(Iterable<Map> enemies, String id, {int? power}) =>
       _state.recordPersonalProgressionKills(enemies, id, ownerPower: power);

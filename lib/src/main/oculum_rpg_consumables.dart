@@ -460,12 +460,12 @@ extension _OculumRpgConsumables on _OculumHomePageState {
         hasOculum: !isMeccanio && !isThunderBot && oculumMassimoNaturale() > 0,
       );
       for (final entry in bonuses.entries) {
-        if (entry.value == 0) continue;
         final source = 'rpg_consumable:${raw['id']}:${entry.key}';
         // Renewal replaces this item's prior buff; different effects remain.
         merchantHerbalEffects.removeWhere(
           (effect) => effect['source'] == source,
         );
+        if (entry.value == 0) continue;
         merchantHerbalEffects.add({
           'type': 'stat_bonus',
           'statId': entry.key,

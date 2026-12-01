@@ -1,5 +1,13 @@
 # Registro cumulativo per i giocatori
 
+## Vita delle schede storiche e creazione oggetti — 1 dicembre 2026
+
+- Una scheda inattiva viva che non ha ancora salvato la Vita attuale entra nella turnistica con la propria Vita massima. Lo zero già salvato, i KO e le morti confermate restano invariati. La Vita della scheda aperta non viene sostituita.
+- Le ricompense non attribuiscono più EXP per Vita mancante a una scheda storica sana soltanto perché il vecchio salvataggio non contiene quel valore.
+- Dopo il tiro di creazione, materiali e Oculum vengono ricontrollati prima del pagamento. Se non bastano più, la creazione si annulla senza consumare altre risorse o produrre l’oggetto. Un cambio di scheda o campagna annulla la conferma precedente.
+- I campi delle quantità intercettano valori troppo grandi e quantità positive inferiori alla precisione accettata, senza mandare in errore la finestra.
+- Rinnovando un consumabile personalizzato, un bonus portato a zero nel JSON rimuove il suo precedente effetto. Gli altri bonus e le personalizzazioni dell’oggetto restano conservati.
+
 ## Reliquie e sfondi telefono — 30 novembre 2026
 
 - Trenta reliquie trasparenti passano alla resa Expressive Ink. Sono inclusi i temi prioritari Sogno, Ferro lunare, Angelico, Radice, Marea abissale, Eclissi lunare, Lume, Benedict, Vervain, Kingi e Reliquiario solare e le diciannove reliquie dei lotti più recenti.

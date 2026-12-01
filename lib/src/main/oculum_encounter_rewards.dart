@@ -1181,8 +1181,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                   ? max(0, maxHp() - hpCorrenti())
                   : max(
                       0,
-                      sheetMaxHpForDeathAt(i) -
-                          readIntValue(schedePersonaggio[i]['currentHp']),
+                      sheetMaxHpForDeathAt(i) - sheetCurrentHpForDeathAt(i),
                     ),
               'resourceExperienceEligible':
                   (reward['resourceEligibleByParticipant'] as Map?)?[tag] ==

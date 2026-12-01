@@ -1,4 +1,10 @@
-# Reliquie e sfondi telefono — 30 novembre 2026
+# Vita, crafting e consumabili — 1 dicembre 2026
+
+- Corrette la Vita in turnistica e l’EXP delle schede storiche senza Vita attuale salvata; zero esplicito, KO e morti conservati.
+- Il crafting ricontrolla materiali, Oculum e contesto dopo il tiro, evitando creazioni senza pagamento.
+- Corrette le quantità troppo grandi e il rinnovo dei bonus personalizzati portati a zero.
+
+Le modifiche del 30 novembre restano incluse:
 
 - Trenta nuove reliquie trasparenti Expressive Ink, comprese le undici priorità dei temi giocatore.
 - Cinque sfondi verticali dedicati: Marea abissale D, Benedict F, Ferro lunare B, Sogno F e Kingi D.

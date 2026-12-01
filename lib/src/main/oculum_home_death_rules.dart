@@ -233,7 +233,13 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   int sheetCurrentHpForDeathAt(int index) {
     if (index == schedaCorrente) return hpCorrenti();
     if (index < 0 || index >= schedePersonaggio.length) return 1;
-    return max(0, readIntValue(schedePersonaggio[index]['currentHp']));
+    final sheet = schedePersonaggio[index];
+    final savedHp = sheet['currentHp'];
+    if (savedHp != null) return max(0, readIntValue(savedHp));
+    final downed =
+        readBoolValue(sheet['personaggioCaduto']) ||
+        readIntValue(sheet['feriteMorte']) >= deathWoundLimit;
+    return downed ? 0 : sheetMaxHpForDeathAt(index);
   }
 
   int sheetCurrentOculumForDeathAt(int index) {
