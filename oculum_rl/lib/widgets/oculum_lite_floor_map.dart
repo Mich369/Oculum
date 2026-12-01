@@ -44,8 +44,11 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
         builder: (context) => StatefulBuilder(
           builder: (context, refresh) => AlertDialog(
             title: const Text('Mappa del piano'),
+            constraints: BoxConstraints(
+              maxWidth: widget.run.hasFloorWings ? 850 : 560,
+            ),
             content: SizedBox(
-              width: 480,
+              width: widget.run.hasFloorWings ? 760 : 480,
               child: AspectRatio(
                 aspectRatio: widget.run.width / widget.run.height,
                 child: LayoutBuilder(
@@ -134,7 +137,7 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
 
 bool _mappedWalkable(LiteRun run, math.Point<double> point) {
   if (run.usesSuspendedFloor) {
-    return run.suspendedPlatforms.any(
+    return run.visibleSuspendedPlatforms.any(
       (deck) =>
           run.hasMapped(deck.sector) &&
           point.x >= deck.left &&
@@ -164,7 +167,7 @@ class _FloorMapPaint extends CustomPainter {
   Path? _coast;
 
   void _paintSuspendedMap(Canvas canvas, double dx, double dy) {
-    final plates = run.suspendedPlatforms;
+    final plates = run.visibleSuspendedPlatforms;
     var discovered = 0;
     for (final sector in LiteMapSector.values) {
       if (run.hasMapped(sector)) discovered |= 1 << sector.index;
@@ -204,6 +207,10 @@ class _FloorMapPaint extends CustomPainter {
               LiteMapSector.deviazione => const Color(0xff6b514c),
               LiteMapSector.varco => const Color(0xff504264),
               LiteMapSector.galleria => const Color(0xff53605b),
+              LiteMapSector.alaAlta => const Color(0xff625370),
+              LiteMapSector.alaBassa => const Color(0xff55614f),
+              LiteMapSector.corteEst => const Color(0xff66504b),
+              LiteMapSector.annessoEst => const Color(0xff655842),
             };
       canvas.drawRect(rect, Paint()..color = tone);
       if (labelsFor != null && !plate.bridge) {
@@ -310,6 +317,10 @@ class _FloorMapPaint extends CustomPainter {
           LiteMapSector.deviazione => const Color(0xff503e3b),
           LiteMapSector.varco => const Color(0xff493952),
           LiteMapSector.galleria => const Color(0xff3e4c43),
+          LiteMapSector.alaAlta => const Color(0xff4a3d55),
+          LiteMapSector.alaBassa => const Color(0xff414e3b),
+          LiteMapSector.corteEst => const Color(0xff4e3e38),
+          LiteMapSector.annessoEst => const Color(0xff51472f),
         };
         canvas.drawRect(rect, Paint()..color = shade);
         canvas.drawRect(

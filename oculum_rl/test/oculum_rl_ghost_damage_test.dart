@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 
-LiteRun _world({required bool hostGhost}) {
+LiteRun _world({required bool hostGhost, double? age}) {
   final original =
       LiteRun(
           seed: 104,
@@ -30,7 +30,16 @@ LiteRun _world({required bool hostGhost}) {
   return LiteRun.fromJson({
     ...original.toJson(),
     'ghosts': [
-      [hostGhost ? 0 : guest.id, 0, 0, 0, 0, 0, 0],
+      [
+        hostGhost ? 0 : guest.id,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        if (age != null) ...[false, age],
+      ],
     ],
   });
 }
@@ -229,5 +238,115 @@ void main() {
     run.step(.15);
     expect(run.ghostStatus()!.damageTaken, 10);
     expect(guest.hp, lessThan(startingLife));
+  });
+
+  for (final hostGhost in [true, false]) {
+    test(
+      'new ghost keeps the 6 s immunity and 9 s defense after restore ($hostGhost)',
+      () {
+        var run = _world(hostGhost: hostGhost, age: 0)..stageClear = true;
+        LiteCoopFighter? fighter() =>
+            hostGhost ? null : run.coopFighter('guest');
+        LiteGhostStatus status() => run.ghostStatus(fighter())!;
+        Point<double> location() => fighter()?.position ?? run.position;
+        void elapsed(double seconds) {
+          while (seconds > .01) {
+            final slice = min(.19, seconds);
+            run.setCoopControls(
+              'guest',
+              const Point(0, 0),
+              location(),
+              attack: false,
+            );
+            run.step(slice);
+            seconds -= slice;
+          }
+        }
+
+        expect(status().invulnerabilityRemaining, 6);
+        expect(status().bonusDamageRemaining, 3);
+        _shoot(run, location(), 4000);
+        expect(status().damageTaken, 0);
+        expect(status().weakened, isFalse);
+        elapsed(5.80);
+        run = LiteRun.fromJson(run.toJson());
+        expect(status().age, closeTo(5.82, .01));
+        _shoot(run, location(), 4000);
+        expect(status().damageTaken, 0);
+        elapsed(.20);
+        expect(status().invulnerabilityRemaining, 0);
+        expect(status().defenseRemaining, greaterThan(0));
+        _shoot(run, location(), 120);
+        expect(status().damageTaken, 90);
+        expect(status().weakened, isFalse);
+        expect(run.combatImpacts.last.life, 90);
+
+        elapsed(.55);
+        _shoot(run, location(), 16);
+        expect(status().damageTaken, 102);
+        expect(status().weakened, isTrue);
+
+        elapsed(3);
+        expect(status().defenseRemaining, 0);
+        _shoot(run, location(), 10);
+        expect(status().damageTaken, 112);
+        expect(run.combatImpacts.last.life, 10);
+      },
+    );
+
+    test(
+      'permanent spectral death uses damage after reduction ($hostGhost)',
+      () {
+        final run = _world(hostGhost: hostGhost, age: 6.12)..stageClear = true;
+        final fighter = hostGhost ? null : run.coopFighter('guest');
+        final at = fighter?.position ?? run.position;
+        final limit = run.ghostStatus(fighter)!.damageLimit;
+        run.setCoopControls('guest', const Point(0, 0), at, attack: false);
+        _shoot(run, at, limit);
+        expect(run.isGhost(fighter), isTrue);
+        expect(run.ghostStatus(fighter)!.damageTaken, limit * .75);
+        for (var i = 0; i < 3; i++) {
+          run.step(.2);
+        }
+        run.setCoopControls('guest', const Point(0, 0), at, attack: false);
+        _shoot(run, at, limit / 3);
+        expect(run.isSpectating(fighter), isTrue);
+        expect(run.isGhost(fighter), isFalse);
+        final resumed = LiteRun.fromJson(run.toJson());
+        expect(
+          resumed.isSpectating(hostGhost ? null : resumed.coopFighter('guest')),
+          isTrue,
+        );
+      },
+    );
+  }
+
+  test('conversion after the live-game rescue window begins at age zero', () {
+    final raw = _world(hostGhost: true).toJson()..remove('ghosts');
+    final run = LiteRun.fromJson(raw)
+      ..hp = 12
+      ..stageClear = true;
+    _shoot(run, run.position, 200);
+    expect(run.isGhost(), isFalse);
+    for (var i = 0; i < 75 && !run.isGhost(); i++) {
+      run.setCoopControls(
+        'guest',
+        const Point(0, 0),
+        run.position,
+        attack: false,
+      );
+      run.step(.20);
+    }
+    expect(run.isGhost(), isTrue);
+    expect(run.ghostStatus()!.age, lessThan(.20));
+    _shoot(run, run.position, 200);
+    expect(run.ghostStatus()!.damageTaken, 0);
+  });
+
+  test('old ghost rows resume with neither immunity nor an offense bonus', () {
+    final run = _world(hostGhost: true);
+    expect(run.ghostStatus()!.invulnerabilityRemaining, 0);
+    expect(run.ghostStatus()!.bonusDamageRemaining, 0);
+    expect(run.ghostStatus()!.defenseRemaining, 0);
   });
 }

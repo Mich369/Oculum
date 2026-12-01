@@ -1025,6 +1025,52 @@ void _paintLusier(
   );
 }
 
+void _paintIrideHeal(
+  Canvas canvas,
+  Offset at,
+  LiteCombatImpact hit,
+  double age,
+) {
+  if (age < 0 || age >= .56) return;
+  final progress = age / .56;
+  final opacity = (1 - progress) * (1 - progress);
+  final contact = _offset(hit.end ?? hit.position);
+  final angle = (contact - at).direction;
+  final brush = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
+  final spread = .23 + progress * .91;
+  for (var turn = 0; turn < 3; turn++) {
+    final start = angle + turn * 2 * math.pi / 3 + progress * 1.65;
+    final curl = Path();
+    for (var step = 0; step <= 12; step++) {
+      final along = step / 12;
+      final radius = spread * (.52 + .52 * along);
+      final bearing = start + along * 1.62;
+      final x = at.dx + math.cos(bearing) * radius;
+      final y = at.dy + math.sin(bearing) * radius * .55 - progress * .31;
+      if (step == 0) {
+        curl.moveTo(x, y);
+      } else {
+        curl.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      curl,
+      brush
+        ..color = const Color(0xff20132d).withValues(alpha: opacity)
+        ..strokeWidth = .16 - .07 * progress,
+    );
+    canvas.drawPath(
+      curl,
+      brush
+        ..color = (turn == 0 ? const Color(0xfff0daa5) : const Color(0xffc7a2ef))
+            .withValues(alpha: opacity)
+        ..strokeWidth = .064 - .03 * progress,
+    );
+  }
+}
+
 void _paintBunnysHeal(
   Canvas canvas,
   Offset at,

@@ -39,25 +39,28 @@ extension LitePets on LiteRun {
     ].take(3).toList(growable: false);
   }
 
-  void _bringPet(
+  LiteClone _bringPet(
     LiteCompanion pet, {
     LiteCoopFighter? fighter,
     Point<double>? near,
+    bool rare = false,
   }) {
     final origin = near ?? fighter?.position ?? position;
     final facing = fighter?.aim ?? aim;
     final beside = origin + Point(-facing.y, facing.x) * 1.15;
-    clones.add(
-      LiteClone(
-        _safePoint(beside, .35, origin),
-        pet.life,
-        pet.weapon,
-        companion: pet,
-        ownerId: fighter?.id ?? 0,
-        recruitedFloor: stage,
-        id: _nextId++,
-      ).._growWith(fighter?.level ?? level),
-    );
+    final ally = LiteClone(
+      _safePoint(beside, .35, origin),
+      pet.life,
+      pet.weapon,
+      companion: pet,
+      ownerId: fighter?.id ?? 0,
+      recruitedFloor: stage,
+      id: _nextId++,
+      damageScale: rare ? LiteRarePetVendor.multiplier : 1,
+    ).._growWith(fighter?.level ?? level);
+    if (rare) _refreshRarePet(ally, fighter);
+    clones.add(ally);
+    return ally;
   }
 
   bool bringStarterPet(LiteCompanion pet, [LiteCoopFighter? fighter]) {

@@ -150,7 +150,8 @@ void main() {
         reason: hero.name,
       );
     }
-    expect(names, hasLength(21));
+    expect(names, hasLength(22));
+    expect(names, contains('Taglio dietro il velo'));
     expect(names, contains('Tela del sepolcro'));
   });
 
@@ -171,4 +172,50 @@ void main() {
       expect(enemy.hp, 100);
     },
   );
+
+  for (final guestAttacks in [false, true]) {
+    for (final age in [2.99, 3.0]) {
+      test(
+        'double punch and talent switch off at 3 s (guest: $guestAttacks, age: $age)',
+        () {
+          final original = _hostGhost(LiteHero.evasore);
+          final source = original.coopFighters.single;
+          final frame = original.toJson();
+          if (guestAttacks) {
+            frame['hp'] = original.maxHp;
+            ((frame['fighters'] as List).single as Map)['hp'] = 0;
+          }
+          frame['ghosts'] = [
+            [guestAttacks ? source.id : 0, 0, 0, 0, 0, 0, 0, false, age],
+          ];
+          final run = LiteRun.fromJson(frame)
+            ..obstacles.clear()
+            ..enemies.clear()
+            ..position = _origin;
+          final actor = guestAttacks ? run.coopFighter(_guestAccount)! : null;
+          if (actor != null) {
+            actor.position = _origin;
+            run.setCoopControls(
+              _guestAccount,
+              const Point(0, 0),
+              _aim,
+              attack: false,
+            );
+          }
+          final target = LiteEnemy(
+            801,
+            LiteEnemyKind.slime,
+            const Point(16, 15),
+            150,
+          )..clashRemaining = 9;
+          run.enemies.add(target);
+          final multiplier = age < 3 ? 2 : 1;
+          expect(run.ghostPunch(_aim, actor), isTrue);
+          expect(target.hp, 150 - 2 * multiplier);
+          expect(run.ghostTalent(_aim, actor), isTrue);
+          expect(target.hp, 150 - (32 + 2) * multiplier);
+        },
+      );
+    }
+  }
 }

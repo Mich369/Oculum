@@ -74,14 +74,15 @@ class OculumLiteCommandGuide extends StatelessWidget {
       if (cooperative && run.banditRopes(player) > 0)
         ('Premi R', 'Sciogli le corde'),
       if (!cooperative) ('4 / Rotellina', 'Cambia arma'),
-      if (!cooperative) ('Esc', 'Pausa e impostazioni'),
+      if (run.tctMatch == null) ('I', 'Griglia inventario'),
+      ('Esc', cooperative ? 'Impostazioni' : 'Pausa e impostazioni'),
       ('V', hero.talentName),
       if (hero == LiteHero.assassino) ('C', 'Cespuglio mimetico'),
       if (hero == LiteHero.scostubandito) ('B', 'Bomba'),
       if (hero == LiteHero.lusierTre) ('B', 'Scorta solare'),
       if (hero == LiteHero.scostubandito)
         ('G', 'Fucile schivata')
-      else if (run.hasWeaponArt(player))
+      else if (run.hasActiveWeaponTechnique(player))
         ('G', run.weaponArtLabel(player)),
       if (run.activeArt(player) case final art?) ('E', art.label),
       if (run.extraArt(player) case final art?) ('Z', art.label),

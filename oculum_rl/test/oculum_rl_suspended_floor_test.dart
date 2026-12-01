@@ -54,11 +54,11 @@ void main() {
       () {
         final run = _run(seed);
         expect(run.usesSuspendedFloor, isTrue);
-        expect(run.width, 84);
+        expect(run.width, 132);
         expect(run.height, 54);
         expect(run.inExplorationAtrium(run.position), isTrue);
         expect(run.floorSectorAt(const Point(8, 17)), isNull);
-        expect(run.explorationLandmarks, hasLength(5));
+        expect(run.explorationLandmarks, hasLength(9));
         // Bypass the Eye's entrance at (20.2, 27) when passing the desert wing.
         _walk(run, const [
           Point(31.25, 21.9),
@@ -354,7 +354,7 @@ void main() {
           .map((enemy) => enemy.position)
           .toList();
       expect(run.inExplorationAtrium(arrival), isTrue);
-      expect(run.chamberCenter.distanceTo(arrival), greaterThan(22));
+      expect(run.chamberCenter.distanceTo(arrival), greaterThan(60));
       _wait(run, 2);
       expect(run.enemies.map((enemy) => enemy.position), enemyPositions);
       expect(run.projectiles, isEmpty);
@@ -368,7 +368,8 @@ void main() {
         Point(38, 21.48),
         Point(42.1, 21.48),
       ]);
-      expect(run.hasMapped(LiteMapSector.uscita), isTrue);
+      expect(run.hasMapped(LiteMapSector.galleria), isTrue);
+      expect(run.hasMapped(LiteMapSector.uscita), isFalse);
       expect(run.advance(), isFalse);
       run.enemies.clear();
       _wait(run, .05);
@@ -376,7 +377,9 @@ void main() {
         run.enemies.map((enemy) => enemy.kind),
         contains(LiteEnemyKind.luce),
       );
-      expect(run.enemies.first.position.distanceTo(arrival), greaterThan(20));
+      final mirrorPosition = run.enemies.first.position;
+      expect(mirrorPosition.distanceTo(arrival), greaterThan(60));
+      expect(run.floorSectorAt(mirrorPosition), LiteMapSector.uscita);
     },
   );
 
@@ -386,6 +389,9 @@ void main() {
       ...source.toJson(),
       'stage': 12,
       'stageClear': true,
+      'bossDefeats': [
+        [LiteEnemyKind.luce.name, 3, 150.0, null, false],
+      ],
     });
     run.position = run.portalPosition;
     expect(run.advance(), isTrue);

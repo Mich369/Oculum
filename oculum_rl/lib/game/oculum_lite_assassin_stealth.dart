@@ -71,7 +71,7 @@ extension LiteAssassinStealth on LiteRun {
 
   bool _boxHiddenFrom(int human, int enemy) {
     final box = _boxForHuman(human);
-    return idleAssassinInvisible(human) ||
+    return idleAssassinInvisible(human) || stillnessRingInvisible(human) ||
         (box != null && !box.witnesses.contains(enemy));
   }
 

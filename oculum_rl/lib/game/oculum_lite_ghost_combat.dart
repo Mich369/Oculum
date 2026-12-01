@@ -221,6 +221,15 @@ class _LiteGhostTalent {
       LiteLearnedArt.corruzione,
       stun: 1.35,
     ),
+    LiteHero.brigantePet => const _LiteGhostTalent(
+      'Taglio dietro il velo',
+      _LiteGhostStrike.fan,
+      4.8,
+      40,
+      21,
+      LiteLearnedArt.filoOmbra,
+      width: .65,
+    ),
     LiteHero.pustryth => const _LiteGhostTalent(
       'Tela del sepolcro',
       _LiteGhostStrike.fan,
@@ -271,7 +280,9 @@ extension LiteGhostCombat on LiteRun {
       nearestDistance = distance;
     }
 
-    if (nearest != null) _ghostHit(nearest, 2, from, fighter);
+    if (nearest != null) {
+      _ghostHit(nearest, 2 * state.outgoingMultiplier, from, fighter);
+    }
     _markArtCast(
       LiteLearnedArt.filoOmbra,
       from + axis * .62,
@@ -290,6 +301,7 @@ extension LiteGhostCombat on LiteRun {
     if (state == null || state.talentRemaining > 0) return false;
 
     final talent = _LiteGhostTalent.forHero(fighter?.hero ?? hero);
+    final damage = talent.damage * state.outgoingMultiplier;
     final from = fighter?.position ?? position;
     final axis = _ghostAxis(from, target, fighter);
     final axisNormal = Point(-axis.y, axis.x);
@@ -322,7 +334,7 @@ extension LiteGhostCombat on LiteRun {
       if (!hits || !_floorTrapSightClear(center, point)) continue;
 
       final before = enemy.hp;
-      _ghostHit(enemy, talent.damage, center, fighter);
+      _ghostHit(enemy, damage, center, fighter);
       if (talent.stun > 0 && enemy.hp > 0 && enemy.hp < before) {
         final duration = enemy.kind.boss
             ? talent.stun * .23

@@ -200,6 +200,7 @@ extension LiteArtExecution on LiteRun {
           9.0 + rank * 5,
           owner ?? 0,
           push: .5 + rank * .22,
+          hitElement: _LiteHitElement.magic,
         );
         for (final enemy in enemies) {
           if (!enemy.kind.boss &&

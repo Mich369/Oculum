@@ -446,6 +446,9 @@ extension LiteMirrorOpen on LiteRun {
         }
       case LiteHero.lusierTre:
         burst(3.35, 23 + grade * 4);
+      case LiteHero.brigantePet:
+        if (distance > 8) return false;
+        burst(5.4, 27 + grade * 6);
       case LiteHero.fabbro:
         if (distance > 8) return false;
         burst(4.6, 19 + grade * 4);

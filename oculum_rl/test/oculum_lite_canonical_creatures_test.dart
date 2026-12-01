@@ -68,6 +68,38 @@ void main() {
     expect(restored.fauna.single.bodyFacingRight, isTrue);
   });
 
+  test('Orea regenerates the same Gambio livery for each natural seed', () {
+    const naturalSeeds = <int, LiteEnemyLivery?>{
+      0: null,
+      104729: null,
+      733103: LiteEnemyLivery.gelsoAmbra,
+      1675664: LiteEnemyLivery.indacoSalvia,
+    };
+    for (final entry in naturalSeeds.entries) {
+      LiteRun start() => LiteRun(
+        seed: entry.key,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.guanti,
+        biome: LiteBiome.orea,
+      );
+      LiteEnemy gambio(LiteRun run) => run.fauna.singleWhere(
+        (animal) => animal.kind == LiteEnemyKind.gambio,
+      );
+      final run = start();
+      final original = gambio(run);
+      final restored = gambio(
+        LiteRun.fromJson(run.toJson(includeEffects: true)),
+      );
+      final rebuilt = gambio(start());
+      expect(original.livery, entry.value);
+      expect((restored.id, restored.livery), (original.id, entry.value));
+      expect(
+        (rebuilt.position, rebuilt.livery),
+        (original.position, entry.value),
+      );
+    }
+  });
+
   test('Golem winds up at a fixed location and emits a marble impact once', () {
     final run = _arena();
     final golem =
@@ -83,7 +115,10 @@ void main() {
     expect(golem.thirdGroundImpacts().single.center, center);
     expect(golem.strikePose, 0);
     _step(run, 70);
-    expect(golem.strikePose, greaterThan(0));
+    expect(golem.strikePose, greaterThan(.24));
+    final replica = LiteRun.fromJson(run.toJson(includeEffects: true));
+    expect(replica.enemies.single.strikePose, golem.strikePose);
+    expect(replica.enemies.single.livery, LiteEnemyLivery.marmo);
     expect(
       run.combatImpacts.where(
         (effect) =>
@@ -120,6 +155,10 @@ void main() {
     expect(fish.position.x, lessThan(target.x));
     _step(run, 24);
     expect(fish.position.distanceTo(target), lessThan(.05));
+    final replica = LiteRun.fromJson(run.toJson(includeEffects: true));
+    expect(fish.strikePose, greaterThan(.24));
+    expect(replica.enemies.single.strikePose, fish.strikePose);
+    expect(replica.enemies.single.livery, LiteEnemyLivery.perlaMagenta);
     expect(
       run.combatImpacts.where(
         (effect) =>

@@ -2,42 +2,53 @@ import 'package:flutter/material.dart';
 
 import '../game/oculum_lite_run.dart';
 
-Future<LiteReysercthMod?> showLiteReysercth(BuildContext context) =>
-    showDialog<LiteReysercthMod>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Officina Reysercth'),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+Future<LiteReysercthMod?> showLiteReysercth(
+  BuildContext context,
+  LiteRun run, {
+  LiteCoopFighter? fighter,
+}) {
+  final price = run.raysertchPrice(fighter);
+  final balance = fighter?.obser ?? run.obser;
+  final discount = run.hasRaysertchDiscount(fighter);
+  return showDialog<LiteReysercthMod>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: const Text('Officina Raysertch'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Disponibili $balance Obser'),
+            if (discount)
               const Text(
-                '«Posso irrobustire la tua armatura e dare più forza ai tuoi colpi.»',
+                'Vittoria sullo Scienziato Pazzo · sconto del '
+                '${LiteReysercthMod.discountPercent}%',
               ),
-              const SizedBox(height: 10),
-              for (final choice in LiteReysercthMod.values)
-                ListTile(
-                  title: Text(choice.label),
-                  subtitle: Text(
-                    choice == LiteReysercthMod.propulsore
-                        ? '+8% Vita massima e Danni arma. I colpi respingono fino a 3 m, fermandosi contro i ripari.'
-                        : '+8% Vita massima e Danni arma.',
-                  ),
-                  trailing: const Icon(Icons.arrow_forward),
-                  onTap: () => Navigator.pop(context, choice),
-                ),
-              const Text('Un impianto a combattente, valido per tutta la run.'),
-            ],
-          ),
+            const SizedBox(height: 10),
+            for (final choice in LiteReysercthMod.forSale)
+              ListTile(
+                title: Text('${choice.label} · $price Obser'),
+                subtitle: Text(choice.description),
+                trailing: const Icon(Icons.arrow_forward),
+                enabled: balance >= price,
+                onTap: balance >= price
+                    ? () => Navigator.pop(context, choice)
+                    : null,
+              ),
+            if (balance < price) const Text('Obser insufficienti.'),
+            const Text('Un impianto a combattente, valido per tutta la run.'),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Più tardi'),
-          ),
-        ],
       ),
-    );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Più tardi'),
+        ),
+      ],
+    ),
+  );
+}

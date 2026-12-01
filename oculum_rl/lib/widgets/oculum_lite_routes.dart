@@ -52,7 +52,7 @@ Future<LiteBiome?> chooseOculumLiteRoute(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.auto_awesome),
                   title: Text(power.label),
-                  subtitle: Text(power.descriptionAt(run.powerRank(power) + 1)),
+                  subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
                   trailing: OutlinedButton(
                     onPressed: () => redraw(() => run.choosePowerUp(power)),
                     child: const Text('Scegli'),
@@ -104,7 +104,7 @@ Future<LitePowerUp?> chooseOculumLitePower(BuildContext context, LiteRun run) =>
                 title: Text(
                   '${power.label} · Grado ${run.powerRank(power) + 1}/3',
                 ),
-                subtitle: Text(power.descriptionAt(run.powerRank(power) + 1)),
+                subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
               ),
             ),
         ],
@@ -146,7 +146,7 @@ Future<LitePowerUp?> showOculumLiteWell(
               title: Text(
                 '${power.label} · Grado ${run.powerRank(power) + 1}/3',
               ),
-              subtitle: Text(power.descriptionAt(run.powerRank(power) + 1)),
+              subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
               trailing: ready
                   ? TextButton(
                       onPressed: () => Navigator.pop(dialog, power),

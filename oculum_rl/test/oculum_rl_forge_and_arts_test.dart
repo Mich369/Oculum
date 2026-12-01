@@ -349,6 +349,10 @@ void main() {
     );
     final guest = run.coopFighter('guest')!..obser = 500;
     run.restHub = true;
+    guest.supply.restore({
+      ...guest.supply.frame,
+      'inventoryGrid': {'dimensionRank': 1},
+    });
     expect(run.buySignature(LiteWeapon.vergaCorvina, guest), isTrue);
     expect(
       run.fuseWeapons(

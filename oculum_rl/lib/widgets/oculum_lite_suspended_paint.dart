@@ -3,16 +3,179 @@ part of 'oculum_lite_arena.dart';
 const _suspendedVoid = Color(0xff070609);
 const _trapInk = Color(0xffff694d);
 
+const _flyingWingGroundArt = AssetImage(
+  'assets/oculum/lite/terreno-ali-isole.webp',
+);
+const _drownedWingGroundArt = AssetImage(
+  'assets/oculum/lite/terreno-ali-affogato.webp',
+);
+
+void _paintFloorWingMaterial(
+  Canvas canvas,
+  Rect at,
+  LiteFloorWingTerrain theme,
+  ui.Image? tile,
+) {
+  final pigment = theme == LiteFloorWingTerrain.flyingIslands
+      ? const Color(0xff53506e)
+      : const Color(0xff225350);
+  final paint = Paint()..color = pigment;
+  if (tile != null) {
+    const metres = 9.0;
+    final matrix = Float64List.fromList([
+      metres / tile.width, 0, 0, 0,
+      0, metres / tile.height, 0, 0,
+      0, 0, 1, 0,
+      at.left, at.top, 0, 1,
+    ]);
+    paint.shader = ui.ImageShader(
+      tile, ui.TileMode.mirror, ui.TileMode.mirror, matrix,
+      filterQuality: FilterQuality.medium,
+    );
+  }
+  canvas.drawRect(at, paint);
+}
+
+
+
+const _wingAccessoriesArt = AssetImage(
+  'assets/oculum/lite/accessori-ali-canonici.webp',
+);
+
+void _paintWingProp(
+  Canvas canvas,
+  ui.Image atlas,
+  int cell,
+  Offset foot,
+  double scale, {
+  double opacity = 1,
+}) {
+  const source = 320.0;
+  canvas.drawImageRect(
+    atlas,
+    Rect.fromLTWH((cell % 2) * source, (cell ~/ 2) * source, source, source),
+    Rect.fromLTWH(foot.dx - scale / 2, foot.dy - scale * .93125, scale, scale),
+    Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Colors.white.withValues(alpha: opacity),
+  );
+}
+
+void _paintWingDecor(
+  Canvas canvas,
+  LiteRun run,
+  List<LiteFloorPlatform> slabs,
+  ui.Image props,
+) {
+  for (final slab in slabs) {
+    if (slab.bridge) continue;
+    final rect = _platformRect(slab);
+    switch (run.floorWingTerrain(slab.sector)) {
+      case LiteFloorWingTerrain.flyingIslands:
+        _paintWingProp(canvas, props, 0,
+          Offset(rect.right + 4.7, rect.top + 1.3), 3.8, opacity: .33);
+        _paintWingProp(canvas, props, 0,
+          Offset(rect.left + 6.3, rect.top + 2.35), 3.25);
+        _paintWingProp(canvas, props, 1,
+          Offset(rect.right - 4.0, rect.top + 2.35), 3.55);
+      case LiteFloorWingTerrain.drownedRealm:
+        _paintWingProp(canvas, props, 2,
+          Offset(rect.center.dx + 3.0, rect.top + .22), 4.45);
+        _paintWingProp(canvas, props, 3,
+          Offset(rect.left + 4.0, rect.top + .28), 3.5);
+        _paintWingProp(canvas, props, 3,
+          Offset(rect.right - 3.25, rect.top + .15), 3.9, opacity: .87);
+      case LiteFloorWingTerrain.local:
+        break;
+    }
+  }
+}
+
+void _paintWingAtmosphere(
+  Canvas canvas,
+  LiteRun run,
+  Rect visibility,
+  double time,
+) {
+  if (!run.hasFloorWings) return;
+  for (final slab in run.visibleSuspendedPlatforms) {
+    final theme = run.floorWingTerrain(slab.sector);
+    if (slab.bridge || theme == LiteFloorWingTerrain.local) continue;
+    final room = _platformRect(slab);
+    if (!visibility.overlaps(room.inflate(1.5))) continue;
+    if (theme == LiteFloorWingTerrain.flyingIslands) {
+      canvas.save();
+      canvas.clipRect(room.inflate(1.9));
+      for (var band = 0; band < 3; band++) {
+        final drift = math.sin(time * .47 + band * 1.45);
+        final center = Offset(
+          room.left + room.width * (.22 + band * .28) + drift * 1.4,
+          room.top - .32 + band * .76,
+        );
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        canvas.scale(room.width * .32, 1.65);
+        canvas.drawCircle(Offset.zero, 1, Paint()
+          ..shader = ui.Gradient.radial(
+            Offset.zero, 1,
+            [const Color(0x4a8783b1), const Color(0x008783b1)],
+          ));
+        canvas.restore();
+      }
+      canvas.restore();
+      continue;
+    }
+    canvas.save();
+    canvas.clipRect(room);
+    canvas.drawRect(room, Paint()..shader = ui.Gradient.linear(
+      room.topCenter, room.bottomCenter,
+      [const Color(0x362d7878), const Color(0x17205267)],
+    ));
+    final flow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = .028;
+    for (var i = 0; i < 8; i++) {
+      final phase = ((time * .42 + i * .151) % 1 + 1) % 1;
+      final start = Offset(
+        room.left - 2 + (room.width + 4) * phase,
+        room.top + 1.1 + (room.height - 1.7) * i / 8,
+      );
+      flow.color = const Color(0xff6ed5cc).withValues(
+        alpha: math.sin(phase * math.pi) * (.065 + (i % 3) * .014),
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(start.dx, start.dy)
+          ..cubicTo(
+            start.dx + .53, start.dy - .14,
+            start.dx + 1.55, start.dy + .24,
+            start.dx + 2.55, start.dy + .14,
+          ),
+        flow,
+      );
+    }
+    canvas.restore();
+  }
+}
+
 Rect _platformRect(LiteFloorPlatform platform) =>
     Rect.fromLTRB(platform.left, platform.top, platform.right, platform.bottom);
 
 /// Render from the same surface rectangles the engine uses for movement.
-void _paintSuspendedTerrain(Canvas canvas, LiteRun run, VoidCallback ground) {
+void _paintSuspendedTerrain(
+  Canvas canvas,
+  LiteRun run,
+  VoidCallback ground, {
+  ui.Image? flyingWing,
+  ui.Image? drownedWing,
+  ui.Image? wingProps,
+}) {
   final world = Rect.fromLTWH(0, 0, run.width, run.height);
   canvas.drawRect(world, Paint()..color = _suspendedVoid);
   final finish = _groundFinish(run);
   final rng = math.Random(run.seed ^ (run.stage * 3079) ^ (run.actRoom * 41));
-  final slabs = run.suspendedPlatforms;
+  final slabs = run.visibleSuspendedPlatforms;
   if (slabs.isEmpty) return;
   var outline = Path()..addRect(_platformRect(slabs.first));
   for (final slab in slabs.skip(1)) {
@@ -84,10 +247,23 @@ void _paintSuspendedTerrain(Canvas canvas, LiteRun run, VoidCallback ground) {
   canvas.save();
   canvas.clipPath(outline);
   ground();
+  if (run.hasFloorWings) {
+    for (final slab in slabs) {
+      final theme = run.floorWingTerrain(slab.sector);
+      if (theme == LiteFloorWingTerrain.local) continue;
+      _paintFloorWingMaterial(
+        canvas, _platformRect(slab), theme,
+        theme == LiteFloorWingTerrain.flyingIslands ? flyingWing : drownedWing,
+      );
+    }
+  }
   for (final slab in slabs) {
     if (slab.bridge) _paintSuspendedBridge(canvas, _platformRect(slab), finish);
   }
   canvas.restore();
+  if (run.hasFloorWings && wingProps != null) {
+    _paintWingDecor(canvas, run, slabs, wingProps);
+  }
   canvas.drawPath(
     outline,
     Paint()
@@ -102,6 +278,87 @@ void _paintSuspendedTerrain(Canvas canvas, LiteRun run, VoidCallback ground) {
       ..color = finish.pigment.withValues(alpha: .72)
       ..strokeWidth = .037,
   );
+}
+
+class _HiddenSupportReveal {
+  (int, String, int, LiteFloorPlatform)? _last;
+  double _entered = 0;
+
+  void paint(
+    Canvas canvas,
+    LiteRun run,
+    int actorId,
+    double time, {
+    required bool reducedMotion,
+  }) {
+    final plate = run.hiddenTreasureSupportUnder(actorId);
+    if (plate == null) {
+      _last = null;
+      return;
+    }
+    final key = (run.seed, run.inputArena, actorId, plate);
+    if (_last != key || time < _entered) {
+      _last = key;
+      _entered = time;
+    }
+    final age = math.max(0.0, time - _entered);
+    final reveal = reducedMotion ? 1.0 : (.14 + age / .30).clamp(0.0, 1.0);
+    final rect = _platformRect(plate);
+    final finish = _groundFinish(run);
+    final shale = Color.lerp(_suspendedVoid, finish.shade, .76)!;
+    final chalk = Color.lerp(finish.pigment, const Color(0xffdbc2ac), .42)!;
+
+    canvas.drawRect(
+      rect.shift(Offset(.09, .40 * reveal)),
+      Paint()..color = _suspendedVoid.withValues(alpha: .90 * reveal),
+    );
+    canvas.drawRect(
+      rect.shift(Offset(.04, .23 * reveal)),
+      Paint()..color = shale.withValues(alpha: .76 * reveal),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()..color = shale.withValues(alpha: .98 * reveal),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .045
+        ..color = chalk.withValues(alpha: .27 + .49 * reveal),
+    );
+
+    canvas.save();
+    canvas.clipRect(rect.deflate(.04));
+    final hatch = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = .031
+      ..color = chalk.withValues(alpha: .26 * reveal);
+    for (var y = rect.top + .13; y < rect.bottom; y += .19) {
+      final margin = .12 + .14 * math.sin(y * 4.2).abs();
+      final length = (.34 + .29 * math.sin(y * 7).abs()) * reveal;
+      final left = Offset(rect.left + margin, y);
+      final right = Offset(rect.right - margin, y);
+      canvas.drawLine(left, left + Offset(length, -.26), hatch);
+      canvas.drawLine(right, right - Offset(length, .26), hatch);
+    }
+    if (!reducedMotion && age < .48) {
+      final fade = 1 - age / .48;
+      for (var i = 0; i < 10; i++) {
+        final phase = (i * .618) % 1;
+        final rise = age * (.5 + phase);
+        final y = rect.top + (rect.height - .32) * phase + .2;
+        final x = i.isEven ? rect.left : rect.right;
+        final drift = (i.isEven ? 1 : -1) * (.10 + rise);
+        canvas.drawCircle(
+          Offset(x + drift, y - rise),
+          .025 + .028 * phase,
+          Paint()..color = chalk.withValues(alpha: fade * (.46 + .25 * phase)),
+        );
+      }
+    }
+    canvas.restore();
+  }
 }
 
 void _paintSuspendedBridge(Canvas canvas, Rect deck, _GroundFinish finish) {
@@ -346,4 +603,60 @@ void _paintSuspendedMimic(
     final end = at + Offset(facing * .89, -.50);
     _sweptInk(canvas, start, end, .054, const Color(0xfff7b68a), Paint());
   }
+}
+
+void _paintHiddenTreasurePlate(Canvas canvas, LiteHiddenTreasurePlate plate) {
+  final at = _offset(plate.position);
+  canvas.save();
+  canvas.translate(at.dx, at.dy);
+  _oval(canvas, const Offset(.025, .06), .52, .26, const Color(0x7b080708));
+  final slate = plate.pressed
+      ? const Color(0xff615d60)
+      : const Color(0xff38343c);
+  _poly(
+    canvas,
+    const [
+      Offset(-.41, -.09),
+      Offset(-.26, -.24),
+      Offset(.20, -.28),
+      Offset(.42, -.13),
+      Offset(.36, .12),
+      Offset(.28, .20),
+      Offset(-.19, .23),
+      Offset(-.39, .12),
+    ],
+    slate,
+    stroke: const Color(0xff110e15),
+    width: .055,
+  );
+  _lines(
+    canvas,
+    const [
+      Offset(-.32, .10),
+      Offset(-.22, .12),
+      Offset(-.12, .165),
+      Offset(.09, .135),
+      Offset(.21, .172),
+      Offset(.34, .065),
+    ],
+    const Color(0xff171319),
+    .022,
+  );
+  final incision = plate.pressed
+      ? const Color(0xfff2cc85)
+      : const Color(0xffb79262);
+  for (var i = 0; i < plate.order; i++) {
+    final edge = (i - (plate.order - 1) / 2) * .108;
+    _lines(
+      canvas,
+      [
+        Offset(edge - .019, .071),
+        Offset(edge + .015, .002),
+        Offset(edge + .027, -.114),
+      ],
+      incision,
+      .031,
+    );
+  }
+  canvas.restore();
 }

@@ -112,6 +112,12 @@ void main() {
         expect(run.useWeaponArt(target), isFalse, reason: weapon.name);
         expect(run.oculum, oculum);
         run.setBlocking(false);
+        if (weapon == LiteWeapon.stareyes) {
+          expect(run.hasActiveWeaponTechnique(), isFalse);
+          expect(run.useWeaponArt(target), isFalse);
+          expect(run.oculum, oculum);
+          continue;
+        }
         expect(run.useWeaponArt(target), isTrue, reason: weapon.name);
         expect(run.oculum, oculum - LiteWeaponArt.weaponArtCost);
         if (weapon == LiteWeapon.arco) {
@@ -135,6 +141,10 @@ void main() {
       expect(run.enterRestHub(), isFalse);
       expect(run.fauna, isEmpty);
       run.obser = 600;
+      run.supply.restore({
+        ...run.supply.frame,
+        'inventoryGrid': {'dimensionRank': 1},
+      });
       expect(run.rememberRestItem(LiteRestItem.chakram), isFalse);
       expect(run.buyRestItem(LiteRestItem.chakram), isTrue);
       expect(run.weapon, LiteWeapon.chakram);
@@ -325,14 +335,15 @@ void main() {
   });
 
   test('a solar hero faces the exact lunar formation in room nine', () {
-    final run = _run(hero: LiteHero.guardiaSolare);
+    final run = LiteRun(
+      seed: 242,
+      hero: LiteHero.guardiaSolare,
+      weapon: LiteWeapon.spadaScudo,
+      biome: LiteBiome.dungeon,
+    );
     expect(
-      run.enemies.every(
-        (enemy) =>
-            enemy.kind == LiteEnemyKind.guardiaLunare ||
-            enemy.kind == LiteEnemyKind.lupoLunare,
-      ),
-      isTrue,
+      run.enemies.map((enemy) => enemy.kind),
+      containsAll([LiteEnemyKind.guardiaLunare, LiteEnemyKind.slime]),
     );
     for (var i = 0; i < 8; i++) {
       _clear(run);

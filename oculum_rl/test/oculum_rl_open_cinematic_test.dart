@@ -13,12 +13,17 @@ const guestOrigin = Point<double>(14, 14);
 const right = Point<double>(1, 0);
 const target = Point<double>(16.2, 11);
 
-LiteRun prepared(LiteHero hero, {int players = 1}) =>
+LiteRun prepared(
+  LiteHero hero, {
+  int players = 1,
+  LiteDifficulty difficulty = LiteDifficulty.medio,
+}) =>
     LiteRun(
         seed: 251,
         hero: hero,
         weapon: LiteWeapon.arco,
         playerCount: players,
+        difficulty: difficulty,
       )
       ..position = origin
       ..aim = right
@@ -54,6 +59,14 @@ _OpenCanvas paintedArena(WidgetTester tester) {
   final canvas = _OpenCanvas();
   painter.paint(canvas, const Size(800, 600));
   return canvas;
+}
+
+void playToHostileOpen(LiteRun run) {
+  for (var step = 0; run.openScene == null && step < 750; step++) {
+    run.hp = run.maxHp;
+    run.advanceFrame(.016);
+  }
+  expect(run.openScene?.hostile, isTrue);
 }
 
 void main() {
@@ -136,7 +149,11 @@ void main() {
     const guestSkin = Color(0xffcb8177);
     const guestAccent = Color(0xff10a664);
     const shadowAccent = Color(0xffbc7fb1);
-    final run = prepared(LiteHero.pyrel, players: 2)..enemies.clear();
+    final run = prepared(
+      LiteHero.pyrel,
+      players: 2,
+      difficulty: LiteDifficulty.oculum,
+    )..enemies.clear();
     expect(
       run.addCoopFighter(
         'evasore',
@@ -148,6 +165,7 @@ void main() {
     );
     final guest = run.coopFighter('evasore')!..position = guestOrigin;
     final mirror = LiteEnemy(74, LiteEnemyKind.ombra, target, 900)
+      ..hp = 450
       ..mirror =
           (LiteMirrorBuild(
               hero: LiteHero.evasore,
@@ -177,7 +195,7 @@ void main() {
         ),
       ),
     );
-    run.advanceFrame(.04);
+    playToHostileOpen(run);
     expect(run.openScene?.enemyId, mirror.id);
     expect(run.openScene?.actorId, guest.id);
     run.advanceFrame(.19);
@@ -409,7 +427,8 @@ void main() {
 
   for (final shadow in [false, true]) {
     test('the ${shadow ? "Shadow" : "Light"} Open pauses at activation', () {
-      final run = prepared(LiteHero.pyrel)..enemies.clear();
+      final run = prepared(LiteHero.pyrel, difficulty: LiteDifficulty.oculum)
+        ..enemies.clear();
       final enemy =
           LiteEnemy(
               73,
@@ -417,6 +436,7 @@ void main() {
               target,
               900,
             )
+            ..hp = 450
             ..mirror =
                 (LiteMirrorBuild(
                     hero: LiteHero.pyrel,
@@ -432,12 +452,13 @@ void main() {
                   ..signatureCooldown = 12)
             ..cooldown = 0;
       run.enemies.add(enemy);
-      run.advanceFrame(.04);
+      playToHostileOpen(run);
       expect(run.openScene!.enemyId, enemy.id);
       expect(run.openScene!.shadow, shadow);
       expect(enemy.mirror!.openUses, 1);
       final stamp = run.time;
-      final bolt = run.projectiles.first;
+      final bolt = run.projectiles.last;
+      expect(bolt.age, 0);
       run.advanceFrame(.10);
       expect(run.time, stamp);
       expect(bolt.age, 0);

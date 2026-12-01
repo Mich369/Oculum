@@ -5,7 +5,8 @@ enum LiteRestStation {
   forge('Fabbro', Point(15, 6.3)),
   merchant('Mercante', Point(16, 14)),
   seer('Veggente', Point(22, 9.8)),
-  art('Istruttrice di Art', Point(23, 16.5));
+  art('Istruttrice di Art', Point(23, 16.5)),
+  relics('Mercante delle Reliquie', Point(19.2, 5.2));
 
   const LiteRestStation(this.label, this.position);
   final String label;
@@ -107,7 +108,7 @@ enum LiteRestItem {
     'Iride a spirale',
     LiteRestStation.merchant,
     56,
-    'Scaglia una spirale di proiettili ogni 6 s. Migliorabile fino al rango III.',
+    'Scaglia una spirale ogni 6 s. Al rango III cura gli alleati al contatto, fino a tre volte per piano.',
   ),
   bastione(
     'Cuore di fucina',
@@ -192,6 +193,32 @@ enum LiteRestItem {
     LiteRestStation.forge,
     67,
     'Scettro runico. La tecnica salta fra tre nemici senza oltrepassare i muri.',
+  ),
+  lenteGittata('Lente di gittata', LiteRestStation.forge, 43,
+    '+4% portata delle armi per rango. Vale per il party in questa run.'),
+  irideAttrazione('Iride d’attrazione', LiteRestStation.merchant, 38,
+    '+0,6 m di attrazione Obser per rango. Vale per il party in questa run.'),
+  richiamoDellaSquadra('Richiamo della squadra', LiteRestStation.merchant, 52,
+    '+6% al ritmo e al movimento dei compagni per rango. Vale per il party in questa run.'),
+  sigilloDelloScudo('Sigillo dello Scudo', LiteRestStation.forge, 60,
+    '+5 Scudo ora e a ogni nuovo piano per rango. Vale per il party in questa run.'),
+  impugnaturaDifensiva('Impugnatura difensiva', LiteRestStation.forge, 67,
+    '+8 Resistenza massima del blocco per rango. Vale per il party in questa run.'),
+  sigilloDelRiflusso('Sigillo del riflusso', LiteRestStation.merchant, 72,
+    '+3 Scudo quando attivi l’Open per rango. Vale per il party in questa run.'),
+  incisoDelleSchegge('Incisione delle schegge', LiteRestStation.forge, 79,
+    '+5 Danni dell’onda da ripari infranti per rango. Vale per il party in questa run.'),
+  perdonoMadreNatura(
+    'Perdono di Madre Natura',
+    LiteRestStation.merchant,
+    95,
+    'La fauna si placa con chi acquista. Interrompe la Mano di Madre Natura.',
+  ),
+  lacrimaCongelata(
+    'Lacrima Congelata',
+    LiteRestStation.relics,
+    72,
+    'Ogni colpo rallenta dello 0,5% per 3 s. Fino a 20 accumuli indipendenti.',
   );
 
   const LiteRestItem(this.label, this.station, this.basePrice, this.effect);
@@ -257,20 +284,52 @@ class LiteRestMemory {
 }
 
 class LiteRestLoadout {
+  int _stareyesSwings = 0;
+  final _inventoryLayout = _LiteInventoryLayout();
   final _treasureBuffs = _LiteTreasureBuffs();
   final _foodUntil = <LiteRestItem, int>{};
   final _evolutions = <LiteRestItem, int>{};
   final _receipts = <LiteRestItem, int>{};
+  bool _ownsFrozenTear = false;
   final scrolls = <LiteScroll, int>{};
   final _forgeRanks = <LiteWeapon, int>{};
   LiteWeaponFusion? _fusion;
+  int _fusionRevision = 0;
+  int get fusionRevision => _fusionRevision;
+
+  void _replaceFusion(LiteWeaponFusion? pair) {
+    _fusion = pair;
+    _fusionRevision++;
+  }
   LiteVampirePact? vampirePact;
   LiteReysercthMod? reysercthMod;
+  bool _raysertchScientistVictory = false;
+  bool get _hasLegacyRaysertchMod =>
+      reysercthMod == LiteReysercthMod.rinforzo ||
+      reysercthMod == LiteReysercthMod.propulsore;
   double get _reysercthLifeScale =>
-      reysercthMod == null ? 1 : LiteReysercthMod.vitality;
+      _hasLegacyRaysertchMod ? LiteReysercthMod.vitality : 1;
   double get _reysercthWeaponScale =>
-      reysercthMod == null ? 1 : LiteReysercthMod.power;
+      _hasLegacyRaysertchMod ? LiteReysercthMod.power : 1;
+  double get _raysertchAttackSpeed =>
+      reysercthMod == LiteReysercthMod.acceleratore
+      ? LiteReysercthMod.acceleratorAttackSpeed
+      : 1;
+  double get _raysertchDashSpeed =>
+      reysercthMod == LiteReysercthMod.acceleratore
+      ? LiteReysercthMod.acceleratorDashSpeed
+      : 1;
+  double get _raysertchWeaponReach =>
+      reysercthMod == LiteReysercthMod.estensore
+      ? LiteReysercthMod.extenderWeaponReach
+      : 1;
   int? _petTradeStage;
+  int _briganteGuardHits = 0;
+  double _briganteOpen = 0;
+  bool _briganteRushing = false;
+  final _briganteRushHits = <int>{};
+  int _briganteOrbitCycle = -1;
+  final _briganteOrbitHits = <int>{};
   double get _vampireLifeScale => vampirePact == null ? 1 : .65;
   double get _vampireMoveScale =>
       vampirePact == LiteVampirePact.passo ? 1.45 : 1;
@@ -307,17 +366,26 @@ class LiteRestLoadout {
   LiteRestMemory? promised;
   String? carriedId;
   bool get active =>
+      _stareyesSwings > 0 ||
+      _inventoryLayout.active ||
       _treasureBuffs.active ||
       token ||
       lunarPieces > 0 ||
       _foodUntil.isNotEmpty ||
       _evolutions.isNotEmpty ||
       _receipts.isNotEmpty ||
+      _ownsFrozenTear ||
       _forgeRanks.isNotEmpty ||
       _fusion != null ||
+      _fusionRevision > 0 ||
       vampirePact != null ||
       reysercthMod != null ||
+      _raysertchScientistVictory ||
       _petTradeStage != null ||
+      _briganteGuardHits > 0 ||
+      _briganteOpen > 0 ||
+      _briganteRushing ||
+      _briganteOrbitCycle >= 0 ||
       _pistolSpent > 0 ||
       _pistolReload > 0 ||
       lusierCards < 12 ||
@@ -332,7 +400,10 @@ class LiteRestLoadout {
       carriedId != null;
 
   Map<String, Object> get frame => {
+    if (_stareyesSwings > 0) 'stareyesSwings': _stareyesSwings,
+    if (_inventoryLayout.active) 'inventoryGrid': _inventoryLayout.frame,
     if (_treasureBuffs.active) 'rareFloorBuffs': _treasureBuffs.frame,
+    if (_ownsFrozenTear) 'frozenTear': true,
     if (token) 'token': true,
     if (emberSpent) 'emberSpent': true,
     if (emberCooldown > 0) 'emberCooldown': emberCooldown,
@@ -355,9 +426,16 @@ class LiteRestLoadout {
     if (_receipts.isNotEmpty)
       'receipts': _receipts.map((key, value) => MapEntry(key.name, value)),
     if (_fusion case final pair?) 'fusion': pair.frame,
+    if (_fusionRevision > 0) 'fusionRevision': _fusionRevision,
     if (vampirePact case final pact?) 'vampirePact': pact.name,
     if (reysercthMod case final upgrade?) 'reysercthMod': upgrade.name,
+    if (_raysertchScientistVictory) 'raysertchScientistVictory': true,
     if (_petTradeStage case final floor?) 'petTradeStage': floor,
+    if (_briganteGuardHits > 0) 'briganteGuardHits': _briganteGuardHits,
+    if (_briganteOpen > 0) 'briganteOpen': _briganteOpen,
+    if (_briganteRushing) 'briganteRushHits': _briganteRushHits.toList(),
+    if (_briganteOrbitCycle >= 0) 'briganteOrbitCycle': _briganteOrbitCycle,
+    if (_briganteOrbitHits.isNotEmpty) 'briganteOrbitHits': _briganteOrbitHits.toList(),
     if (_pistolSpent > 0 || _pistolReload > 0)
       'pistol': [_pistolSpent, _pistolReload],
     if (lusierCards < 12) 'lusierCards': [lusierCards, _lusierRecharge],
@@ -371,15 +449,30 @@ class LiteRestLoadout {
   };
 
   void restore(Object? data) {
+    _inventoryLayout.restore(data is Map ? data['inventoryGrid'] : null);
+    _ownsFrozenTear = false;
     if (data is! Map) return;
+    final oldReceipts = data['receipts'];
+    _ownsFrozenTear =
+        data['frozenTear'] == true ||
+        (oldReceipts is Map &&
+            _int(oldReceipts[LiteRestItem.lacrimaCongelata.name]) > 0);
+    _stareyesSwings = _int(data['stareyesSwings']).clamp(0, 2);
     _treasureBuffs.restore(data['rareFloorBuffs']);
     token = data['token'] == true;
+    _raysertchScientistVictory = data['raysertchScientistVictory'] == true;
     reysercthMod = LiteReysercthMod.values
         .where((choice) => choice.name == data['reysercthMod'])
         .firstOrNull;
     _petTradeStage = data['petTradeStage'] is int
         ? data['petTradeStage'] as int
         : null;
+    _briganteGuardHits = _int(data['briganteGuardHits']).clamp(0, 8);
+    _briganteOpen = _num(data['briganteOpen']).clamp(0.0, LiteBrigante.openSeconds);
+    _briganteRushing = data['briganteRushHits'] is List;
+    _briganteRushHits..clear()..addAll(_list(data['briganteRushHits']).whereType<int>());
+    _briganteOrbitCycle = (data['briganteOrbitCycle'] as num?)?.toInt() ?? -1;
+    _briganteOrbitHits..clear()..addAll(_list(data['briganteOrbitHits']).whereType<int>());
     emberSpent = data['emberSpent'] == true;
     emberCooldown = _num(data['emberCooldown']).clamp(0, 1.45);
     emberVolley = _int(data['emberVolley']).clamp(0, 3);
@@ -427,6 +520,7 @@ class LiteRestLoadout {
     read('evolutions', _evolutions, 3);
     read('receipts', _receipts, 3);
     _fusion = LiteWeaponFusion.read(data['fusion']);
+    _fusionRevision = max(0, _int(data['fusionRevision']));
     vampirePact = LiteVampirePact.values
         .where((choice) => choice.name == data['vampirePact'])
         .firstOrNull;
@@ -465,8 +559,13 @@ extension LiteRestHub on LiteRun {
   static const tutorDiscountPercent = 20;
 
   Iterable<LiteRestStation> get restStations =>
-      (restHub ? LiteRestStation.values : explorationStations).where(
-        (station) => station != LiteRestStation.art || artDealerOpen,
+      (inSecretAct ? secretMarketStations :
+      restHub ? LiteRestStation.values : explorationStations).where(
+        (station) => switch (station) {
+          LiteRestStation.art => artDealerOpen,
+          LiteRestStation.relics => relicMerchantAvailable,
+          _ => true,
+        },
       );
 
   bool canUseRestStation(LiteRestStation station, [LiteCoopFighter? fighter]) =>
@@ -481,8 +580,11 @@ extension LiteRestHub on LiteRun {
     LiteRestStation? nearest;
     var distance = 2.25;
     for (final station in restStations) {
-      final remaining = at.distanceTo(restStationPoint(station));
-      if (remaining >= distance) continue;
+      final site = restStationPoint(station);
+      final remaining = at.distanceTo(site);
+      if (remaining >= distance || inSecretAct && _lineBlocked(at, site)) {
+        continue;
+      }
       nearest = station;
       distance = remaining;
     }
@@ -496,6 +598,7 @@ extension LiteRestHub on LiteRun {
       );
 
   String restStationName(LiteRestStation station) => switch (station) {
+    _ when patalpaStationReplaced(station) => '${station.label} · Banco di riserva',
     LiteRestStation.forge when partyHasSmith => 'Forgia',
     LiteRestStation.art when devilArtTutor => 'Istruttore di Art',
     LiteRestStation.art when usesExplorableFloor => 'Pittrice di Art',
@@ -598,6 +701,9 @@ extension LiteRestHub on LiteRun {
   }
 
   int restPrice(LiteRestItem item, {LiteCoopFighter? fighter}) {
+    if (isPaidMarketBoost(item)) {
+      return LitePaidMarket.priceForRank(item, paidMarketRank(item));
+    }
     final kit = fighter?.supply ?? supply;
     if (item.art case final art?) {
       final price = kit.knowsArt(art)
@@ -608,14 +714,15 @@ extension LiteRestHub on LiteRun {
           : price;
     }
     if (item == LiteRestItem.tempra) {
-      return item.basePrice + kit.forgeRank(fighter?.weapon ?? weapon) * 5;
+      return weaponTemperOffer(fighter)?.price ??
+          (item.basePrice + effectiveForgeRank(fighter?.weapon ?? weapon, fighter) * 5);
     }
     return item.basePrice + (item.evolution ? kit.rank(item) * 28 : 0);
   }
 
   bool canBuyRestItem(LiteRestItem item, {LiteCoopFighter? fighter}) {
     final atClassicMerchant =
-        item == LiteRestItem.token &&
+        (item == LiteRestItem.token || item == LiteRestItem.perdonoMadreNatura) &&
         fighter == null &&
         shopOpen &&
         canOpenShop;
@@ -623,6 +730,8 @@ extension LiteRestHub on LiteRun {
         (fighter?.obser ?? obser) < restPrice(item, fighter: fighter)) {
       return false;
     }
+    if (isPaidMarketBoost(item)) return restItemInStock(item) &&
+      paidMarketRank(item) < paidMarketRankLimit(item);
     final kit = fighter?.supply ?? supply;
     if (item.art case final art?) {
       return artDealerOpen &&
@@ -631,17 +740,21 @@ extension LiteRestHub on LiteRun {
               achievements.contains('baghest-sconfitto'));
     }
     if (item == LiteRestItem.tempra) {
-      return hasWeaponArt(fighter) &&
-          kit.forgeRank(fighter?.weapon ?? weapon) < 12;
+      return hasWeaponArt(fighter) && weaponTemperOffer(fighter) != null;
     }
     if (item == LiteRestItem.token) return !kit.token;
+    if (item == LiteRestItem.lacrimaCongelata) {
+      return tctMatch == null && !kit._ownsFrozenTear;
+    }
+    if (item == LiteRestItem.perdonoMadreNatura) return faunaAggressiveFor(fighter);
     if (item.evolution) return kit.rank(item) < 3;
     if (item.meal) return !kit._receipts.containsKey(item);
     if (item.weapon case final blade?) {
       final character = fighter?.hero ?? hero;
-      final alreadyOwned = fighter == null || character == LiteHero.assassino
-          ? (fighter?.ownedWeapons ?? ownedWeapons).contains(blade)
-          : fighter.weapon == blade;
+      final alreadyOwned = tctMatch != null &&
+              fighter != null && character != LiteHero.assassino
+          ? fighter.weapon == blade
+          : forgeInventory(fighter).contains(blade);
       return !character.bodyOnly &&
           character != LiteHero.doppelganger &&
           !alreadyOwned;
@@ -666,12 +779,21 @@ extension LiteRestHub on LiteRun {
   }
 
   bool buyRestItem(LiteRestItem item, {LiteCoopFighter? fighter}) {
+    if (item == LiteRestItem.tempra) {
+      final quote = weaponTemperOffer(fighter);
+      return quote != null && buyWeaponTemper(quote.stamp, fighter);
+    }
     if (!canBuyRestItem(item, fighter: fighter)) return false;
+    if (!_reserveRestInventoryItem(item, fighter)) return false;
     final kit = fighter?.supply ?? supply;
     final price = restPrice(item, fighter: fighter);
     final firstLesson = item.art != null && !kit.hasGrimoire;
     final studying = item.art != null && kit.knowsArt(item.art!);
-    if (item.art case final art?) {
+    if (item == LiteRestItem.perdonoMadreNatura) {
+      _forgiveNature(fighter);
+    } else if (isPaidMarketBoost(item)) {
+      _grantPaidMarketBoost(item);
+    } else if (item.art case final art?) {
       if (studying) {
         kit._artTraining[art] = kit.artTraining(art) + 1;
       } else {
@@ -679,16 +801,6 @@ extension LiteRestHub on LiteRun {
           ..hasGrimoire = true
           .._learnedArts.add(art)
           ..art = art;
-      }
-    } else if (item == LiteRestItem.tempra) {
-      final blade = fighter?.weapon ?? weapon;
-      kit._forgeRanks[blade] = kit.forgeRank(blade) + 1;
-      if (kit.forgeRank(blade) >= 3) {
-        achievements.add(
-          fighter == null
-              ? LiteRun.heroUnlockKey(LiteHero.fabbro)
-              : _fabbroUnlockKey(fighter.account),
-        );
       }
     } else {
       final rank = item.evolution ? kit.rank(item) + 1 : 1;
@@ -700,9 +812,10 @@ extension LiteRestHub on LiteRun {
     } else {
       fighter.obser -= price;
     }
-    final blade = fighter?.weapon ?? weapon;
-    message = item == LiteRestItem.tempra
-        ? '${blade.label} · Tempra ${kit.forgeRank(blade)}/12.'
+    message = item == LiteRestItem.perdonoMadreNatura
+        ? 'Madre Natura ha concesso il Perdono a ${fighter?.name ?? 'te'}.'
+        : isPaidMarketBoost(item)
+        ? '${item.label} · Rango ${paidMarketRank(item)}/3 per il party.'
         : studying
         ? 'Allenamento completato · Forma anticipata e recupero ridotto.'
         : firstLesson
@@ -793,7 +906,8 @@ extension LiteRestHub on LiteRun {
     if (item.meal) {
       kit._foodUntil[item] = foodUntil;
       for (final ally in clones) {
-        if (ally.companion != null &&
+        if ((ally.companion != null || ally.capturedMonster != null ||
+            ally is LiteCoopFighter && ally.hired) &&
             ally.ownerId == (fighter?.id ?? 0) &&
             ally.hp > 0) {
           ally.hp = min(ally.maxHp, ally.hp + ally.maxHp * .20);
@@ -803,6 +917,8 @@ extension LiteRestHub on LiteRun {
       kit._evolutions[item] = rank;
     } else if (item == LiteRestItem.token) {
       kit.token = true;
+    } else if (item == LiteRestItem.lacrimaCongelata) {
+      kit._ownsFrozenTear = true;
     } else if (item.weapon case final blade?) {
       if (fighter == null) {
         if (hero == LiteHero.doppelganger) return;
@@ -835,6 +951,7 @@ extension LiteRestHub on LiteRun {
         cost > fighter.oculum ||
         fighter.hp <= 0 ||
         !fighter.connected ||
+        fighter.conditions.frozen ||
         fighter.blocking ||
         gripRemaining(fighter) > 0 ||
         banditRopes(fighter) > 0 ||
@@ -906,7 +1023,8 @@ extension LiteRestHub on LiteRun {
     }
     if (fighter != null)
       fighter._hubCastCooldown = max(0, fighter._hubCastCooldown - elapsed);
-    if (kit.fed(LiteRestItem.tisana, stage) && !stageClear) {
+    final fighting = _tctMatch?.currentFight != null || !stageClear;
+    if (kit.fed(LiteRestItem.tisana, stage) && fighting) {
       if (fighter == null) {
         oculum = min(maxOculum, oculum + elapsed * .5);
       } else {
@@ -914,12 +1032,13 @@ extension LiteRestHub on LiteRun {
       }
     }
     final rank = kit.rank(LiteRestItem.spirale);
-    if (rank == 0 || stageClear) return;
+    if (rank == 0 || !fighting) return;
     kit._spiralTime += elapsed;
     if (kit._spiralTime + 1e-9 < 6) return;
     kit._spiralTime = max(0.0, kit._spiralTime - 6);
     kit._spin = (kit._spin + .37) % (2 * pi);
     final count = 4 + 4 * rank;
+    final cast = rank >= 3 ? _nextId++ : null;
     final start = fighter?.position ?? position;
     for (var i = 0; i < count; i++) {
       final angle = kit._spin + i * 2 * pi / count;
@@ -934,7 +1053,7 @@ extension LiteRestHub on LiteRun {
           kind: LiteProjectileKind.spiral,
           ownerCanHeal: fighter == null,
           sourceCloneId: fighter?.id,
-        ),
+        ).._irideCast = cast,
       );
     }
   }

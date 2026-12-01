@@ -778,6 +778,10 @@ void main() {
         expect(run.useOpen(target.position), isFalse);
         expect(_restore(run).openCooldown, LiteRun.openRecovery);
         switch (hero) {
+          case LiteHero.brigantePet:
+            expect(run.briganteOpenRemaining(), 30);
+            expect(target.hp, lessThan(target.maxHp));
+            expect(_restore(run).briganteOpenRemaining(), 30);
           case LiteHero.scostubanditoErrato ||
               LiteHero.scostubanditoVeteranoErrato:
             expect(target.hp, lessThan(target.maxHp));
@@ -3019,7 +3023,8 @@ void main() {
     final run = _run(weapon: LiteWeapon.falceRunica, biome: LiteBiome.postea)
       ..obstacles.clear();
     final flank = _stationaryEnemy(100, const Point(4.9, 14));
-    final across = _stationaryEnemy(101, const Point(9.5, 11));
+    // Keep the receiver stunned to measure both parts of the scythe return.
+    final across = _stationaryEnemy(101, const Point(9.5, 11))..stunned = .9;
     run.enemies
       ..clear()
       ..addAll([flank, across]);
@@ -3061,9 +3066,10 @@ void main() {
     run.enemies
       ..clear()
       ..addAll([
-        _stationaryEnemy(100, const Point(14.6, 11)),
-        _stationaryEnemy(101, const Point(15.6, 11)),
-        _stationaryEnemy(102, const Point(16.6, 11)),
+        // The target dummies stay stunned while the shot tests range and pierce.
+        _stationaryEnemy(100, const Point(14.6, 11))..stunned = .9,
+        _stationaryEnemy(101, const Point(15.6, 11))..stunned = .9,
+        _stationaryEnemy(102, const Point(16.6, 11))..stunned = .9,
       ]);
     expect(run.attack(const Point(20, 11)), isTrue);
     _wait(run, .40);
@@ -3144,6 +3150,10 @@ void main() {
       ..obser = 100;
     expect(savedLoot.shopWeapons.contains(LiteWeapon.falceRunica), isTrue);
     expect(savedLoot.canBuyWeapon(LiteWeapon.carabinaImpulsi), isFalse);
+    savedLoot.supply.restore({
+      ...savedLoot.supply.frame,
+      'inventoryGrid': {'dimensionRank': 1},
+    });
     expect(savedLoot.buyWeapon(LiteWeapon.falceRunica), isTrue);
     expect(savedLoot.obser, 100 - LiteRun.posteaWeaponPrice);
   });

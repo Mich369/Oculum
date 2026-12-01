@@ -35,6 +35,9 @@ enum LiteBestiaryCue {
   boarMud,
   boarEarth,
   boarStone,
+  turrisSpark,
+  furcaSwift,
+  gambioShove,
 }
 
 extension _LiteBestiaryCombat on LiteRun {
@@ -249,7 +252,14 @@ extension _LiteBestiaryCombat on LiteRun {
         (target == at ||
             LiteRun._inArc(at, direction, target, reach, minDot: minDot)) &&
         !_lineBlocked(at, target);
+    _hitAndStunCombatants(connects, damage, stun);
+  }
 
+  void _hitAndStunCombatants(
+    bool Function(Point<double>) connects,
+    double damage,
+    double stun,
+  ) {
     if (!hostDown && connects(position)) {
       final prior = hp;
       _damagePlayer(damage);
@@ -310,10 +320,7 @@ extension _LiteBestiaryCombat on LiteRun {
       }
     }
     if (threat != null &&
-        (animal.windup > 0 ||
-            chased ||
-            animal.shockSource != null ||
-            faunaAggressive)) {
+        (animal.windup > 0 || chased || animal.shockSource != null)) {
       _enemyTick(animal, elapsed);
       return;
     }

@@ -1,0 +1,143 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum_rl/game/oculum_lite_run.dart';
+import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
+
+import '../tool/verifica-ali-sospese.dart' as verification;
+
+const northIds = {
+  'habitat_isole_razza_del_cielo_basso',
+  'habitat_isole_falena_dei_cristalli_di_pioggia',
+};
+const southIds = {
+  'base_affogato_04',
+  'habitat_affogato_granchio_delle_anfore',
+  'eiva_razza_cisterne_variante_natura',
+};
+
+void main() {
+  test(
+    'superficie, due percorsi fisici e frame co-op condiviso',
+    verification.main,
+  );
+
+  test('seed 196 contiene il sottoinsieme canonico di entrambi i biomi', () {
+    final run = verification.openRun(196, LiteBiome.dungeon);
+    for (final (sector, terrain, ids) in [
+      (LiteMapSector.alaAlta, LiteFloorWingTerrain.flyingIslands, northIds),
+      (LiteMapSector.alaBassa, LiteFloorWingTerrain.drownedRealm, southIds),
+    ]) {
+      run.position = verification.endOf(run, sector);
+      expect(run.floorWingTerrainAt(run.position), terrain);
+      run.step(.015);
+      final local = run.enemies
+          .where(
+            (enemy) =>
+                run.isFloorWingEnemy(enemy) &&
+                run.floorWingTerrainAt(enemy.position) == terrain,
+          )
+          .toList();
+      expect(local, hasLength(2));
+      final species = local.map(run.secretEnemyId).toSet();
+      expect(ids.containsAll(species), isTrue);
+      expect(species, hasLength(2));
+      for (final enemy in local) {
+        expect(run.secretRosterMoves(enemy), isNotEmpty);
+        expect(run.secretRosterVisual(enemy)?.holdsWeapon, isFalse);
+        expect(enemy.kind.boss || enemy.kind.elite, isFalse);
+      }
+      final restored = LiteRun.fromJson(run.toJson(includeEffects: true));
+      expect(restored.floorWingTerrainAt(restored.position), terrain);
+      expect(
+        restored.enemies
+            .where((enemy) => local.any((old) => old.id == enemy.id))
+            .map(restored.secretEnemyId)
+            .toSet(),
+        species,
+      );
+    }
+
+    final quiet = verification.openRun(202, LiteBiome.dungeon);
+    for (final sector in [LiteMapSector.alaAlta, LiteMapSector.alaBassa]) {
+      quiet.position = verification.endOf(quiet, sector);
+      quiet.step(.015);
+    }
+    expect(quiet.enemies.where(quiet.isFloorWingEnemy), isEmpty);
+  });
+
+  testWidgets('l’arena reale disegna i due terreni e i mostri completi', (
+    tester,
+  ) async {
+    final run = verification.openRun(196, LiteBiome.dungeon);
+    run.position = verification.endOf(run, LiteMapSector.alaAlta);
+    run.step(.01);
+    final capture = GlobalKey();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(960, 540);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: capture,
+          child: OculumLiteArena(run: run),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await (FontLoader('Poppins')
+            ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
+            ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
+          .load();
+      final context = tester.element(find.byType(OculumLiteArena));
+      for (final asset in [
+        'terreno-ali-isole.webp',
+        'terreno-ali-affogato.webp',
+        'accessori-ali-canonici.webp',
+        'secret/falena-cristalli-pioggia.webp',
+        'secret/razza-cielo-basso.webp',
+        'secret/carpa-lanterna.webp',
+        'secret/granchio-anfore.webp',
+      ]) {
+        await precacheImage(AssetImage('assets/oculum/lite/$asset'), context);
+      }
+    });
+    await tester.pumpAndSettle();
+    final directory = Platform.environment['OCULUM_WING_CAPTURE'];
+    for (final sector in [LiteMapSector.alaAlta, LiteMapSector.alaBassa]) {
+      run.position = verification.endOf(run, sector);
+      for (var i = 0; i < 4; i++) run.step(.025);
+      tester.element(find.byType(OculumLiteArena)).markNeedsBuild();
+      await tester.pump();
+      await tester.runAsync(() async {
+        final boundary =
+            capture.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await boundary.toImage();
+        final pixels = (await image.toByteData())!;
+        final sampled = <int>{};
+        for (var x = 240; x < 720; x += 18) {
+          for (var y = 150; y < 385; y += 18) {
+            sampled.add(pixels.getUint32((y * image.width + x) * 4));
+          }
+        }
+        expect(sampled.length, greaterThan(55));
+        if (directory != null) {
+          final file = File('$directory/${sector.name}.png');
+          await file.writeAsBytes(
+            (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer
+                .asUint8List(),
+          );
+        }
+        image.dispose();
+      });
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

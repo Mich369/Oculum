@@ -53,7 +53,8 @@ class LiteBurrow {
 }
 
 class LiteDivoramituField {
-  LiteDivoramituField(this.center, this._damage);
+  LiteDivoramituField(this.center, this._damage, {int? tctSource})
+      : _tctSource = tctSource;
   static const duration = 3.0;
   static const radius = 2.75;
   static const coreRadius = 1.20;
@@ -61,6 +62,7 @@ class LiteDivoramituField {
 
   final Point<double> center;
   final double _damage;
+  final int? _tctSource;
   double remaining = duration;
   double _nextPulse = _pulse;
 
@@ -69,12 +71,14 @@ class LiteDivoramituField {
     'damage': _damage,
     'remaining': remaining,
     'nextPulse': _nextPulse,
+    if (_tctSource case final source?) 'tctSource': source,
   };
 
   static LiteDivoramituField _read(Map<String, dynamic> data) =>
       LiteDivoramituField(
           _point(data['center']),
           _num(data['damage']).clamp(0, 100),
+          tctSource: data['tctSource'] is int ? data['tctSource'] as int : null,
         )
         ..remaining = _num(data['remaining']).clamp(0, duration)
         .._nextPulse = _num(data['nextPulse'], _pulse).clamp(0, _pulse);
@@ -136,28 +140,72 @@ extension _LitePetDivoramitu on LiteRun {
     return 1;
   }
 
-  double _divoramituAllyPace(Point<double> at) =>
+  bool _divoramituFieldSupports(LiteDivoramituField field, int? actorId) {
+    final source = field._tctSource;
+    if (_tctMatch == null) return source == null;
+    return source != null &&
+        actorId != null &&
+        _tctCanAttack(source) &&
+        tctCompanionOwner(source) == _tctAttackSlot(actorId);
+  }
+
+  double _divoramituAllyPace(Point<double> at, {int? actorId}) =>
       _divoramituFields.any(
-        (field) => at.distanceTo(field.center) <= LiteDivoramituField.radius,
+        (field) =>
+            at.distanceTo(field.center) <= LiteDivoramituField.radius &&
+            _divoramituFieldSupports(field, actorId),
       )
       ? 1.40
       : 1;
 
-  double _divoramituAllyAttack(Point<double> at) =>
+  double _divoramituAllyAttack(Point<double> at, {int? actorId}) =>
       _divoramituFields.any(
         (field) =>
-            at.distanceTo(field.center) <= LiteDivoramituField.coreRadius,
+            at.distanceTo(field.center) <= LiteDivoramituField.coreRadius &&
+            _divoramituFieldSupports(field, actorId),
       )
       ? 2
       : 1;
 
+  double _divoramituRivalPace(Point<double> at, int actorId) {
+    if (_tctMatch == null || _divoramituFields.isEmpty) return 1;
+    final slot = _tctAttackSlot(actorId);
+    if (slot == null) return 1;
+    for (final field in _divoramituFields) {
+      final source = field._tctSource;
+      if (source == null || tctCompanionOwner(source) == slot) continue;
+      final distance = at.distanceTo(field.center);
+      if (distance > LiteDivoramituField.coreRadius &&
+          distance <= LiteDivoramituField.radius &&
+          _tctCanAttack(source)) {
+        return .60;
+      }
+    }
+    return 1;
+  }
+
   void _tickDivoramituFields(double elapsed) {
     for (final field in _divoramituFields) {
+      final source = field._tctSource;
+      if (source != null && (_tctMatch == null || !_tctCanAttack(source))) {
+        field.remaining = 0;
+        continue;
+      }
       final active = min(elapsed, field.remaining);
       field.remaining -= active;
       field._nextPulse -= active;
       if (field._nextPulse > 0 || active <= 0) continue;
       field._nextPulse += LiteDivoramituField._pulse;
+      if (source != null) {
+        for (final rival in _tctTargets(source)) {
+          final at = rival?.position ?? position;
+          if (at.distanceTo(field.center) <= LiteDivoramituField.coreRadius &&
+              !_lineBlocked(field.center, at)) {
+            _tctHit(rival, field._damage);
+          }
+        }
+        continue;
+      }
       for (final enemy in enemies) {
         if (enemy.position.distanceTo(field.center) <=
             LiteDivoramituField.coreRadius) {
@@ -430,6 +478,7 @@ extension LiteSecondAct on LiteRun {
       enemy.cooldown += i * .14;
       if (i == chamberIndex) _seatChampion(enemy);
     }
+    _placePatalpaEncounter();
     _placeBushAmbush();
     _syncInfernalPact();
     message =

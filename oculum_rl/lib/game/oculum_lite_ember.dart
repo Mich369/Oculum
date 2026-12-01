@@ -10,6 +10,12 @@ extension LiteEmberSentinel on LiteRun {
       (fighter?.position ?? position) - (fighter?.aim ?? aim) * 1.2;
 
   static const flameCount = 4;
+  static const fireChance = 25;
+  static const orbitFireChance = 15;
+
+  static int braciBurnBonus(int rank) => rank.clamp(0, LitePowerUp.maxRank) * 5;
+
+  int _pyrelBurnChance(int base) => base + braciBurnBonus(powerRank(LitePowerUp.braci));
 
   Iterable<Point<double>> emberOrbit([LiteCoopFighter? fighter]) sync* {
     if (!hasEmberSentinel(fighter)) return;
@@ -59,6 +65,7 @@ extension LiteEmberSentinel on LiteRun {
         7 + characterLevel * 1.65,
         0,
         fighter?.id,
+        burnChance: _pyrelBurnChance(orbitFireChance),
       );
       kit.emberVolley = (slot + 1) % flameCount;
       kit.emberCooldown = .64 - (grade - 1) * .05;
@@ -100,6 +107,7 @@ extension LiteEmberSentinel on LiteRun {
       24 + 6.0 * (fighter?.level ?? level),
       fighter?.id ?? 0,
       push: 2.7,
+      hitElement: _LiteHitElement.magic,
     );
     message = 'Fiamme di Pyrel · Rinascita di brace · 35% Vita.';
     return true;

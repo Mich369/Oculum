@@ -154,7 +154,7 @@ void main() {
     },
   );
 
-  test('normal kill still refills both resources and grants custom points', () {
+  test('level-up heals a quarter of the new maximum and refills Oculum', () {
     final run = _run()
       ..exp = 44
       ..hp = 25
@@ -162,9 +162,48 @@ void main() {
     _target(run, .8, 1);
     expect(run.attack(run.position + _right), isTrue);
     expect(run.level, 2);
-    expect(run.hp, run.maxHp);
+    expect(run.hp, closeTo(25 + run.maxHp * .25, 1e-8));
     expect(run.oculum, run.maxOculum);
     expect(run.freeAttributePoints(), 4);
+  });
+
+  test('party level-up caps healing and does not revive a downed guest', () {
+    final run = _run(players: 3)
+      ..exp = 44
+      ..hp = 99
+      ..oculum = 2;
+    expect(
+      run.addCoopFighter(
+        'alive',
+        'Alive',
+        LiteHero.duplicatore,
+        LiteWeapon.arco,
+      ),
+      isTrue,
+    );
+    expect(
+      run.addCoopFighter('down', 'Down', LiteHero.duplicatore, LiteWeapon.arco),
+      isTrue,
+    );
+    final alive = run.coopFighter('alive')!
+      ..experience = 44
+      ..hp = 25
+      ..oculum = 2;
+    final down = run.coopFighter('down')!
+      ..experience = 44
+      ..hp = 0
+      ..oculum = 2;
+    _target(run, .8, 1);
+
+    expect(run.attack(run.position + _right), isTrue);
+    expect(run.level, 2);
+    expect(run.hp, run.maxHp);
+    expect(alive.level, 2);
+    expect(alive.hp, closeTo(25 + alive.maxHp * .25, 1e-8));
+    expect(alive.oculum, alive.maxOculum);
+    expect(down.level, 2);
+    expect(down.hp, 0);
+    expect(down.oculum, 2);
   });
 
   test(

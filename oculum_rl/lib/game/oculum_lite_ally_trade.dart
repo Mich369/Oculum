@@ -176,6 +176,29 @@ extension LiteAllyTrades on LiteRun {
         (ask == null || (_canGive(ask, to) && _canReceive(ask, from)));
   }
 
+  _LiteInventoryArrival? _tradeArrival(
+    LiteTradeItem? incoming,
+    LiteTradeItem? outgoing,
+    LiteCoopFighter? receiver,
+  ) => incoming?.kind != LiteTradeKind.weapon || tctMatch != null
+      ? null
+      : _inventoryWeaponArrival(
+          incoming!.value as LiteWeapon,
+          receiver,
+          releasing: outgoing?.kind == LiteTradeKind.weapon
+              ? outgoing!.value as LiteWeapon
+              : null,
+        );
+
+  bool _fitsTrade(
+    LiteTradeItem give,
+    LiteTradeItem? ask,
+    _LiteInventoryArrival? to,
+    _LiteInventoryArrival? from,
+  ) => tctMatch != null ||
+      (give.kind != LiteTradeKind.weapon || to != null) &&
+          (ask?.kind != LiteTradeKind.weapon || from != null);
+
   bool proposeAllyTrade(
     int sender,
     int receiver,
@@ -184,6 +207,14 @@ extension LiteAllyTrades on LiteRun {
   ]) {
     if (!_tradePossible(sender, receiver, give, ask)) {
       message = 'Scambio non disponibile. Avvicinati all’alleato e controlla gli oggetti.';
+      return false;
+    }
+    if (!_fitsTrade(
+      give, ask,
+      _tradeArrival(give, ask, _coopFighterById(receiver)),
+      _tradeArrival(ask, give, _coopFighterById(sender)),
+    )) {
+      message = 'Scambio non disponibile. Manca spazio nella griglia.';
       return false;
     }
     _allyTrades.removeWhere((offer) => offer.sender == sender);
@@ -208,6 +239,14 @@ extension LiteAllyTrades on LiteRun {
     }
     final from = _coopFighterById(offer.sender);
     final to = _coopFighterById(offer.receiver);
+    final incoming = _tradeArrival(offer.give, offer.ask, to);
+    final returned = _tradeArrival(offer.ask, offer.give, from);
+    if (!_fitsTrade(offer.give, offer.ask, incoming, returned)) {
+      message = 'Scambio scaduto. Manca spazio nella griglia.';
+      return false;
+    }
+    if (incoming != null) _rememberInventoryArrival(incoming);
+    if (returned != null) _rememberInventoryArrival(returned);
     _moveTradeItem(offer.give, from, to);
     _allyTradeRevision++;
     if (offer.ask case final ask?) _moveTradeItem(ask, to, from);

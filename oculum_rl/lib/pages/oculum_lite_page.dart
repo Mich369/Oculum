@@ -28,13 +28,17 @@ import '../widgets/oculum_lite_attributes_panel.dart';
 import '../widgets/oculum_lite_floor_map.dart';
 import '../widgets/oculum_lite_creator.dart';
 import '../widgets/oculum_lite_ink_finishes.dart';
+import '../widgets/oculum_lite_inventory_panel.dart';
 import '../widgets/oculum_lite_merchant_greeting.dart';
+import '../widgets/oculum_lite_eye_symbols_panel.dart';
 import '../widgets/oculum_lite_routes.dart';
 import '../widgets/oculum_lite_reysercth_dialog.dart';
 import '../widgets/oculum_lite_rest_panel.dart';
 import '../widgets/oculum_lite_reward_notice.dart';
 import '../widgets/oculum_lunar_prologue.dart';
 import '../widgets/oculum_rl_merchant.dart';
+
+import 'oculum_lite_tct_local_page.dart';
 
 const liteHeroLabels = {
   LiteHero.evasore: 'Schivata intangibile',
@@ -86,6 +90,7 @@ const liteHeroLabels = {
   LiteHero.scostubanditoVeteranoErrato: 'Scostubandito veterano dell’errato',
   LiteHero.lusierTre: 'Lusier III',
   LiteHero.fabbro: 'Fabbro',
+  LiteHero.brigantePet: 'Brigante dei pet',
 };
 const liteWeaponLabels = {
   LiteWeapon.boomerang: 'Boomerang in legno',
@@ -139,11 +144,17 @@ const _difficultyLabels = {
 };
 
 class OculumLitePage extends StatefulWidget {
-  const OculumLitePage({super.key, this.openRoom, this.suspendUpdates = false});
+  const OculumLitePage({
+    super.key,
+    this.openRoom,
+    this.openTctRoom,
+    this.suspendUpdates = false,
+  });
 
   final bool suspendUpdates;
 
   final Future<void> Function(int slot)? openRoom;
+  final Future<void> Function(int slot)? openTctRoom;
 
   @override
   State<OculumLitePage> createState() => _OculumLitePageState();
@@ -183,6 +194,7 @@ class _OculumLitePageState extends State<OculumLitePage>
   bool _showSettings = false;
   bool _mapOpen = false;
   bool _attributePanelOpen = false;
+  bool _inventoryGridOpen = false;
   bool _touchWalk = false;
   bool _busy = false;
   bool _openingRoom = false;
@@ -234,7 +246,7 @@ class _OculumLitePageState extends State<OculumLitePage>
       _slotProgress[_setupSlot ?? _activeSlot ?? _selectedProgressSlot];
 
   static const _progressSaveWarning =
-      'Impossibile aggiornare gli sblocchi del salvataggio. La partita è disponibile.';
+      'Impossibile aggiornare gli sblocchi o la memoria IA. La partita è disponibile.';
 
   static final _gameTheme = ThemeData(
     colorScheme: ColorScheme.fromSeed(
@@ -360,6 +372,7 @@ class _OculumLitePageState extends State<OculumLitePage>
       final carried = _slots[slot]!.run.supply.carriedId;
       final promised = _slots[slot]!.run.supply.promised;
       final run = _slots[slot]!.run;
+      final enemyMemory = run.enemyMemoryCheckpoint;
       final observed = const OculumLiteProgress().recordRun(run);
       final characterId = _grimoireId(run.hero, slot, run.customAttributes);
       final layout = run.grimoireConfigured() ? run.grimoireSlots() : null;
@@ -373,6 +386,8 @@ class _OculumLitePageState extends State<OculumLitePage>
               pets: observed.discoveredPets,
               slimeCounters: observed.slimeCounters,
               milestones: observed.milestoneFloors,
+              megaPolloDefeated: observed.megaPolloDefeated,
+              raysertchScientistVictory: observed.raysertchScientistVictory,
             )
             .recordGrimoire(
               observed.grimoire.learnedArts,
@@ -390,10 +405,12 @@ class _OculumLitePageState extends State<OculumLitePage>
               progress.discoveredPets.isNotEmpty ||
               progress.slimeKills > 0 ||
               progress.milestoneFloors.isNotEmpty ||
+              progress.raysertchScientistVictory ||
               !progress.grimoire.isEmpty) {
             await store.recordSlotRunReceipt(slot, run.slimeCreditId, observed);
             await store.writeSlotProgress(slot, progress);
           }
+          await store.recordEnemyMemory(slot, run, enemyMemory);
         } on Object {
           // The slot has already been verified. Report the separate failure
           // without rolling back a new attempt that is now on disk.
@@ -631,34 +648,51 @@ class _OculumLitePageState extends State<OculumLitePage>
       await showOculumLunarPrologue(context);
       if (!mounted) return;
     }
+    final runId = 'solo-${DateTime.now().microsecondsSinceEpoch}';
+    LiteEnemyMemoryCheckpoint? enemyMemory;
+    var archiveUnavailable = false;
+    try {
+      enemyMemory = await _saveStore?.prepareEnemyMemory(
+        index,
+        runId,
+        _hero,
+        _usesCustomAttributes,
+        _difficulty,
+      );
+    } on Object {
+      archiveUnavailable = true;
+    }
+    if (!mounted) return;
     final characterId = _grimoireId(_hero, index, _usesCustomAttributes);
     final grimoire = _progress.grimoire;
     _slots[index] = OculumLiteSaveSlot(
       run:
           LiteRun(
-            seed: seed,
-            explorationRoutes: true,
-            suspendedRoutes: true,
-            progressId:
-                'solo-' + DateTime.now().microsecondsSinceEpoch.toString(),
-            hero: _hero,
-            customAttributes: _usesCustomAttributes,
-            assassinTactical: _setupFinish == LiteInkFinish.tattica,
-            allowGlue: _progress.discoveredPets.contains(
-              LiteCompanion.goblinColla,
+              seed: seed,
+              explorationRoutes: true,
+              suspendedRoutes: true,
+              compassChambers: true,
+              progressId: runId,
+              hero: _hero,
+              customAttributes: _usesCustomAttributes,
+              assassinTactical: _setupFinish == LiteInkFinish.tattica,
+              allowGlue: _progress.discoveredPets.contains(
+                LiteCompanion.goblinColla,
+              ),
+              allowMechanicalChicken: _progress.canPlay(LiteHero.pollo),
+              weapon: _startingWeapon,
+              difficulty: _difficulty,
+              biome: _biome,
+              upgrades: _progress.upgrades,
+            )
+            ..startEnemyMemory(enemyMemory)
+            ..restoreProfileGrimoire(
+              grimoire.learnedArts,
+              grimoire.hasLoadout(characterId, _hero) ||
+                      _hero == LiteHero.duplicatore
+                  ? grimoire.loadoutFor(characterId, _hero).actions
+                  : null,
             ),
-            allowMechanicalChicken: _progress.canPlay(LiteHero.pollo),
-            weapon: _startingWeapon,
-            difficulty: _difficulty,
-            biome: _biome,
-            upgrades: _progress.upgrades,
-          )..restoreProfileGrimoire(
-            grimoire.learnedArts,
-            grimoire.hasLoadout(characterId, _hero) ||
-                    _hero == LiteHero.duplicatore
-                ? grimoire.loadoutFor(characterId, _hero).actions
-                : null,
-          ),
       name: _hero == LiteHero.duplicatore && _name.text.trim().isNotEmpty
           ? _name.text.trim()
           : liteHeroLabels[_hero]!,
@@ -666,6 +700,9 @@ class _OculumLitePageState extends State<OculumLitePage>
       attempt: (previous?.attempt ?? 0) + 1,
       startingWeapon: _startingWeapon,
       startingBiome: _biome,
+    );
+    _slots[index]!.run.carryRaysertchVictory(
+      _progress.raysertchScientistVictory,
     );
     if (_starterPet case final pet? when _starterPets.contains(pet)) {
       _slots[index]!.run.bringStarterPet(pet);
@@ -676,6 +713,11 @@ class _OculumLitePageState extends State<OculumLitePage>
     setState(() => _busy = false);
     if (saved) {
       _enter(index);
+      if (archiveUnavailable) {
+        setState(() {
+          _checkpointMessage = 'Archivio IA illeggibile. Memoria temporanea per questo tentativo.';
+        });
+      }
     } else {
       setState(() => _slots[index] = previous);
     }
@@ -783,6 +825,7 @@ class _OculumLitePageState extends State<OculumLitePage>
     );
     final wasCaptured = run.inBanditEscape;
     final hadRevivalToken = run.supply.token;
+    final previousFieldPhase = run.fieldEvent?.phase;
     run.advanceFrame(
       dt,
       move: movement,
@@ -799,6 +842,8 @@ class _OculumLitePageState extends State<OculumLitePage>
     if (run.finished ||
         wasCaptured != run.inBanditEscape ||
         hadRevivalToken != run.supply.token ||
+        (previousFieldPhase == LiteFieldEventPhase.active &&
+            run.fieldEvent?.phase != previousFieldPhase) ||
         _saveTime >= 5) {
       _saveTime = 0;
       unawaited(_save());
@@ -831,6 +876,7 @@ class _OculumLitePageState extends State<OculumLitePage>
     run.realm,
     run.actRoom,
     run.thirdRoom,
+    run.secretDepth,
     run.powerWellClaimed,
     run.provokedFaunaRooms,
     run.stage,
@@ -846,6 +892,7 @@ class _OculumLitePageState extends State<OculumLitePage>
   Object _hudValues(LiteRun run) {
     final quests = run.quests;
     return (
+      run.floorWingTerrainAt(run.position),
       run.hp.ceil(),
       run.maxHp.ceil(),
       run.oculum.floor(),
@@ -853,6 +900,7 @@ class _OculumLitePageState extends State<OculumLitePage>
       run.shield.ceil(),
       run.floorOculumWard().ceil(),
       run.obser,
+      run.eyeSymbolsOf(),
       run.level,
       run.weapon,
       run.dodgeCharges,
@@ -877,6 +925,10 @@ class _OculumLitePageState extends State<OculumLitePage>
       run.canRecruitWildPet() ? run.wildPetEncounter?.species : null,
       (run.vampireCoffinPosition?.distanceTo(run.position) ?? 4) < 3.5,
       run.canOpenFloorChest(),
+      run.canUseFieldEvent() ||
+              run.fieldEvent?.phase == LiteFieldEventPhase.active
+          ? run.fieldEvent?.command
+          : null,
       run.nearLooseRock(),
       run.heldProp(),
       run.heldPropCharges(),
@@ -923,6 +975,7 @@ class _OculumLitePageState extends State<OculumLitePage>
         !_paused &&
         !_mapOpen &&
         !_attributePanelOpen &&
+        !_inventoryGridOpen &&
         !_busy &&
         !run.finished &&
         !run.shopOpen;
@@ -991,6 +1044,10 @@ class _OculumLitePageState extends State<OculumLitePage>
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.keyI && !run.finished) {
+      unawaited(_openInventoryGrid(run));
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape) {
       if (run.shopOpen) {
         _closeShop(run);
@@ -1085,6 +1142,38 @@ class _OculumLitePageState extends State<OculumLitePage>
     }
   }
 
+  Future<void> _openInventoryGrid(LiteRun run) async {
+    bool canEdit() =>
+        identical(_active?.run, run) && !run.finished && !run.soloOpenFrozen;
+    if (_inventoryGridOpen || !canEdit()) return;
+    _inventoryGridOpen = true;
+    _clearMovement();
+    _syncTicker();
+    try {
+      await showLiteInventoryGrid(
+        context,
+        refresh: _arenaFrame,
+        read: run.inventoryGrid,
+        canEdit: canEdit,
+        onPlace: (item, destination) {
+          var placed = false;
+          _saveInventoryChange(() {
+            placed = run.placeInventoryItem(item, destination);
+            return placed;
+          });
+          if (placed) _arenaFrame.value++;
+          return placed;
+        },
+      );
+    } finally {
+      _inventoryGridOpen = false;
+      if (mounted) {
+        _syncTicker();
+        _gameFocus.requestFocus();
+      }
+    }
+  }
+
   void _togglePause({bool showSettings = false}) {
     _clearMovement();
     setState(() {
@@ -1143,6 +1232,10 @@ class _OculumLitePageState extends State<OculumLitePage>
       _saveInventoryChange(run.openFloorChest);
       return;
     }
+    if (run.canUseFieldEvent()) {
+      _saveInventoryChange(run.useFieldEvent);
+      return;
+    }
     if (run.nearLooseRock()) {
       _saveInventoryChange(run.pickUpLooseRock);
       return;
@@ -1157,7 +1250,7 @@ class _OculumLitePageState extends State<OculumLitePage>
     }
     if (run.canSpeakToReysercth()) {
       _togglePause();
-      final choice = await showLiteReysercth(context);
+      final choice = await showLiteReysercth(context, run);
       if (!mounted) return;
       if (choice != null) {
         _saveInventoryChange(() => run.acceptReysercthMod(choice, null));
@@ -1168,6 +1261,25 @@ class _OculumLitePageState extends State<OculumLitePage>
     }
     if (run.canEnterBossRush) {
       _saveInventoryChange(run.enterBossRush);
+      _gameFocus.requestFocus();
+      return;
+    }
+    if (run.canSpeakToBountyHunter()) {
+      _togglePause();
+      final contract = await showLiteBountyHunter(context, run);
+      if (!mounted) return;
+      if (contract != null)
+        _saveInventoryChange(() => run.hireBounty(contract));
+      _togglePause();
+      _gameFocus.requestFocus();
+      return;
+    }
+    if (run.canSpeakToRarePetVendor()) {
+      _togglePause();
+      final buy = await showLiteRarePetVendor(context, run);
+      if (!mounted) return;
+      if (buy == true) _saveInventoryChange(run.buyRarePet);
+      _togglePause();
       _gameFocus.requestFocus();
       return;
     }
@@ -1196,7 +1308,9 @@ class _OculumLitePageState extends State<OculumLitePage>
       return;
     }
     if (run.inThirdAct && run.hasPortalNearby) {
-      _saveInventoryChange(run.advanceThirdAct);
+      _saveInventoryChange(
+        run.inSecretAct ? run.advanceSecretAct : run.advanceThirdAct,
+      );
       _aim = null;
       return;
     }
@@ -1278,6 +1392,19 @@ class _OculumLitePageState extends State<OculumLitePage>
     }
   }
 
+  Future<void> _openEyeSymbols(LiteRun run) async {
+    _togglePause();
+    await showLiteEyeSymbolsPanel(
+      context,
+      read: () => (run: run, fighter: null, canAct: true),
+      buy: (upgrade) =>
+          _saveInventoryChange(() => run.buyEyeRelicUpgrade(upgrade)),
+    );
+    if (!mounted) return;
+    _togglePause();
+    _gameFocus.requestFocus();
+  }
+
   Future<void> _openRelics(LiteRun run) async {
     _togglePause();
     await showLiteActRelics(
@@ -1298,8 +1425,14 @@ class _OculumLitePageState extends State<OculumLitePage>
       context,
       world: () => run,
       initialStation: station,
+      openInventory: () => unawaited(_openInventoryGrid(run)),
       playVoice: _audio.playMerchantGreeting,
       buy: (item) => _saveInventoryChange(() => run.buyRestItem(item)),
+      buyTemper: (offer) =>
+          _saveInventoryChange(() => run.buyWeaponTemper(offer.stamp)),
+      buyExpansion: (offer) => _saveInventoryChange(
+        () => run.buyInventoryExpansion(offer.rank, offer.arena),
+      ),
       buySignature: (item) =>
           _saveInventoryChange(() => run.buySignature(item)),
       equipWeapon: (item) =>
@@ -1356,14 +1489,20 @@ class _OculumLitePageState extends State<OculumLitePage>
       label = 'R · Avvicina ${run.wildPetEncounter!.species.label}';
     } else if (run.canOpenFloorChest()) {
       label = 'R · Apri il baule';
+    } else if (run.canUseFieldEvent()) {
+      label = run.fieldEvent!.command;
     } else if (run.nearLooseRock()) {
       label = 'R · Raccogli l’oggetto';
     } else if (run.canSpeakToVampire()) {
       label = 'R · Parla col Vampiro';
     } else if (run.canSpeakToReysercth()) {
-      label = 'R · Officina Reysercth';
+      label = 'R · Officina Raysertch';
     } else if (run.canEnterBossRush) {
       label = 'R · Entra nella Boss Rush';
+    } else if (run.canSpeakToBountyHunter()) {
+      label = 'R · Cacciatore di taglie';
+    } else if (run.canSpeakToRarePetVendor()) {
+      label = 'R · Parla con la Brigante dei pet';
     } else if (run.canSpeakToPetTrader()) {
       label = 'R · Parla col Bandito dei pet';
     } else if (run.restStationNearby() case final station?) {
@@ -1381,13 +1520,17 @@ class _OculumLitePageState extends State<OculumLitePage>
     } else if (run.inDesertEye && run.hasPortalNearby) {
       label = 'R · Ritorna al Deserto Divoratore';
     } else if (run.inThirdAct && run.hasPortalNearby) {
-      label = 'R · Prossima sala dell’Atto III';
+      label = run.inSecretAct
+          ? 'R · Prossimo piano segreto'
+          : 'R · Prossima sala dell’Atto III';
     } else if (run.nextActTwoRoom && run.hasPortalNearby) {
       label = 'R · Prosegui nell’Atto II';
     } else if (run.hasPortalNearby) {
       label = run.awaitsRestHub
           ? 'R · Entra nella Sala di ristoro'
           : 'R · Attraversa';
+    } else if (run.canUseAnnexArenaGate()) {
+      label = 'R · Entra nell’arena';
     } else if (run.canRest) {
       label = 'R · Ristoro';
     } else if (run.canOpenShop) {
@@ -1604,6 +1747,41 @@ class _OculumLitePageState extends State<OculumLitePage>
     }
   }
 
+  Future<void> _openTctModes() async {
+    final online = await showDialog<bool>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Tutti contro tutti'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Locale con controller'),
+          ),
+          if (widget.openTctRoom != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Stanza online'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || online == null) return;
+    if (online) {
+      await widget.openTctRoom!(_selectedProgressSlot);
+    } else {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => OculumLiteTctLocalPage(
+            profiles: List.unmodifiable(_slotProgress),
+            initialProfile: _selectedProgressSlot,
+            heroNames: liteHeroLabels,
+          ),
+        ),
+      );
+    }
+    if (mounted) _maybeRestartForUpdate();
+  }
+
   Widget _lobby() {
     final firstFree = List.generate(
       _slots.length,
@@ -1652,9 +1830,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                             style: Theme.of(context).textTheme.displayMedium
                                 ?.copyWith(color: const Color(0xffffe3bb)),
                           ),
-                          const Text(
-                            'Campagna · ${LiteRun.campaignRooms} stanze',
-                          ),
+                          const Text('Campagna · 36 piani'),
                         ],
                       ),
                     ),
@@ -1674,6 +1850,12 @@ class _OculumLitePageState extends State<OculumLitePage>
                       : () => _showSetup(firstFree),
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Gioca subito'),
+                ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('oculum-lite-tct'),
+                  onPressed: _saveStore == null ? null : _openTctModes,
+                  icon: const Icon(Icons.sports_martial_arts),
+                  label: const Text('Tutti contro tutti'),
                 ),
                 OutlinedButton(
                   onPressed:
@@ -1927,7 +2109,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                   : 'Libero'
             : slot.run.victorious
             ? 'Campagna completata · Tentativo ${slot.attempt}'
-            : '${liteBiomeLabels[slot.run.biome]} · Piano ${slot.run.stage} · Tentativo ${slot.attempt}'
+            : '${liteBiomeLabels[slot.run.biome]} · Piano ${slot.run.visibleCampaignFloor}/${slot.run.visibleCampaignFloors} · Tentativo ${slot.attempt}'
                   '${_recovered.contains(index) ? ' · Copia di sicurezza' : ''}',
       ),
       trailing: Row(
@@ -2299,10 +2481,14 @@ class _OculumLitePageState extends State<OculumLitePage>
 
   Widget _fightArena(OculumLiteSaveSlot active) {
     final run = active.run;
+    final terrain = run.floorWingTerrainAt(run.position);
+    final place = terrain == LiteFloorWingTerrain.local
+        ? liteBiomeLabels[run.biome]
+        : terrain.label;
     final modalOpen = _paused || run.shopOpen || run.finished;
     final blocked = modalOpen || run.soloOpenFrozen;
     final contextualAction = blocked ? null : _contextAction(run);
-    final campaignLength = LiteRun.campaignRooms + LiteThirdAct.rooms.length;
+    final campaignLength = run.visibleCampaignFloors;
     final encounter = switch (run.encounter) {
       LiteEncounter.ordinary => '',
       LiteEncounter.elite => ' · Élite',
@@ -2403,7 +2589,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${active.name} · ${liteBiomeLabels[run.biome]}',
+                              '${active.name} · $place',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -2419,6 +2605,10 @@ class _OculumLitePageState extends State<OculumLitePage>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if (run.irideHealingVisible())
+                              Text(
+                                'Iride a Spirale · ${run.irideHealsRemaining()}/3 cure disponibili',
+                              ),
                             if (run.heldProp() case final carried?)
                               Text(
                                 '${carried.label} · ${run.heldPropCharges()} lanci · Clic sinistro',
@@ -2553,6 +2743,13 @@ class _OculumLitePageState extends State<OculumLitePage>
                       ),
                     OculumLiteCompanionStatus(run: run),
                     OculumLiteTrialStatus(run: run),
+                    if (run.fieldEvent case final event?
+                        when event.phase == LiteFieldEventPhase.active)
+                      Text(
+                        event.command,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xfff6ce77)),
+                      ),
                     if (run.message.isNotEmpty)
                       Material(
                         color: const Color(0xcc1b151d),
@@ -2655,6 +2852,9 @@ class _OculumLitePageState extends State<OculumLitePage>
                               OculumLiteBlockControl(
                                 resistance: run.blockResistance,
                                 capacity: run.maxBlockResistance,
+                                briganteHits: run.hero == LiteHero.brigantePet
+                                    ? run.briganteGuardHits()
+                                    : null,
                                 active: run.blocking,
                                 exposed: run.blockExposed,
                                 onHeld: (held) =>
@@ -2695,7 +2895,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   i++
                                 )
                                   _scrollAction(run, i),
-                              if (run.hasWeaponArt() &&
+                              if (run.hasActiveWeaponTechnique() &&
                                   run.hero != LiteHero.scostubandito)
                                 Tooltip(
                                   message: '3 Oculum · recupero 4,2 s',
@@ -2734,11 +2934,25 @@ class _OculumLitePageState extends State<OculumLitePage>
                                     ),
                                   ),
                                 ),
+                              if (run.posteaOrganizationInteraction()
+                                  case final action?)
+                                _action(
+                                  action.label,
+                                  () => _saveInventoryChange(
+                                    run.interactPosteaOrganization,
+                                  ),
+                                ),
                               if (run.restStationNearby() case final station?
                                   when run.restHub)
                                 _action(
                                   'Botteghe',
                                   () => _openRestHub(run, station: station),
+                                ),
+                              if (run.eyeSymbolsOf() > 0 ||
+                                  run.secretRelics().isNotEmpty)
+                                _action(
+                                  'Simboli degli Occhi · ${run.eyeSymbolsOf()}',
+                                  () => _openEyeSymbols(run),
                                 ),
                               if (run.canClaimActRelic ||
                                   run.actRelics.isNotEmpty)
@@ -2847,10 +3061,8 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 ),
                                 const SizedBox(height: 8),
                                 LinearProgressIndicator(
-                                  value: (run.milestoneFloors / 36).clamp(
-                                    0.0,
-                                    1.0,
-                                  ),
+                                  value: (run.milestoneFloors / campaignLength)
+                                      .clamp(0.0, 1.0),
                                   semanticsLabel: 'Piani superati',
                                 ),
                                 const SizedBox(height: 12),
@@ -2863,6 +3075,22 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   '${run.exp} EXP · ${run.crystals} Ascension Dust · ${run.obser} Obser',
                                 ),
                                 const SizedBox(height: 8),
+                                if (run.canEnterSecretAct)
+                                  FilledButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _saveInventoryChange(() {
+                                            if (!run.enterSecretAct()) {
+                                              return false;
+                                            }
+                                            _aim = null;
+                                            _syncTicker();
+                                            return true;
+                                          }),
+                                    child: const Text(
+                                      'Apri il varco dei 33 piani segreti',
+                                    ),
+                                  ),
                                 if (run.canEnterThirdAct)
                                   FilledButton(
                                     onPressed: _busy
@@ -2897,6 +3125,24 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   playVoice: _audio.playMerchantGreeting,
                                 ),
                                 Text(run.message),
+                                if (run.inventoryExpansionOffer()
+                                    case final offer?)
+                                  LiteInventoryExpansionTile(
+                                    offer: offer,
+                                    balance: run.obser,
+                                    buy: (offer) => _saveInventoryChange(
+                                      () => run.buyInventoryExpansion(
+                                        offer.rank,
+                                        offer.arena,
+                                      ),
+                                    ),
+                                  ),
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      unawaited(_openInventoryGrid(run)),
+                                  icon: const Icon(Icons.inventory_2_outlined),
+                                  label: const Text('Griglia inventario'),
+                                ),
                                 OutlinedButton(
                                   onPressed:
                                       run.obser < LiteRun.potionPrice ||
@@ -2924,7 +3170,12 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   message: LiteRestItem.token.effect,
                                   child: OutlinedButton(
                                     onPressed:
-                                        run.canBuyRestItem(LiteRestItem.token)
+                                        run.canBuyRestItem(
+                                              LiteRestItem.token,
+                                            ) &&
+                                            run.canFitRestItem(
+                                              LiteRestItem.token,
+                                            )
                                         ? () => _saveInventoryChange(
                                             () => run.buyRestItem(
                                               LiteRestItem.token,
@@ -2934,22 +3185,56 @@ class _OculumLitePageState extends State<OculumLitePage>
                                     child: Text(
                                       run.supply.token
                                           ? 'Gettone di Rinascita · pronto'
+                                          : run.canBuyRestItem(
+                                                  LiteRestItem.token,
+                                                ) &&
+                                                !run.canFitRestItem(
+                                                  LiteRestItem.token,
+                                                )
+                                          ? 'Gettone di Rinascita · Griglia piena'
                                           : 'Gettone di Rinascita · ${run.restPrice(LiteRestItem.token)} Obser',
                                     ),
                                   ),
                                 ),
+                                if (run.faunaAggressive)
+                                  Tooltip(
+                                    message:
+                                        LiteRestItem.perdonoMadreNatura.effect,
+                                    child: OutlinedButton(
+                                      onPressed:
+                                          run.canBuyRestItem(
+                                            LiteRestItem.perdonoMadreNatura,
+                                          )
+                                          ? () => _saveInventoryChange(
+                                              () => run.buyRestItem(
+                                                LiteRestItem.perdonoMadreNatura,
+                                              ),
+                                            )
+                                          : null,
+                                      child: Text(
+                                        'Perdono di Madre Natura · ${run.restPrice(LiteRestItem.perdonoMadreNatura)} Obser',
+                                      ),
+                                    ),
+                                  ),
                                 for (final weapon in run.shopWeapons)
                                   Tooltip(
-                                    message: _gearDetail(weapon),
+                                    message:
+                                        run.canBuyWeapon(weapon) &&
+                                            !run.canFitInventoryWeapon(weapon)
+                                        ? LiteRunInventoryGrid.noInventorySpace
+                                        : _gearDetail(weapon),
                                     child: OutlinedButton.icon(
-                                      onPressed: !run.canBuyWeapon(weapon)
+                                      onPressed:
+                                          !run.canBuyWeapon(weapon) ||
+                                              !run.canFitInventoryWeapon(weapon)
                                           ? null
                                           : () => _saveInventoryChange(
                                               () => run.buyWeapon(weapon),
                                             ),
                                       icon: _weaponIcon(weapon, size: 28),
                                       label: Text(
-                                        '${liteWeaponLabels[weapon]} · ${run.priceForWeapon(weapon)} Obser',
+                                        '${liteWeaponLabels[weapon]} · ${run.priceForWeapon(weapon)} Obser'
+                                        '${run.canBuyWeapon(weapon) && !run.canFitInventoryWeapon(weapon) ? ' · Griglia piena' : ''}',
                                       ),
                                     ),
                                   ),
@@ -3007,6 +3292,12 @@ class _OculumLitePageState extends State<OculumLitePage>
                                     label: const Text('Impostazioni'),
                                   ),
                                 ),
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      unawaited(_openInventoryGrid(run)),
+                                  icon: const Icon(Icons.inventory_2_outlined),
+                                  label: const Text('Griglia inventario'),
+                                ),
                                 if (run.activePowers.isNotEmpty) ...[
                                   Text(
                                     'Potenziamenti della run',
@@ -3024,6 +3315,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                       subtitle: Text(
                                         power.descriptionAt(
                                           run.powerRank(power),
+                                          hero: run.hero,
                                         ),
                                       ),
                                     ),

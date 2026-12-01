@@ -42,7 +42,17 @@ enum LiteShopkeeper {
     'Guarda la candela. Tra poco ti mostrerà ciò che hai appena comprato.',
     'Ben tornato. Alcuni futuri cominciano da un piccolo oggetto sul banco.',
     'Siediti. Dimmi che cosa vuoi ritrovare quando il sentiero ricomincerà.',
+  ]),
+  reliquie('La mercante delle reliquie', [
+    'La Lacrima ricorda il freddo del luogo in cui l’ho raccolta.',
+    'Falle spazio nella borsa. Le reliquie pesano anche da chiuse.',
+    'Una fessura dopo l’altra. È così che il gelo trova la strada.',
+    'Se la pietra si appanna, lasciala riposare un istante.',
+    'Ogni custodia ha un segno. Questo mi ricorda la strada del ritorno.',
+    'Scegli pensando alla prossima battaglia. Il prezzo lo trovi sul banco.',
   ]);
+
+  bool get hasRecordedGreeting => this != reliquie;
 
   const LiteShopkeeper(this.label, this.greetings);
 
@@ -78,8 +88,10 @@ class _LiteMerchantGreetingState extends State<LiteMerchantGreeting> {
     });
   }
 
-  void _speak() =>
-      widget.playVoice('voce-${widget.shopkeeper.name}-${_line % 3 + 1}');
+  void _speak() {
+    if (!widget.shopkeeper.hasRecordedGreeting) return;
+    widget.playVoice('voce-${widget.shopkeeper.name}-${_line % 3 + 1}');
+  }
 
   void _nextGreeting() {
     final count = widget.shopkeeper.greetings.length;
@@ -114,7 +126,11 @@ class _LiteMerchantGreetingState extends State<LiteMerchantGreeting> {
         ),
         IconButton(
           onPressed: _nextGreeting,
-          icon: const Icon(Icons.record_voice_over_outlined),
+          icon: Icon(
+            widget.shopkeeper.hasRecordedGreeting
+                ? Icons.record_voice_over_outlined
+                : Icons.chat_bubble_outline,
+          ),
           tooltip: 'Parla con ${widget.shopkeeper.label.toLowerCase()}',
         ),
       ],

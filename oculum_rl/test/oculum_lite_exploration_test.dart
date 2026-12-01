@@ -230,8 +230,8 @@ void main() {
     expect(run.stageClear, isFalse);
   });
 
-  test('Reysercth salva una sola scelta per combattente e conserva la quota di Vita', () {
-    final run = _start(72241, players: 2);
+  test('Raysertch conserva impianti legacy e Vita senza un secondo acquisto', () {
+    final run = _start(72241, players: 2)..obser = 100;
     expect(
       run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
       isTrue,
@@ -239,33 +239,46 @@ void main() {
     final guest = run.coopFighters.single;
     final station = run.reysercthPosition!;
     final unmodified = run.weaponDamage;
-    run.hp = run.maxHp / 2;
-    expect(run.acceptReysercthMod(LiteReysercthMod.propulsore, null), isFalse);
     _walk(run, [const Point(16.25, 5.8), const Point(5.2, 5.8), station]);
-    expect(run.acceptReysercthMod(LiteReysercthMod.propulsore, null), isTrue);
-    expect(run.acceptReysercthMod(LiteReysercthMod.rinforzo, null), isFalse);
-    expect(run.maxHp, closeTo(108, 1e-9));
-    expect(run.hp, closeTo(54, 1e-9));
-    expect(run.weaponDamage, closeTo(unmodified * 1.08, 1e-9));
+    guest
+      ..position = station
+      ..obser = 100;
+    expect(run.acceptReysercthMod(LiteReysercthMod.propulsore), isFalse);
     expect(run.acceptReysercthMod(LiteReysercthMod.rinforzo, guest), isFalse);
-    guest.position = station;
-    run.setCoopControls('guest', const Point(0, 0), station, attack: false);
-    expect(run.acceptReysercthMod(LiteReysercthMod.rinforzo, guest), isTrue);
-    final reloaded = LiteRun.fromJson(run.toJson());
+    final legacy = run.toJson()
+      ..['hp'] = 54.0
+      ..['supplies'] = {'reysercthMod': 'propulsore'};
+    final savedGuest = (legacy['fighters'] as List).single as Map;
+    savedGuest
+      ..['hp'] = 108.0
+      ..['supplies'] = {'reysercthMod': 'rinforzo'};
+
+    final reloaded = LiteRun.fromJson(legacy);
+    final reloadedGuest = reloaded.coopFighters.single;
     expect(reloaded.supply.reysercthMod, LiteReysercthMod.propulsore);
+    expect(reloadedGuest.supply.reysercthMod, LiteReysercthMod.rinforzo);
+    expect(reloaded.maxHp, closeTo(108, 1e-9));
+    expect(reloaded.hp, closeTo(54, 1e-9));
+    expect(reloaded.weaponDamage, closeTo(unmodified * 1.08, 1e-9));
+    expect(reloadedGuest.maxHp, closeTo(108, 1e-9));
+    expect(reloadedGuest.hp, closeTo(108, 1e-9));
+    expect(reloaded.acceptReysercthMod(LiteReysercthMod.acceleratore), isFalse);
     expect(
-      reloaded.coopFighters.single.supply.reysercthMod,
-      LiteReysercthMod.rinforzo,
+      reloaded.acceptReysercthMod(LiteReysercthMod.estensore, reloadedGuest),
+      isFalse,
     );
-    expect(reloaded.coopFighters.single.maxHp, closeTo(108, 1e-9));
-    expect(reloaded.canSpeakToReysercth(), isFalse);
+    expect(reloaded.obser, run.obser);
+    expect(reloadedGuest.obser, guest.obser);
   });
 
   test('il propulsore non scavalca ripari nella traiettoria del bersaglio', () {
     Point<double> hit({required bool addCover}) {
-      final run = _start(72241);
-      run.position = run.reysercthPosition!;
-      expect(run.acceptReysercthMod(LiteReysercthMod.propulsore, null), isTrue);
+      final original = _start(72241);
+      original.position = original.reysercthPosition!;
+      final legacy = original.toJson()
+        ..['supplies'] = {'reysercthMod': 'propulsore'};
+      final run = LiteRun.fromJson(legacy);
+      expect(run.supply.reysercthMod, LiteReysercthMod.propulsore);
       final enemy = LiteEnemy(
         151,
         LiteEnemyKind.ragnoSaldatore,

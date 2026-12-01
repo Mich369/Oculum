@@ -10,12 +10,16 @@ import '../game/oculum_lite_audio.dart';
 import '../game/oculum_lite_coop.dart';
 import '../widgets/oculum_lite_trade.dart';
 import '../game/oculum_lite_run.dart';
+import '../game/oculum_lite_tct_catalog.dart';
+import '../game/oculum_lite_tct_match.dart';
 import '../widgets/oculum_lite_alert_subtitle.dart';
 import '../widgets/oculum_lite_arena.dart';
 import '../widgets/oculum_lite_command_guide.dart';
 import '../widgets/oculum_lite_attributes_panel.dart';
 import '../widgets/oculum_lite_floor_map.dart';
 import '../widgets/oculum_lite_grimoire_panel.dart';
+import '../widgets/oculum_lite_eye_symbols_panel.dart';
+import '../widgets/oculum_lite_inventory_panel.dart';
 import '../widgets/oculum_lite_routes.dart';
 import '../widgets/oculum_lite_reysercth_dialog.dart';
 import '../widgets/oculum_lite_rest_panel.dart';
@@ -25,10 +29,12 @@ class OculumLiteCoopPage extends StatefulWidget {
     super.key,
     required this.session,
     this.hostAppearance,
+    this.hostName,
     this.guestAppearances = const {},
   });
   final OculumLiteCoop session;
   final OculumLiteAppearance? hostAppearance;
+  final String? hostName;
   final Map<String, OculumLiteAppearance> guestAppearances;
 
   @override
@@ -36,6 +42,18 @@ class OculumLiteCoopPage extends StatefulWidget {
 }
 
 class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
+  static const _movementKeys = [
+    LogicalKeyboardKey.keyW,
+    LogicalKeyboardKey.keyA,
+    LogicalKeyboardKey.keyS,
+    LogicalKeyboardKey.keyD,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+  ];
   final _focus = FocusNode(debugLabel: 'Oculum RL cooperativa');
   final _audio = OculumLiteAudio(cooperative: true);
   late final _alerts = LiteAlertPresenter(
@@ -46,9 +64,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   );
   final _held = <LogicalKeyboardKey>{};
   Point<double> _touch = const Point(0, 0);
+  int? _movePointer;
   bool _touchWalk = false;
   bool _returningForRetry = false;
   bool _settingsOpen = false;
+  bool _inventoryGridOpen = false;
   bool _wasSpectating = false;
   String? _watchedAccount;
   OculumLiteCoop get _session => widget.session;
@@ -103,12 +123,21 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         }
       });
     }
+    final local = _session.localFighter;
+    final fighterId = _session.host ? 0 : local?.id;
+    final views = spectating && run != null
+        ? _spectatorViews(run)
+        : const <({String? account, String label})>[];
+    final watchedAccount = views.isEmpty
+        ? null
+        : views[_spectatorViewIndex(views)].account;
     _audio.update(
       run,
       playing: run != null && !run.finished && !_session.pausedByHost,
+      viewerId: views.isEmpty
+          ? (fighterId ?? 0)
+          : (run?.coopFighter(watchedAccount ?? '')?.id ?? 0),
     );
-    final local = _session.localFighter;
-    final fighterId = _session.host ? 0 : local?.id;
     _alerts.update(
       run,
       session: _session,
@@ -208,25 +237,28 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   void _setMove() {
     int held(LogicalKeyboardKey key, LogicalKeyboardKey arrow) =>
         _held.contains(key) || _held.contains(arrow) ? 1 : 0;
-    _session.move = Point(
-      (_touch.x +
-              held(LogicalKeyboardKey.keyD, LogicalKeyboardKey.arrowRight) -
-              held(LogicalKeyboardKey.keyA, LogicalKeyboardKey.arrowLeft))
-          .clamp(-1.0, 1.0),
-      (_touch.y +
-              held(LogicalKeyboardKey.keyS, LogicalKeyboardKey.arrowDown) -
-              held(LogicalKeyboardKey.keyW, LogicalKeyboardKey.arrowUp))
-          .clamp(-1.0, 1.0),
+    _session.setMovement(
+      Point(
+        (_touch.x +
+                held(LogicalKeyboardKey.keyD, LogicalKeyboardKey.arrowRight) -
+                held(LogicalKeyboardKey.keyA, LogicalKeyboardKey.arrowLeft))
+            .clamp(-1.0, 1.0),
+        (_touch.y +
+                held(LogicalKeyboardKey.keyS, LogicalKeyboardKey.arrowDown) -
+                held(LogicalKeyboardKey.keyW, LogicalKeyboardKey.arrowUp))
+            .clamp(-1.0, 1.0),
+      ),
+      walk:
+          _touchWalk ||
+          _held.contains(LogicalKeyboardKey.controlLeft) ||
+          _held.contains(LogicalKeyboardKey.controlRight),
     );
-    _session.slowed =
-        _touchWalk ||
-        _held.contains(LogicalKeyboardKey.controlLeft) ||
-        _held.contains(LogicalKeyboardKey.controlRight);
   }
 
   void _clear() {
     _held.clear();
     _touch = const Point(0, 0);
+    _movePointer = null;
     _session.setBlocking(false);
     _session.setRescuing(false);
     _session.holdFire(false);
@@ -235,9 +267,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
 
   LiteHero? get _localHero {
     final run = _session.run;
-    return _session.host
-        ? run?.hero
-        : run?.coopFighter(_session.localAccount)?.hero;
+    return _session.host ? run?.hero : _session.localFighter?.hero;
   }
 
   LiteCoopFighter? _grimoireFighter() =>
@@ -284,10 +314,42 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     if (mounted) _focus.requestFocus();
   }
 
+  Future<void> _openInventoryGrid() async {
+    LiteInventoryGrid? read() {
+      final world = _session.run;
+      final fighter = _session.localFighter;
+      return _session.host || fighter != null
+          ? world?.inventoryGrid(fighter)
+          : null;
+    }
+
+    if (_inventoryGridOpen || _session.onlineTct || read() == null) return;
+    _inventoryGridOpen = true;
+    _clear();
+    try {
+      await showLiteInventoryGrid(
+        context,
+        refresh: _session,
+        read: read,
+        canEdit: () => _session.canAct && _session.run?.finished == false,
+        onPlace: _session.placeInventoryItem,
+      );
+    } finally {
+      _inventoryGridOpen = false;
+      if (mounted) _focus.requestFocus();
+    }
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
       unawaited(_openSettings());
+      return KeyEventResult.handled;
+    }
+    if (!_session.onlineTct &&
+        key == LogicalKeyboardKey.keyI &&
+        event is KeyDownEvent) {
+      unawaited(_openInventoryGrid());
       return KeyEventResult.handled;
     }
     if (_isSpectating) {
@@ -306,10 +368,16 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       }
       return KeyEventResult.handled;
     }
-    if (_session.run?.isGhost(_grimoireFighter()) == true) {
-      if (event is KeyUpEvent) _held.remove(key);
-      if (event is KeyDownEvent) _held.add(key);
+    if (_movementKeys.contains(key)) {
+      if (event is KeyUpEvent) {
+        _held.remove(key);
+      } else if (event is KeyDownEvent || event is KeyRepeatEvent) {
+        _held.add(key);
+      }
       _setMove();
+      return KeyEventResult.handled;
+    }
+    if (_session.run?.isGhost(_grimoireFighter()) == true) {
       if (event is KeyDownEvent && key == LogicalKeyboardKey.keyV) {
         _session.talent();
         return KeyEventResult.handled;
@@ -334,9 +402,6 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       }
       return KeyEventResult.handled;
     }
-    if (event is KeyUpEvent) _held.remove(key);
-    if (event is KeyDownEvent) _held.add(key);
-    _setMove();
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final index = liteGrimoireKeyboardSlot(key);
     if (index >= 0 &&
@@ -409,9 +474,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   int get _redGrip {
     final world = _session.run;
     if (world == null) return 0;
-    final guest = _session.host
-        ? null
-        : world.coopFighter(_session.localAccount);
+    final guest = _session.localFighter;
     return _session.host || guest != null
         ? world.banditRopes(guest) + world.gripRemaining(guest)
         : 0;
@@ -432,6 +495,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         (current?.canOpenVampireCoffin(fighter) == true ||
             current?.canRecruitWildPet(fighter) == true ||
             current?.canOpenFloorChest(fighter) == true ||
+            current?.canUseFieldEvent(fighter) == true ||
             current?.nearLooseRock(fighter) == true)) {
       _session.rest();
       return;
@@ -444,11 +508,44 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       if (mounted) _focus.requestFocus();
       return;
     }
-    if (_session.canAct &&
-        _session.run?.canSpeakToReysercth(_session.localFighter) == true) {
+    final raysertchBuyer = _session.localFighter;
+    if (_session.run case final world?
+        when _session.canAct &&
+            (_session.host || raysertchBuyer != null) &&
+            world.canSpeakToReysercth(raysertchBuyer)) {
       _clear();
-      final choice = await showLiteReysercth(context);
+      final choice = await showLiteReysercth(
+        context,
+        world,
+        fighter: raysertchBuyer,
+      );
       if (mounted && choice != null) _session.acceptReysercthMod(choice);
+      if (mounted) _focus.requestFocus();
+      return;
+    }
+    if (_session.run case final world?
+        when _session.canAct &&
+            world.canSpeakToBountyHunter(_session.localFighter)) {
+      _clear();
+      final contract = await showLiteBountyHunter(
+        context,
+        world,
+        _session.localFighter,
+      );
+      if (mounted && contract != null) _session.hireBounty(contract);
+      if (mounted) _focus.requestFocus();
+      return;
+    }
+    if (_session.run case final world?
+        when _session.canAct &&
+            world.canSpeakToRarePetVendor(_session.localFighter)) {
+      _clear();
+      final buy = await showLiteRarePetVendor(
+        context,
+        world,
+        _session.localFighter,
+      );
+      if (mounted && buy == true) _session.buyRarePet();
       if (mounted) _focus.requestFocus();
       return;
     }
@@ -536,6 +633,26 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     if (mounted) _focus.requestFocus();
   }
 
+  Future<void> _openEyeSymbols() async {
+    _clear();
+    await showLiteEyeSymbolsPanel(
+      context,
+      refresh: _session,
+      read: () {
+        final run = _session.run;
+        final fighter = _session.localFighter;
+        if (run == null || (!_session.host && fighter == null)) return null;
+        return (
+          run: run,
+          fighter: fighter,
+          canAct: _session.canAct && !_session.pausedByHost,
+        );
+      },
+      buy: _session.buyEyeRelicUpgrade,
+    );
+    if (mounted) _focus.requestFocus();
+  }
+
   Future<void> _openRelics(LiteRun run) async {
     _clear();
     await showLiteActRelics(
@@ -557,10 +674,13 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
       context,
       world: () => _session.run,
       initialStation: station,
+      openInventory: _openInventoryGrid,
       playVoice: _audio.playMerchantGreeting,
       fighter: () => _session.localFighter,
       refresh: _session,
       buy: _session.buyRestItem,
+      buyTemper: _session.buyWeaponTemper,
+      buyExpansion: _session.buyInventoryExpansion,
       buySignature: _session.buySignature,
       equipWeapon: _session.equipWeapon,
       fuseWeapons: _session.fuseWeapons,
@@ -615,16 +735,25 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
           _setMove();
         }
 
-        void release() {
+        void release(PointerEvent event) {
+          if (_movePointer != event.pointer) return;
+          _movePointer = null;
           _touch = const Point(0, 0);
           _setMove();
         }
 
         return Listener(
-          onPointerDown: (event) => set(event.localPosition),
-          onPointerMove: (event) => set(event.localPosition),
-          onPointerUp: (_) => release(),
-          onPointerCancel: (_) => release(),
+          onPointerDown: (event) {
+            if (_movePointer != null) return;
+            _movePointer = event.pointer;
+            _focus.requestFocus();
+            set(event.localPosition);
+          },
+          onPointerMove: (event) {
+            if (_movePointer == event.pointer) set(event.localPosition);
+          },
+          onPointerUp: release,
+          onPointerCancel: release,
           child: const Material(
             color: Color(0xac24232b),
             shape: CircleBorder(side: BorderSide(color: Color(0xff957554))),
@@ -796,40 +925,186 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Oculum RL · Cooperativa'),
-      actions: [
-        AnimatedBuilder(
+  String _tctFighterName(LiteRun run, String slot) =>
+      slot == run.tctMatch?.hostSlot
+      ? widget.hostName ?? 'Master'
+      : run.coopFighter(slot)?.name ?? slot;
+
+  Future<void> _openTctMarket() =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => AnimatedBuilder(
           animation: _session,
           builder: (context, _) {
-            final mine = _session.host ? 0 : _session.localFighter?.id;
-            final incoming =
-                _session.run?.allyTrades
-                    .where((offer) => offer.receiver == mine)
-                    .length ??
-                0;
-            return IconButton(
-              tooltip: 'Scambio tra alleati',
-              icon: Badge(
-                isLabelVisible: incoming > 0,
-                label: Text('$incoming'),
-                child: const Icon(Icons.swap_horiz),
+            final run = _session.run;
+            final match = run?.tctMatch;
+            final slot = _session.tctLocalSlot;
+            if (run == null ||
+                match == null ||
+                slot == null ||
+                !_session.canShopTct) {
+              return AlertDialog(
+                title: const Text('Mercato tra gli scontri'),
+                content: const Text('L’intervallo non è disponibile.'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Chiudi'),
+                  ),
+                ],
+              );
+            }
+            return AlertDialog(
+              title: Text('Mercato · ${match.balanceOf(slot)} Obser'),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final shop in LiteTctCatalog.shopsOf(match))
+                        ExpansionTile(
+                          key: ValueKey(shop),
+                          title: Text(shop.label),
+                          children: [
+                            for (final offer in LiteTctCatalog.offersOf(
+                              match,
+                              shop,
+                            ))
+                              if (run.tctOfferPrice(slot, shop.name, offer.id)
+                                  case final price?)
+                                ListTile(
+                                  title: Text(offer.label),
+                                  subtitle: offer.description == null
+                                      ? null
+                                      : Text(offer.description!),
+                                  trailing: TextButton(
+                                    onPressed: price <= match.balanceOf(slot)
+                                        ? () => _session.buyTct(
+                                            shop.name,
+                                            offer.id,
+                                          )
+                                        : null,
+                                    child: Text('$price Obser'),
+                                  ),
+                                ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
               ),
-              onPressed: !_session.canAct
-                  ? null
-                  : () {
-                      _clear();
-                      showDialog<void>(
-                        context: context,
-                        builder: (_) =>
-                            OculumLiteTradeDialog(session: _session),
-                      );
-                    },
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Chiudi'),
+                ),
+              ],
             );
           },
         ),
+      ).whenComplete(() {
+        if (mounted) _focus.requestFocus();
+      });
+
+  Widget _tctScore(LiteRun run, LiteTctMatch match) {
+    final slot = _session.tctLocalSlot!;
+    final remaining = match.shoppingRemaining;
+    final secs = remaining == null
+        ? 0
+        : (remaining.inMilliseconds / 1000).ceil();
+    final time = '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+    final title = switch (match.phase) {
+      LiteTctPhase.fighting =>
+        'Scontro ${match.currentFight!.round}/${LiteTctMatch.rounds}',
+      LiteTctPhase.shopping => 'Intervallo protetto · $time',
+      LiteTctPhase.completed => 'Tre scontri conclusi',
+    };
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('$title · ${match.balanceOf(slot)} Obser'),
+            if (match.phase != LiteTctPhase.fighting)
+              for (final result in match.results)
+                Text(
+                  'Scontro ${result.fight.round} · '
+                  '${_tctFighterName(run, result.winner)} · '
+                  '+${result.winner == slot ? LiteTctMatch.winnerObser : LiteTctMatch.otherObser} Obser per te',
+                  textAlign: TextAlign.center,
+                ),
+            if (match.phase == LiteTctPhase.shopping)
+              TextButton(
+                onPressed: _session.canShopTct
+                    ? () => unawaited(_openTctMarket())
+                    : null,
+                child: const Text('Apri mercato'),
+              ),
+            if (match.phase == LiteTctPhase.fighting &&
+                run.tctPotionCount(slot) > 0)
+              TextButton(
+                onPressed: _session.canAct ? _session.useTctPotion : null,
+                child: Text(
+                  'Usa Foglia di Linfa Viva ×${run.tctPotionCount(slot)}',
+                ),
+              ),
+            if (match.phase == LiteTctPhase.completed)
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Torna alla stanza'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        _session.onlineTct ? 'Tutti contro tutti' : 'Oculum RL · Cooperativa',
+      ),
+      actions: [
+        if (!_session.onlineTct)
+          IconButton(
+            tooltip: 'Griglia inventario · I',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: _openInventoryGrid,
+          ),
+        if (!_session.onlineTct)
+          AnimatedBuilder(
+            animation: _session,
+            builder: (context, _) {
+              final mine = _session.host ? 0 : _session.localFighter?.id;
+              final incoming =
+                  _session.run?.allyTrades
+                      .where((offer) => offer.receiver == mine)
+                      .length ??
+                  0;
+              return IconButton(
+                tooltip: 'Scambio tra alleati',
+                icon: Badge(
+                  isLabelVisible: incoming > 0,
+                  label: Text('$incoming'),
+                  child: const Icon(Icons.swap_horiz),
+                ),
+                onPressed: !_session.canAct
+                    ? null
+                    : () {
+                        _clear();
+                        showDialog<void>(
+                          context: context,
+                          builder: (_) =>
+                              OculumLiteTradeDialog(session: _session),
+                        );
+                      },
+              );
+            },
+          ),
         IconButton(
           tooltip: 'Impostazioni · Esc',
           icon: const Icon(Icons.settings_outlined),
@@ -844,6 +1119,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         if (run == null || (!_session.host && _session.localFighter == null)) {
           return const SizedBox.shrink();
         }
+        if (run.tctMatch case final match?) return _tctScore(run, match);
         final fighter = _grimoireFighter();
         if (_isSpectating && !run.finished) return const SizedBox.shrink();
         if (run.isGhost(fighter)) {
@@ -882,7 +1158,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
               child: Text('Caricamento della partita del Master…'),
             );
           }
-          final mine = run.coopFighter(_session.localAccount);
+          final mine = _session.localFighter;
           final hero = _localHero;
           final restStation = _session.canAct
               ? run.restStationNearby(mine)
@@ -897,6 +1173,12 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
               ? null
               : views[_spectatorViewIndex(views)];
           final cameraAccount = spectating ? watched?.account : mine?.account;
+          final focus = cameraAccount == null
+              ? null
+              : run.coopFighter(cameraAccount);
+          final terrain = run.floorWingTerrainAt(
+            focus?.position ?? run.position,
+          );
           final revivalIn = down ? run.revivalTokenRemaining(mine) : 0.0;
           final rescueIn = down ? run.downedCoopRemaining(mine) : 0.0;
           final ghostPlaying =
@@ -975,18 +1257,21 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                         spacing: 16,
                         runSpacing: 3,
                         children: [
-                          Text(
-                            '${run.arenaLabel}${run.bossStatus}'
-                            '${run.arenaSpeed > 1 ? ' · Ritmo +${run.arenaSpeedBonus}%' : ''}',
-                          ),
+                          if (!_session.onlineTct)
+                            Text(
+                              '${run.arenaLabel}${run.bossStatus}'
+                              '${terrain == LiteFloorWingTerrain.local ? '' : ' · ${terrain.label}'}'
+                              '${run.arenaSpeed > 1 ? ' · Ritmo +${run.arenaSpeedBonus}%' : ''}',
+                            ),
                           if (run.arenaEvent case final event?)
                             Text(
                               event.notice,
                               style: const TextStyle(color: Color(0xfff1c58b)),
                             ),
-                          Text(
-                            '${run.playerCount} · Vita mostri ×${run.monsterLifeMultiplier.toStringAsFixed(2)}',
-                          ),
+                          if (!_session.onlineTct)
+                            Text(
+                              '${run.playerCount} · Vita mostri ×${run.monsterLifeMultiplier.toStringAsFixed(2)}',
+                            ),
                           Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1007,6 +1292,19 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                             ],
                           ),
                           Text('Livello ${mine?.level ?? run.level}'),
+                          if ((_session.host || mine != null) &&
+                              run.irideHealingVisible(mine))
+                            Text('Iride · ${run.irideHealsRemaining(mine)}/3 cure'),
+                          if (!_session.onlineTct &&
+                              (_session.host || mine != null) &&
+                              (run.eyeSymbolsOf(mine) > 0 ||
+                                  run.secretRelics(mine).isNotEmpty))
+                            TextButton(
+                              onPressed: () => unawaited(_openEyeSymbols()),
+                              child: Text(
+                                'Simboli degli Occhi · ${run.eyeSymbolsOf(mine)}',
+                              ),
+                            ),
                           if (_session.host || mine != null)
                             IconButton(
                               tooltip: 'Grimorio',
@@ -1074,7 +1372,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                               const Text('Prossimo scatto intangibile'),
                           ],
                           if (_session.destination case final next?)
-                            Text('Portale · ${next.label}'),
+                            Text(
+                              run.inSecretAct
+                                  ? 'Varco segreto · ${run.secretDepth + 1}/${LiteSecretAct.stageCount}'
+                                  : 'Portale · ${next.label}',
+                            ),
                           for (final quest in run.missions)
                             Text(
                               '${quest.name} ${quest.current}/${quest.target}',
@@ -1169,6 +1471,30 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       child: _newRunVoteCard(run),
                     ),
                   ),
+                if (!spectating && _session.canAct)
+                  if (run.coopImpostorHint(
+                        _session.host ? null : _session.localFighter,
+                      )
+                      case final notice?)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 72,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Card(
+                            color: const Color(0xe6251426),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              child: Text(notice, textAlign: TextAlign.center),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 if (spectating)
                   Positioned(
                     left: 12,
@@ -1209,7 +1535,13 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                 children: [
                                   Text(
                                     '${ghost.weakened ? 'Fantasma indebolito' : 'Fantasma'} · '
-                                    '${ghost.damageTaken.floor()}/${ghost.damageLimit.ceil()} Danni subiti',
+                                    '${ghost.damageTaken.floor()}/${ghost.damageLimit.ceil()} Danni subiti'
+                                    '${ghost.bonusDamageRemaining > 0 ? ' · Danno ×2 ${ghost.bonusDamageRemaining.ceil()} s' : ''}'
+                                    '${ghost.invulnerabilityRemaining > 0
+                                        ? ' · Invulnerabile ${ghost.invulnerabilityRemaining.ceil()} s'
+                                        : ghost.defenseRemaining > 0
+                                        ? ' · Difesa ${ghost.defenseRemaining.ceil()} s'
+                                        : ''}',
                                   ),
                                   FilledButton.tonal(
                                     onPressed: ghost.punchRemaining > 0
@@ -1375,6 +1707,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                         mine?.maxBlockResistance ??
                                         run.maxBlockResistance,
                                     active: mine?.blocking ?? run.blocking,
+                                    briganteHits:
+                                        (mine?.hero ?? run.hero) ==
+                                            LiteHero.brigantePet
+                                        ? run.briganteGuardHits(mine)
+                                        : null,
                                     exposed:
                                         mine?.blockExposed ?? run.blockExposed,
                                     onHeld: _session.setBlocking,
@@ -1392,7 +1729,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                         'Potenziamento squadra',
                                       ),
                                     ),
-                                  if (run.hasWeaponArt(mine) &&
+                                  if (run.hasActiveWeaponTechnique(mine) &&
                                       hero != LiteHero.scostubandito)
                                     Tooltip(
                                       message: '3 Oculum · recupero 4,2 s',
@@ -1414,6 +1751,12 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                     FilledButton.tonal(
                                       onPressed: () => _openRelics(run),
                                       child: const Text('Reliquie'),
+                                    ),
+                                  if (run.posteaOrganizationInteraction(mine)
+                                      case final action?)
+                                    FilledButton.tonal(
+                                      onPressed: () => _session.usePosteaOrganization(action),
+                                      child: Text(action.label),
                                     ),
                                   if (restStation case final station?
                                       when run.restHub)
@@ -1484,10 +1827,32 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                         'Shift · Aggancia la pedana',
                                       ),
                                     ),
+                                  if (_session.host && run.canEnterSecretAct)
+                                    FilledButton(
+                                      onPressed: _session.enterSecretAct,
+                                      child: const Text(
+                                        'Apri il varco dei 33 piani segreti',
+                                      ),
+                                    ),
+                                  if (run.canEnterSecretAct && !_session.host)
+                                    const Text(
+                                      'Varco segreto sbloccato. Il Master può aprirlo.',
+                                    ),
                                   if (_session.host && run.canEnterThirdAct)
                                     FilledButton(
                                       onPressed: _session.enterThirdAct,
                                       child: const Text('Entra nell’Atto III'),
+                                    ),
+                                  if (run.fieldEvent case final event?
+                                      when !run.finished &&
+                                          event.phase ==
+                                              LiteFieldEventPhase.active)
+                                    Text(
+                                      event.command,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Color(0xfff6ce77),
+                                      ),
                                     ),
                                   if (!run.finished &&
                                       _redGrip == 0 &&
@@ -1519,12 +1884,18 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                             ? 'Avvicina ${run.wildPetEncounter!.species.label} · R'
                                             : run.canOpenFloorChest(mine)
                                             ? 'Apri il baule · R'
+                                            : run.canUseFieldEvent(mine)
+                                            ? run.fieldEvent!.command
                                             : run.nearLooseRock(mine)
                                             ? 'Raccogli l’oggetto · R'
                                             : run.canSpeakToVampire(mine)
                                             ? 'Parla col Vampiro · R'
                                             : run.canSpeakToReysercth(mine)
-                                            ? 'Officina Reysercth · R'
+                                            ? 'Officina Raysertch · R'
+                                            : run.canSpeakToBountyHunter(mine)
+                                            ? 'Cacciatore di taglie · R'
+                                            : run.canSpeakToRarePetVendor(mine)
+                                            ? 'Parla con la Brigante dei pet · R'
                                             : run.canSpeakToPetTrader(mine)
                                             ? 'Parla col Bandito dei pet · R'
                                             : restStation != null
@@ -1537,6 +1908,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                             : _session.host &&
                                                   run.canEnterBossRush
                                             ? 'Entra nella Boss Rush · R'
+                                            : run.canUseAnnexArenaGate(mine)
+                                            ? 'Entra nell’arena · R'
                                             : _session.canRest
                                             ? 'Ristoro · R'
                                             : _session.nearPortal(
@@ -1549,6 +1922,8 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                                   : _session.host &&
                                                         run.canChooseActTwo
                                                   ? 'Entra nell’Atto II · R'
+                                                  : run.inSecretAct
+                                                  ? 'Conferma il varco segreto · R'
                                                   : 'Conferma portale')
                                             : 'Ricarica · R',
                                       ),

@@ -93,6 +93,87 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a second pointer cannot stop the co-op movement pad', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final run = LiteRun(
+      seed: 251,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      playerCount: 2,
+    );
+    final session = OculumLiteCoop(
+      runId: 'movement-pad',
+      localAccount: 'master',
+      authority: run,
+      send: (_) async => true,
+    );
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: OculumLiteCoopPage(session: session)),
+    );
+    await tester.pump(const Duration(milliseconds: 24));
+    final center = tester.getCenter(find.byIcon(Icons.control_camera));
+
+    final finger = await tester.startGesture(center + const Offset(40, 0));
+    expect(session.move, const Point<double>(1, 0));
+    final second = await tester.startGesture(center - const Offset(40, 0));
+    expect(session.move, const Point<double>(1, 0));
+    await second.up();
+    expect(session.move, const Point<double>(1, 0));
+    await finger.cancel();
+    expect(session.move, const Point<double>(0, 0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the guest page sends an arrow press and release on the event', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final run = LiteRun(
+      seed: 251,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      playerCount: 2,
+    );
+    run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco);
+    final moves = <Object?>[];
+    final session = OculumLiteCoop(
+      runId: 'movement-key',
+      localAccount: 'guest',
+      send: (packet) async {
+        if (packet['kind'] == 'playInput') moves.add(packet['move']);
+        return true;
+      },
+    );
+    addTearDown(session.dispose);
+    session.receive(
+      {
+        'kind': 'playState',
+        'runId': session.runId,
+        'frame': 1,
+        'world': run.toJson(includeEffects: true),
+        'acks': <String, Object>{},
+      },
+      account: 'master',
+      sessionId: 'host',
+      verifiedMaster: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: OculumLiteCoopPage(session: session)),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    expect(moves.last, [-1, 0]);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    expect(moves.last, [0, 0]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'the desktop co-op guide stays visible and the labelled scroll works',
     (tester) async {

@@ -22,6 +22,11 @@ extension LiteRevivalEye on LiteRun {
     Point<double>(16.5, 19.4),
     Point<double>(21.8, 2.5),
   ];
+  static const _secretRevivalSites = [
+    Point<double>(27.5, 26),
+    Point<double>(32.5, 24),
+    Point<double>(33, 32.8),
+  ];
 
   Point<double>? get revivalEyePosition {
     final at = _revivalSite();
@@ -56,13 +61,17 @@ extension LiteRevivalEye on LiteRun {
     }
     final rng = _LiteRandom(roomSeed)..nextDouble();
     if (rng.nextInt(3) != 0) return null;
-    final sites = usesExplorableFloor
+    // Secret floors share the first hall beyond the entrance bridge.
+    final sites = inSecretAct
+        ? _secretRevivalSites
+        : usesExplorableFloor
         ? _explorationRevivalSites
         : _arenaRevivalSites;
     final first = rng.nextInt(sites.length);
     _revivalEye.coffin = rng.nextInt(3) == 0;
     for (var index = 0; index < sites.length; index++) {
-      final at = floorPoint(sites[(first + index) % sites.length]);
+      final site = sites[(first + index) % sites.length];
+      final at = inSecretAct ? site : floorPoint(site);
       if (!_blockedAt(at.x, at.y, .46, ignoreBreakable: true)) {
         return _revivalEye.position = at;
       }

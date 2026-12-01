@@ -48,7 +48,22 @@ void _recordBushStamp(
   canvas.save();
   if (!foreground) {
     _oval(canvas, const Offset(0, .04), 2.13, 1.96, const Color(0x6b19131e));
-    _oval(canvas, const Offset(0, .13), 1.90, 1.49, ink.dark);
+    final beds = [
+      (const Offset(-.39, .15), 1.19, 1.34),
+      (const Offset(.29, .10), 1.36, 1.46),
+      (const Offset(-.05, .28), 1.57, .99),
+    ];
+    for (final (center, width, height) in beds) {
+      _oval(canvas, center, width, height, ink.dark);
+    }
+    _dryBrush(
+      canvas,
+      const Offset(-.58, -.19),
+      const Offset(.14, .047),
+      const Offset(.34, -.075),
+      ink.body,
+      12,
+    );
     _dryBrush(
       canvas,
       const Offset(-.74, .48),
@@ -67,13 +82,13 @@ void _recordBushStamp(
     canvas.restore();
     return;
   }
-  for (var index = 0; index < 12; index++) {
-    final front = index >= 8;
-    final x = front ? -.79 + (index - 8) * .46 : -.86 + (index % 6) * .33;
-    final y = front ? .52 + (index % 3) * .10 : -.43 + (index % 4) * .19;
+  for (var index = 0; index < 17; index++) {
+    final front = index >= 11;
+    final x = front ? -.81 + (index - 11) * .33 : -.88 + (index % 7) * .29;
+    final y = front ? .49 + (index % 3) * .10 : -.42 + (index % 4) * .19;
     final at = Offset(x + (brush.nextDouble() - .5) * .15, y);
     final size = .76 + brush.nextDouble() * .39;
-    if (front != foreground || (front && index == 10 && bush.id.isOdd)) {
+    if (front != foreground || (front && index == 14 && bush.id.isOdd)) {
       continue;
     }
     final lean = (index.isEven ? -1.0 : 1.0) * (.14 + brush.nextDouble() * .13);

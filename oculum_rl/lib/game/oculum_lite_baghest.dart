@@ -133,6 +133,7 @@ extension LiteRedCorruption on LiteRun {
       boss.windup = max(0, boss.windup - elapsed);
       if (boss.windup > 0) return;
       final mark = boss.attackTarget ?? target ?? boss.position;
+      boss._faceBossAlong(mark - boss.position);
       boss._strikePose = .24;
       boss.cooldown = 2.0;
       if (boss.combatCycle % 3 == 1) {
@@ -157,10 +158,12 @@ extension LiteRedCorruption on LiteRun {
     boss.cooldown = max(0, boss.cooldown - elapsed);
     if (_assassinVeiled || target == null) return;
     final delta = target - boss.position;
+    if (boss.strikePose <= 0) boss._faceBossAlong(delta);
     if (boss.cooldown <= 0 &&
         delta.magnitude <= 7.5 &&
         !_lineBlocked(boss.position, target)) {
       boss.combatCycle++;
+      boss._faceBossAlong(delta);
       boss.attackTarget = target;
       boss.windup = boss.combatCycle % 3 == 1 ? 1.12 : .68;
     } else if (delta.magnitude > 3.8) {
@@ -224,8 +227,9 @@ extension LiteRedCorruption on LiteRun {
 
   void _hitRedAlly(LiteClone clone, double damage) {
     if (clone.forgedProtected) return;
-    final life = min(clone.hp, damage);
-    clone._takeDamage(damage);
+    final remaining = _guardCompanionDamage(clone, damage);
+    final life = min(clone.hp, remaining);
+    clone._takeDamage(remaining);
     _recordImpact(LiteImpactTarget.ally, clone.id, clone.position, life: life);
     if (clone.hp > 0) return;
     clone.corrupted = false;

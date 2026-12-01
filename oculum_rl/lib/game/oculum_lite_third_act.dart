@@ -28,7 +28,17 @@ typedef LiteThirdImpact = ({
   double damageScale,
 });
 
+typedef LiteTurrisSpark = ({
+  Point<double> origin,
+  Point<double> end,
+  Point<double> direction,
+  double halfWidth,
+});
+
 extension LiteThirdStrike on LiteEnemy {
+  List<LiteCondition> get thirdGroundConditions =>
+      kind == LiteEnemyKind.thalvyr ? _coldHitConditions : const [];
+
   List<LiteThirdImpact> thirdGroundImpacts({bool landed = false}) {
     final mark = attackTarget;
     if (mark == null) return const [];
@@ -41,9 +51,6 @@ extension LiteThirdStrike on LiteEnemy {
       ],
       LiteEnemyKind.golemCarne => [
         (center: mark, radius: 1.60, damageScale: 1.0),
-      ],
-      LiteEnemyKind.rondineGuglie => [
-        (center: landed ? position : mark, radius: 1.12, damageScale: 1.0),
       ],
       LiteEnemyKind.vesanybel => [
         (center: mark, radius: 2.15, damageScale: 1.0),
@@ -133,15 +140,16 @@ extension LiteThirdAct on LiteRun {
   ];
 
   bool get inThirdAct => thirdRoom > 0;
-  String get arenaLabel => switch (thirdEncounter) {
+  String get arenaLabel => inSecretAct
+      ? 'Piano $visibleCampaignFloor/$visibleCampaignFloors · ${secretFloor!.label}'
+      : switch (thirdEncounter) {
     null when inDesertEye =>
       'Occhio del Deserto · Fortuna $desertEyeFortune/20 · ${desertEyeOutcome!.label}$desertEyeCutLabel',
-    final room? when thirdRoom == rooms.length => 'Piano 36 · ${room.label}',
     final room? =>
-      'Piano ${LiteRun.finalStage + 1 + thirdRoom} · ${room.region.label} · ${room.label}',
+      'Piano $visibleCampaignFloor/$visibleCampaignFloors · ${room.region.label} · ${room.label}',
     null when realm != null =>
       'Atto II · ${realm!.label} · $actRoom/${LiteSecondAct.actTwoRooms}',
-    _ => 'Piano $stage/$lastStage · ${biome.label}',
+    _ => 'Piano $stage/$visibleCampaignFloors · ${biome.label}',
   };
   LiteThirdRoom? get thirdEncounter => inThirdAct ? rooms[thirdRoom - 1] : null;
   bool get canEnterThirdAct =>
@@ -309,6 +317,68 @@ extension LiteThirdAct on LiteRun {
   static const _leapDistance = 3.7;
   static const _leapTravelSeconds = .22;
 
+  static const _turrisReach = 1.04;
+  static const _turrisHalfWidth = .43;
+  static const _furcaRecoveryGain = .42;
+
+  Point<double> _rondineAim(LiteEnemy enemy, Point<double> landing) {
+    final heading = enemy._rondineHeading ?? LiteRun._unit(landing - enemy.position);
+    if (heading.magnitude > .01) return heading;
+    return Point(enemy.bodyFacingRight == false ? -1.0 : 1.0, 0);
+  }
+
+  LiteTurrisSpark _traceTurrisSpark(Point<double> origin, Point<double> direction) {
+    var reach = _turrisReach;
+    if (_lineBlocked(origin, origin + direction * reach)) {
+      var safe = 0.0;
+      for (var i = 0; i < 6; i++) {
+        final middle = (safe + reach) * .5;
+        if (_lineBlocked(origin, origin + direction * middle)) {
+          reach = middle;
+        } else {
+          safe = middle;
+        }
+      }
+      reach = safe;
+    }
+    return (origin: origin, end: origin + direction * reach,
+        direction: direction, halfWidth: _turrisHalfWidth);
+  }
+
+  LiteTurrisSpark? turrisSparkWarning(LiteEnemy enemy) {
+    final landing = enemy.attackTarget;
+    if (enemy.kind != LiteEnemyKind.rondineGuglie ||
+        enemy.hp <= 0 || !enemy.attacking || landing == null) {
+      return null;
+    }
+    return _traceTurrisSpark(landing, _rondineAim(enemy, landing));
+  }
+
+  void _resolveTurrisSpark(LiteEnemy enemy, Point<double> direction, double damage) {
+    final spark = _traceTurrisSpark(enemy.position, direction);
+    final reach = spark.origin.distanceTo(spark.end);
+    bool touches(Point<double> at) {
+      final delta = at - spark.origin;
+      final along = (delta.x * direction.x + delta.y * direction.y).clamp(0.0, reach);
+      return (delta - direction * along).magnitude <= spark.halfWidth &&
+          !_lineBlocked(spark.origin, at);
+    }
+
+    if (touches(position)) _damagePlayer(damage);
+    for (final ally in _damageableAllies) {
+      if (ally.hp > 0 && touches(ally.position)) _hitAlly(ally, damage);
+    }
+    final wake = switch (enemy.livery) {
+      LiteEnemyLivery.ocra => LiteBestiaryCue.ochreWake,
+      LiteEnemyLivery.perlaMagenta => LiteBestiaryCue.pearlWake,
+      _ => LiteBestiaryCue.waterWake,
+    };
+    _bestiaryCue(wake, spark.origin, direction, 1.12, -enemy.id);
+    _bestiaryCue(LiteBestiaryCue.turrisSpark, spark.origin, direction, reach, -enemy.id);
+    _bestiaryCue(LiteBestiaryCue.furcaSwift, spark.origin, direction, _furcaRecoveryGain, -enemy.id);
+    enemy.cooldown -= _furcaRecoveryGain;
+  }
+
   Point<double> _thirdLeapLanding(
     LiteEnemy enemy,
     Point<double> toward,
@@ -363,6 +433,7 @@ extension LiteThirdAct on LiteRun {
       final center = enemy.attackTarget!;
       final offset = center - enemy.position;
       final direction = LiteRun._unit(offset);
+      if (rondine) enemy._rondineHeading = _rondineAim(enemy, center);
       if (leaps && enemy.windup <= _leapTravelSeconds) {
         // Older checkpoints can store the final windup with the body
         // still at the takeoff point. Give it enough time to travel.
@@ -381,11 +452,7 @@ extension LiteThirdAct on LiteRun {
         }
       }
       if (enemy.windup > 0) return true;
-      enemy._strikePose = golem
-          ? .46
-          : rondine
-          ? .32
-          : .24;
+      enemy._strikePose = kind._thirdGroundStrikePose;
       final damage =
           enemy.attackDamage *
           difficulty.enemyStrength *
@@ -393,16 +460,22 @@ extension LiteThirdAct on LiteRun {
           1.9;
       final enraged = enemy.hp < enemy.maxHp * .5;
       enemy.cooldown = profile.$3 * (enraged ? .74 : 1);
+      if (rondine) {
+        _resolveTurrisSpark(enemy, enemy._rondineHeading!, damage);
+        return true;
+      }
       for (final hit in enemy.thirdGroundImpacts(landed: true)) {
-        _astralImpact(hit.center, hit.radius, damage * hit.damageScale);
-        if (golem || rondine) {
+        _astralImpact(
+          hit.center,
+          hit.radius,
+          damage * hit.damageScale,
+          hitConditions: enemy.thirdGroundConditions,
+        );
+        if (golem) {
           final cue = switch (enemy.livery) {
             LiteEnemyLivery.marmo => LiteBestiaryCue.golemMarble,
             LiteEnemyLivery.natura => LiteBestiaryCue.golemRoots,
-            LiteEnemyLivery.ocra => LiteBestiaryCue.ochreWake,
-            LiteEnemyLivery.perlaMagenta => LiteBestiaryCue.pearlWake,
-            _ =>
-              golem ? LiteBestiaryCue.golemImpact : LiteBestiaryCue.waterWake,
+            _ => LiteBestiaryCue.golemImpact,
           };
           _bestiaryCue(
             cue,
@@ -436,6 +509,10 @@ extension LiteThirdAct on LiteRun {
           ? enemy.position + toward * min(distance, 2.22)
           : target;
       enemy.windup = profile.$2;
+      if (rondine) {
+        enemy._rondineHeading = null;
+        enemy._rondineHeading = _rondineAim(enemy, enemy.attackTarget!);
+      }
       return true;
     }
     final heading = enemy.cooldown > 0 && distance < profile.$1 * .85
@@ -457,6 +534,7 @@ extension LiteThirdAct on LiteRun {
     double damage,
     double speed,
   ) {
+    final cold = enemy.kind == LiteEnemyKind.thalvyr;
     projectiles.add(
       LiteProjectile(
         position: enemy.position,
@@ -466,9 +544,8 @@ extension LiteThirdAct on LiteRun {
         damage: damage,
         fromEnemy: true,
         magic: true,
-        kind: enemy.kind == LiteEnemyKind.thalvyr
-            ? LiteProjectileKind.frostBolt
-            : LiteProjectileKind.veyrthSphere,
+        kind: cold ? LiteProjectileKind.frostBolt : LiteProjectileKind.veyrthSphere,
+        carriesChill: cold,
       ),
     );
   }

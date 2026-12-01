@@ -1,0 +1,146 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum_rl/game/oculum_lite_run.dart';
+
+LiteRun _world({int seed = 12, int players = 1}) => LiteRun(
+  seed: seed,
+  hero: LiteHero.evasore,
+  weapon: LiteWeapon.arco,
+  difficulty: LiteDifficulty.medio,
+  explorationRoutes: true,
+  suspendedRoutes: true,
+  playerCount: players,
+);
+
+(LiteRun, LiteEnemy, Point<double>, Point<double>) _byTheGap({
+  int players = 1,
+  LiteEnemyKind kind = LiteEnemyKind.scostubandito,
+  bool approach = false,
+}) {
+  final run = _world(players: players)
+    ..enemies.clear()
+    ..obstacles.clear()
+    ..fauna.clear();
+  if (players > 1) {
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.ashley, LiteWeapon.guanti),
+      isTrue,
+    );
+    run.coopFighter('guest')!.position = run.position + const Point(0, .45);
+  }
+  final (near, far) = run.suspendedCrossings.first;
+  final spawn = approach ? near + const Point(0, 2.1) : near;
+  final id = approach ? run.seed ^ 400 : 451;
+  final patroller = LiteEnemy(id, kind, spawn, 100)..guard = LiteGuard(spawn);
+  run.enemies.add(patroller);
+  return (run, patroller, near, far);
+}
+
+void main() {
+  test('stock map creates a roaming patroller while the player stays in the atrium', () {
+    final run = _world(seed: 13);
+    expect(run.inExplorationAtrium(run.position), isTrue);
+    final initial = {for (final foe in run.enemies) foe.id: foe.position};
+    LiteEnemy? crossing;
+    for (var frame = 0; frame < 1000 && crossing == null; frame++) {
+      run.step(.025);
+      crossing = run.enemies.where((foe) => foe.crossingOnPatrol).firstOrNull;
+    }
+    expect(crossing, isNotNull);
+    expect(crossing!.guard?.mode, LiteGuardMode.ronda);
+    expect(initial[crossing.id]!.distanceTo(crossing.position), greaterThan(2));
+    expect(run.inExplorationAtrium(crossing.position), isFalse);
+    expect(run.burstTraceFor(-crossing.id), isNotNull);
+    expect(run.obser, 0);
+  });
+
+  test(
+    'a distant enrolled guard walks to the launch ledge before taking off',
+    () {
+      final (run, foe, near, _) = _byTheGap(approach: true);
+      final original = foe.position;
+      const step = .014;
+      var walked = 0;
+      for (var i = 0; i < 330 && !foe.crossingOnPatrol; i++) {
+        final before = foe.position;
+        run.step(step);
+        if (!foe.crossingOnPatrol) {
+          expect(foe.position.distanceTo(before), lessThan(.07));
+          if (foe.position != before) walked++;
+        }
+        expect(run.inExplorationAtrium(foe.position), isFalse);
+      }
+      expect(walked, greaterThan(20));
+      expect(original.distanceTo(near), greaterThan(2));
+      expect(foe.crossingOnPatrol, isTrue);
+      expect(run.burstTraceFor(-foe.id)?.origin, near);
+    },
+  );
+
+  test(
+    'a patrol flight has intermediate positions and resumes in a coop frame',
+    () {
+      final (run, foe, near, far) = _byTheGap(players: 2);
+      run.step(.09);
+      expect(foe.crossingOnPatrol, isTrue);
+      expect(foe.position.distanceTo(near), greaterThan(.9));
+      expect(foe.position.distanceTo(far), greaterThan(1.4));
+      final guest = LiteRun.fromJson(run.toJson(includeEffects: true));
+      final save = LiteRun.fromJson(run.toJson());
+      expect(guest.enemies.single.position, foe.position);
+      expect(guest.enemies.single.crossingOnPatrol, isTrue);
+      expect(
+        guest.burstTraceFor(-foe.id)?.end,
+        run.burstTraceFor(-foe.id)?.end,
+      );
+      for (final world in [run, save]) {
+        final enemy = world.enemies.single;
+        for (var slice = 0; slice < 30 && enemy.crossingOnPatrol; slice++) {
+          final before = enemy.position;
+          world.step(.012);
+          expect(enemy.position.distanceTo(before), lessThanOrEqualTo(.17));
+        }
+        expect(enemy.position, far);
+        expect(enemy.crossingOnPatrol, isFalse);
+        expect(world.obser, 0);
+        expect(
+          world.achievements.where(
+            (item) => item.startsWith('passaggio-scatto'),
+          ),
+          isEmpty,
+        );
+      }
+    },
+  );
+
+  test(
+    'an obstruction at the edge of a landing forces a continuous return',
+    () {
+      final (run, foe, near, far) = _byTheGap();
+      run.step(.11);
+      expect(foe.crossingOnPatrol, isTrue);
+      // The box does not cover the centre. It covers part of the body radius.
+      run.obstacles.add(
+        LiteObstacle(far.x + foe.radius * .55, far.y - .12, .24, .24),
+      );
+      final before = foe.position;
+      run.step(.035);
+      expect(foe.position.distanceTo(near), lessThan(before.distanceTo(near)));
+      expect(foe.position, isNot(near));
+      for (var i = 0; i < 50 && foe.crossingOnPatrol; i++) {
+        run.step(.01);
+      }
+      expect(foe.position, near);
+      expect(foe.crossingOnPatrol, isFalse);
+    },
+  );
+
+  test('a scripted boss never takes a patrol crossing', () {
+    final (run, boss, near, _) = _byTheGap(kind: LiteEnemyKind.fayrek);
+    run.step(.21);
+    expect(boss.crossingOnPatrol, isFalse);
+    expect(boss.position, near);
+    expect(run.burstTraceFor(-boss.id), isNull);
+  });
+}

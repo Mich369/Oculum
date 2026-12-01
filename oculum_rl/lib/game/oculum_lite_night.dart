@@ -17,7 +17,12 @@ class _NightKit implements LiteNightVisual {
   double bat = 0, sanguine = 0, veil = 0, absorb = 0;
   double utility = 0, pulse = 0, buildup = 0, aura = 0;
   @override
-  double mud = 0, stun = 0;
+  double mud = 0;
+  double _standardStun = 0, _posteaStun = 0;
+  @override
+  double get stun => max(_standardStun, _posteaStun);
+  set stun(double duration) => _standardStun = duration;
+  double bellReadyAt = 0;
   @override
   int? targetId;
   @override
@@ -32,7 +37,8 @@ class _NightKit implements LiteNightVisual {
       mud > 0 ||
       stun > 0 ||
       solarMace > 0 ||
-      solarMantle > 0;
+      solarMantle > 0 ||
+      bellReadyAt > 0;
   List<num> get frame => [
     bat,
     sanguine,
@@ -44,15 +50,17 @@ class _NightKit implements LiteNightVisual {
     aura,
     targetId ?? -1,
     mud,
-    stun,
+    _standardStun,
     solarMace,
     solarMantle,
+    if (bellReadyAt > 0 || _posteaStun > 0) bellReadyAt,
+    if (_posteaStun > 0) _posteaStun,
   ];
 
   void reset() {
     bat = sanguine = veil = absorb = utility = pulse = buildup = aura = mud =
         stun = 0;
-    solarMace = solarMantle = 0;
+    solarMace = solarMantle = bellReadyAt = _posteaStun = 0;
     targetId = null;
   }
 
@@ -74,6 +82,10 @@ class _NightKit implements LiteNightVisual {
         ? _num(data[11]).clamp(0, 7 * LiteRun.openPower)
         : 0;
     solarMantle = data.length > 12 ? _num(data[12]).clamp(0, 5) : 0;
+    bellReadyAt = data.length > 13 ? _num(data[13]) : 0;
+    _posteaStun = data.length > 14
+        ? _num(data[14]).clamp(0, LitePosteaGuardCombat.kickStun)
+        : 0;
   }
 }
 
@@ -178,7 +190,9 @@ extension _NightCombat on LiteRun {
     final character = fighter?.hero ?? hero;
     final kit = fighter?._night ?? _night;
     kit.mud = max(0, kit.mud - elapsed);
-    kit.stun = max(0, kit.stun - elapsed);
+    kit._standardStun = max(0, kit._standardStun - elapsed);
+    kit._posteaStun = max(0, kit._posteaStun - elapsed / arenaSpeed);
+    if (kit.bellReadyAt <= time) kit.bellReadyAt = 0;
     kit.utility = max(0, kit.utility - elapsed);
     if (character != LiteHero.slimeBlu && character != LiteHero.vampiro) return;
     final at = fighter?.position ?? position;

@@ -7,6 +7,11 @@ class _LitePetDash {
   static const recovery = 3.8;
   static const radius = .35;
 
+  static bool canUse(LiteCompanion? companion) =>
+      companion == LiteCompanion.babyForestDemon ||
+      companion == LiteCompanion.drone ||
+      companion?.discovery != null;
+
   final Point<double> direction;
   double remaining;
 
@@ -35,7 +40,7 @@ extension _LitePetCombat on LiteRun {
     if (dash == null) return false;
     final step = min(_alliedMovementTime(elapsed), dash.remaining);
     final next = pet.position + dash.direction * (step * _petDashSpeed(pet));
-    if (_blocked(next, _LitePetDash.radius) ||
+    if (_blocked(next, pet.capturedMonster?.radius ?? _LitePetDash.radius) ||
         inExplorationAtrium(next) ||
         stageClear ||
         restHub) {
@@ -57,7 +62,7 @@ extension _LitePetCombat on LiteRun {
     bool evasive = false,
   }) {
     final origin = pet.position;
-    if (pet.companion?.discovery == null ||
+    if ((!_LitePetDash.canUse(pet.companion) && pet.capturedMonster == null) ||
         pet._petDashCooldown > 0 ||
         stageClear ||
         restHub ||
@@ -80,7 +85,8 @@ extension _LitePetCombat on LiteRun {
       var clear = true;
       for (var i = 1; i <= samples; i++) {
         final at = origin + direction * (distance * i / samples);
-        if (_blocked(at, _LitePetDash.radius) || inExplorationAtrium(at)) {
+        if (_blocked(at, pet.capturedMonster?.radius ?? _LitePetDash.radius) ||
+            inExplorationAtrium(at)) {
           clear = false;
           break;
         }
@@ -111,6 +117,81 @@ extension _LitePetCombat on LiteRun {
       return true;
     }
     return false;
+  }
+
+  bool _droneDischarge(
+    Point<double> source,
+    int level, {
+    int? sourceId,
+    double scale = 1,
+  }) =>
+      _staffShock(source, (12.0 + 2 * level) * scale, sourceCloneId: sourceId);
+
+  void _babyForestSwipe(
+    Point<double> source,
+    Point<double> direction,
+    int level, {
+    int? sourceId,
+    double scale = 1,
+  }) {
+    _melee(
+      source,
+      direction,
+      LiteWeapon.guanti,
+      (13.0 + 2 * level) * scale,
+      reach: 3.4,
+      minDot: .50,
+      ownerCanHeal: false,
+      sourceCloneId: sourceId,
+    );
+  }
+
+  bool _escortSignatureStrike(
+    LiteClone pet,
+    LiteEnemy target,
+    Point<double> direction,
+  ) {
+    if (pet._escortSkillCooldown > 0 || pet.cooldown > 0) return false;
+    final origin = pet.position;
+    switch (pet.companion) {
+      case LiteCompanion.babyForestDemon:
+        final contact = target.closestHitboxPoint(origin);
+        if (!LiteRun._inArc(
+              origin,
+              direction,
+              contact,
+              3.4 + target.hitboxRadius,
+              minDot: .50,
+            ) ||
+            _lineBlocked(origin, contact)) {
+          return false;
+        }
+        _babyForestSwipe(
+          origin,
+          direction,
+          pet.level,
+          sourceId: pet.id,
+          scale: pet.damageScale,
+        );
+      case LiteCompanion.drone:
+        if (target.attacking ||
+            !_droneDischarge(
+              origin,
+              pet.level,
+              sourceId: pet.id,
+              scale: pet.damageScale,
+            )) {
+          return false;
+        }
+      default:
+        return false;
+    }
+    pet
+      .._escortSkillCooldown = LiteRun.springCooldown
+      ..cooldown = pet.weapon.cooldown * 1.22
+      .._poseAim = direction
+      .._swing = .23;
+    return true;
   }
 
   bool _petSignatureStrike(

@@ -112,6 +112,80 @@ Future<(int, LiteCompanion)?> showLitePetTrader(
   );
 }
 
+Future<LiteBountyContract?> showLiteBountyHunter(
+  BuildContext context,
+  LiteRun run, [
+  LiteCoopFighter? buyer,
+]) => showDialog<LiteBountyContract>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text(LiteBountyContract.vendorLabel),
+    scrollable: true,
+    content: SizedBox(width: 490, child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${buyer?.obser ?? run.obser} Obser · Un contratto per combattente.'),
+        const Text('Il PNG ti segue per quattro stanze di combattimento e usa il suo talento, lo scatto e l’Open.'),
+        if (run.hiredAlly(buyer) case final ally?)
+          Text('Contratto in corso · ${ally.name}'),
+        for (final contract in run.bountyOffers)
+          ListTile(
+            title: Text(contract.label),
+            subtitle: Text('${contract.talent} · Open ${contract.hero.openName}\n${contract.hero.openDescription}'),
+            trailing: FilledButton.tonal(
+              onPressed: run.canHireBounty(contract, buyer)
+                  ? () => Navigator.pop(context, contract)
+                  : null,
+              child: Text('${run.bountyPrice(contract)} Obser'),
+            ),
+          ),
+      ],
+    )),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Chiudi')),
+    ],
+  ),
+);
+
+Future<bool?> showLiteRarePetVendor(
+  BuildContext context,
+  LiteRun run, [
+  LiteCoopFighter? fighter,
+]) {
+  final pet = run.rarePetOffer;
+  if (pet == null) return Future.value();
+  final stats = run.rarePetQuote(fighter);
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text(LiteRarePetVendor.label),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${pet.label} raro'),
+          const SizedBox(height: 8),
+          const Text('Le sue statistiche seguono le tue a ×1,85. Un solo acquisto per la squadra prima che la Brigante riparta.'),
+          const SizedBox(height: 8),
+          for (final attribute in LiteAttribute.values)
+            Text('${attribute.label} ${stats[attribute]}'),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Esci')),
+        FilledButton(
+          onPressed: (fighter?.obser ?? run.obser) >= LiteRarePetVendor.price
+              ? () => Navigator.pop(context, true)
+              : null,
+          child: const Text('Acquista · ${LiteRarePetVendor.price} Obser'),
+        ),
+      ],
+    ),
+  );
+}
+
 Future<LiteVampirePact?> showLiteVampirePact(BuildContext context) =>
     showDialog<LiteVampirePact>(
       context: context,
@@ -147,11 +221,42 @@ Future<LiteVampirePact?> showLiteVampirePact(BuildContext context) =>
       ),
     );
 
+class LiteInventoryExpansionTile extends StatelessWidget {
+  const LiteInventoryExpansionTile({
+    super.key,
+    required this.offer,
+    required this.balance,
+    required this.buy,
+  });
+
+  final LiteInventoryExpansionOffer offer;
+  final int balance;
+  final ValueChanged<LiteInventoryExpansionOffer> buy;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.open_in_full),
+    title: const Text('Espansione della propria dimensione'),
+    subtitle: Text(
+      'Grado ${offer.rank} · Base ${offer.baseSide} × ${offer.baseSide}\n'
+      'Con Volontà ${offer.side} × ${offer.side}',
+    ),
+    trailing: FilledButton.tonal(
+      onPressed: balance < offer.price ? null : () => buy(offer),
+      child: Text('${offer.price} Obser'),
+    ),
+  );
+}
+
 Future<void> showLiteRestHub(
   BuildContext context, {
   required LiteRun? Function() world,
   required ValueChanged<String> playVoice,
   required ValueChanged<LiteRestItem> buy,
+  ValueChanged<LiteTemperOffer>? buyTemper,
+  VoidCallback? openInventory,
+  ValueChanged<LiteInventoryExpansionOffer>? buyExpansion,
   required ValueChanged<LiteWeapon> buySignature,
   required ValueChanged<LiteWeapon> equipWeapon,
   required void Function(LiteWeapon, LiteWeapon) fuseWeapons,
@@ -187,7 +292,12 @@ Future<void> showLiteRestHub(
           final fixedArt = LiteLearnedArt.fixedFor(player?.hero ?? run.hero);
           final equipped = player?.weapon ?? run.weapon;
           final owned = run.forgeInventory(player);
+          final rareBlade = station == LiteRestStation.forge &&
+              run.stareyesForSale && run.hasWeaponArt(player);
+          final bladeFits = rareBlade &&
+              run.canFitInventoryWeapon(LiteWeapon.stareyes, player);
           final pair = run.weaponFusion(player);
+          final temper = run.weaponTemperOffer(player);
           final primary = owned.contains(selectedPrimary)
               ? selectedPrimary!
               : pair?.primary ?? equipped;
@@ -201,7 +311,7 @@ Future<void> showLiteRestHub(
           final stock = station == LiteRestStation.seer
               ? supplies.receipts
               : LiteRestItem.values.where((item) {
-                  if (item.station != station) return false;
+                  if (item.station != station || !run.restItemInStock(item)) return false;
                   if (station != LiteRestStation.art) return true;
                   return (item.art?.family == 'Oculum Art Ombra') ==
                       shadowLessons;
@@ -211,8 +321,8 @@ Future<void> showLiteRestHub(
             LiteRestStation.forge => LiteShopkeeper.fabbro,
             LiteRestStation.merchant =>
               run.hubGoblin ? LiteShopkeeper.goblin : LiteShopkeeper.armaiola,
-            LiteRestStation.seer ||
-            LiteRestStation.art => LiteShopkeeper.veggente,
+            LiteRestStation.seer || LiteRestStation.art => LiteShopkeeper.veggente,
+            LiteRestStation.relics => LiteShopkeeper.reliquie,
           };
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -246,6 +356,13 @@ Future<void> showLiteRestHub(
                   playVoice: playVoice,
                 ),
               if (station == LiteRestStation.merchant) ...[
+                if (buyExpansion != null)
+                  if (run.inventoryExpansionOffer(player) case final offer?)
+                    LiteInventoryExpansionTile(
+                      offer: offer,
+                      balance: player?.obser ?? run.obser,
+                      buy: (offer) => redraw(() => buyExpansion(offer)),
+                    ),
                 if (supplies.lunarPieces > 0)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -269,6 +386,28 @@ Future<void> showLiteRestHub(
                 ),
               if (station == LiteRestStation.forge &&
                   run.hasWeaponArt(player)) ...[
+                if (rareBlade) ...[
+                  const SizedBox(height: 12),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const OculumLiteWeaponIcon(
+                      weapon: LiteWeapon.stareyes,
+                      size: 44,
+                    ),
+                    title: Text(LiteWeapon.stareyes.label),
+                    subtitle: Text(
+                      'Leggendaria · una copia. Tre ondate ogni terzo attacco. '
+                      'Ingombro 1×3, ruotabile.${bladeFits ? '' : ' Griglia piena.'}',
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: bladeFits &&
+                              run.canBuySignature(LiteWeapon.stareyes, player)
+                          ? () => redraw(() => buySignature(LiteWeapon.stareyes))
+                          : null,
+                      child: const Text('${LiteStareyesMerchant.price} Obser'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   'Fusione d’armi',
@@ -351,7 +490,7 @@ Future<void> showLiteRestHub(
                         contentPadding: EdgeInsets.zero,
                         title: Text(weapon.label),
                         subtitle: owned.contains(weapon)
-                            ? Text('Tempra ${supplies.forgeRank(weapon)}/12')
+                            ? Text('Tempra ${run.effectiveForgeRank(weapon, player)}/12')
                             : null,
                         trailing: owned.contains(weapon)
                             ? TextButton(
@@ -363,11 +502,15 @@ Future<void> showLiteRestHub(
                                 ),
                               )
                             : FilledButton.tonal(
-                                onPressed: run.canBuySignature(weapon, player)
+                                onPressed: run.canBuySignature(weapon, player) &&
+                                        run.canFitInventoryWeapon(weapon, player)
                                     ? () => redraw(() => buySignature(weapon))
                                     : null,
                                 child: Text(
-                                  '${run.signaturePrice(weapon)} Obser',
+                                  run.canBuySignature(weapon, player) &&
+                                          !run.canFitInventoryWeapon(weapon, player)
+                                      ? 'Griglia piena'
+                                      : '${run.signaturePrice(weapon)} Obser',
                                 ),
                               ),
                       ),
@@ -447,11 +590,22 @@ Future<void> showLiteRestHub(
                                 'Compagni ed evocazioni: +20% della loro Vita massima.',
                               ),
                             if (item == LiteRestItem.tempra)
-                              Text(
-                                '${(player?.weapon ?? run.weapon).label} · Rango ${supplies.forgeRank(player?.weapon ?? run.weapon)}/12',
-                              ),
+                              if (temper == null)
+                                const Text('Grado massimo raggiunto.')
+                              else ...[
+                                for (final entry in temper.members)
+                                  Text(
+                                    '${entry.weapon.label} · '
+                                    '${entry.rank < 12 ? '${entry.rank} → ${entry.rank + 1}' : '12/12'}',
+                                  ),
+                                if (temper.joint)
+                                  const Text('Un acquisto per entrambe · +35%.'),
+                              ],
                             if (item.evolution)
                               Text('Rango ${supplies.rank(item)}/3'),
+                            if (run.isPaidMarketBoost(item))
+                              Text('Party · Rango ${run.paidMarketRank(item)}/3 '
+                                  '· disponibili fino al ${run.paidMarketRankLimit(item)}'),
                           ],
                         ),
                       ),
@@ -498,12 +652,24 @@ Future<void> showLiteRestHub(
                             )
                           : FilledButton.tonal(
                               onPressed:
-                                  run.canBuyRestItem(item, fighter: player)
-                                  ? () => redraw(() => buy(item))
+                                  run.canBuyRestItem(item, fighter: player) &&
+                                      run.canFitRestItem(item, player)
+                                  ? () => redraw(() {
+                                      if (item == LiteRestItem.tempra &&
+                                          buyTemper != null &&
+                                          temper != null) {
+                                        buyTemper(temper);
+                                      } else {
+                                        buy(item);
+                                      }
+                                    })
                                   : null,
                               child: Text(
                                 item == LiteRestItem.token && supplies.token
                                     ? 'Pronto'
+                                    : run.canBuyRestItem(item, fighter: player) &&
+                                        !run.canFitRestItem(item, player)
+                                    ? 'Griglia piena'
                                     : '${run.restPrice(item, fighter: player)} Obser',
                               ),
                             ),
@@ -531,6 +697,12 @@ Future<void> showLiteRestHub(
                   ),
           ),
           actions: [
+            if (openInventory != null)
+              TextButton.icon(
+                onPressed: openInventory,
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Griglia inventario'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Torna nella sala'),

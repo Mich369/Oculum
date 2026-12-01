@@ -214,6 +214,10 @@ void main() {
     run.enemies[1].hp = run.enemies[2].hp = 0;
     expect(director.cue(run).track, 'elite');
     run.enemies[0].hp = 0;
+    expect(director.cue(run).track, 'elite');
+    expect(director.phase, LiteMusicPhase.conclusione);
+    run.time += .91;
     expect(director.cue(run).track, 'quiete-orea');
+    expect(director.phase, LiteMusicPhase.esplorazione);
   });
 }

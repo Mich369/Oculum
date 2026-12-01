@@ -1,6 +1,10 @@
 # Oculum RL
 
-La versione Windows autonoma si avvia da `Gioca/Oculum RL.exe` nella cartella della versione attiva. Su questa installazione, `C:/Oculum App/Oculum RL/VERSIONE-ATTIVA.json` indica il percorso. Mantieni `data` e le DLL accanto all’eseguibile. Windows Test ha una cartella, uno ZIP e un profilo di salvataggio propri.
+Per avviare Oculum RL su Windows conserva `data` e le DLL accanto all’eseguibile. Windows Test ha una cartella, uno ZIP e un profilo propri.
+
+## Oculum RL 0.9.77 · Ponte 08
+
+[Registro del Ponte 08](docs/1.0/CHANGELOG-PONTE-08.md) · [Download verificati](https://github.com/Mich369/Oculum/releases/tag/oculum-rl-v0.9.77)
 
 ## Oculum RL 0.6 — Mappa sospesa
 

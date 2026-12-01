@@ -19,7 +19,12 @@ _GroundFinish _groundFinish(LiteRun run) {
       pigment: const Color(0xffd1a05f),
     );
   }
-  return switch ((run.thirdEncounter?.region, run.realm, run.biome)) {
+  final secretBiome = run.secretEnvironmentBiome;
+  return switch ((
+    secretBiome == null ? run.thirdEncounter?.region : null,
+    run.realm,
+    secretBiome ?? run.biome,
+  )) {
     (LiteThirdRegion.sommerso, _, _) => (
       grain: _GroundGrain.silt,
       shade: const Color(0xff101f2c),
@@ -84,7 +89,11 @@ void _paintInkWorldGround(Canvas canvas, LiteRun run) {
   final room = Rect.fromLTWH(0, 0, run.width.toDouble(), run.height.toDouble());
   final finish = _groundFinish(run);
   final rng = math.Random(
-    run.seed ^ (run.stage * 4831) ^ (run.thirdRoom * 139) ^ run.actRoom,
+    run.seed ^
+        (run.stage * 4831) ^
+        (run.thirdRoom * 139) ^
+        run.actRoom ^
+        (run.secretDepth * 6673),
   );
   final debris = Path();
   final facets = Path();

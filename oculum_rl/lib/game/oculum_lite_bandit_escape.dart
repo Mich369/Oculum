@@ -35,11 +35,56 @@ enum LiteErrato {
       this == veterano ? 25.0 + 10 * level : 15.0 + 8 * level;
 }
 
+class _LiteBanditHunt {
+  int floor = -1;
+  final kills = <String, (int, bool)>{};
+
+  void record(int at, String account, LiteEnemyKind victim) {
+    if (floor != at) {
+      floor = at;
+      kills.clear();
+    }
+    final (normal, giant) = kills[account] ?? (0, false);
+    kills[account] = (
+      victim == LiteEnemyKind.scostubandito ? min(3, normal + 1) : normal,
+      giant || victim == LiteEnemyKind.granScostumato,
+    );
+  }
+
+  bool hunted(int at, String account) {
+    if (floor != at) return false;
+    final (normal, giant) = kills[account] ?? (0, false);
+    return normal >= 3 || giant;
+  }
+
+  Map<String, Object> get frame => {
+    'floor': floor,
+    'kills': {
+      for (final entry in kills.entries)
+        entry.key: [entry.value.$1, entry.value.$2],
+    },
+  };
+
+  void restore(Object? value, int at, Iterable<LiteCoopFighter> players) {
+    if (value is! Map || value['floor'] != at || value['kills'] is! Map) return;
+    final raw = value['kills'] as Map;
+    floor = at;
+    for (final account in ['', ...players.map((player) => player.account)]) {
+      final saved = raw[account];
+      if (saved is List && saved.length == 2) {
+        kills[account] = (_int(saved.first).clamp(0, 3), saved.last == true);
+      }
+    }
+  }
+}
+
 class _BanditEscape {
   static const finalRoom = 3;
   static const cannonRadius = 3.85;
   int room = 0;
   final ropes = <int, int>{};
+  final ropeDecoys = <int, int>{};
+  bool sharedRopes = false;
   final guardIds = <int>[];
   int? permanentLoss;
   LiteErrato? rescuer;
@@ -55,6 +100,11 @@ class _BanditEscape {
   Map<String, Object?> get frame => {
     'room': room,
     'ropes': {for (final e in ropes.entries) e.key.toString(): e.value},
+    if (sharedRopes) 'sharedRopes': true,
+    if (ropeDecoys.isNotEmpty)
+      'ropeDecoys': {
+        for (final e in ropeDecoys.entries) e.key.toString(): e.value,
+      },
     'guards': [...guardIds],
     'permanentLoss': permanentLoss,
     if (rescuer case final ally?) 'rescuer': ally.name,
@@ -76,6 +126,7 @@ class _BanditEscape {
     if (raw is! Map || raw['room'] is! int) return null;
     final state = _BanditEscape()
       ..room = _int(raw['room']).clamp(0, finalRoom)
+      ..sharedRopes = raw['sharedRopes'] == true
       ..permanentLoss = raw['permanentLoss'] is int
           ? _int(raw['permanentLoss']).clamp(6, 7)
           : null
@@ -96,6 +147,13 @@ class _BanditEscape {
         if (id != null && id >= 0) {
           state.ropes[id] = _int(e.value).clamp(0, 5);
         }
+      }
+    }
+    if (raw['ropeDecoys'] case final Map helpers when state.room == 0) {
+      for (final entry in helpers.entries.take(6)) {
+        final id = int.tryParse(entry.key.toString());
+        final helper = _int(entry.value);
+        if (id != null && id >= 0 && helper > 0) state.ropeDecoys[id] = helper;
       }
     }
     if (raw['launches'] case final Map motions) {
@@ -136,6 +194,62 @@ extension LiteBanditEscape on LiteRun {
   bool _isFromTheBand(LiteHero actor) =>
       actor == LiteHero.scostubandito || actor == LiteHero.granScostumato;
 
+  bool get _banditGroupEligible =>
+      biome == LiteBiome.campo &&
+      (_isFromTheBand(hero) ||
+          coopFighters.any(
+            (fighter) => fighter.connected && _isFromTheBand(fighter.hero),
+          ));
+
+  bool _requestBanditCapture({required bool banditShot}) {
+    if (!_canBanditCapture() || _partyHasPendingRevivalToken || hp > 0) {
+      return false;
+    }
+    final groupWipe =
+        _banditGroupEligible &&
+        coopFighters.every((fighter) => !fighter.connected || fighter.hp <= 0);
+    final oldCapture =
+        banditShot && coopFighters.every((fighter) => fighter.hp <= 0);
+    if (!groupWipe && !oldCapture) return false;
+    _pendingBanditCapture = true;
+    return true;
+  }
+
+  bool _finishBanditCapture() {
+    if (!_pendingBanditCapture) return false;
+    _captureBanditParty();
+    return true;
+  }
+
+  void _recordBanditHunt(
+    LiteEnemyKind victim,
+    LiteCoopFighter? killer,
+    bool owned,
+  ) {
+    if (!owned && killer == null ||
+        biome != LiteBiome.campo ||
+        victim != LiteEnemyKind.scostubandito &&
+            victim != LiteEnemyKind.granScostumato ||
+        LiteAnimal.forHero(killer?.hero ?? hero) == null)
+      return;
+    _banditHunt.record(stage, killer?.account ?? '', victim);
+  }
+
+  int _banditStartingKnots(LiteHero actor, String account, bool shared) {
+    if (_isFromTheBand(actor)) return 1;
+    if (!shared) return 5;
+    return switch (actor) {
+      LiteHero.pyrel => 0,
+      LiteHero.vampiro || LiteHero.brigantePet => 1,
+      LiteHero.duplicatore || LiteHero.ashley => 2,
+      _
+          when LiteAnimal.forHero(actor) != null &&
+              !_banditHunt.hunted(stage, account) =>
+        0,
+      _ => 5,
+    };
+  }
+
   int banditRopes([LiteCoopFighter? fighter]) =>
       _banditEscape?.ropes[fighter?.id ?? 0] ?? 0;
 
@@ -145,18 +259,72 @@ extension LiteBanditEscape on LiteRun {
     final id = fighter?.id ?? 0;
     final knots = camp.ropes[id] ?? 0;
     if (knots <= 0 || fighter?.connected == false) return false;
-    camp.ropes[id] = knots - 1;
-    _freeBanditPartyIfReady();
+    String? feedback;
+    final actor = fighter?.hero ?? hero;
+    if (camp.sharedRopes) {
+      feedback = switch (actor) {
+        LiteHero.vampiro => 'Il Vampiro spezza le funi del gruppo a mani nude.',
+        LiteHero.granScostumato => 'Il Gran Scostumato strappa tutte le funi.',
+        LiteHero.brigantePet =>
+          'Il Brigante taglia tutte le funi col coltello.',
+        LiteHero.ashley when knots == 1 =>
+          'Il guanto a molla strappa l’ultima fune.',
+        LiteHero.duplicatore when knots == 1 =>
+          'La copia scioglie l’ultimo nodo e scompare.',
+        LiteHero.duplicatore =>
+          'La copia è libera. Premi R per sciogliere l’ultimo nodo.',
+        _ => null,
+      };
+      if (actor == LiteHero.duplicatore && knots == 2) {
+        camp.ropeDecoys.putIfAbsent(id, () {
+          final helper = LiteClone(
+            (fighter?.position ?? position) + const Point(-.64, .51),
+            1,
+            fighter?.weapon ?? weapon,
+            summoned: true,
+            ownerId: id,
+            id: _nextId++,
+          );
+          clones.add(helper);
+          return helper.id;
+        });
+      }
+      if (actor == LiteHero.vampiro ||
+          actor == LiteHero.granScostumato ||
+          actor == LiteHero.brigantePet) {
+        camp.ropes.updateAll((_, _) => 0);
+      }
+    }
+    camp.ropes[id] = min(camp.ropes[id] ?? 0, knots - 1);
+    if (camp.ropes[id] == 0) {
+      final helper = camp.ropeDecoys.remove(id);
+      if (helper != null) clones.removeWhere((clone) => clone.id == helper);
+    }
+    final escaped = _freeBanditPartyIfReady();
+    if (feedback != null) {
+      final at = fighter?.position ?? position;
+      if (camp.ropes[id] == 0)
+        _emitWardenImpact(
+          LiteImpactTarget.fissure,
+          id,
+          at,
+          end: at + const Point(.7, 0),
+        );
+      message = escaped ? '$feedback $message' : feedback;
+    }
     return true;
   }
 
   void _captureBanditParty() {
     _pendingBanditCapture = false;
     final camp = _banditEscape = _BanditEscape()
+      ..sharedRopes = _banditGroupEligible
       ..rescuer = LiteErrato.rescueRoll(_rng.nextInt(100));
     if (!isSpectating()) hp = maxHp * .25;
     shield = 0;
-    camp.ropes[0] = _isFromTheBand(hero) ? 1 : 5;
+    camp.ropes[0] = isSpectating() && camp.sharedRopes
+        ? 0
+        : _banditStartingKnots(hero, '', camp.sharedRopes);
     if (!_isFromTheBand(hero)) {
       obser -= (obser * .60).round();
       crystals -= (crystals * .60).round();
@@ -165,7 +333,9 @@ extension LiteBanditEscape on LiteRun {
     for (final guest in coopFighters) {
       if (!isSpectating(guest)) guest.hp = guest.maxHp * .25;
       guest.shield = 0;
-      camp.ropes[guest.id] = _isFromTheBand(guest.hero) ? 1 : 5;
+      camp.ropes[guest.id] = isSpectating(guest) && camp.sharedRopes
+          ? 0
+          : _banditStartingKnots(guest.hero, guest.account, camp.sharedRopes);
       if (!_isFromTheBand(guest.hero)) {
         guest.obser -= (guest.obser * .60).round();
         _stealBanditPacks(guest.supply, guest.ownedWeapons, guest.weapon);
@@ -182,9 +352,16 @@ extension LiteBanditEscape on LiteRun {
         ),
       );
       _seeErrato(ally);
-      camp.ropes.updateAll((id, knots) => 1);
+      if (!camp.sharedRopes) camp.ropes.updateAll((id, knots) => 1);
     }
     _loadBanditRoom(0);
+    if (camp.sharedRopes &&
+        (hero == LiteHero.pyrel ||
+            coopFighters.any(
+              (fighter) => fighter.connected && fighter.hero == LiteHero.pyrel,
+            ))) {
+      message = '$message Pyrel ha già bruciato le proprie funi.';
+    }
   }
 
   void _stealBanditPacks(
@@ -221,7 +398,7 @@ extension LiteBanditEscape on LiteRun {
     }
     if (pack._fusion case final pair?
         when lost.contains(pair.primary) || lost.contains(pair.secondary)) {
-      pack._fusion = null;
+      pack._replaceFusion(null);
     }
   }
 
@@ -669,6 +846,10 @@ extension LiteBanditEscape on LiteRun {
           (fighter) => fighter.connected && (camp.ropes[fighter.id] ?? 0) > 0,
         ))
       return false;
+    if (camp.ropeDecoys.isNotEmpty) {
+      clones.removeWhere((clone) => camp.ropeDecoys.containsValue(clone.id));
+      camp.ropeDecoys.clear();
+    }
     _loadBanditRoom(1);
     return true;
   }

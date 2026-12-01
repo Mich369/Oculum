@@ -1,25 +1,63 @@
+import 'dart:collection';
 import 'dart:math';
 
+import 'oculum_lite_arena_tactics.dart';
+import 'oculum_lite_tct_catalog.dart';
+import 'oculum_lite_tct_match.dart';
+
+part 'oculum_lite_tct_combat.dart';
+part 'oculum_lite_tct_market.dart';
+part 'oculum_lite_tct_companions.dart';
 part 'oculum_lite_night.dart';
+part 'oculum_lite_conditions.dart';
+part 'oculum_lite_mega_pollo.dart';
+part 'oculum_lite_postea_boss_facing.dart';
+part 'oculum_lite_postea_scientist.dart';
 part 'oculum_lite_burst.dart';
 part 'oculum_lite_goblin.dart';
 part 'oculum_lite_rest_hub.dart';
+part 'oculum_lite_stareyes.dart';
+part 'oculum_lite_inventory_grid.dart';
+part 'oculum_lite_lacrima.dart';
+part 'oculum_lite_iride_healing.dart';
+part 'oculum_lite_paid_market.dart';
+part 'oculum_lite_bounty.dart';
 part 'oculum_lite_fauna.dart';
+part 'oculum_lite_mother_nature.dart';
 part 'oculum_lite_solar.dart';
 part 'oculum_lite_second_act.dart';
 part 'oculum_lite_third_act.dart';
+part 'oculum_lite_secret_act.dart';
+part 'oculum_lite_secret_roster.dart';
+part 'oculum_lite_captured_followers.dart';
 part 'oculum_lite_arena_events.dart';
+part 'oculum_lite_expansion_arena.dart';
+part 'oculum_lite_annex_arena.dart';
+part 'oculum_lite_annex_roster.dart';
+part 'oculum_lite_postea_organization.dart';
+part 'oculum_lite_postea_guards.dart';
+part 'oculum_lite_field_events.dart';
 part 'oculum_lite_floor_map.dart';
+part 'oculum_lite_floor_wings.dart';
 part 'oculum_lite_floor_treasures.dart';
+part 'oculum_lite_hidden_treasure.dart';
+part 'oculum_lite_secret_challenges.dart';
+part 'oculum_lite_clown_hammer.dart';
 part 'oculum_lite_eye_revival.dart';
 part 'oculum_lite_treasure_buffs.dart';
 part 'oculum_lite_ghosts.dart';
 part 'oculum_lite_ghost_combat.dart';
 part 'oculum_lite_loose_rocks.dart';
 part 'oculum_lite_stealth.dart';
+part 'oculum_lite_enemy_memory.dart';
+part 'oculum_lite_enemy_archive.dart';
 part 'oculum_lite_enemy_attributes.dart';
+part 'oculum_lite_enemy_tactics.dart';
+part 'oculum_lite_enemy_dash.dart';
+part 'oculum_lite_enemy_patrol.dart';
 part 'oculum_lite_bushes.dart';
 part 'oculum_lite_boss_rush.dart';
+part 'oculum_lite_eye_symbols.dart';
 part 'oculum_lite_assassin_stealth.dart';
 part 'oculum_lite_alerts.dart';
 part 'oculum_lite_assassin_combat.dart';
@@ -27,22 +65,33 @@ part 'oculum_lite_attributes.dart';
 part 'oculum_lite_baghest.dart';
 part 'oculum_lite_bandit_escape.dart';
 part 'oculum_lite_chambers.dart';
+part 'oculum_lite_boss_floor_skull.dart';
 part 'oculum_lite_art_selection.dart';
 part 'oculum_lite_grimoire.dart';
 part 'oculum_lite_mirror_skills.dart';
+part 'oculum_lite_coop_doppelganger.dart';
 part 'oculum_lite_ember.dart';
 part 'oculum_lite_ally_trade.dart';
 part 'oculum_lite_middle_realm_creatures.dart';
+part 'oculum_lite_patalpa.dart';
 part 'oculum_lite_dash_crossings.dart';
 part 'oculum_lite_milestones.dart';
 part 'oculum_lite_aerovyr.dart';
 part 'oculum_lite_weapon_art.dart';
+part 'oculum_lite_staff_homing.dart';
 part 'oculum_lite_fusion.dart';
 part 'oculum_lite_five_flames.dart';
 part 'oculum_lite_lusier_bunnys.dart';
 part 'oculum_lite_vampire_pact.dart';
 part 'oculum_lite_pets.dart';
+part 'oculum_lite_rare_pet_vendor.dart';
+part 'oculum_lite_brigante.dart';
+part 'oculum_lite_brigante_trap_rescue.dart';
+part 'oculum_lite_brigante_guard.dart';
+part 'oculum_lite_brigante_dagger.dart';
+part 'oculum_lite_pocket_watch.dart';
 part 'oculum_lite_pet_combat.dart';
+part 'oculum_lite_active_guard.dart';
 part 'oculum_lite_wild_pets.dart';
 part 'oculum_lite_fabbro.dart';
 part 'oculum_lite_open_scene.dart';
@@ -51,6 +100,7 @@ part 'oculum_lite_shadow_art.dart';
 part 'oculum_lite_reysercth.dart';
 part 'oculum_lite_frontier.dart';
 part 'oculum_lite_bestiary_playables.dart';
+part 'oculum_lite_bell_resonance.dart';
 part 'oculum_lite_pustryth.dart';
 part 'oculum_lite_solrel.dart';
 part 'oculum_lite_desert_eye.dart';
@@ -209,6 +259,10 @@ enum LiteHero {
   pustryth(
     'Sudario putrido',
     'Lanci tre trefoli di miasma. I trefoli feriscono all’impatto e lasciano ragnatele che rallentano i nemici.',
+  ),
+  brigantePet(
+    'Spadone dell’Ombra domata',
+    'Colpisce il suolo a due mani. Per 30 s infligge +25% Danni e cammina e corre al 95% della velocità. Ogni 3 s libera quattro fiamme d’indaco. All’impatto ciascuna rimbalza in due scintille da metà danno.',
   );
 
   const LiteHero(this.openName, this.openDescription);
@@ -250,6 +304,7 @@ enum LiteHero {
     pysciwarden => LiteWeapon.piccaOssidiana,
     lusierTre => LiteWeapon.spadaScudo,
     fabbro => LiteWeapon.martelloForgia,
+    brigantePet => LiteWeapon.spadoneBrigante,
     gablyn => LiteWeapon.beccoCaverna,
     funerys => LiteWeapon.falceFunerys,
     moscaCampana ||
@@ -299,6 +354,7 @@ enum LiteHero {
     pysciwarden => 'Canalstryke',
     lusierTre => 'Carta esplosiva',
     fabbro => 'Frattura della forgia',
+    brigantePet => 'Fendente e pistola · Carica in Open',
     gablyn => 'Finta della Cava',
     funerys => 'Stretta del Sepolcro',
     moscaCampana => 'Rintocco di Bronzo',
@@ -365,6 +421,7 @@ enum LiteHero {
     pysciwarden => 'Supera 5 piani a Difficile.',
     lusierTre => 'Supera 5 piani a Oculum.',
     fabbro => 'Porta una qualsiasi arma a Tempra 3 al Ristoro.',
+    brigantePet => 'Compra il pet raro dalla Brigante in un Ristoro.',
     gablyn => 'Dai il colpo di grazia a un Gablyn nelle caverne.',
     funerys =>
       'Dai il colpo di grazia a una Funerys nella Cripta della Campana Cieca.',
@@ -681,7 +738,15 @@ enum LiteWeapon {
   falceFunerys._variant('Falce di Funerys', 8, 3.65, .78, falceRunica),
   bobinaPostea._variant('Bobina di Postea', 3, 10, .57, scettro),
   armamentoNaturale._variant('Armamento naturale', 0, 2.3, .53, guanti),
-  pistolaRicognitore('Pistola del ricognitore', 5, 7.8, .57);
+  spadoneBrigante._variant(
+    'Spadone della Brigante',
+    13,
+    4.15,
+    .74,
+    falceRunica,
+  ),
+  pistolaRicognitore('Pistola del ricognitore', 5, 7.8, .57),
+  stareyes('Spada Stareyes', 12, 3.2, .54);
 
   const LiteWeapon(
     this.label,
@@ -850,7 +915,12 @@ enum LitePowerUp {
   ]),
   pelleRunica('Pelle runica', 'Scudo a ogni piano', [5, 12, 25]),
   ferroVivo('Ferro vivo', 'Capacità del blocco', [12, 30, 65]),
-  schegge('Sigillo delle schegge', 'Onda runica dai ripari', [7, 15, 30]);
+  schegge('Sigillo delle schegge', 'Onda runica dai ripari', [7, 15, 30]),
+  rintocco('Rintocco della Campana', 'Stordimento su colpo diretto', [
+    .10,
+    .17,
+    .25,
+  ]);
 
   const LitePowerUp(this.label, this.effect, this.valuesByRank);
   final String label;
@@ -866,12 +936,13 @@ enum LitePowerUp {
       this == legameVigile ||
       this == pelleRunica ||
       this == ferroVivo ||
-      this == schegge;
+      this == schegge ||
+      this == rintocco;
 
   double valueAt(int rank) =>
       rank <= 0 ? 0 : valuesByRank[rank.clamp(1, maxRank) - 1];
 
-  String descriptionAt(int rank) {
+  String descriptionAt(int rank, {LiteHero? hero}) {
     final value = valueAt(rank);
     return switch (this) {
       cuore =>
@@ -880,7 +951,8 @@ enum LitePowerUp {
       condotto =>
         '+${value.toStringAsFixed(2).replaceFirst('.', ',')} Oculum/s',
       braci =>
-        '+${value.round()} Danni ai nemici entro 2 m da un Clash di proiettili',
+        '+${value.round()} Danni ai nemici entro 2 m da un Clash di proiettili'
+            '${hero == null || hero == LiteHero.pyrel ? ' · Per Pyrel: +${LiteEmberSentinel.braciBurnBonus(rank)} punti percentuali alla probabilità di Ustione' : ''}',
       riflusso => '+${value.round()} Scudo quando attivi la tua Open',
       risonanza =>
         '−${(value * 100).round()}% recupero degli attacchi per 4 s dopo l’Open',
@@ -889,6 +961,12 @@ enum LitePowerUp {
       pelleRunica => '+${value.round()} Scudo subito e a ogni nuovo piano',
       ferroVivo => '+${value.round()} capacità del blocco con F',
       schegge => '${value.round()} Danni entro 2,6 m quando infrangi un riparo',
+      rintocco =>
+        hero == null
+            ? '${LiteHeroTier.s.bellChance(rank)}–${LiteHeroTier.c.bellChance(rank)}% '
+                  'di stordire con un colpo diretto, in base al personaggio'
+            : '${hero.bellChance(rank)}% di stordire con un colpo diretto. '
+                  'Élite e boss si riprendono prima.',
       _ => '+${(value * 100).round()}% · $effect',
     };
   }
@@ -1018,7 +1096,12 @@ enum LiteEnemyKind {
   gambio('Gambio', 24, .39, 3.65, 0),
   fayrek('Fayrek', 118, 1.12, 2.45, 19),
   mudBoar('Cinghiale del Fango', 52, .68, 2.85, 13),
-  bipedMudBoar('Cinghiale del Fango Bipede', 72, .75, 3.03, 15);
+  bipedMudBoar('Cinghiale del Fango Bipede', 72, .75, 3.03, 15),
+  patalpa('Patalpa', 48, .57, 2.85, 12),
+  megaPolloBionico('Mega Pollo Bionico', 380, 1.26, 2.45, 28),
+  guardiaMinorePostea('Guardia minore di Postea', 38, .48, 3.08, 12),
+  guardiaElitePostea('Guardia Élite di Postea', 79, .69, 2.76, 19),
+  scienziatoPazzo('Scienziato Pazzo', 440, 1.38, 2.75, 35);
 
   const LiteEnemyKind(
     this.label,
@@ -1045,7 +1128,8 @@ enum LiteEnemyKind {
       this == gelycryn ||
       this == nymboryth ||
       this == pustryth ||
-      this == golemCarne;
+      this == golemCarne ||
+      this == guardiaElitePostea;
 
   LiteHero? get playableBoss => switch (this) {
     luce => LiteHero.luce,
@@ -1067,7 +1151,9 @@ enum LiteEnemyKind {
       this == thalvyr ||
       this == aerovyr ||
       this == baghest ||
-      this == fayrek;
+      this == fayrek ||
+      this == megaPolloBionico ||
+      this == scienziatoPazzo;
   bool get echo => this == minionVeyrth || this == ecoSpeculare;
 
   String? get canonicalId => switch (this) {
@@ -1078,6 +1164,12 @@ enum LiteEnemyKind {
     mudBoar => 'ciclo_cinghiale_fango',
     bipedMudBoar => 'ciclo_cinghiale_fango_variante_bipede',
     _ => null,
+  };
+
+  double get _thirdGroundStrikePose => switch (this) {
+    golemCarne => .46,
+    rondineGuglie => .32,
+    _ => .24,
   };
 
   List<LiteEnemyLivery> get canonicalLiveries => switch (this) {
@@ -1453,7 +1545,16 @@ enum LiteProjectileKind {
   pattoFiamma,
   cartaLusier,
   looseRock,
-  solrelDisc;
+  solrelDisc,
+  plagueDart,
+  plagueAcidDart,
+  megaPolloSegugio,
+  megaPolloRaffica;
+
+  static const _plagueAcidRank = 3;
+
+  static LiteProjectileKind _plagueDartAt(int rank) =>
+      rank >= _plagueAcidRank ? plagueAcidDart : plagueDart;
 
   bool get ricochets => this == fireball || this == inkEmber;
 }
@@ -1481,6 +1582,9 @@ enum LiteImpactTarget {
   banditSpotted,
   wardenCannon,
   wardenSwing,
+  bellResonance,
+  irideHeal,
+  scientistShock,
 }
 
 class LiteCombatImpact {
@@ -1585,12 +1689,14 @@ class LiteObstacle {
     this.solarGate = false,
     this.atriumBarrier = false,
     this.amphoraObser,
+    this.amphoraLunar = false,
+    this.secretRosterCoverOwner,
     this.hp = 20,
   });
   final double left, top, width, height;
   final bool breakable, secretGate, solarGate, mapShortcut, fixedMap, dashGap;
-  final bool atriumBarrier;
-  final int? amphoraObser;
+  final bool atriumBarrier, amphoraLunar;
+  final int? amphoraObser, secretRosterCoverOwner;
   double hp;
   Point<double> get center => Point(left + width / 2, top + height / 2);
 
@@ -1616,6 +1722,9 @@ class LiteObstacle {
     if (solarGate) 'solarGate': true,
     if (atriumBarrier) 'atriumBarrier': true,
     if (amphoraObser case final amount?) 'amphoraObser': amount,
+    if (amphoraLunar) 'amphoraLunar': true,
+    if (secretRosterCoverOwner case final caster?)
+      'secretRosterCoverOwner': caster,
     'hp': hp,
   };
   static LiteObstacle _read(Map<String, dynamic> json) => LiteObstacle(
@@ -1633,6 +1742,10 @@ class LiteObstacle {
     amphoraObser: json['amphoraObser'] is int
         ? _int(json['amphoraObser']).clamp(0, 70)
         : null,
+    amphoraLunar: json['amphoraLunar'] == true,
+    secretRosterCoverOwner: json['secretRosterCoverOwner'] is int
+        ? _int(json['secretRosterCoverOwner'])
+        : null,
     hp: _num(json['hp'], 20),
   );
 }
@@ -1642,6 +1755,7 @@ class LiteStride {
   double _distance = 0;
   double _strength = 0;
   double _speed = 0;
+  Point<double> _velocity = const Point(0, 0);
   bool? _walking;
 
   double get distance => _distance;
@@ -1661,6 +1775,9 @@ class LiteStride {
     final travel = displacement <= 1.25 ? displacement : 0.0;
     _distance += travel;
     _speed = travel / elapsed;
+    _velocity = travel > 0
+        ? Point((end.x - start.x) / elapsed, (end.y - start.y) / elapsed)
+        : const Point(0, 0);
     final target = (_speed / 1.1).clamp(0.0, 1.0);
     _strength += (target - _strength) * min(1.0, elapsed * 16);
     if (_strength < .005) _strength = 0;
@@ -1668,6 +1785,7 @@ class LiteStride {
 
   void _reset() {
     _distance = _strength = _speed = 0;
+    _velocity = const Point(0, 0);
     _walking = null;
   }
 
@@ -1707,10 +1825,18 @@ class LiteEnemy {
           ? LiteBurrow()
           : null;
   final LiteBurrow? burrow;
+  _LitePatalpaState? _patalpa;
   int? pupParent;
   int defeatedPups = 0;
   double get burrowSpeed => kind.speed + .3 * defeatedPups;
   LiteGuard? guard;
+  final _activeGuard = _LiteBlock();
+  LiteWeapon? get _guardWeapon => mirror?.weapon;
+  bool get blocking => hp > 0 && stunned <= 0 && !conditions.frozen &&
+      _activeGuard.active(_guardWeapon);
+  LiteGuardVisual? get guardVisual => hp <= 0
+      ? null
+      : _activeGuard.visual(_guardWeapon, blocking);
 
   final int id;
   final LiteEnemyKind kind;
@@ -1721,9 +1847,26 @@ class LiteEnemy {
   double hitFlash = 0;
   double shockRemaining = 0;
   Point<double>? shockSource;
+  int? _gambioThreat;
   double cooldown = .75;
   double windup = 0;
   Point<double>? attackTarget;
+  int? _secretRecipient;
+  double? _secretRadius;
+  int _openDecisionNumber = 0;
+  double _openDecisionAt = 0;
+  bool _openEmergencyChecked = false;
+  bool _openSpent = false;
+  _EnemyOpen? _openQueued;
+  _EnemyTacticalDash? _tacticalDash;
+  _LitePatrolFlight? _patrolFlight;
+  _LitePatrolItinerary? _patrolItinerary;
+  double _patrolWaitUntil = 0;
+  bool get crossingOnPatrol => _patrolFlight != null;
+  double _tacticalDashAvailableAt = 0;
+  bool get tacticallyDashing => _tacticalDash != null;
+  bool get openSpent => _openSpent || (mirror?.openUses ?? 0) > 0;
+  int get openDecisions => _openDecisionNumber;
   bool preparingBeam = false;
   bool mirrorSummon = false;
   double clashRemaining = 0;
@@ -1731,12 +1874,20 @@ class LiteEnemy {
   double summonIn = 3;
   double beamReadyIn = 0;
   LiteMirrorBuild? mirror;
+  _LiteCoopImpostor? _coopImpostor;
   final stride = LiteStride();
+  List<double>? _tearUntil;
+  final conditions = LiteConditionTimers._();
   double stunned = 0;
+  double _bellReadyAt = 0;
   double muddied = 0;
   bool glueRetinue = false;
   int combatCycle = 0;
   LiteArchonAttack? archonAttack;
+  LiteMegaPolloCue? _megaPolloCue;
+  _LiteMegaPolloBreach? _megaPolloBreach;
+  LitePosteaScientistCue? _scientistCue;
+  LiteBossFacing? _bossFacing;
   LiteStormPattern? _stormPattern;
   int _stormPhase = 1;
   bool _stormRevived = false;
@@ -1753,11 +1904,23 @@ class LiteEnemy {
   double get liveryPower =>
       (livery?.damageScale ?? 1) * (fiveFlames ? 1.24 : 1);
   double get attackDamage =>
-      kind.damage * liveryPower * (profile?.attackScale ?? 1);
+      kind.damage *
+      liveryPower *
+      (profile?.attackScale ?? 1) *
+      _patalpaDamageScale;
   LiteChamberWarning? chamberWarning;
   int get archonPhase => hp > maxHp * .5 ? 1 : 2;
   double _strikePose = 0;
+  Point<double>? _rondineHeading;
+  void _restoreRondineHeading(Object? saved) {
+    if (kind == LiteEnemyKind.rondineGuglie && saved is List) {
+      _rondineHeading = LiteRun._unit(_point(saved));
+    }
+  }
   double get strikePose => _strikePose;
+  void _restoreStrikePose(Object? value) {
+    _strikePose = _num(value).clamp(0.0, kind._thirdGroundStrikePose);
+  }
 
   bool? _bodyFacingRight;
   bool? get bodyFacingRight => _bodyFacingRight;
@@ -1781,7 +1944,7 @@ class LiteEnemy {
     if (exalted) 'Risvegliato',
     if (livery case final color?) color.label,
   ].join(' · ');
-  double get radius => _banditWarden ? 2.5 : kind.radius;
+  double get radius => _secretRadius ?? (_banditWarden ? 2.5 : kind.radius);
   double get hitboxRadius => burrow == null ? radius : radius * .73;
   double get hitboxHalfLength => burrow == null ? 0 : radius * 1.22;
   Point<double> get hitboxAxis {
@@ -1826,19 +1989,28 @@ class LiteEnemy {
           side,
     'hp': hp,
     'hitFlash': hitFlash,
+    if (_activeGuard.aiFrame case final block?) 'activeGuard': block,
     if (guard case final senses?) 'guard': senses.frame,
     if (errato case final wrong?) ...{
       'errato': wrong.name,
       'erratoWard': erratoWard,
     },
     if (stunned > 0) 'stun': stunned,
+    if (conditions._frame case final active?) 'conditions': active,
+    if (_tearUntil case final expiry? when expiry.isNotEmpty)
+      'frozenTear': expiry,
+    if (_coopImpostor case final impostor?) 'coopImpostor': impostor.frame,
+    if (_bellReadyAt > 0) 'bellReadyAt': _bellReadyAt,
     if (muddied > 0) 'mud': muddied,
     if (shockSource case final source? when shockRemaining > 0) ...{
       'shockRemaining': shockRemaining,
       'shockSource': _savePoint(source),
+      'gambioThreat': ?_gambioThreat,
     },
     'cooldown': cooldown,
     'windup': windup,
+    if (_rondineHeading case final heading? when attacking)
+      'rondineHeading': _savePoint(heading),
     if (combatCycle != 0) 'combatCycle': combatCycle,
     if (livery case final color?) 'livery': color.name,
     if (profile case final stats?) 'attributes': stats._frame,
@@ -1851,10 +2023,19 @@ class LiteEnemy {
     },
     if (archonAttack case final attack? when attacking)
       'archonAttack': attack.name,
+    if (_megaPolloCue case final cue? when attacking)
+      'megaPolloCue': cue._frame,
+    if (_megaPolloBreach case final breach?) 'megaPolloBreach': breach.frame,
+    if (_scientistCue case final cue? when attacking)
+      'scientistCue': cue._frame,
+    if (_bossFacing case final facing?) 'bossFacing': facing.name,
+    if (_bossFacing case final facing? when _hasPosteaBossFacing)
+      'posteaBossFacing': facing.name,
     if (_stormPattern case final pattern? when attacking)
       'stormCue': [pattern.name, _stormPhase],
     if (_stormRevived) 'stormRevived': true,
     if (burrow case final track?) 'burrow': track.frame,
+    if (_patalpa case final predator?) 'patalpa': predator.frame,
     if (pupParent case final parent?) 'pupParent': parent,
     if (defeatedPups > 0) 'defeatedPups': defeatedPups,
     if (includeEffects) ...{
@@ -1866,6 +2047,21 @@ class LiteEnemy {
       'clashDirection': _savePoint(clashDirection),
     },
     if (attackTarget != null) 'attackTarget': _savePoint(attackTarget!),
+    if (_secretRecipient case final id? when attacking) 'secretRecipient': id,
+    if (_tacticalDashAvailableAt > 0)
+      'tacticalDashAt': _tacticalDashAvailableAt,
+    if (_tacticalDash case final dash?) 'tacticalDash': dash.frame,
+    if (_patrolFlight case final patrol?) 'patrolFlight': patrol.frame,
+    if (_patrolItinerary case final path?) 'patrolItinerary': path.frame,
+    if (_patrolWaitUntil > 0) 'patrolWaitUntil': _patrolWaitUntil,
+    if (_openDecisionNumber > 0 || _openSpent)
+      'openDecision': [
+        _openDecisionNumber,
+        _openDecisionAt,
+        _openEmergencyChecked,
+        _openSpent,
+        _openQueued?.name,
+      ],
     if (kind == LiteEnemyKind.reGoblin || fiveFlames) 'summonIn': summonIn,
     if (fiveFlames) 'fiveFlames': true,
     if (demonSummoned) 'demonSummoned': true,
@@ -1881,6 +2077,19 @@ class LiteEnemy {
     if (mirror != null) 'mirror': mirror!._json(),
     if (mirrorSummon) 'mirrorSummon': true,
   };
+  void _readEnemyOpenDecision(Object? data) {
+    if (data is! List || data.length != 5) return;
+    _openDecisionNumber = _int(data[0]).clamp(0, 1000000);
+    _openDecisionAt = max(0.0, _num(data[1]));
+    _openEmergencyChecked = data[2] == true;
+    _openSpent = data[3] == true;
+    if (_openSpent) {
+      _openQueued = _EnemyOpen.values
+          .where((entry) => entry.name == data[4])
+          .firstOrNull;
+    }
+  }
+
   static LiteEnemy _read(Map<String, dynamic> json) =>
       LiteEnemy(
           _int(json['id']),
@@ -1891,6 +2100,12 @@ class LiteEnemy {
         ..errato = LiteErrato.values
             .where((kind) => kind.name == json['errato'])
             .firstOrNull
+        .._readEnemyOpenDecision(json['openDecision'])
+        .._tacticalDashAvailableAt = max(0.0, _num(json['tacticalDashAt']))
+        .._tacticalDash = _EnemyTacticalDash.read(json['tacticalDash'])
+        .._patrolFlight = _LitePatrolFlight.read(json['patrolFlight'])
+        .._patrolItinerary = _LitePatrolItinerary.read(json['patrolItinerary'])
+        .._patrolWaitUntil = max(0.0, _num(json['patrolWaitUntil']))
         ..erratoWard = _num(json['erratoWard']).clamp(0.0, 1000)
         .._floorChestIndex = switch (json['floorMimic']) {
           0 => 0,
@@ -1898,6 +2113,8 @@ class LiteEnemy {
           _ => null,
         }
         ..hp = _num(json['hp'])
+        ..conditions._restore(json['conditions'], _num(json['hp']))
+        .._restoreFrozenTear(json['frozenTear'])
         ..livery = LiteEnemyLivery.values
             .where((tone) => tone.name == json['livery'])
             .firstOrNull
@@ -1910,6 +2127,9 @@ class LiteEnemy {
         }
         ..hitFlash = _num(json['hitFlash'])
         ..stunned = _num(json['stun']).clamp(0.0, .9)
+        .._activeGuard.restoreAi(json['activeGuard'])
+        .._coopImpostor = _LiteCoopImpostor.read(json['coopImpostor'])
+        .._bellReadyAt = _num(json['bellReadyAt'])
         ..muddied = _num(json['mud']).clamp(0.0, .9)
         ..glueRetinue = json['glueRetinue'] == true
         ..shockRemaining = _num(json['shockRemaining'])
@@ -1919,10 +2139,15 @@ class LiteEnemy {
             : _point(json['shockSource'])
         ..cooldown = _num(json['cooldown'])
         ..windup = _num(json['windup'])
+        .._readMegaPollo(json['megaPolloCue'], json['megaPolloBreach'])
+        .._readScientistCue(json['scientistCue'])
         .._stormRevived =
             json['kind'] == LiteEnemyKind.aerovyr.name &&
             json['stormRevived'] == true
         .._readStormCue(json['stormCue'])
+        .._patalpa = json['kind'] == LiteEnemyKind.patalpa.name
+            ? _LitePatalpaState.read(json['patalpa'])
+            : null
         ..combatCycle = _int(json['combatCycle'])
         ..chamberSeat = json['chamberSeat'] is int
             ? _int(json['chamberSeat'])
@@ -1935,7 +2160,7 @@ class LiteEnemy {
             .where((attack) => attack.name == json['archonAttack'])
             .firstOrNull
         ..stride._restore(json['stride'])
-        .._strikePose = _num(json['strikePose']).clamp(0.0, .24)
+        .._restoreStrikePose(json['strikePose'])
         ..clashRemaining = _num(json['clashRemaining'])
             .clamp(0.0, LiteRun.clashDashDuration)
         ..clashDirection = _point(json['clashDirection'])
@@ -1960,9 +2185,15 @@ class LiteEnemy {
         ..pupParent = json['pupParent'] is int ? _int(json['pupParent']) : null
         ..defeatedPups = _int(json['defeatedPups']).clamp(0, 2)
         ..burrow?.restore(json['burrow'])
+        .._secretRecipient = json['secretRecipient'] is int
+            ? _int(json['secretRecipient'])
+            : null
         ..attackTarget = json['attackTarget'] == null
             ? null
-            : _point(json['attackTarget']);
+            : _point(json['attackTarget'])
+        .._gambioThreat = json['gambioThreat'] is int ? _int(json['gambioThreat']) : null
+        .._readBossFacing(json['bossFacing'] ?? json['posteaBossFacing'])
+        .._restoreRondineHeading(json['rondineHeading']);
 }
 
 class LiteMirrorBuild {
@@ -2164,19 +2395,35 @@ class LiteProjectile {
     this.loosePropKind = LiteLoosePropKind.rock,
     this.sourceCloneId,
     this.bounces = 0,
+    bool ignites = false,
+    bool carriesChill = false,
     Point<double>? origin,
-  }) : origin = origin ?? position;
+  }) : _ignites = ignites,
+       _carriesChill = carriesChill,
+       origin = origin ?? position;
 
   Point<double> position, direction;
   final Point<double> origin;
+  final bool _ignites, _carriesChill;
   final double speed, damage;
   double remaining;
   int bounces;
   double? eggFuse;
+  bool get isMegaPolloEgg => fromEnemy && kind == LiteProjectileKind.posteaEgg;
+  bool get _isMegaPolloSegugio =>
+      fromEnemy && kind == LiteProjectileKind.megaPolloSegugio;
+  bool get _isMegaPolloShot =>
+      _isMegaPolloSegugio ||
+      fromEnemy && kind == LiteProjectileKind.megaPolloRaffica;
+  _LiteStaffSeek? _staffSeek;
   Point<double>? chakramAim;
   int chakramSide = 0;
   bool chakramOrbit = false;
+  bool _secondaryChakramOrbit = false;
   int? lusierVolley;
+  int briganteFlame = 0;
+  int? _irideCast;
+  _LiteBellStrike? _bellStrike;
   double age = 0;
   final bool fromEnemy, magic, boomerang, ownerCanHeal, nonLethal;
   final LiteProjectileKind kind;
@@ -2196,9 +2443,17 @@ class LiteProjectile {
     'age': age,
     if (chakramAim case final heading?)
       'chakram': [_savePoint(heading), chakramSide, chakramOrbit],
+    if (_secondaryChakramOrbit) 'secondaryChakramOrbit': true,
     if (lusierVolley case final salvo?) 'lusierVolley': salvo,
+    if (briganteFlame > 0) 'briganteFlame': briganteFlame,
+    if (_irideCast case final cast?) 'irideCast': cast,
+    if (_bellStrike case final strike?)
+      'bellStrike': [strike.actor, strike.chance],
     if (bounces > 0) 'bounces': bounces,
+    if (_ignites) 'ignites': true,
+    if (_carriesChill) 'carriesChill': true,
     if (eggFuse case final fuse?) 'eggFuse': fuse,
+    if (_staffSeek case final seek?) 'staffSeek': seek.frame,
     'fromEnemy': fromEnemy,
     'magic': magic,
     'boomerang': boomerang,
@@ -2237,9 +2492,22 @@ class LiteProjectile {
           ),
           sourceCloneId: json['sourceCloneId'] as int?,
           bounces: _int(json['bounces']).clamp(0, 6),
+          ignites: json['ignites'] == true,
+          carriesChill: json['carriesChill'] == true,
         )
         ..age = _num(json['age'])
+        ..briganteFlame = _int(json['briganteFlame']).clamp(0, 2)
+        .._irideCast = _int(json['irideCast']) > 0
+            ? _int(json['irideCast'])
+            : null
+        .._bellStrike = switch (json['bellStrike']) {
+          [final int actor, final int chance] when chance > 0 && chance <= 25 =>
+            (actor: actor, chance: chance),
+          _ => null,
+        }
+        .._staffSeek = _LiteStaffSeek.read(json['staffSeek'])
         .._readChakram(json['chakram'])
+        .._secondaryChakramOrbit = json['secondaryChakramOrbit'] == true
         ..lusierVolley = json['lusierVolley'] is int
             ? json['lusierVolley'] as int
             : null
@@ -2272,7 +2540,13 @@ class LiteClone {
   final double _baseMaxHp;
   int _level = 1;
   int get level => _level;
-  double get maxHp => _baseMaxHp * (1 + .06 * (_level - 1));
+  _LiteRarePetBond? _rarePetBond;
+  LiteCapturedMonster? _capturedMonster;
+  int? _capturedAttackTarget;
+  LiteCapturedMonster? get capturedMonster => _capturedMonster;
+  LiteAttributes? get rarePetAttributes => _rarePetBond?.attributes;
+  double get maxHp =>
+      _rarePetBond?.life ?? _baseMaxHp * (1 + .06 * (_level - 1));
 
   void _growWith(int ownerLevel) {
     if (forgedWeapon) return;
@@ -2295,6 +2569,14 @@ class LiteClone {
   final bool assassinDecoy;
   double _forgedWard;
   bool get forgedProtected => _forgedWard > 0;
+  final _activeGuard = _LiteBlock();
+  _LiteBlock get _guardState => _activeGuard;
+  LiteWeapon? get _guardWeapon =>
+      companion == null && capturedMonster == null ? weapon : null;
+  bool get blocking => hp > 0 && !conditions.frozen && _guardState.active(_guardWeapon);
+  LiteGuardVisual? get guardVisual => hp <= 0
+      ? null
+      : _guardState.visual(_guardWeapon, blocking);
   double erratoWard = 0;
   double cooldown = .35;
   double downRemaining = 0;
@@ -2302,6 +2584,7 @@ class LiteClone {
   Point<double>? _escortLanding;
   _LitePetDash? _petDash;
   double _petDashCooldown = 0;
+  double _escortSkillCooldown = 0;
   bool get petDashing => hp > 0 && !corrupted && _petDash != null;
   double _burrowCooldown = 0;
   Point<double>? _burrowDestination;
@@ -2310,6 +2593,7 @@ class LiteClone {
   Point<double>? get burrowDestination => _burrowDestination;
   double get burrowCooldown => _burrowCooldown;
   bool corrupted = false;
+  final conditions = LiteConditionTimers._();
   final stride = LiteStride();
   Point<double> _poseAim = const Point(1, 0);
   double _swing = 0;
@@ -2325,6 +2609,7 @@ class LiteClone {
   void _takeDamage(double damage) {
     if (hp <= 0 || forgedProtected) return;
     hp = max(0, hp - damage);
+    if (hp == 0) _activeGuard.releaseAi();
     if (hp == 0 && expiresAfter == null) {
       _revivalEyeCorpseArena = null;
       _escortLanding = null;
@@ -2340,7 +2625,13 @@ class LiteClone {
     'hp': hp,
     'maxHp': maxHp,
     if (_level > 1) 'allyLevel': _level,
+    if (_activeGuard.aiFrame case final block?) 'activeGuard': block,
     if (_level > 1) 'allyBaseHp': _baseMaxHp,
+    if (_rarePetBond case final bond?) 'rarePetBond': bond.frame,
+    if (_capturedMonster case final source?) 'capturedMonster': source.frame,
+    if (_capturedAttackTarget case final target? when _capturedMonster != null && _preparingPose > 0) ...{
+      'capturedTarget': target, 'capturedWindup': _preparingPose,
+    },
     'weapon': weapon.name,
     'summoned': summoned,
     if (companion != null) 'companion': companion!.name,
@@ -2358,10 +2649,12 @@ class LiteClone {
     if (_revivalEyeCorpseArena case final String room when hp <= 0)
       'revivalEyeCorpseArena': room,
     if (corrupted) 'corrupted': true,
+    if (conditions._frame case final active?) 'conditions': active,
     if (_escortLanding case final landing? when hp > 0)
       'escortLanding': _savePoint(landing),
     if (petDashing) 'petDash': _petDash!.frame,
     if (_petDashCooldown > 0) 'petDashCooldown': _petDashCooldown,
+    if (_escortSkillCooldown > 0) 'escortSkillCooldown': _escortSkillCooldown,
     if (_burrowCooldown > 0) 'petBurrowCooldown': _burrowCooldown,
     if (burrowing) ...{
       'petBurrowDestination': _savePoint(_burrowDestination!),
@@ -2375,6 +2668,13 @@ class LiteClone {
     },
   };
   static LiteClone _read(Map<String, dynamic> json) {
+    if (json['hiredUntilRoom'] != null &&
+        _int(json['id']) > 0 &&
+        LiteBountyContract.values.any(
+          (contract) => contract.hero.name == json['hero'],
+        )) {
+      return LiteCoopFighter._fromWire(json, 0);
+    }
     final species = LiteCompanion.values
         .where((entry) => entry.name == json['companion'])
         .firstOrNull;
@@ -2402,7 +2702,12 @@ class LiteClone {
         ),
       )
       ..erratoWard = _num(json['erratoWard']).clamp(0, 1000)
+      .._activeGuard.restoreAi(json['activeGuard'])
+      ..conditions._restore(json['conditions'], _num(json['hp']))
       .._level = _int(json['allyLevel'], 1).clamp(1, 99)
+      .._rarePetBond = species == null ? null : _LiteRarePetBond.read(json['rarePetBond'])
+      .._capturedMonster = LiteCapturedMonster._read(json['capturedMonster'])
+      .._capturedAttackTarget = json['capturedTarget'] is int ? _int(json['capturedTarget']) : null
       ..cooldown = _num(json['cooldown'])
       ..stride._restore(json['stride'])
       .._poseAim = json['poseAim'] == null
@@ -2410,12 +2715,16 @@ class LiteClone {
           : _point(json['poseAim'])
       .._swing = _num(json['swing'])
           .clamp(0.0, species?.wildRecruitable == true ? .45 : .23)
-      .._preparingPose = _num(json['preparingPose']).clamp(0.0, 1.0)
-      .._petDash = species?.discovery == null
-          ? null
-          : _LitePetDash.read(json['petDash'])
+      .._preparingPose = _num(json['preparingPose'] ?? json['capturedWindup'])
+          .clamp(0.0, 1.0)
+      .._petDash =
+          (json['capturedMonster'] is Map || _LitePetDash.canUse(species))
+          ? _LitePetDash.read(json['petDash'])
+          : null
       .._petDashCooldown = _num(json['petDashCooldown'])
           .clamp(0, _LitePetDash.recovery)
+      .._escortSkillCooldown = _num(json['escortSkillCooldown'])
+          .clamp(0, LiteRun.springCooldown)
       .._burrowCooldown = _num(json['petBurrowCooldown']).clamp(0, 10)
       .._burrowDestination = json['petBurrowDestination'] == null
           ? null
@@ -2458,16 +2767,22 @@ class _LiteBanditSkills {
 
 class _LiteBlock {
   _LiteBlock({
-    required this.lunar,
-    required this.bonus,
-    required this.fusedGuard,
+    this.lunar = false,
+    this.bonus,
+    this.fusedGuard,
   });
+  static const breakDuration = .4;
+  static const impactDuration = .16;
   final bool lunar;
-  final int Function() bonus;
-  final bool Function() fusedGuard;
-  int get _baseCapacity => 100 + bonus();
+  final int Function()? bonus;
+  final bool Function()? fusedGuard;
+  bool get _fused => fusedGuard?.call() == true;
+  int get _baseCapacity => 100 + (bonus?.call() ?? 0);
   bool held = false;
   double exposedFor = 0;
+  double brokenFor = 0;
+  double impactFor = 0;
+  double _noticeFor = 0;
   bool get exposed => exposedFor > 1e-9;
 
   double _baseWear = 0;
@@ -2475,34 +2790,112 @@ class _LiteBlock {
   bool get worn => _baseWear + _shieldWear > 0;
   List<double> get frame => [_baseWear, _shieldWear];
 
-  bool _hasShield(LiteWeapon weapon) =>
-      weapon.moveset == LiteWeapon.spadaScudo || fusedGuard();
+  bool _hasShield(LiteWeapon? weapon) =>
+      weapon?.moveset == LiteWeapon.spadaScudo || _fused;
   int get _extraShield => lunar ? 200 : 60;
   int get _fusionShield => ((_baseCapacity + _extraShield) * .50).round();
-  int capacity(LiteWeapon weapon) =>
+  int capacity(LiteWeapon? weapon) =>
       _baseCapacity +
       (_hasShield(weapon) ? _extraShield : 0) +
-      (fusedGuard() ? _fusionShield : 0);
-  double remaining(LiteWeapon weapon) => max(
+      (_fused ? _fusionShield : 0);
+  double remaining(LiteWeapon? weapon) => max(
     0,
     capacity(weapon) - _baseWear - (_hasShield(weapon) ? _shieldWear : 0),
   );
 
-  double absorb(LiteWeapon weapon, double damage) {
+  bool active(LiteWeapon? weapon) => held && brokenFor <= 0 && remaining(weapon) > 0;
+
+  LiteGuardVisual? visual(LiteWeapon? weapon, bool blocking) =>
+      blocking || impactFor > 0 || brokenFor > 0
+          ? (resistance: blocking ? remaining(weapon) / capacity(weapon) : 0,
+              impact: impactFor / impactDuration, broken: brokenFor / breakDuration)
+          : null;
+
+  double absorb(LiteWeapon? weapon, double damage) {
     final wearScale = exposed ? 1.3 : 1.0;
-    final blocked = min(remaining(weapon), damage * wearScale);
-    final base = min(_baseCapacity - _baseWear, blocked);
-    _baseWear += base;
-    _shieldWear += blocked - base;
+    final before = remaining(weapon);
+    final blocked = min(before, damage * wearScale);
+    if (blocked <= 0) return damage;
+    spend(weapon, blocked);
+    impactFor = impactDuration;
+    if (held && blocked >= before) {
+      releaseAi();
+      brokenFor = breakDuration;
+    }
     return max(0.0, damage - blocked / wearScale);
   }
 
-  void recover(LiteWeapon weapon, [double amount = 10]) {
+  void spend(LiteWeapon? weapon, double amount) {
+    final cost = min(remaining(weapon), amount);
+    final base = min(_baseCapacity - _baseWear, cost);
+    _baseWear += base;
+    _shieldWear += cost - base;
+  }
+
+  void recover(LiteWeapon? weapon, [double amount = 10]) {
     final base = min(_baseWear, amount);
     _baseWear -= base;
     if (_hasShield(weapon)) {
       _shieldWear = max(0, _shieldWear - (amount - base));
     }
+  }
+
+  bool tick(double elapsed, {double? exposureElapsed}) {
+    final staggered = brokenFor > 0;
+    brokenFor = max(0.0, brokenFor - elapsed);
+    impactFor = max(0.0, impactFor - elapsed);
+    exposedFor = max(0.0, exposedFor - (exposureElapsed ?? elapsed));
+    return staggered;
+  }
+
+  static double noticeHorizon(double training) => .34 + .14 * training;
+
+  void chooseAiGuard(LiteWeapon? weapon, double elapsed, double training, bool threatened) {
+    if (!threatened) {
+      releaseAi();
+      recover(weapon, (17 + 10 * training) * elapsed);
+      return;
+    }
+    _noticeFor = min(.38, _noticeFor + elapsed);
+    if (_noticeFor >= .38 - .33 * training &&
+        remaining(weapon) >= 24 - 16 * training) {
+      held = true;
+    }
+  }
+
+  void releaseAi() {
+    held = false;
+    _noticeFor = 0;
+  }
+
+  List<double>? get effectsFrame => impactFor > 0 || brokenFor > 0
+      ? [impactFor, brokenFor]
+      : null;
+
+  void restoreEffects(Object? value) {
+    final durations = _list(value);
+    impactFor = _num(durations.elementAtOrNull(0)).clamp(0.0, impactDuration);
+    brokenFor = _num(durations.elementAtOrNull(1)).clamp(0.0, breakDuration);
+  }
+
+  Map<String, dynamic>? get aiFrame =>
+      worn || held || exposed || _noticeFor > 0 || effectsFrame != null
+          ? {
+              if (worn) 'wear': frame,
+              if (held) 'held': true,
+              if (exposed) 'exposed': exposedFor,
+              if (_noticeFor > 0) 'notice': _noticeFor,
+              if (effectsFrame case final effects?) 'effects': effects,
+            }
+          : null;
+
+  void restoreAi(Object? value) {
+    if (value is! Map) return;
+    restore(value['wear']);
+    restoreEffects(value['effects']);
+    exposedFor = _num(value['exposed']).clamp(0.0, 1.0);
+    held = value['held'] == true;
+    _noticeFor = _num(value['notice']).clamp(0.0, .38);
   }
 
   void restore(Object? value) {
@@ -2578,12 +2971,15 @@ class LiteCoopFighter extends LiteClone {
     super.hp,
     super.weapon, {
     required super.id,
+    super.ownerId,
+    int? hiredUntilRoom,
     this.upgrades = const {},
     this.allowGlue = false,
     this.allowMechanicalChicken = false,
     bool customAttributes = false,
     bool assassinTactical = false,
-  }) : customAttributes = customAttributes && hero == LiteHero.duplicatore,
+  }) : _hiredUntilRoom = hiredUntilRoom,
+       customAttributes = customAttributes && hero == LiteHero.duplicatore,
        assassinTactical = assassinTactical && hero == LiteHero.assassino,
        _attributes = _LiteAttributeGrowth(
          hero,
@@ -2598,6 +2994,8 @@ class LiteCoopFighter extends LiteClone {
     if (hero == LiteHero.assassino) hp = maxHp;
   }
 
+  final int? _hiredUntilRoom;
+  bool get hired => _hiredUntilRoom != null;
   final bool assassinTactical;
   final bool customAttributes;
   final _LiteAttributeGrowth _attributes;
@@ -2641,19 +3039,29 @@ class LiteCoopFighter extends LiteClone {
   LiteMimicForm? _mimic;
   LiteMimicForm? get mimic => _mimic;
   int _teamBlockBonus = 0;
+  int _tctBlockBonus = 0;
   late final _block = _LiteBlock(
     lunar: hero == LiteHero.cavaliereLunare,
-    fusedGuard: () => _hasSwordFusion(weapon, supply._fusion),
+    fusedGuard: () => _hasSwordFusion(
+      weapon,
+      _validWeaponFusion(supply._fusion, hero, assassinTactical, ownedWeapons),
+    ),
     bonus: () =>
-        _teamBlockBonus +
+        (hero == LiteHero.brigantePet ? 20 + (level ~/ 5) * 60 : 0) +
+        _teamBlockBonus + _tctBlockBonus +
         (upgrades[LitePermanentUpgrade.resistenza] ?? 0) *
             LitePermanentUpgrade.resistenza.points,
   );
   int get maxBlockResistance => _block.capacity(weapon);
   double get blockResistance => _block.remaining(weapon);
   bool get blockExposed => _block.exposed;
+  @override
+  _LiteBlock get _guardState => _block;
+  @override
+  LiteWeapon get _guardWeapon => weapon;
+  @override
   bool get blocking =>
-      connected && hp > 0 && _block.held && blockResistance > 0;
+      connected && hp > 0 && _night.stun <= 0 && !conditions.frozen && _block.active(weapon);
   final _bandit = _LiteBanditSkills();
   double get openCooldown => _openCooldown;
   @override
@@ -2712,6 +3120,7 @@ class LiteCoopFighter extends LiteClone {
   double oculum = 10;
   int experience = 0;
   int obser = 0;
+  int _eyeSymbols = 0;
   int crystals = 0;
   bool get protected => _protection > 1e-9 || _shadowProtection > 1e-9;
   bool get connected => _inputAge <= 1;
@@ -2722,6 +3131,12 @@ class LiteCoopFighter extends LiteClone {
   }) => {
     ..._json(includeEffects: includeEffects),
     'account': account,
+    if (hired) 'hiredUntilRoom': _hiredUntilRoom,
+    if (_dashCooldown > 0)
+      (hired ? 'hireDashCooldown' : 'dashCooldown'): _dashCooldown,
+    if (_dodgeCooldown > 0)
+      (hired ? 'hireTalentCooldown' : 'talentCooldown'): _dodgeCooldown,
+    if (_reload > 0) (hired ? 'hireReload' : 'reloadRemaining'): _reload,
     if (ownedWeapons.length > 1)
       'ownedWeapons': ownedWeapons.map((entry) => entry.name).toList(),
     if (supply.active) 'supplies': supply.frame,
@@ -2741,6 +3156,7 @@ class LiteCoopFighter extends LiteClone {
     if (_assassinSideBlade > 0) 'assassinSideBlade': _assassinSideBlade,
     if (upgrades.isNotEmpty) 'upgrades': LitePermanentUpgrade.encode(upgrades),
     if (_shadowProtection > 0) 'shadowProtection': _shadowProtection,
+    if (conditions._frame case final active?) 'conditions': active,
     if (_staffCooldown > 0) 'staffCooldown': _staffCooldown,
     if (_chakramRecovery > 0) 'chakramRecovery': _chakramRecovery,
     if (_bombCooldown > 0) 'bombCooldown': _bombCooldown,
@@ -2752,6 +3168,8 @@ class LiteCoopFighter extends LiteClone {
     if (weaponArtCooldown > 0) 'weaponArtCooldown': weaponArtCooldown,
     if (_block.worn) 'blockWear': _block.frame,
     if (_block.exposed) 'blockExposedFor': _block.exposedFor,
+    if (_block.effectsFrame case final effects?) 'blockEffects': effects,
+    if (hired && _block._noticeFor > 0) 'blockNotice': _block._noticeFor,
     if (includeEffects && blocking) 'blocking': true,
     if (hero == LiteHero.scostubandito) 'banditSkills': _bandit.frame,
     'aim': _savePoint(aim),
@@ -2777,6 +3195,7 @@ class LiteCoopFighter extends LiteClone {
     'oculum': oculum,
     'experience': experience,
     'obser': obser,
+    if (_eyeSymbols > 0) 'eyeSymbols': _eyeSymbols,
     'crystals': crystals,
     'connected': connected,
   };
@@ -2793,6 +3212,12 @@ class LiteCoopFighter extends LiteClone {
       _num(data['baseHp'], _num(data['maxHp'], 100)),
       _enum(LiteWeapon.values, data['weapon'], LiteWeapon.arco),
       id: _int(data['id']),
+      ownerId: data['hiredUntilRoom'] == null
+          ? 0
+          : max(0, _int(data['ownerId'])),
+      hiredUntilRoom: data['hiredUntilRoom'] == null
+          ? null
+          : _int(data['hiredUntilRoom']).clamp(0, 512),
       customAttributes: data['customAttributes'] == true,
       assassinTactical: data['assassinTactical'] == true,
       allowGlue: data['allowGlue'] == true,
@@ -2826,6 +3251,21 @@ class LiteCoopFighter extends LiteClone {
       ..arrows = _int(data['arrows'])
       ..restUsed = data['restUsed'] == true
       .._rescueSnapshot = _readRescueStatus(data['rescue'])
+      ..downRemaining = _num(data['downRemaining'])
+          .clamp(0.0, LiteRun.allyRescueWindow)
+      .._revivalEyeCorpseArena = data['revivalEyeCorpseArena'] is String
+          ? data['revivalEyeCorpseArena'] as String
+          : null
+      ..corrupted = data['corrupted'] == true
+      ..conditions._restore(data['conditions'], _num(data['hp']))
+      .._dashCooldown = _num(data['dashCooldown'] ?? data['hireDashCooldown'])
+          .clamp(0.0, 1.1)
+      .._dodgeCooldown = _num(
+        data['talentCooldown'] ?? data['hireTalentCooldown'],
+      ).clamp(0.0, 8.0)
+      .._escortSkillCooldown = _num(data['escortSkillCooldown']).clamp(0.0, 8.0)
+      .._reload = _num(data['reloadRemaining'] ?? data['hireReload'])
+          .clamp(0.0, LiteRun.reloadDuration)
       ..shield = _num(data['shield'])
       ..oculum = _num(data['oculum'])
       .._staffCooldown = _num(data['staffCooldown'])
@@ -2843,15 +3283,18 @@ class LiteCoopFighter extends LiteClone {
       ..weaponArtCooldown = _num(data['weaponArtCooldown'])
           .clamp(0, LiteWeaponArt.weaponArtRecovery)
       .._teamBlockBonus = teamBlockBonus
+      ..experience = _int(data['experience'])
       .._block.restore(data['blockWear'])
       .._block.exposedFor = _num(data['blockExposedFor']).clamp(0.0, 1.0)
+      .._block.restoreEffects(data['blockEffects'])
+      .._block._noticeFor = _num(data['blockNotice']).clamp(0.0, .38)
       .._block.held = data['blocking'] == true
-      ..experience = _int(data['experience'])
       .._attributes.restore(
         data['attributeGrowth'],
         LiteRun.levelForExperience(_int(data['experience'])),
       )
       ..obser = _int(data['obser'])
+      .._eyeSymbols = max(0, _int(data['eyeSymbols']))
       ..crystals = _int(data['crystals'])
       .._protection = _num(data['protection'])
       .._shadowProtection = _num(data['shadowProtection'])
@@ -2864,15 +3307,24 @@ class LiteCoopFighter extends LiteClone {
 }
 
 class LiteLoot {
-  LiteLoot(this.position, this.kind, this.amount, {this.scroll, this.weapon});
+  LiteLoot(
+    this.position,
+    this.kind,
+    this.amount, {
+    this.scroll,
+    this.weapon,
+    this.nonSolarOnly = false,
+  });
   Point<double> position;
   final LiteLootKind kind;
   final int amount;
   final LiteScroll? scroll;
   final LiteWeapon? weapon;
+  final bool nonSolarOnly;
   Map<String, dynamic> _json() => {
     'position': _savePoint(position),
     'kind': kind.name,
+    if (nonSolarOnly) 'nonSolarOnly': true,
     'amount': amount,
     'scroll': scroll?.name,
     if (weapon != null) 'weapon': weapon!.name,
@@ -2881,6 +3333,7 @@ class LiteLoot {
     _point(json['position']),
     _enum(LiteLootKind.values, json['kind'], LiteLootKind.obser),
     _int(json['amount']),
+    nonSolarOnly: json['nonSolarOnly'] == true,
     scroll: json['scroll'] == null
         ? null
         : _enum(LiteScroll.values, json['scroll'], LiteScroll.dardo),
@@ -2928,6 +3381,7 @@ class LiteRun {
     this.allowMechanicalChicken = false,
     this.explorationRoutes = false,
     this.suspendedRoutes = false,
+    this.compassChambers = false,
     required this.hero,
     bool customAttributes = false,
     bool assassinTactical = false,
@@ -2956,22 +3410,29 @@ class LiteRun {
   bool allowMechanicalChicken;
   final bool explorationRoutes;
   final bool suspendedRoutes;
+  final bool compassChambers;
+  int? _compassChamberIndex;
   bool _suspendedFloor = false;
   String? _routedFloorArena;
   bool _regionalRoutes = false;
+  bool _remoteBossChamber = false;
+  final _floorWings = _LiteFloorWingsState();
   bool _reachedChamber = false;
+  (String, LiteRestStation)? _patalpaLostStation;
   final bool assassinTactical;
   final bool customAttributes;
   late final _attributes = _LiteAttributeGrowth(hero, customAttributes);
   bool get hasGlue =>
       allowGlue || achievements.contains(LiteCompanion.goblinColla.unlockKey);
   final groundShots = <LiteGroundShot>[];
+  final _stareyesWaves = <LiteStareyesWave>[];
   final _divoramituFields = <LiteDivoramituField>[];
   Iterable<LiteDivoramituField> get divoramituFields => _divoramituFields;
   final supply = LiteRestLoadout();
   final fauna = <LiteEnemy>[];
   final _chickenTrial = <int, double>{};
   final _provokedRooms = <int>{};
+  final _nature = _LiteMotherNature();
   final _sparedRooms = <int>{};
   bool restHub = false;
   LiteSolarPhase? solarPhase;
@@ -2980,11 +3441,24 @@ class LiteRun {
   LiteRealm? realm;
   int actRoom = 0;
   int thirdRoom = 0;
+  int _secretDepth = 0, _secretWave = 0;
+  double _secretHazardSince = 0;
+  int _secretHazardPulse = -1;
+  final _secretActors = <int, String>{};
+  final _secretMoves = <int, String>{};
+  final _secretMoveRound = <int, int>{};
   String? _mappedFloor;
+  (String, LiteHiddenTreasureRoute, bool, bool)? _hiddenTreasure;
+  final _hiddenChallenge = _LiteHiddenChallenge();
+  final _secretRelics = <String, Set<LiteSecretRelic>>{};
+  final _clownHammerSwings = <int, List<_LiteClownHammerSwing>>{};
   int _mappedSectors = 0;
   Point<double>? _mapWaypoint;
   bool _walking = false;
   double? _arenaEventStart;
+  final _expansionArenas = <String, _LiteExpansionArenaState>{};
+  _LiteAnnexArenaState? _annexArena;
+  LiteFieldEvent? _fieldEvent;
   String? _claimedWell;
   final actRelics = <LiteActRelic>[];
   int _actRelicClaims = 0;
@@ -3031,12 +3505,18 @@ class LiteRun {
   final _solrelMarks = <(bool, int, int), (int, double)>{};
   final List<LiteClone> clones = [];
   final List<LiteCoopFighter> coopFighters = [];
+  _LitePosteaOrganization? _posteaOrganization;
+  int _eyeSymbols = 0;
+  final _eyeSymbolBosses = <int>{};
+  final _eyeRelicUpgrades = <String, Set<LiteEyeRelicUpgrade>>{};
   final List<LiteObstacle> obstacles = [];
   final List<LiteLoot> loot = [];
   final List<LiteCombatImpact> _combatImpacts = [];
   final _alertSignals = _LiteAlertSignals();
   _LiteBossRush? _bossRush;
+  final _recentBossDefeats = <_RushBoss>[];
   _BanditEscape? _banditEscape;
+  final _banditHunt = _LiteBanditHunt();
   bool _pendingBanditCapture = false;
   final _downedCoopDeadlines = <int, double>{};
   final _revivalEye = _LiteRevivalEye();
@@ -3045,6 +3525,8 @@ class LiteRun {
   Iterable<LiteBurstTrace> get burstTraces => _burstTraces.values;
   LiteBurstTrace? burstTraceFor(int fighterId) => _burstTraces[fighterId];
   final Map<LitePowerUp, int> _powerRanks = {};
+  final Map<LiteRestItem, int> _marketRanks = {};
+  final _hiredAt = <(int, String)>{};
   final List<LitePowerUp> _powerOffers = [];
   final List<LiteQuest> quests = [];
   final _optionalMissions = <LiteQuest>[];
@@ -3060,12 +3542,29 @@ class LiteRun {
   int dodgeLevel = 0;
   double time = 0;
   double _sightClock = 0;
+  final conditions = LiteConditionTimers._();
+  final _enemyMemory = _LiteEnemyMemory();
+  LiteEnemyMemoryCheckpoint? _enemyMemoryCheckpoint;
+  final _impostorFloors = <int>[];
+  int _lastImpostorCheck = -1;
+  _LiteBellStrike? _activeBellStrike;
   String? _sightArena;
   final _humanSpotting = <int, _LiteSpotting>{};
   final _aggressiveSight = <int, LiteGuard>{};
   List<_LiteSeenActor> _humanEyes = const [];
   bool stageClear = false;
+  (String, double)? _bossFloorSkull;
+  String? _irideLedgerFloor;
+  final _irideReceipts = <String, Set<int>>{};
+  final _irideCompanionSlots = <int, String>{};
   bool eliteDefeated = false;
+  LiteTctMatch? _tctMatch;
+  int _tctRound = 0;
+  final _tctFoodGuardSpent = <String>{};
+  final _tctPotionsUsed = <String, int>{};
+  final _tctCompanions = <int, LiteTctPurchase>{};
+  final _tctShock = <int, double>{};
+  final _tctPetStun = <int, double>{};
   bool dead = false;
   bool victorious = false;
   bool shopOpen = false;
@@ -3080,6 +3579,7 @@ class LiteRun {
   int _nextId = 1;
   final _allyTrades = <LiteAllyTrade>[];
   int _allyTradeRevision = 0;
+  bool _rarePetSold = false;
   double _attackCooldown = 0;
   bool _attackHeld = false;
   double _heldRecovery = .30;
@@ -3115,17 +3615,24 @@ class LiteRun {
     lunar: hero == LiteHero.cavaliereLunare,
     fusedGuard: () => _hasSwordFusion(weapon, weaponFusion()),
     bonus: () =>
+        (hero == LiteHero.brigantePet ? 20 + (level ~/ 5) * 60 : 0) +
         _power(LitePowerUp.ferroVivo).round() +
+        _tctPaidBonus(LiteRestItem.impugnaturaDifensiva).round() +
         _permanent(LitePermanentUpgrade.resistenza),
   );
   int get maxBlockResistance => _block.capacity(weapon);
   double get blockResistance => _block.remaining(weapon);
   bool get blockExposed => _block.exposed;
   bool get blocking =>
-      !finished && !hostDown && _block.held && blockResistance > 0;
+      !finished && !hostDown && _night.stun <= 0 && !conditions.frozen && _block.active(weapon);
+  LiteGuardVisual? get guardVisual => hostDown || finished
+      ? null
+      : _block.visual(weapon, blocking);
 
   void setBlocking(bool held) {
-    _block.held = held && !finished && !hostDown && !shopOpen;
+    _block.held = held && !finished && !hostDown && !shopOpen &&
+        _night.stun <= 0 && !conditions.frozen && _block.brokenFor <= 0 &&
+        !briganteTrapMoving(0);
   }
 
   final _bandit = _LiteBanditSkills();
@@ -3240,6 +3747,11 @@ class LiteRun {
     if (guestAccount != null &&
         achievements.contains(_fabbroUnlockKey(guestAccount)))
       LiteHero.fabbro,
+    if (guestAccount != null &&
+        achievements.contains(
+          '${heroUnlockKey(LiteHero.brigantePet)}:$guestAccount',
+        ))
+      LiteHero.brigantePet,
     if (guestAccount != null)
       for (final wrong in LiteErrato.values)
         if (achievements.contains('${heroUnlockKey(wrong.hero)}:$guestAccount'))
@@ -3253,6 +3765,7 @@ class LiteRun {
     for (final character in LiteHero.values)
       if (character != LiteHero.granScostumato &&
           (character != LiteHero.assassino || guestAccount == null) &&
+          (character != LiteHero.brigantePet || guestAccount == null) &&
           (LiteErrato.forHero(character) == null || guestAccount == null) &&
           (character != LiteHero.polloMeccanico || guestAccount == null) &&
           (character != LiteHero.vampiro || guestAccount == null) &&
@@ -3286,7 +3799,17 @@ class LiteRun {
   static const posteaWeaponPrice = 42;
   static const dodgeUpgradePrice = 32;
 
-  double get width => usesSuspendedFloor ? (_expandedArea ? 84 : 64) : 34;
+  double get width => usesSuspendedFloor
+      ? posteaOrganizationDiscovered
+            ? LitePosteaOrganization._organizationWidth
+            : hasFloorWings
+            ? LiteFloorWings._floorWingsWidth
+            : _farBossChamber
+            ? (_compassChamberIndex == 2 ? 108 : 104)
+            : _expandedArea
+            ? 84
+            : 64
+      : 34;
   double get monsterLifeMultiplier =>
       1 + (playerCount - 1) * difficulty.partyLifeStep;
   static int enemyLifeBonusAt(int floor, {bool late = true}) => floor < 3
@@ -3353,8 +3876,10 @@ class LiteRun {
   double _weaponRangeScale([LiteCoopFighter? fighter]) =>
       (1 +
           _power(LitePowerUp.occhioLungo) +
+          _tctPaidBonus(LiteRestItem.lenteGittata, fighter) +
           _profileBonus(LitePermanentUpgrade.portata, fighter) / 100) *
-      attributeAttackReach(fighter);
+      attributeAttackReach(fighter) *
+      (fighter?.supply ?? supply)._raysertchWeaponReach;
 
   double weaponReach(LiteWeapon item, [LiteCoopFighter? fighter]) =>
       item.range * _weaponRangeScale(fighter);
@@ -3379,7 +3904,8 @@ class LiteRun {
       ? null
       : coopFighters.where((fighter) => fighter.id == id).firstOrNull;
 
-  double _power(LitePowerUp power) => power.valueAt(powerRank(power));
+  double _power(LitePowerUp power) =>
+      power.valueAt(powerRank(power)) + _paidMarketPower(power);
   int powerRank(LitePowerUp power) => _powerRanks[power] ?? 0;
   Iterable<LitePowerUp> get powerOffers => _powerOffers;
   Iterable<LitePowerUp> get activePowers => _powerRanks.keys;
@@ -3579,10 +4105,9 @@ class LiteRun {
         if (order <= 2) return LiteEnemyKind.eliteLunare;
         return LiteEnemyKind.guardiaLunare;
       }
+      if (order == 0) return LiteEnemyKind.guardiaLunare;
       if (floor > 4 && order % 4 == 2) return LiteEnemyKind.eliteLunare;
-      return order % 3 == 1
-          ? LiteEnemyKind.lupoLunare
-          : LiteEnemyKind.guardiaLunare;
+      if (order % 4 == 3) return LiteEnemyKind.lupoLunare;
     }
     if (floor >= 2 &&
         order == 1 &&
@@ -3695,7 +4220,9 @@ class LiteRun {
       _distance(position, shopPosition) < 2;
   bool get hasPortalNearby =>
       !finished &&
-      (inThirdAct
+      (inSecretAct
+          ? secretDepth < LiteSecretAct.stageCount
+          : inThirdAct
           ? thirdRoom < LiteThirdAct.rooms.length
           : stage < lastStage) &&
       (inBanditEscape ? banditEscapeExit : stageClear) &&
@@ -3713,7 +4240,9 @@ class LiteRun {
   bool get coopPortalOpen =>
       !finished &&
       (inBanditEscape ? banditEscapeExit : stageClear) &&
-      (inThirdAct
+      (inSecretAct
+          ? secretDepth < LiteSecretAct.stageCount
+          : inThirdAct
           ? thirdRoom < LiteThirdAct.rooms.length
           : stage < lastStage) &&
       !shopOpen;
@@ -3762,15 +4291,22 @@ class LiteRun {
     if (solarPhase != null) solarPhase!.name,
     if (realm != null) ...[realm!.name, actRoom],
     if (inThirdAct) ...['atto-iii', thirdRoom],
+    if (inSecretAct) ...['secret', secretDepth],
     if (goblinCamp) 'goblin',
     if (inDesertEye) 'occhio-divoratore',
     if (inBanditEscape) ...['fuga-banditi', banditEscapeRoom],
   ].join(':');
-  Point<double> get portalPosition => _expandedArea
-      ? const Point(79.2, 27)
-      : usesSuspendedFloor
-      ? const Point(58.5, 27)
-      : const Point(30, 11);
+  Point<double> get portalPosition =>
+      secretFloor?._exit ??
+      (_compassChamber != null
+          ? _compassChamber!.center + const Point<double>(2.8, 0)
+          : _farBossChamber
+          ? const Point(100.7, 27)
+          : _expandedArea
+          ? const Point(79.2, 27)
+          : usesSuspendedFloor
+          ? const Point(58.5, 27)
+          : const Point(30, 11));
   Point<double> get shopPosition =>
       _hasRoutedFloor ? const Point(16.8, 23.8) : floorPoint(const Point(5, 5));
   Point<double> get restPosition => floorPoint(const Point(5, 16));
@@ -3783,13 +4319,30 @@ class LiteRun {
   bool get canRest => canUseRest();
 
   bool canUseRest([LiteCoopFighter? fighter]) =>
+      canUseAnnexArenaGate(fighter) ||
       stageClear &&
-      hasRest &&
-      !finished &&
-      (fighter == null
-          ? !restUsed && !hostDown
-          : !fighter.restUsed && fighter.hp > 0 && fighter.connected) &&
-      (fighter?.position ?? position).distanceTo(restPosition) < 2;
+          hasRest &&
+          !finished &&
+          (fighter == null
+              ? !restUsed && !hostDown
+              : !fighter.restUsed && fighter.hp > 0 && fighter.connected) &&
+          (fighter?.position ?? position).distanceTo(restPosition) < 2;
+
+  void _recoverAfterLevelUp([LiteCoopFighter? fighter]) {
+    if ((fighter?.hp ?? hp) <= 0) return;
+    _healFighter((fighter?.maxHp ?? maxHp) * .25, fighter);
+    if (fighter == null) {
+      oculum = maxOculum;
+    } else {
+      fighter.oculum = fighter.maxOculum;
+    }
+  }
+
+  void _grantCoopExperience(LiteCoopFighter fighter, int experience) {
+    final oldLevel = fighter.level;
+    fighter.experience += experience;
+    if (fighter.level > oldLevel) _recoverAfterLevelUp(fighter);
+  }
 
   void _healFighter(double amount, [LiteCoopFighter? fighter]) {
     final previous = fighter?.hp ?? hp;
@@ -3812,19 +4365,28 @@ class LiteRun {
     }
   }
 
+  final _pocketWatch = _LitePocketWatch();
+  final _briganteGuardWaves = <LiteBriganteGuardWave>[];
+  final _briganteDaggers = <int, LiteBriganteDagger>{};
+  final _daggerDeceivedEnemies = <int>{};
   final _openedFloorChests = <String, int>{};
   final _takenLooseProps = <String, int>{};
   final _heldLooseProps = <int, _LiteHeldProp>{};
   String? _loosePropLayoutKey;
   List<LiteLooseProp> _loosePropLayout = const [];
   String? _floorTrapArena;
+  String? _briganteTrapArena;
+  final _briganteTrapRooms = <(int, LiteMapSector)>{};
+  final _briganteTrapRescues = <int, LiteBriganteTrapRescue>{};
   final _floorTrapEruptions = <int, _LiteFloorEruption>{};
   final _floorTrapEnemyHits = <int, Set<int>>{};
 
   bool useRest([LiteCoopFighter? fighter]) {
+    if (_useAnnexArenaGate(fighter)) return true;
     if (openVampireCoffin(fighter) ||
         recruitWildPet(fighter) ||
-        openFloorChest(fighter)) {
+        openFloorChest(fighter) ||
+        useFieldEvent(fighter)) {
       return true;
     }
     if (!canUseRest(fighter)) return pickUpLooseRock(fighter);
@@ -3845,7 +4407,10 @@ class LiteRun {
     return true;
   }
 
-  Iterable<LiteWeapon> get shopWeapons => biome == LiteBiome.postea
+  Iterable<LiteWeapon> get shopWeapons => shopWeaponsFor(biome);
+
+  static Iterable<LiteWeapon> shopWeaponsFor(LiteBiome biome) =>
+      biome == LiteBiome.postea
       ? LiteWeapon.values.where(
           (weapon) =>
               !weapon.isMilestone &&
@@ -3858,9 +4423,10 @@ class LiteRun {
   int priceForWeapon(LiteWeapon item) =>
       campPatrols && stage == 0 && !stageClear && item == LiteWeapon.spadaScudo
       ? 12
-      : item.isPostea
-      ? posteaWeaponPrice
-      : weaponPrice;
+      : standardWeaponPrice(item);
+
+  static int standardWeaponPrice(LiteWeapon item) =>
+      item.isPostea ? posteaWeaponPrice : weaponPrice;
 
   bool canBuyWeapon(LiteWeapon item) =>
       !hero.bodyOnly &&
@@ -3871,7 +4437,10 @@ class LiteRun {
       !ownedWeapons.contains(item);
 
   static const secretCache = Point<double>(5.5, 1.8);
-  Point<double> get secretCachePosition => floorPoint(secretCache);
+  Point<double> get secretCachePosition => switch (hiddenTreasureRoute) {
+    final route? => _treasureChest(route),
+    null => floorPoint(secretCache),
+  };
   String get _secretRoomKey =>
       'sala-segreta:${inActTwo || inThirdAct ? inputArena : stage}';
   bool get secretRoomRevealed =>
@@ -3906,7 +4475,7 @@ class LiteRun {
   }
 
   void _placeSecretRoom() {
-    if (!hasSecretRoom || secretRoomRevealed) return;
+    if (!hasSecretRoom || secretRoomRevealed || _placeHiddenTreasure()) return;
     final shift = floorPoint(const Point<double>(0, 0));
     obstacles.addAll([
       LiteObstacle(3.0 + shift.x, shift.y, .6, 4.2),
@@ -3924,17 +4493,36 @@ class LiteRun {
   }
 
   void _clearArenaActions() {
+    _leaveAllExpansionArenas();
     _allyTrades.clear();
+    _clownHammerSwings.clear();
+    _stareyesWaves.clear();
+    _nature.leaveRoom();
     _openScenes.clear();
     _idleFor.clear();
+    _iceChill.clear();
     _shadowRays.clear();
     _solrelMarks.clear();
     _divoramituFields.clear();
     for (final clone in clones) {
+      if (clone is LiteCoopFighter && clone.hired) {
+        clone
+          .._dashRemaining = 0
+          .._windup = 0
+          .._springPose = 0
+          .._strike = const Point(0, 0)
+          .._weaponReleasedAt = null
+          ..firing = false;
+      }
       clone._burrowDestination = null;
       clone._burrowTime = 0;
       clone._escortLanding = null;
       _stopPetDash(clone);
+      if (clone.capturedMonster != null) {
+        clone
+          .._capturedAttackTarget = null
+          .._preparingPose = 0;
+      }
     }
     clones.removeWhere(
       (companion) =>
@@ -3944,6 +4532,7 @@ class LiteRun {
     );
     _dashLandings.clear();
     _freeDashOrigins.clear();
+    _briganteTrapRescues.clear();
     _burstTraces.clear();
     _burstTime = _clashRemaining = _windup = _springPose = 0;
     setAttackHeld(false);
@@ -3994,6 +4583,10 @@ class LiteRun {
     projectiles.clear();
     groundShots.clear();
     _combatImpacts.clear();
+    _briganteGuardWaves.clear();
+    _briganteDaggers.clear();
+    _daggerDeceivedEnemies.clear();
+    _pocketWatch.clear();
     _powerOffers.clear();
     _hitProtectionRemaining = 0;
     loot.clear();
@@ -4067,6 +4660,7 @@ class LiteRun {
       if (!usesSubArena) _placeShopAmphorae(shopPosition);
     }
     _placeSecretRoom();
+    _placeFieldEvent();
     final count = _openingEnemyCount(stage, arenaTrial);
     final formation = stage >= 3 ? floorLayout.index % 3 : 0;
     final chamberIndex = _openingChampionSlot(stage, count);
@@ -4086,7 +4680,7 @@ class LiteRun {
       final candidate = _deepChamber
           ? _bossHallPoint(Point(15.5 + roll * 10, y))
           : _expandedArea
-          ? Point(53.9 + roll * 3.3, 22.65 + (y - 4.5) * .65)
+          ? _placeByChamber(Point(53.9 + roll * 3.3, 22.65 + (y - 4.5) * .65))
           : usesExplorableFloor
           ? floorPoint(Point(26.5 + roll * 5.5, y))
           : Point(column + roll * spread, y);
@@ -4156,7 +4750,7 @@ class LiteRun {
     if (solarCampaign) {
       message = stage == 8
           ? 'Assedio lunare · Custode, due Elité e tre Guardie.'
-          : 'Campagna del Sole · $message · Pattuglie lunari.';
+          : 'Campagna del Sole · $message · Pattuglie lunari e mostri locali.';
     }
   }
 
@@ -4518,7 +5112,9 @@ class LiteRun {
     return enemy;
   }
 
-  Point<double> get _floorSpawn => usesExplorableFloor
+  Point<double> get _floorSpawn => inSecretAct
+      ? LiteSecretAct.arrival
+      : usesExplorableFloor
       ? floorPoint(LiteFloorExploration._explorationStart)
       : _spawn;
 
@@ -4625,8 +5221,11 @@ class LiteRun {
     bool assassinBox = false,
   }) {
     final fighter = coopFighter(account);
+    final match = _tctMatch;
+    final fight = match?.currentFight;
     if (fighter == null ||
         finished ||
+        (match != null && (fight == null || !match.canFight(fight, account))) ||
         !move.x.isFinite ||
         !move.y.isFinite ||
         !target.x.isFinite ||
@@ -4634,6 +5233,7 @@ class LiteRun {
       return false;
     }
     fighter._inputAge = 0;
+    if (briganteTrapMoving(fighter.id)) return true;
     if (move.magnitude > .01 ||
         attack ||
         holdAttack ||
@@ -4661,7 +5261,7 @@ class LiteRun {
       return true;
     }
     if (fighter.hp <= 0) return false;
-    if (fighter._night.stun > 0) {
+    if (fighter._night.stun > 0 || fighter.conditions.frozen) {
       fighter
         ..movement = const Point(0, 0)
         ..firing = false
@@ -4691,7 +5291,7 @@ class LiteRun {
     } else {
       endRescue(fighter);
     }
-    fighter._block.held = block;
+    fighter._block.held = block && fighter._block.brokenFor <= 0;
     if (fighter._rescue != null) {
       fighter._assassinSideBlade = 0;
       fighter._windup = 0;
@@ -4730,174 +5330,214 @@ class LiteRun {
         _activateAssassinVeil(fighter);
         return true;
       }
-      fighter
-        .._dashRemaining = .19
-        .._dashSpeed = 15
-        .._dashDirection = fighter.movement.magnitude > .01
-            ? fighter.movement
-            : fighter.aim
-        .._dashCooldown = 1.1;
-      _beginBurstTrace(
-        fighter._bandit.dodgeReady ? LiteBurstKind.phase : LiteBurstKind.dash,
-        fighter._dashRemaining,
-        fighter: fighter,
+      _startCoopDash(
+        fighter,
+        fighter.movement.magnitude > .01 ? fighter.movement : fighter.aim,
       );
-      if (fighter._bandit.dodgeReady) {
-        fighter._bandit.dodgeReady = false;
-        fighter._protection = max(fighter._protection, fighter._dashRemaining);
-      }
-      _activateAssassinVeil(fighter);
     }
     return true;
   }
 
+  void _startCoopDash(LiteCoopFighter fighter, Point<double> direction) {
+    if (fighter._dashCooldown > 0 || fighter._dashRemaining > 0) return;
+    fighter
+      .._dashRemaining = .19
+      .._dashSpeed = 15 * fighter.supply._raysertchDashSpeed
+      .._dashDirection = direction
+      .._dashCooldown = 1.1;
+    _beginBurstTrace(
+      fighter._bandit.dodgeReady ? LiteBurstKind.phase : LiteBurstKind.dash,
+      fighter._dashRemaining,
+      fighter: fighter,
+    );
+    if (fighter._bandit.dodgeReady) {
+      fighter._bandit.dodgeReady = false;
+      fighter._protection = max(fighter._protection, fighter._dashRemaining);
+    }
+    _activateAssassinVeil(fighter);
+  }
+
   void _tickCoop(double elapsed) {
     for (final fighter in coopFighters) {
-      fighter._inputAge += elapsed;
-      if (!fighter.connected) endRescue(fighter);
-      if (fighter.hp <= 0) {
-        if (fighter.connected && isGhost(fighter)) {
-          final before = fighter.position;
-          fighter.position = _moveGhost(before, fighter.movement, elapsed);
-          fighter.stride._track(before, fighter.position, elapsed);
-          if (fighter._attackHeld) {
-            ghostPunch(fighter.position + fighter.aim, fighter);
-          }
+      _tickAllyConditions(fighter, elapsed);
+      if (dead) return;
+      _tickCoopFighter(fighter, elapsed);
+    }
+  }
+
+  void _tickCoopFighter(
+    LiteCoopFighter fighter,
+    double elapsed, {
+    bool trackStride = true,
+  }) {
+    fighter._inputAge += elapsed;
+    if (!fighter.connected) endRescue(fighter);
+    if (fighter.hp <= 0) {
+      if (fighter.connected && isGhost(fighter)) {
+        final before = fighter.position;
+        fighter.position = _moveGhost(before, fighter.movement, elapsed);
+        fighter.stride._track(before, fighter.position, elapsed);
+        if (fighter._attackHeld) {
+          ghostPunch(fighter.position + fighter.aim, fighter);
         }
-        continue;
       }
-      this._tickNight(fighter, elapsed);
-      fighter._night.solarMace = max(0, fighter._night.solarMace - elapsed);
-      fighter._night.solarMantle = max(0, fighter._night.solarMantle - elapsed);
-      this._tickSupply(elapsed, fighter: fighter);
-      _tickRelicMana(elapsed, fighter);
-      final beforeMove = fighter.position;
-      final movementTime = _alliedMovementTime(elapsed);
-      final boxed = fighter.assassinBoxActive;
-      final walking = (fighter._slow || boxed) && fighter._dashRemaining <= 0;
-      final groundSpeed =
-          this.terrainSpeedAt(fighter.position, enemy: false) *
-          _divoramituAllyPace(fighter.position);
-      final attackElapsed = elapsed * _divoramituAllyAttack(fighter.position);
-      fighter.cooldown = max(0, fighter.cooldown - attackElapsed);
-      fighter.weaponArtCooldown = max(0, fighter.weaponArtCooldown - elapsed);
-      fighter._protection = max(0, fighter._protection - elapsed);
-      fighter._shadowProtection = max(0, fighter._shadowProtection - elapsed);
-      fighter._dodgeCooldown = max(0, fighter._dodgeCooldown - elapsed);
-      fighter._staffCooldown = max(0, fighter._staffCooldown - elapsed);
-      fighter._bombCooldown = max(0, fighter._bombCooldown - elapsed);
-      fighter._dashCooldown = max(0, fighter._dashCooldown - elapsed);
-      fighter._openCooldown = max(0, fighter._openCooldown - elapsed);
-      if (fighter.plagueForm) {
-        fighter._plagueFormRemaining = max(
-          0,
-          fighter._plagueFormRemaining - elapsed,
-        );
-        if (!fighter.plagueForm) fighter.hp /= 2;
-      }
-      fighter._bandit.punchCooldown = max(
+      return;
+    }
+    this._tickNight(fighter, elapsed);
+    fighter._night.solarMace = max(0, fighter._night.solarMace - elapsed);
+    fighter._night.solarMantle = max(0, fighter._night.solarMantle - elapsed);
+    this._tickSupply(elapsed, fighter: fighter);
+    _tickRelicMana(elapsed, fighter);
+    final beforeMove = fighter.position;
+    final movementTime = _alliedMovementTime(elapsed);
+    final boxed = fighter.assassinBoxActive;
+    final walking = (fighter._slow || boxed) && fighter._dashRemaining <= 0;
+    final groundSpeed =
+        this.terrainSpeedAt(fighter.position, enemy: false) *
+        _divoramituAllyPace(fighter.position, actorId: fighter.id) *
+        _divoramituRivalPace(fighter.position, fighter.id) *
+        _tctShockMoveScale(fighter.id) *
+        iceMovementScale(fighter) *
+        (fighter.supply._briganteOpen > 0 ? LiteBrigante.moveScale : 1);
+    final contractPace = fighter.hired
+        ? _tctMatch == null
+              ? 1 + _power(LitePowerUp.legameVigile)
+              : _tctCompanionPace(fighter)
+        : 1.0;
+    final attackElapsed =
+        elapsed *
+        _divoramituAllyAttack(fighter.position, actorId: fighter.id) *
+        contractPace *
+        fighter.conditions._pace;
+    fighter.cooldown = max(0, fighter.cooldown - attackElapsed);
+    fighter.weaponArtCooldown = max(0, fighter.weaponArtCooldown - elapsed);
+    fighter._protection = max(0, fighter._protection - elapsed);
+    fighter._shadowProtection = max(0, fighter._shadowProtection - elapsed);
+    fighter._dodgeCooldown = max(0, fighter._dodgeCooldown - elapsed);
+    fighter._staffCooldown = max(0, fighter._staffCooldown - elapsed);
+    fighter._bombCooldown = max(0, fighter._bombCooldown - elapsed);
+    fighter._dashCooldown = max(0, fighter._dashCooldown - elapsed);
+    fighter._openCooldown = max(0, fighter._openCooldown - elapsed);
+    if (fighter.plagueForm) {
+      fighter._plagueFormRemaining = max(
         0,
-        fighter._bandit.punchCooldown - elapsed,
+        fighter._plagueFormRemaining - elapsed,
       );
-      fighter._springPose = max(0, fighter._springPose - elapsed);
-      if (fighter._reload > 0) {
-        fighter._reload = max(0, fighter._reload - elapsed);
-        if (fighter._reload <= 1e-9) fighter.arrows = bowCapacity;
-      }
-      if (fighter._dashRemaining > 0) {
-        final slice = min(movementTime, fighter._dashRemaining);
-        fighter.position = _dashLandings.containsKey(fighter.id)
-            ? _advancePadDash(
-                fighter.position,
-                fighter._dashRemaining,
-                movementTime,
-                fighter.id,
-              )
-            : _move(
-                fighter.position,
-                fighter._dashDirection *
-                    (fighter._dashSpeed * slice * groundSpeed),
-                _playerRadius,
-              );
-        fighter._dashRemaining = max(0, fighter._dashRemaining - movementTime);
-        _recordBurstTrace(fighter.id, fighter.position, fighter._dashRemaining);
-      } else if (fighter.connected &&
-          fighter._night.stun <= 0 &&
-          !_shadowRays.containsKey((false, fighter.id)) &&
-          fighter.movement.magnitude > .01) {
-        fighter.position = _move(
-          fighter.position,
-          fighter.movement *
-              ((boxed ? 1.65 : (walking ? 3.2 : 6.5)) *
-                  movementTime *
-                  (fighter._night.sanguine > 0 ? 2 : 1) *
-                  fighter.supply._vampireMoveScale *
-                  _treasureMoveScale(fighter) *
-                  groundSpeed),
-          _playerRadius,
-        );
-      }
+      if (!fighter.plagueForm) fighter.hp /= 2;
+    }
+    fighter._bandit.punchCooldown = max(
+      0,
+      fighter._bandit.punchCooldown - elapsed,
+    );
+    fighter._springPose = max(0, fighter._springPose - elapsed);
+    if (fighter._reload > 0) {
+      fighter._reload = max(0, fighter._reload - elapsed);
+      if (fighter._reload <= 1e-9) fighter.arrows = bowCapacity;
+    }
+    if (briganteTrapMoving(fighter.id) || fighter.conditions.frozen) return;
+    if (fighter._dashRemaining > 0) {
+      final slice = min(movementTime, fighter._dashRemaining);
+      fighter.position = _dashLandings.containsKey(fighter.id)
+          ? _advancePadDash(
+              fighter.position,
+              fighter._dashRemaining,
+              movementTime,
+              fighter.id,
+            )
+          : _move(
+              fighter.position,
+              fighter._dashDirection *
+                  (fighter._dashSpeed * slice * groundSpeed),
+              _playerRadius,
+            );
+      fighter._dashRemaining = max(0, fighter._dashRemaining - movementTime);
+      _recordBurstTrace(fighter.id, fighter.position, fighter._dashRemaining);
+    } else if (fighter.connected &&
+        fighter._night.stun <= 0 &&
+        !_shadowRays.containsKey((false, fighter.id)) &&
+        fighter.movement.magnitude > .01) {
+      fighter.position = _move(
+        fighter.position,
+        fighter.movement *
+            ((boxed ? 1.65 : (walking ? 3.2 : 6.5)) *
+                movementTime *
+                (fighter._night.sanguine > 0 ? 2 : 1) *
+                fighter.supply._vampireMoveScale *
+                _treasureMoveScale(fighter) *
+                groundSpeed *
+                contractPace *
+                fighter.conditions._pace),
+        _playerRadius,
+      );
+    }
+    fighter.position = _keepOutsideExpansionArena(
+      beforeMove,
+      fighter.position,
+      fighter,
+    );
+    if (trackStride) {
       fighter.stride._track(
         beforeMove,
         fighter.position,
         elapsed,
         walking: walking,
       );
-      final item = fighter.weapon;
-      if (!fighter.connected ||
-          fighter._night.stun > 0 ||
-          fighter._night.bat > 0) {
+    }
+    _hitBriganteRush(beforeMove, fighter.position, fighter);
+    final item = fighter.weapon;
+    if (!fighter.connected ||
+        fighter._night.stun > 0 ||
+        fighter._night.bat > 0) {
+      fighter._assassinSideBlade = 0;
+    }
+    if (fighter._night.stun > 0 || fighter._night.bat > 0) return;
+    if (fighter._assassinSideBlade > 0) {
+      fighter._assassinSideBlade = max(
+        0,
+        fighter._assassinSideBlade - attackElapsed,
+      );
+      if (fighter._assassinSideBlade <= 1e-9) {
         fighter._assassinSideBlade = 0;
-      }
-      if (fighter._night.stun > 0 || fighter._night.bat > 0) continue;
-      if (fighter._assassinSideBlade > 0) {
-        fighter._assassinSideBlade = max(
-          0,
-          fighter._assassinSideBlade - attackElapsed,
-        );
-        if (fighter._assassinSideBlade <= 1e-9) {
-          fighter._assassinSideBlade = 0;
-          if (fighter.hero == LiteHero.assassino &&
-              item == LiteWeapon.doppieLame &&
-              fighter._rescue == null) {
-            _assassinBlade(
-              fighter.position,
-              fighter._strike,
-              fighter,
-              followThrough: true,
-            );
-          }
-        }
-      }
-      if (item == LiteWeapon.scettro &&
-          fighter.connected &&
-          fighter._staffCooldown == 0 &&
-          _staffShock(
+        if (fighter.hero == LiteHero.assassino &&
+            item == LiteWeapon.doppieLame &&
+            fighter._rescue == null) {
+          _assassinBlade(
             fighter.position,
-            4.0 + (fighter.level - 1) ~/ 3,
-            sourceFighterId: fighter.id,
-          )) {
-        fighter._staffCooldown = staffShockInterval;
-      }
-      if (fighter._chakramRecovery > 0 && !_activeChakrams(fighter)) {
-        fighter._chakramRecovery = max(
-          0,
-          fighter._chakramRecovery - elapsed / arenaSpeed,
-        );
-      }
-      if (fighter._attackHeld && fighter.connected) {
-        fighter._heldRecovery = _heldAttackDelay(elapsed, fighter);
-      }
-      if (fighter._windup > 0) {
-        fighter._windup = max(0, fighter._windup - attackElapsed);
-        if (fighter._windup <= 1e-9) {
-          fighter._windup = 0;
-          _coopStrike(fighter, fighter._strike);
+            fighter._strike,
+            fighter,
+            followThrough: true,
+          );
         }
-      } else if (fighter.firing ||
-          fighter._attackHeld && fighter._heldRecovery <= 0) {
-        _beginCoopStrike(fighter);
       }
+    }
+    if (item == LiteWeapon.scettro &&
+        fighter.connected &&
+        fighter._staffCooldown == 0 &&
+        _staffShock(
+          fighter.position,
+          4.0 + (fighter.level - 1) ~/ 3,
+          sourceFighterId: fighter.id,
+        )) {
+      fighter._staffCooldown = staffShockInterval;
+    }
+    if (fighter._chakramRecovery > 0 && !_activeChakrams(fighter)) {
+      fighter._chakramRecovery = max(
+        0,
+        fighter._chakramRecovery - elapsed / arenaSpeed,
+      );
+    }
+    if (fighter._attackHeld && fighter.connected) {
+      fighter._heldRecovery = _heldAttackDelay(elapsed, fighter);
+    }
+    if (fighter._windup > 0) {
+      fighter._windup = max(0, fighter._windup - attackElapsed);
+      if (fighter._windup <= 1e-9) {
+        fighter._windup = 0;
+        _coopStrike(fighter, fighter._strike);
+      }
+    } else if (fighter.firing ||
+        fighter._attackHeld && fighter._heldRecovery <= 0) {
+      _beginCoopStrike(fighter);
     }
   }
 
@@ -5013,6 +5653,7 @@ class LiteRun {
       _coopMainStrike(fighter, direction);
       _castFusedAttack(fighter.position, direction, fighter, firstShot);
     });
+    _swingClownHammer(fighter.position, direction, fighter);
   }
 
   void _coopMainStrike(LiteCoopFighter fighter, Point<double> direction) {
@@ -5099,19 +5740,22 @@ class LiteRun {
   Point<double> _enemyAimFrom(
     Point<double> from, {
     bool ignoreBreakable = false,
+    LiteFloorPlatform? targetArea,
   }) {
+    bool inside(Point<double> at) => targetArea?.contains(at) ?? true;
     final concealment = concealmentBushes.isNotEmpty;
     final veiled = _assassinVeiled;
     final boxes =
         assassinBoxActive ||
         coopFighters.any((fighter) => fighter.assassinBoxActive);
-    final hostVisible = !hostDown && _night.bat <= 0 && !veiled;
+    final hostVisible =
+        !hostDown && _night.bat <= 0 && !veiled && !stillnessRingInvisible(0);
     if (hostVisible &&
         !concealment &&
         !boxes &&
         clones.isEmpty &&
         coopFighters.isEmpty) {
-      return position;
+      return inside(position) ? position : from;
     }
     final observer = concealment || veiled || boxes
         ? enemies
@@ -5120,16 +5764,22 @@ class LiteRun {
         : null;
     final mind = observer == null ? null : _aggressiveSight[observer.id];
     if (veiled) {
-      return observer?.guard?.lastSeen ??
+      final lastKnown =
+          observer?.guard?.lastSeen ??
           mind?.lastSeen ??
           observer?.attackTarget ??
           from;
+      return inside(lastKnown) ? lastKnown : from;
     }
     Point<double>? visible;
     var visibleDistance = double.infinity;
-    var nearest = concealment || boxes ? mind?.lastSeen ?? from : from;
+    final lastSeen = mind?.lastSeen;
+    var nearest = (concealment || boxes) && lastSeen != null && inside(lastSeen)
+        ? lastSeen
+        : from;
     var nearestDistance = double.infinity;
     void consider(Point<double> candidate, int id) {
+      if (!inside(candidate) || stillnessRingInvisible(id)) return;
       final box = boxes ? _boxForHuman(id) : null;
       if (box != null && !box.witnesses.contains(observer?.id)) return;
       if (inExplorationAtrium(candidate) ||
@@ -5244,13 +5894,16 @@ class LiteRun {
 
   final _openScenes = <LiteOpenScene>[];
   final _idleFor = <int, double>{};
+  final _iceChill = <int, double>{};
   static const idleSceneDelay = 6.0;
   final _shadowRays = <(bool, int), LiteShadowRay>{};
   Iterable<LiteShadowRay> get shadowRays => _shadowRays.values;
   bool _presentingFrame = false;
   LiteOpenScene? get openScene => _openScenes.firstOrNull;
   bool get soloOpenFrozen => _openScenes.isNotEmpty && playerCount == 1;
-  bool get soloOpenCanResume => soloOpenFrozen && !openScene!.hostile;
+  bool _autoResumeOpen(LiteOpenScene scene) =>
+      scene.hostile || _contractFighterById(scene.actorId) != null;
+  bool get soloOpenCanResume => soloOpenFrozen && !_autoResumeOpen(openScene!);
   double _alliedMovementTime(double elapsed) =>
       playerCount > 1 && _openScenes.isNotEmpty
       ? elapsed *
@@ -5309,7 +5962,8 @@ class LiteRun {
         }
         _openScenes.removeWhere(
           (scene) =>
-              scene.remaining <= 1e-9 && (playerCount > 1 || scene.hostile),
+              scene.remaining <= 1e-9 &&
+              (playerCount > 1 || _autoResumeOpen(scene)),
         );
         timeToAdvance -= beat;
       }
@@ -5384,12 +6038,12 @@ class LiteRun {
     final boxed = assassinBoxActive;
     _walking = (walk || boxed) && _burstTime <= 0;
     time += elapsed;
-    _block.exposedFor = max(0.0, _block.exposedFor - spottingElapsed);
+    _tickHostConditions(elapsed);
+    if (dead) return;
+    _tickPocketWatch(spottingElapsed);
+    _block.tick(elapsed, exposureElapsed: spottingElapsed);
     for (final fighter in coopFighters) {
-      fighter._block.exposedFor = max(
-        0.0,
-        fighter._block.exposedFor - spottingElapsed,
-      );
+      fighter._block.tick(elapsed, exposureElapsed: spottingElapsed);
     }
     _tickGhostTimers(spottingElapsed);
     _gripTick(elapsed);
@@ -5422,13 +6076,17 @@ class LiteRun {
         (impact) => impact.time <= time - combatImpactDuration,
       );
     }
+    _tickTctCompanionConditions(elapsed);
     _lastMove = movement;
     _invulnerability = max(0, _invulnerability - elapsed);
     _hitProtectionRemaining = max(0, _hitProtectionRemaining - elapsed);
     _clashRemaining = max(0, _clashRemaining - elapsed);
     final recovery = _power(LitePowerUp.condotto);
     if (recovery > 0) oculum = min(maxOculum, oculum + elapsed * recovery);
-    final attackElapsed = elapsed * _divoramituAllyAttack(position);
+    final attackElapsed =
+        elapsed *
+        _divoramituAllyAttack(position, actorId: 0) *
+        conditions._pace;
     _attackCooldown = max(0, _attackCooldown - attackElapsed);
     _scrollCooldown = max(0, _scrollCooldown - elapsed);
     _dashCooldown = max(0, _dashCooldown - elapsed);
@@ -5471,8 +6129,17 @@ class LiteRun {
     final movementTime = _alliedMovementTime(elapsed);
     final groundSpeed =
         this.terrainSpeedAt(position, enemy: false) *
-        _divoramituAllyPace(position);
-    if (!hostDown && _night.stun <= 0 && _burstTime > 0) {
+        _divoramituAllyPace(position, actorId: 0) *
+        _divoramituRivalPace(position, 0) *
+        _tctShockMoveScale(0) *
+        iceMovementScale() *
+        (supply._briganteOpen > 0 ? LiteBrigante.moveScale : 1);
+    final trapMoving = briganteTrapMoving(0);
+    if (!trapMoving &&
+        !hostDown &&
+        !conditions.frozen &&
+        _night.stun <= 0 &&
+        _burstTime > 0) {
       position = _dashLandings.containsKey(0)
           ? _advancePadDash(position, _burstTime, movementTime, 0)
           : _move(
@@ -5485,7 +6152,8 @@ class LiteRun {
       _recordBurstTrace(0, position, _burstTime);
     } else if (isGhost()) {
       position = _moveGhost(position, movement, elapsed);
-    } else if (!hostDown &&
+    } else if (!trapMoving &&
+        !hostDown &&
         _night.stun <= 0 &&
         !_shadowRays.containsKey((false, 0)) &&
         (movement.x != 0 || movement.y != 0)) {
@@ -5498,11 +6166,15 @@ class LiteRun {
                 (_night.sanguine > 0 ? 2 : 1) *
                 supply._vampireMoveScale *
                 _treasureMoveScale() *
-                groundSpeed),
+                groundSpeed *
+                conditions._pace),
         _playerRadius,
       );
     }
-    stride._track(beforeMove, position, elapsed, walking: _walking);
+    position = _keepOutsideExpansionArena(beforeMove, position);
+    if (!trapMoving)
+      stride._track(beforeMove, position, elapsed, walking: _walking);
+    _hitBriganteRush(beforeMove, position, null);
     if (_windup > 0) {
       _windup = max(0, _windup - attackElapsed);
       if (_windup <= 1e-9) {
@@ -5539,18 +6211,32 @@ class LiteRun {
       if (_heldRecovery <= 0 && !hasLooseRock()) attack(position + aim);
     }
     if (coopFighters.isNotEmpty) _tickCoop(elapsed);
+    if (dead) return;
+    _tickClownHammers();
+    _tickBriganteTrapRescues(elapsed);
     _tickFloorTreasures();
     if (dead) return;
     _tickIdleScenes(spottingElapsed, movement);
+    _tickIceChill(spottingElapsed);
+    _finishMissingDaggerFeints();
+    _tickBriganteDagger(elapsed);
+    for (final fighter in coopFighters) {
+      _tickBriganteDagger(elapsed, fighter);
+    }
     if (_shadowRays.isNotEmpty) _tickShadowRays(elapsed);
     _discoverFloorMap();
+    _tickFieldEvent(spottingElapsed);
+    _tickFloorWingEncounters();
+    _tickAnnexArena();
+    _spawnPosteaScientist();
+    if (!pocketWatchActive) _maybeSpawnCoopImpostor();
     if (!hostDown &&
         weapon.moveset == LiteWeapon.scettro &&
         _staffCooldown == 0 &&
         _staffShock(position, 4.0 + (level - 1) ~/ 3)) {
       _staffCooldown = staffShockInterval;
     }
-    _tickFinalBeam(elapsed);
+    if (!pocketWatchActive) _tickFinalBeam(elapsed);
     if (dead) return;
     _syncLunarWolves();
     _syncInfernalPact();
@@ -5561,25 +6247,57 @@ class LiteRun {
     _trackChamberApproach();
     final sheltered = _combatantsSheltered;
     _tickAssassinVeil(spottingElapsed);
-    _sampleRoomSight(spottingElapsed, sheltered);
+    if (!pocketWatchActive) _sampleRoomSight(spottingElapsed, sheltered);
     if (sheltered || usesSuspendedFloor && !hasMapped(LiteMapSector.uscita)) {
       _trialStart += elapsed;
     }
     for (var i = 0; i < enemiesAtStart; i++) {
       final enemy = enemies[i];
-      if (enemy.hp > 0) {
+      if (enemy.hp > 0 && !pocketWatchActive) {
+        _tickEnemyConditions(enemy, elapsed);
+        if (enemy.hp <= 0) continue;
         final beforeMove = enemy.position;
         enemy._strikePose = max(0, enemy._strikePose - elapsed);
         enemy.shockRemaining = max(0, enemy.shockRemaining - elapsed);
-        if (!sheltered && !_waitingAtChamberDoor(enemy)) {
-          _enemyTick(enemy, elapsed * _divoramituFieldPace(enemy.position));
+        if (_tickEnemyGuard(enemy, elapsed)) {
+          enemy.hitFlash = max(0, enemy.hitFlash - elapsed);
+          if (enemy.kind == LiteEnemyKind.veyrth) _tickVeyrthSummons(enemy, elapsed);
+          enemy.stride._track(beforeMove, beforeMove, elapsed);
+          continue;
+        }
+        if (enemy.conditions.frozen) continue;
+        final attacking = enemy.attacking;
+        final tearElapsed = elapsed * enemy.frozenTearPace(time);
+        final coldElapsed = tearElapsed * enemy.conditions._coldPace;
+        if (enemy.crossingOnPatrol) {
+          _tickPatrolFlight(enemy, coldElapsed);
+        } else if (sheltered && enemy._patalpa == null) {
+          _tickIdleSuspendedPatrol(enemy, coldElapsed);
+        } else if (!_waitingAtChamberDoor(enemy) &&
+            !_enemySwingsAtBriganteDagger(enemy, coldElapsed)) {
+          if (enemy._patalpa == null || !_tickPatalpa(enemy, coldElapsed)) {
+            _tickResonantEnemy(
+              enemy,
+              tearElapsed *
+                  _divoramituFieldPace(enemy.position) *
+                  enemy.conditions._pace,
+              reactionSeconds: spottingElapsed,
+            );
+          } else {
+            enemy.hitFlash = max(0.0, enemy.hitFlash - elapsed);
+          }
           _resolveEnemyFloorTrap(enemy, beforeMove);
           if (inExplorationAtrium(enemy.position)) {
             enemy.position = beforeMove;
           }
         }
         enemy.stride._track(beforeMove, enemy.position, elapsed);
+        if (attacking && !enemy.attacking && enemy.blocking) {
+          enemy._activeGuard.exposedFor = 1;
+        }
         if (enemy.kind == LiteEnemyKind.bunnys ||
+            enemy._patalpa != null ||
+            isPosteaGuard(enemy) ||
             enemy.kind.canonicalId != null) {
           final travel = enemy.position.x - beforeMove.x;
           if (travel.abs() > .002) enemy._bodyFacingRight = travel > 0;
@@ -5587,44 +6305,90 @@ class LiteRun {
       }
       if (dead || (soloOpenFrozen && _presentingFrame)) return;
     }
-    _tickAlertCalls(spottingElapsed, sheltered);
+    if (_finishBanditCapture()) return;
+    _tickSecretTerrain();
+    if (!pocketWatchActive) _tickAlertCalls(spottingElapsed, sheltered);
     _tickFauna(elapsed);
+    _tickMotherNature(spottingElapsed);
     _tickEmber(elapsed);
+    _tickBriganteOpen(elapsed);
+    _tickBriganteSword();
+    _tickBriganteGuardWaves(elapsed);
     for (final fighter in coopFighters) {
       _tickEmber(elapsed, fighter);
+      _tickBriganteOpen(elapsed, fighter);
+      _tickBriganteSword(fighter);
     }
     if (dead) return;
+    final departingContracts = {
+      for (final actor in clones.whereType<LiteCoopFighter>())
+        if (actor.hired && _contractExpired(actor)) actor.id,
+    };
+    if (departingContracts.isNotEmpty) {
+      clones.removeWhere(
+        (actor) =>
+            departingContracts.contains(actor.id) ||
+            departingContracts.contains(actor.ownerId),
+      );
+    }
     final alliesAtStart = clones.length;
     for (var i = 0; i < alliesAtStart; i++) {
       final clone = clones[i];
-      clone._growWith(_coopFighterById(clone.ownerId)?.level ?? level);
+      final owner = _escortOwnerById(clone.ownerId);
+      if (clone is! LiteCoopFighter) clone._growWith(owner?.level ?? level);
+      if (clone._rarePetBond != null && (clone.ownerId == 0 || owner != null)) {
+        _refreshRarePet(clone, owner);
+      }
       clone._forgedWard = max(0, clone._forgedWard - elapsed / arenaSpeed);
       if (clone.expiresAfter case final remaining?) {
         clone.expiresAfter = max(0, remaining - elapsed);
         if (clone.expiresAfter == 0) clone.hp = 0;
       }
+      _tickAllyConditions(clone, elapsed);
+      if (clone is LiteCoopFighter && clone.hired) clone._block.tick(elapsed);
+      if (clone.hp > 0 && _tickCompanionGuard(clone, elapsed)) {
+        clone._swing = max(0, clone._swing - elapsed);
+        clone.stride._track(clone.position, clone.position, elapsed);
+        continue;
+      }
+      if (briganteTrapMoving(clone.id) || clone.conditions.frozen) continue;
       if (clone.hp > 0) {
         final beforeMove = clone.position;
+        final preparing = clone.preparingPose > 0;
         clone._swing = max(0, clone._swing - elapsed);
         clone._petDashCooldown = max(
           0,
           clone._petDashCooldown - elapsed / arenaSpeed,
         );
-        if (clone.corrupted) {
+        if (_tctCompanions.containsKey(clone.id) ||
+            _tctGuardReceipt(clone) != null) {
+          _tickTctCompanion(clone, elapsed);
+        } else if (clone.corrupted) {
           _stopPetDash(clone);
           clone._escortLanding = null;
           clone._burrowDestination = null;
           clone._burrowTime = 0;
-          _redAllyTick(clone, elapsed);
+          _redAllyTick(clone, elapsed * clone.conditions._pace);
         } else if (companionConcealed(clone)) {
           _stopPetDash(clone);
-          _followWhileHidden(clone, elapsed);
+          if (clone is LiteCoopFighter && clone.hired) {
+            clone
+              .._dashRemaining = 0
+              .._windup = 0
+              ..firing = false;
+          }
+          _followWhileHidden(clone, elapsed * clone.conditions._pace);
+        } else if (clone is LiteCoopFighter && clone.hired) {
+          _tickBountyFighter(clone, elapsed);
         } else if (!sheltered || !inExplorationAtrium(clone.position)) {
           _cloneTick(clone, elapsed);
         } else {
           _stopPetDash(clone);
         }
         clone.stride._track(beforeMove, clone.position, elapsed);
+        if (preparing && clone.preparingPose <= 0 && clone.blocking) {
+          clone._guardState.exposedFor = 1;
+        }
         if (clone._swing <= 0 && clone.position != beforeMove) {
           clone._poseAim = _unit(clone.position - beforeMove);
         }
@@ -5636,13 +6400,12 @@ class LiteRun {
     // A destroyed obstacle can add a trap projectile while these are moving.
     // Keep new projectiles for the next simulation step.
     final projectilesAtStart = projectiles.length;
+    _steerStaffShots(elapsed);
     _clashProjectiles(elapsed);
     for (var i = 0; i < projectilesAtStart; i++) {
-      _projectileTick(projectiles[i], elapsed);
-      if (_pendingBanditCapture) {
-        _captureBanditParty();
-        return;
-      }
+      final shot = projectiles[i];
+      _projectileTick(shot, _pocketWatchShotTime(shot, elapsed));
+      if (_finishBanditCapture()) return;
       if (dead) return;
     }
     if (rescuing) _tickRescue(elapsed);
@@ -5650,6 +6413,8 @@ class LiteRun {
       if (fighter._rescue != null) _tickRescue(elapsed, fighter);
     }
     _tickRevivalEye();
+    if (_requestBanditCapture(banditShot: false) && _finishBanditCapture())
+      return;
     _tickDownedCoopPlayers();
     projectiles.removeWhere((projectile) => projectile.remaining <= 0);
     final recoveryTime = elapsed / arenaSpeed;
@@ -5670,12 +6435,14 @@ class LiteRun {
           !(royalRescue && clone.canBeRevived && clone.expiresAfter == null) &&
           !_holdCorpseForRevivalEye(clone),
     );
+    _tickStareyes();
     enemies.removeWhere((enemy) => enemy.hp <= 0);
     _tickArenaEvent(elapsed);
     if (!bossRushActive && _tickDesertEyeEntrance()) return;
     _collectLoot(elapsed / arenaSpeed);
     if (!bossRushActive) this._checkGoblinEntrance();
-    if (hostDown &&
+    if (_tctMatch == null &&
+        hostDown &&
         !_partyHasPendingRevivalToken &&
         coopFighters.every((fighter) => fighter.hp <= 0)) {
       dead = true;
@@ -5689,7 +6456,16 @@ class LiteRun {
     if (dead ||
         inBanditEscape ||
         stageClear ||
-        enemies.any((enemy) => !isFloorMimic(enemy))) {
+        enemies.any(
+          (enemy) =>
+              !isFloorMimic(enemy) &&
+              !isFloorWingEnemy(enemy) &&
+              !_isAnnexArenaEnemy(enemy) &&
+              !isPosteaGuard(enemy) &&
+              !isMegaPolloInDen(enemy) &&
+              !isCoopImpostor(enemy) &&
+              enemy._patalpa == null,
+        )) {
       return;
     }
     if (inDesertEye) {
@@ -5700,8 +6476,13 @@ class LiteRun {
       _completeBaghest();
       return;
     }
-    if (_advanceSolarEncounter() || _completeActRoom() || _completeThirdRoom())
+    if (_completeSecretFloor() ||
+        _advanceSolarEncounter() ||
+        _completeActRoom() ||
+        _completeThirdRoom()) {
+      if (stageClear) _breakBossFloorSkull();
       return;
+    }
     if (this.goblinCamp) {
       this._nextGoblinWave();
       return;
@@ -5719,6 +6500,7 @@ class LiteRun {
     }
     if (isFinalFloor && !_finalBossDefeated) return;
     stageClear = true;
+    _breakBossFloorSkull();
     _completeAssassinTrial();
     _progressQuest(2);
     if (isFinalFloor) {
@@ -5749,7 +6531,7 @@ class LiteRun {
               item.damageBonus.toDouble() +
               fighter.permanentDamage +
               2 * (fighter.level - 1)) *
-          (1 + .04 * fighter.supply.forgeRank(item)) *
+          (1 + .04 * effectiveForgeRank(item, fighter)) *
           _swordFusionDamage(item, fighter) *
           fighter.supply._reysercthWeaponScale *
           _assassinDamageScale(fighter.hero, item) *
@@ -5765,7 +6547,7 @@ class LiteRun {
               item.damageBonus +
               _permanent(LitePermanentUpgrade.danni)) *
           (1 + _power(LitePowerUp.lama)) *
-          (1 + .04 * supply.forgeRank(item)) *
+          (1 + .04 * effectiveForgeRank(item)) *
           _swordFusionDamage(item) *
           supply._reysercthWeaponScale *
           _assassinDamageScale(hero, item) *
@@ -5784,7 +6566,9 @@ class LiteRun {
     Point<double> source,
     double damage, {
     int? sourceFighterId,
+    int? sourceCloneId,
   }) {
+    final attacker = sourceCloneId ?? sourceFighterId;
     LiteEnemy? target;
     var nearest = staffShockRadius * staffShockRadius;
     for (final enemy in enemies) {
@@ -5801,8 +6585,9 @@ class LiteRun {
     _hitEnemy(
       target,
       damage,
-      ownerCanHeal: sourceFighterId == null,
-      sourceCloneId: sourceFighterId,
+      ownerCanHeal: attacker == null,
+      sourceCloneId: attacker,
+      hitElement: _LiteHitElement.magic,
     );
     final pool = drownedPoolAt(target.position);
     if (pool >= 0) {
@@ -5824,8 +6609,9 @@ class LiteRun {
         _hitEnemy(
           branch,
           damage * .55,
-          ownerCanHeal: sourceFighterId == null,
-          sourceCloneId: sourceFighterId,
+          ownerCanHeal: attacker == null,
+          sourceCloneId: attacker,
+          hitElement: _LiteHitElement.magic,
         );
       }
     }
@@ -5833,6 +6619,7 @@ class LiteRun {
   }
 
   bool attack(Point<double> target) {
+    if (briganteTrapMoving(0) || conditions.frozen) return false;
     if (isGhost()) return ghostPunch(target);
     if (hasLooseRock()) return throwLooseRock(target);
     wakeIdleScene();
@@ -5877,18 +6664,21 @@ class LiteRun {
         minDot: .22,
       );
       _weaponReleasedAt = time;
+      _swingClownHammer(position, aim);
       if (!clashDashing) _castFusedAttack(position, aim);
       return true;
     }
     if (hero.bodyOnly) {
       _attackCooldown = hero.bodyAttackRecovery / speed;
       _weaponReleasedAt = time;
+      _swingClownHammer(position, aim);
       _bodyStrike(hero, position, aim, level, null);
       return true;
     }
     if (_animalStrike(hero, position, aim, level, null)) {
       _attackCooldown = .42 / speed;
       _weaponReleasedAt = time;
+      _swingClownHammer(position, aim);
       if (!clashDashing) _castFusedAttack(position, aim);
       return true;
     }
@@ -5903,6 +6693,7 @@ class LiteRun {
         minDot: .1,
       );
       _weaponReleasedAt = time;
+      _swingClownHammer(position, aim);
       if (!clashDashing) _castFusedAttack(position, aim);
       return true;
     }
@@ -5910,6 +6701,7 @@ class LiteRun {
       _attackCooldown = (_mimic == null ? .64 : .82) / speed;
       _mimicStrike(_mimic, position, aim, null);
       _weaponReleasedAt = time;
+      _swingClownHammer(position, aim);
       if (!clashDashing) _castFusedAttack(position, aim);
       return true;
     }
@@ -5929,6 +6721,7 @@ class LiteRun {
           }
           if (!clashDashing) _castFusedAttack(position, aim);
         });
+        _swingClownHammer(position, aim);
         if (clashDashing) return true;
         final reposition = _lastMove == const Point<double>(0, 0)
             ? aim
@@ -5950,6 +6743,7 @@ class LiteRun {
       _weaponAction(from, facing, weapon, _damageFor(weapon));
       if (!clashDashing) _castFusedAttack(from, facing, null, firstShot);
     });
+    _swingClownHammer(from, facing);
   }
 
   void _weaponAction(
@@ -5969,6 +6763,22 @@ class LiteRun {
         ? _weaponRangeScale(fighter)
         : 1.0;
     if (kit?.fed(LiteRestItem.stufato, stage) == true) damage *= 1.20;
+    if (equipped == LiteWeapon.stareyes) {
+      if (kit != null &&
+          (fighter?.ownedWeapons ?? ownedWeapons).contains(equipped)) {
+        _chargeStareyes(source, direction, damage, fighter, kit);
+      }
+      _melee(
+        source,
+        direction,
+        equipped,
+        damage,
+        ownerCanHeal: ownerCanHeal,
+        sourceCloneId: sourceCloneId,
+        reach: equipped.range * rangeScale,
+      );
+      return;
+    }
     if (item == LiteWeapon.chakram) {
       _launchChakrams(
         source,
@@ -6072,6 +6882,19 @@ class LiteRun {
       );
       return;
     }
+    if (equipped == LiteWeapon.spadoneBrigante) {
+      _melee(
+        source,
+        direction,
+        equipped,
+        damage,
+        ownerCanHeal: ownerCanHeal,
+        sourceCloneId: sourceCloneId,
+        reach: equipped.range * rangeScale,
+        minDot: .10,
+      );
+      return;
+    }
     if (item == LiteWeapon.falceRunica) {
       final clashed = _melee(
         source,
@@ -6084,46 +6907,62 @@ class LiteRun {
       );
       if (clashed) return;
     }
+    final staffHero = ownerCanHeal ? hero : fighter?.hero;
+    final pyrelStaff =
+        equipped == LiteWeapon.scettro &&
+        (staffHero ?? _contractFighterById(sourceCloneId ?? -1)?.hero) ==
+            LiteHero.pyrel;
+    final forgeRank = kit?.forgeRank(equipped) ?? 0;
     projectiles.add(
       LiteProjectile(
-        position: source,
-        direction: direction,
-        speed: switch (item) {
-          LiteWeapon.arco => 23,
-          LiteWeapon.fucileScostubandito => 26,
-          LiteWeapon.pistolaRicognitore => 25,
-          LiteWeapon.carabinaImpulsi => 30,
-          LiteWeapon.balestraRunica => 29,
-          LiteWeapon.falceRunica => 12,
-          LiteWeapon.chakram => 21,
-          _ => 15,
-        },
-        remaining:
-            (item == LiteWeapon.falceRunica
-                ? LiteWeapon.scytheReturnRange
-                : equipped.range) *
-            rangeScale,
-        damage: switch (item) {
-          LiteWeapon.scettro => damage * (1 + magicBonus),
-          LiteWeapon.falceRunica => damage * .50,
-          _ => damage,
-        },
-        magic: item == LiteWeapon.scettro,
-        boomerang: item.returns,
-        ownerCanHeal: ownerCanHeal,
-        kind: equipped == LiteWeapon.vergaCorvina
-            ? LiteProjectileKind.inkEmber
-            : switch (item) {
-                LiteWeapon.falceRunica => LiteProjectileKind.scythe,
-                LiteWeapon.chakram => LiteProjectileKind.chakram,
-                LiteWeapon.fucileScostubandito ||
-                LiteWeapon.pistolaRicognitore => LiteProjectileKind.rifleBullet,
-                LiteWeapon.carabinaImpulsi => LiteProjectileKind.pulse,
-                LiteWeapon.balestraRunica => LiteProjectileKind.frostBolt,
-                _ => LiteProjectileKind.normal,
-              },
-        sourceCloneId: sourceCloneId,
-      )..lusierVolley = _activeLusierAttack,
+          position: source,
+          direction: direction,
+          speed: switch (item) {
+            LiteWeapon.arco => 23,
+            LiteWeapon.fucileScostubandito => 26,
+            LiteWeapon.pistolaRicognitore => 25,
+            LiteWeapon.carabinaImpulsi => 30,
+            LiteWeapon.balestraRunica => 29,
+            LiteWeapon.falceRunica => 12,
+            LiteWeapon.chakram => 21,
+            _ => 15,
+          },
+          remaining:
+              (item == LiteWeapon.falceRunica
+                  ? LiteWeapon.scytheReturnRange
+                  : equipped.range) *
+              rangeScale,
+          damage: switch (item) {
+            LiteWeapon.scettro => damage * (1 + magicBonus),
+            LiteWeapon.falceRunica => damage * .50,
+            _ => damage,
+          },
+          magic: item == LiteWeapon.scettro,
+          boomerang: item.returns,
+          ownerCanHeal: ownerCanHeal,
+          ignites:
+              pyrelStaff &&
+              _rng.nextInt(100) <
+                  _pyrelBurnChance(LiteEmberSentinel.fireChance),
+          kind: switch (equipped) {
+            LiteWeapon.scettro when pyrelStaff => LiteProjectileKind.fireball,
+            LiteWeapon.scettro when staffHero == LiteHero.curatorePeste =>
+              LiteProjectileKind._plagueDartAt(forgeRank),
+            LiteWeapon.vergaCorvina => LiteProjectileKind.inkEmber,
+            _ => switch (item) {
+              LiteWeapon.falceRunica => LiteProjectileKind.scythe,
+              LiteWeapon.chakram => LiteProjectileKind.chakram,
+              LiteWeapon.fucileScostubandito ||
+              LiteWeapon.pistolaRicognitore => LiteProjectileKind.rifleBullet,
+              LiteWeapon.carabinaImpulsi => LiteProjectileKind.pulse,
+              LiteWeapon.balestraRunica => LiteProjectileKind.frostBolt,
+              _ => LiteProjectileKind.normal,
+            },
+          },
+          sourceCloneId: sourceCloneId,
+        )
+        ..lusierVolley = _activeLusierAttack
+        .._staffSeek = _LiteStaffSeek.start(equipped, forgeRank),
     );
   }
 
@@ -6195,6 +7034,16 @@ class LiteRun {
         _interceptWithMelee(origin, direction, range, minDot: minDot)) {
       return true;
     }
+    if (_activePinata case final event?
+        when damage > 0 &&
+            (ownerCanHeal || fighter != null) &&
+            _validFieldParticipant(fighter) &&
+            withinBlade(event.position, .55) &&
+            !_lineBlocked(origin, event.position)) {
+      _scorePinata(event, fighter?.id ?? 0);
+    }
+    _tctMelee(origin, withinBlade, damage, sourceCloneId);
+    var guardStrike = false;
     for (final enemy in _attackableCreatures) {
       final hitPoint = enemy.closestHitboxPoint(origin);
       if (enemy.hp <= 0 ||
@@ -6206,6 +7055,12 @@ class LiteRun {
       if (_enemyIntangible(enemy)) {
         if (ownerCanHeal) _recordIntangible(enemy);
         continue;
+      }
+      if (!guardStrike &&
+          item == LiteWeapon.spadoneBrigante &&
+          (ownerCanHeal || fighter != null) &&
+          enemies.contains(enemy)) {
+        guardStrike = true;
       }
       _hitEnemy(
         enemy,
@@ -6226,6 +7081,7 @@ class LiteRun {
         enemy.windup = 0;
       }
     }
+    if (guardStrike) _briganteGuardStrike(origin, direction, fighter);
     for (final clone in clones) {
       if (clone.corrupted &&
           clone.hp > 0 &&
@@ -6394,6 +7250,7 @@ class LiteRun {
   }
 
   bool dash(Point<double> target) {
+    if (briganteTrapMoving(0) || conditions.frozen) return false;
     wakeIdleScene();
     if (_banditEscape?.launches.containsKey(0) == true ||
         banditRopes() > 0 ||
@@ -6413,7 +7270,7 @@ class LiteRun {
     }
     lookAt(target);
     _burstDirection = _lastMove == const Point<double>(0, 0) ? aim : _lastMove;
-    _burstSpeed = 14;
+    _burstSpeed = 14 * supply._raysertchDashSpeed;
     _burstTime = .19;
     _dashCooldown = 1.1;
     _beginBurstTrace(
@@ -6431,6 +7288,9 @@ class LiteRun {
   bool useOpen(Point<double> target) => _useOpen(target, null);
 
   bool _useOpen(Point<double> target, LiteCoopFighter? fighter) {
+    if (briganteTrapMoving(fighter?.id ?? 0) ||
+        (fighter?.conditions ?? conditions).frozen)
+      return false;
     if (banditRopes(fighter) > 0 ||
         soloOpenFrozen ||
         openProtects(fighter?.id ?? 0))
@@ -6448,6 +7308,7 @@ class LiteRun {
     final source = fighter?.position ?? position;
     final ownerId = fighter?.id ?? 0;
     wakeIdleScene(ownerId);
+    _activatePocketWatch(fighter);
     final characterLevel = fighter?.level ?? level;
     _openAssassinBox(fighter);
     final grade = openGradeFor(characterLevel);
@@ -6498,6 +7359,8 @@ class LiteRun {
         _infernalMove(character, source, direction, fighter, grade, open: true);
       case LiteHero.fabbro:
         _armory(source, ownerId, grade);
+      case LiteHero.brigantePet:
+        _briganteSlam(source, fighter, grade);
       case LiteHero.guardiaSolare || LiteHero.aberrazioneSolare:
         _solarPlayerGuard(
           character,
@@ -6586,7 +7449,12 @@ class LiteRun {
         _assassinOpen(source, direction, fighter, grade);
       case LiteHero.duplicatore:
         final occupied = clones
-            .where((ally) => ally.ownerId == ownerId && ally.companion == null)
+            .where(
+              (ally) =>
+                  ally is! LiteCoopFighter &&
+                  ally.ownerId == ownerId &&
+                  ally.companion == null,
+            )
             .length;
         final count = min(grade == 3 ? 3 : 2, 3 - occupied);
         if (count <= 0) return false;
@@ -6694,6 +7562,7 @@ class LiteRun {
             (17 + grade * 5) * openPower,
             2 + grade,
             fighter?.id,
+            burnChance: _pyrelBurnChance(LiteEmberSentinel.fireChance),
           );
         }
       case LiteHero.lithra:
@@ -6794,12 +7663,16 @@ class LiteRun {
     if (fighter == null) {
       _openUsedInRoom = _openCombatRooms.length;
       oculum -= granSummonCost;
-      shield += _power(LitePowerUp.riflusso);
+      shield +=
+          _power(LitePowerUp.riflusso) +
+          _tctPaidBonus(LiteRestItem.sigilloDelRiflusso);
       _openCooldown = openRecoveryFor(grade);
     } else {
       fighter._openUsedInRoom = _openCombatRooms.length;
       fighter.oculum -= granSummonCost;
-      fighter.shield += _power(LitePowerUp.riflusso);
+      fighter.shield +=
+          _power(LitePowerUp.riflusso) +
+          _tctPaidBonus(LiteRestItem.sigilloDelRiflusso, fighter);
       fighter._openCooldown = openRecoveryFor(grade);
     }
     _shadowRays.remove((false, ownerId));
@@ -6897,6 +7770,7 @@ class LiteRun {
   }
 
   bool special(Point<double> target) {
+    if (briganteTrapMoving(0)) return false;
     if (isGhost()) return ghostTalent(target);
     wakeIdleScene();
     if (banditRopes() > 0 || finished || shopOpen || clashDashing || blocking)
@@ -6966,12 +7840,14 @@ class LiteRun {
         (fighter?._windup ?? _windup) > 0)
       return false;
     final character = fighter?.hero ?? hero;
-    if (character == LiteHero.assassino &&
+    if ((character == LiteHero.assassino ||
+            character == LiteHero.brigantePet) &&
         (fighter?._dashRemaining ?? _burstTime) > 0) {
       return false;
     }
     final source = fighter?.position ?? position;
     final characterLevel = fighter?.level ?? level;
+    final talentSteps = openGradeFor(characterLevel) - 1;
     if (character == LiteHero.doppelganger &&
         !_copyEnemy(source, direction, fighter))
       return false;
@@ -7042,7 +7918,7 @@ class LiteRun {
           openGradeFor(characterLevel),
         );
       case LiteHero.guardiaSolare:
-        _sunGlare(source, direction, owner);
+        _sunGlare(source, direction, owner, talentSteps);
       case LiteHero.eliteSolare:
         if (fighter == null) {
           shield += 14 + characterLevel;
@@ -7052,7 +7928,7 @@ class LiteRun {
       case LiteHero.guardianoSolare:
         _fireSun(source, direction, 12 + characterLevel * 1.8, owner: owner);
       case LiteHero.aberrazioneSolare:
-        _solarPlayerGuard(character, source, direction, fighter, 0);
+        _solarPlayerGuard(character, source, direction, fighter, talentSteps);
       case LiteHero.pollo || LiteHero.polloMeccanico:
         final mechanical = character == LiteHero.polloMeccanico;
         _throwEggs(
@@ -7119,7 +7995,25 @@ class LiteRun {
         message = 'Forma pipistrello · 3 s intangibile e impercettibile.';
         return true;
       case LiteHero.pyrel:
-        _launchFireball(source, direction, 18 + 2.0 * characterLevel, 3, owner);
+        _launchFireball(
+          source,
+          direction,
+          18 + 2.0 * characterLevel,
+          3,
+          owner,
+          burnChance: _pyrelBurnChance(LiteEmberSentinel.fireChance),
+        );
+        return true;
+      case LiteHero.brigantePet:
+        if (briganteOpenRemaining(fighter) > 0) {
+          return _startBriganteRush(direction, fighter);
+        }
+        if (fighter == null) {
+          _springPose = .72;
+        } else {
+          fighter._springPose = .72;
+        }
+        _briganteSlashAndShoot(source, direction, fighter);
         return true;
       case LiteHero.fabbro:
         final rank = (fighter?.supply ?? supply).forgeRank(
@@ -7153,8 +8047,8 @@ class LiteRun {
           source,
           direction,
           fighter,
-          distance: 3.25,
-          protection: .38,
+          distance: 3.25 + talentSteps * .20,
+          protection: .38 + talentSteps * .05,
         );
         return true;
       case LiteHero.veyrth:
@@ -7178,10 +8072,15 @@ class LiteRun {
       return true;
     }
     if (character == LiteHero.dronePostea) {
-      _staffShock(
+      _droneDischarge(source, characterLevel, sourceId: fighter?.id);
+      return true;
+    }
+    if (character == LiteHero.babyForestDemon) {
+      _babyForestSwipe(
         source,
-        12.0 + 2 * characterLevel,
-        sourceFighterId: fighter?.id,
+        direction,
+        characterLevel,
+        sourceId: fighter?.id,
       );
       return true;
     }
@@ -7190,7 +8089,7 @@ class LiteRun {
       direction,
       LiteWeapon.guanti,
       13.0 + 2 * characterLevel,
-      reach: character == LiteHero.babyForestDemon ? 3.4 : 2.8,
+      reach: 2.8,
       minDot: .50,
       ownerCanHeal: false,
       sourceCloneId: fighter?.id,
@@ -7438,8 +8337,9 @@ class LiteRun {
     Point<double> direction,
     double damage,
     int bounces,
-    int? owner,
-  ) {
+    int? owner, {
+    int burnChance = 0,
+  }) {
     projectiles.add(
       LiteProjectile(
         position: from,
@@ -7450,6 +8350,7 @@ class LiteRun {
         magic: true,
         kind: LiteProjectileKind.fireball,
         bounces: bounces,
+        ignites: burnChance > 0 && _rng.nextInt(100) < burnChance,
         ownerCanHeal: owner == null,
         sourceCloneId: owner,
       ),
@@ -7525,6 +8426,7 @@ class LiteRun {
         damage,
         ownerCanHeal: owner == null,
         sourceCloneId: owner,
+        hitElement: _LiteHitElement.magic,
       );
     }
   }
@@ -7571,7 +8473,9 @@ class LiteRun {
     int ownerId, {
     double shock = 0,
     double push = 0,
+    _LiteHitElement hitElement = _LiteHitElement.physical,
   }) {
+    _tctBurst(source, radius, damage, ownerId, shock, push);
     for (final enemy in _attackableCreatures) {
       final hitPoint = enemy.closestHitboxPoint(source);
       final outside = enemy.burrow == null
@@ -7587,14 +8491,14 @@ class LiteRun {
         damage,
         ownerCanHeal: ownerId == 0,
         sourceCloneId: ownerId == 0 ? null : ownerId,
+        hitElement: hitElement,
       );
       if (enemy.hp <= 0) continue;
       enemy.shockRemaining = max(enemy.shockRemaining, shock);
       if (push > 0) {
-        enemy.position = _move(
-          enemy.position,
+        enemy.position = _moveEnemyFromImpact(
+          enemy,
           _unit(enemy.position - source) * push,
-          enemy.radius,
         );
       }
     }
@@ -7655,7 +8559,10 @@ class LiteRun {
   }) {
     final cost = (maximum * cloneFraction).ceilToDouble();
     final owned = clones.where(
-      (clone) => clone.ownerId == ownerId && clone.companion == null,
+      (clone) =>
+          clone is! LiteCoopFighter &&
+          clone.ownerId == ownerId &&
+          clone.companion == null,
     );
     if (owned.length >= 3 ||
         owned.where((clone) => !clone.summoned).length >= 2 ||
@@ -7686,7 +8593,8 @@ class LiteRun {
     Point<double> target, {
     bool useGrimoireSlot = false,
   }) {
-    if (hero == LiteHero.doppelganger ||
+    if (conditions.frozen ||
+        hero == LiteHero.doppelganger ||
         !useGrimoireSlot &&
             (hero == LiteHero.slimeBlu || hero == LiteHero.reGoblin) &&
             slot == 0)
@@ -7738,7 +8646,14 @@ class LiteRun {
   }
 
   bool _scrollSummonAvailable([LiteCoopFighter? fighter]) =>
-      clones.where((clone) => clone.ownerId == (fighter?.id ?? 0)).length < 3;
+      clones
+          .where(
+            (clone) =>
+                clone is! LiteCoopFighter &&
+                clone.ownerId == (fighter?.id ?? 0),
+          )
+          .length <
+      3;
 
   void _applyScrollEffect(
     LiteScroll scroll,
@@ -7783,11 +8698,11 @@ class LiteRun {
               ownerCanHeal: owner == null,
               sourceCloneId: owner,
               impactFrom: fighter?.position,
+              hitElement: _LiteHitElement.magic,
             );
-            enemy.position = _move(
-              enemy.position,
+            enemy.position = _moveEnemyFromImpact(
+              enemy,
               _unit(enemy.position - origin) * 1.3,
-              enemy.radius,
             );
           }
         }
@@ -7820,7 +8735,13 @@ class LiteRun {
     }
   }
 
-  void _enemyTick(LiteEnemy enemy, double elapsed) {
+  void _enemyTick(LiteEnemy enemy, double elapsed, {double? reactionSeconds}) {
+    if (_tickCoopImpostor(enemy, elapsed)) return;
+    if (enemy.tacticallyDashing && _tickEnemyTacticalDash(enemy, elapsed))
+      return;
+    if (enemy._openQueued != null && _tickQueuedEnemyOpen(enemy, elapsed))
+      return;
+    if (inSecretAct && _tickSecretBoss(enemy, elapsed)) return;
     enemy.hitFlash = max(0, enemy.hitFlash - elapsed);
     if (enemy.kind == LiteEnemyKind.veyrth) {
       _tickVeyrthSummons(enemy, elapsed);
@@ -7829,7 +8750,12 @@ class LiteRun {
       _tickFloorMimic(enemy, elapsed);
       return;
     }
+    if (enemy.kind == LiteEnemyKind.scienziatoPazzo) {
+      _tickPosteaScientist(enemy, elapsed, reactionSeconds ?? elapsed);
+      return;
+    }
     if (_shadowRays.containsKey((true, enemy.id))) return;
+    if (_tickPosteaGuard(enemy, elapsed)) return;
     if (enemy.errato != null && enemy.stunned <= 0) {
       _tickHostileErrato(enemy, elapsed);
       return;
@@ -7878,6 +8804,10 @@ class LiteRun {
       enemy.windup = 0;
       return;
     }
+    if (_tickAnnexArenaEnemy(enemy, elapsed)) return;
+    if ((inSecretAct || isFloorWingEnemy(enemy)) &&
+        _tickSecretRoster(enemy, elapsed))
+      return;
     if (enemy.kind == LiteEnemyKind.bunnys) {
       _tickBunnys(enemy, elapsed);
       return;
@@ -7907,6 +8837,10 @@ class LiteRun {
     }
     if (enemy.kind == LiteEnemyKind.arconte) {
       _tickArchon(enemy, elapsed);
+      return;
+    }
+    if (enemy.kind == LiteEnemyKind.megaPolloBionico) {
+      _tickMegaPollo(enemy, elapsed);
       return;
     }
     if (_tickThirdEnemy(enemy, elapsed)) return;
@@ -7944,7 +8878,12 @@ class LiteRun {
       }
       return;
     }
-    final recovery = enemy.profile?.recoveryRate ?? 1;
+    final recovery = _enemyNativeOpen(enemy) != null
+        ? _enemySkillRecovery(
+            enemy,
+            enemy.profile?.role ?? LiteEnemyProfile._roleFor(enemy.kind),
+          )
+        : enemy.profile?.recoveryRate ?? 1;
     enemy.cooldown = max(0, enemy.cooldown - elapsed * recovery);
     final kind = enemy.kind;
     final cannon = kind == LiteEnemyKind.granScostumato;
@@ -7973,6 +8912,7 @@ class LiteRun {
       LiteEnemyKind.solrel => 8.8,
       LiteEnemyKind.armadilloCorazzato => 4.5,
       LiteEnemyKind.pustryth => 4.8,
+      LiteEnemyKind.patalpa => LitePatalpaCombat.shovelReach,
       LiteEnemyKind.guardianoSolare => enemy.combatCycle % 3 == 2 ? 3.4 : 12,
       LiteEnemyKind.eliteSolare => 7.4,
       LiteEnemyKind.custodeLunare => 3.35,
@@ -7983,12 +8923,17 @@ class LiteRun {
       _ => 1.15 + enemy.radius,
     };
     final ideal = baseReach * (enemy.profile?.reachScale ?? 1);
+    if (_tryEnemyTacticalDash(enemy, target, ideal.toDouble())) return;
     final canWindUp = enemy.cooldown <= 0 && distance < ideal;
     final needsApproach = distance > ideal * .84;
     final lineBlocked =
         (canWindUp || !needsApproach) &&
         _lineBlocked(enemy.position, target, ignoreBreakable: cannon);
     if (canWindUp && !lineBlocked) {
+      if (_enemyNativeOpen(enemy) case final open?
+          when _beginEnemyOpen(enemy, open, target)) {
+        return;
+      }
       enemy.windup = switch (kind) {
         LiteEnemyKind.granScostumato => 1.05,
         LiteEnemyKind.ragnoSaldatore => .72,
@@ -8005,14 +8950,18 @@ class LiteRun {
         LiteEnemyKind.solrel => .72,
         LiteEnemyKind.armadilloCorazzato => .43,
         LiteEnemyKind.pustryth => litePustrythWindup,
+        LiteEnemyKind.patalpa => LitePatalpaCombat.shovelWindup,
         LiteEnemyKind.eliteSolare || LiteEnemyKind.eliteLunare => .66,
 
         _ => kind.elite ? .52 : .34,
       };
       return;
     }
+    final learnedMelee = _learnedCombatStyle(enemy, LiteObservedTactic.melee);
     final needsSpace =
-        ranged && kind != LiteEnemyKind.guardianoSolare && distance < 3.1;
+        ranged &&
+        kind != LiteEnemyKind.guardianoSolare &&
+        distance < 3.1 + min(1.3, learnedMelee * .35);
     final strafe =
         ranged && !needsApproach && !needsSpace && enemy.cooldown > .35;
     if (needsApproach || lineBlocked || needsSpace || strafe) {
@@ -8022,10 +8971,14 @@ class LiteRun {
       final forward = Point(dx * scale, dy * scale);
       final flank =
           Point(-forward.y, forward.x) * (enemy.id.isEven ? 1.0 : -1.0);
+      final learnedRanged = _learnedCombatStyle(
+        enemy,
+        LiteObservedTactic.ranged,
+      );
       final direction = strafe
           ? flank
           : !ranged && distance > 3.1 && !lineBlocked
-          ? _unit(forward + flank * .28)
+          ? _unit(forward + flank * (.28 + min(.48, learnedRanged * .15)))
           : forward;
       final speed =
           enemy.kind.speed *
@@ -8035,7 +8988,13 @@ class LiteRun {
           elapsed *
           (arenaTrial == LiteArenaTrial.caccia ? 1.15 : 1) *
           (enemy.hitFlash > 0 || enemy.shockRemaining > 0 ? .70 : 1);
-      if (enemy.guard case final mind? when !strafe && !needsSpace) {
+      if (enemy.guard case final mind?
+          when !strafe &&
+              !needsSpace &&
+              (learnedRanged == 0 ||
+                  ranged ||
+                  lineBlocked ||
+                  distance <= 3.1)) {
         _followBelief(enemy, mind, target, elapsed, travel: speed);
       } else {
         enemy.position = _chooseLane(
@@ -8050,11 +9009,33 @@ class LiteRun {
   }
 
   String get bossStatus {
+    final mega = enemies
+        .where(
+          (enemy) =>
+              enemy.hp > 0 && enemy.kind == LiteEnemyKind.megaPolloBionico,
+        )
+        .firstOrNull;
+    final megaStatus = mega == null
+        ? ''
+        : ' · ${mega.kind.label} ${mega.megaPolloPhase}/2'
+              '${mega.megaPolloCue?.label == null ? '' : ' · ${mega.megaPolloCue!.label}'}';
     if (bossRushActive) {
       final next = bossRushSecondsToNext;
-      return ' · Boss Rush $bossRushDeployed/3'
-          '${next == null ? '' : ' · prossimo tra $next s'}';
+      return ' · Boss Rush $bossRushDeployed/$bossRushRosterSize'
+          '${next == null ? '' : ' · prossimo tra $next s'}$megaStatus';
     }
+    if (mega != null) return megaStatus;
+    final scientist = enemies
+        .where(
+          (enemy) =>
+              enemy.hp > 0 && enemy.kind == LiteEnemyKind.scienziatoPazzo,
+        )
+        .firstOrNull;
+    if (scientist != null) {
+      final cue = scientist.scientistCue;
+      return ' · ${scientist.kind.label}${cue == null ? '' : ' · ${cue.attack.label}'}';
+    }
+    if (inSecretAct) return secretBossStatus;
     final boss = enemies
         .where((enemy) => enemy.kind == LiteEnemyKind.arconte && enemy.hp > 0)
         .firstOrNull;
@@ -8131,7 +9112,7 @@ class LiteRun {
   }
 
   void _checkArchonBreach(LiteEnemy boss) {
-    if (boss.archonPhase != 2) return;
+    if (boss.archonPhase != 2 || _rushBossFor(boss) != null) return;
     final quest = quests
         .where((item) => item.id == 'p$stage:breccia')
         .firstOrNull;
@@ -8302,7 +9283,9 @@ class LiteRun {
     final ranged = _usesRangedWeapon(boss);
     final isLight = boss.kind == LiteEnemyKind.luce;
     final hasLine = !_lineBlocked(boss.position, target);
-    if (build.signatureCooldown <= 0 && distance <= 10.5) {
+    if (!isCoopImpostor(boss) &&
+        build.signatureCooldown <= 0 &&
+        distance <= 10.5) {
       if (boss.kind == LiteEnemyKind.ombra &&
           (_mirrorThreatened(boss) || distance < 6.1)) {
         _shadowStep(boss, target, direction);
@@ -8349,8 +9332,7 @@ class LiteRun {
     if (!boss.kind.echo &&
         hasLine &&
         boss.cooldown <= 0 &&
-        _copyOpen(boss, direction, distance)) {
-      boss.cooldown = .72;
+        _tryMirrorOpenWarning(boss, target)) {
       return;
     }
     if (!boss.kind.echo &&
@@ -8570,6 +9552,8 @@ class LiteRun {
   ]) {
     final build = boss.mirror!;
     final item = build.weapon.moveset;
+    final pyrelStaff =
+        build.weapon == LiteWeapon.scettro && build.hero == LiteHero.pyrel;
     final damage =
         build.damage *
         (.78 + (_rushOriginalFloor(boss) ?? stage) * .012) *
@@ -8624,7 +9608,19 @@ class LiteRun {
         ownerCanHeal: false,
         magic: item == LiteWeapon.scettro,
         boomerang: item.returns,
+        ignites:
+            pyrelStaff &&
+            _rng.nextInt(100) <
+                LiteEmberSentinel.fireChance +
+                    LiteEmberSentinel.braciBurnBonus(
+                      build.powers[LitePowerUp.braci] ?? 0,
+                    ),
         kind: switch (item) {
+          LiteWeapon.scettro when pyrelStaff => LiteProjectileKind.fireball,
+          LiteWeapon.scettro
+              when build.weapon == LiteWeapon.scettro &&
+                  build.hero == LiteHero.curatorePeste =>
+            LiteProjectileKind._plagueDartAt(build.forgeRank),
           LiteWeapon.falceRunica => LiteProjectileKind.scythe,
           LiteWeapon.chakram => LiteProjectileKind.chakram,
           LiteWeapon.carabinaImpulsi => LiteProjectileKind.pulse,
@@ -8632,7 +9628,7 @@ class LiteRun {
           LiteWeapon.pistolaRicognitore => LiteProjectileKind.rifleBullet,
           _ => LiteProjectileKind.normal,
         },
-      ),
+      ).._staffSeek = _LiteStaffSeek.start(build.weapon, build.forgeRank),
     );
   }
 
@@ -8882,8 +9878,13 @@ class LiteRun {
       LiteEnemyKind.solrel => 1.28,
       LiteEnemyKind.armadilloCorazzato => 1.45,
       LiteEnemyKind.pustryth => 2.25,
+      LiteEnemyKind.patalpa => LitePatalpaCombat.shovelRecovery,
       _ => ranged ? 1.35 : 1.15,
     };
+    if (kind == LiteEnemyKind.patalpa) {
+      _resolvePatalpaShovel(enemy, damage);
+      return;
+    }
     if (kind == LiteEnemyKind.solrel) {
       _solrelVolley(enemy.position, direction, damage, hostile: enemy.id);
       return;
@@ -9111,13 +10112,21 @@ class LiteRun {
       _tickForgedWeapon(clone, elapsed);
       return;
     }
-    final owner = _coopFighterById(clone.ownerId);
+    final owner = _escortOwnerById(clone.ownerId);
     if (clone.ownerId != 0 && owner?.connected != true) {
       _stopPetDash(clone);
       return;
     }
+    if (clone._escortSkillCooldown > 0) {
+      clone._escortSkillCooldown = max(0, clone._escortSkillCooldown - elapsed);
+    }
     if (_advancePetDash(clone, elapsed)) return;
+    elapsed *= clone.conditions._pace;
     final ownerPosition = owner?.position ?? position;
+    if (clone.capturedMonster case final creature?) {
+      _tickCapturedMonster(clone, creature, ownerPosition, elapsed);
+      return;
+    }
     if (clone.companion == LiteCompanion.bunnys) {
       final toOwner = ownerPosition + const Point(-.9, 1.4) - clone.position;
       if (clone._preparingPose == 0 && toOwner.magnitude > 3.8) {
@@ -9144,14 +10153,21 @@ class LiteRun {
               _power(LitePowerUp.legameVigile) +
               training * .45 +
               _profileBonus(LitePermanentUpgrade.passoCompagno, owner) / 100;
+    final rare = clone.rarePetAttributes;
+    final attackTempo =
+        1 + max(0, (rare?.materia ?? 0) - 10).clamp(0, 60) * .004;
+    final artTempo = 1 + max(0, (rare?.oculum ?? 0) - 10).clamp(0, 60) * .004;
     clone.cooldown = max(
       0,
       clone.cooldown -
-          elapsed * paceScale * _divoramituAllyAttack(clone.position),
+          elapsed *
+              paceScale *
+              attackTempo *
+              _divoramituAllyAttack(clone.position),
     );
     clone._burrowCooldown = max(
       0,
-      clone._burrowCooldown - elapsed / arenaSpeed,
+      clone._burrowCooldown - elapsed * artTempo / arenaSpeed,
     );
     _frontierPetWard(clone, owner);
     final enemy = _companionTarget(clone, ownerPosition);
@@ -9197,6 +10213,7 @@ class LiteRun {
         _erratoAllyStrike(clone, wrong, enemy, direction, training);
       return;
     }
+    if (_escortSignatureStrike(clone, enemy, direction)) return;
     final ranged =
         clone.weapon.range > 5 && clone.weapon != LiteWeapon.boomerang;
     if (ranged && _distanceSquared(clone.position, enemy.position) < 9) {
@@ -9321,10 +10338,19 @@ class LiteRun {
     );
   }
 
-  LiteEnemy? _nearestEnemy(Point<double> from, {Set<int> skip = const {}}) {
+  LiteEnemy? _nearestEnemy(
+    Point<double> from, {
+    Set<int> skip = const {},
+    LiteProjectile? projectile,
+  }) {
     LiteEnemy? closest;
     var best = double.infinity;
-    for (final enemy in faunaAggressive ? _attackableCreatures : enemies) {
+    final mayTargetFauna =
+        projectile != null &&
+        (projectile.ownerCanHeal ||
+            _coopFighterById(projectile.sourceCloneId) != null) &&
+        faunaAggressiveFor(_coopFighterById(projectile.sourceCloneId));
+    for (final enemy in mayTargetFauna ? _attackableCreatures : enemies) {
       if (enemy.hp <= 0 || skip.contains(enemy.id) || _enemyIntangible(enemy))
         continue;
       final distance = _distanceSquared(from, enemy.position);
@@ -9386,7 +10412,10 @@ class LiteRun {
         final separation = from - enemyShot.position;
         final enemyStep =
             enemyShot.direction *
-            min(enemyShot.remaining, enemyShot.speed * elapsed);
+            min(
+              enemyShot.remaining,
+              enemyShot.speed * _pocketWatchShotTime(enemyShot, elapsed),
+            );
         final relative = playerStep - enemyStep;
         final speedSquared = _square(relative.x) + _square(relative.y);
         final fraction = speedSquared <= 1e-9
@@ -9427,6 +10456,12 @@ class LiteRun {
 
   void _projectileTick(LiteProjectile projectile, double elapsed) {
     if (projectile.remaining <= 0) return;
+    if (_tctMatch != null &&
+        !projectile.fromEnemy &&
+        !_tctCanAttack(projectile.sourceCloneId)) {
+      projectile.remaining = 0;
+      return;
+    }
     if (_finalBossDefeated && !inThirdAct && projectile.fromEnemy) {
       projectile.remaining = 0;
       return;
@@ -9442,7 +10477,7 @@ class LiteRun {
       _steerPosteaRay(projectile, elapsed);
     }
     if (projectile.kind == LiteProjectileKind.pattoFiamma) {
-      final target = _nearestEnemy(projectile.position);
+      final target = _nearestEnemy(projectile.position, projectile: projectile);
       if (target != null &&
           target.position.distanceTo(projectile.position) < 6.5 &&
           !_lineBlocked(projectile.position, target.position)) {
@@ -9467,7 +10502,10 @@ class LiteRun {
       } else if (!projectile.fromEnemy &&
           projectile.kind != LiteProjectileKind.scythe &&
           projectile.age > .16) {
-        final enemy = _nearestEnemy(projectile.position);
+        final enemy = _nearestEnemy(
+          projectile.position,
+          projectile: projectile,
+        );
         if (enemy != null && !projectile.hit.contains(enemy.id)) {
           final bend = _unit(enemy.position - projectile.position);
           projectile.direction = _unit(
@@ -9489,6 +10527,11 @@ class LiteRun {
           projectile.position +
           projectile.direction *
               min(projectile.remaining, projectile.speed * elapsed);
+    }
+    if (projectile._isMegaPolloShot &&
+        !_megaPolloSameArea(projectile.origin, next)) {
+      projectile.remaining = 0;
+      return;
     }
     final travelled = next.distanceTo(projectile.position);
     final cannon = projectile.kind == LiteProjectileKind.cannon;
@@ -9561,21 +10604,30 @@ class LiteRun {
       projectile.remaining = 0;
       return;
     }
+    if (_pinataProjectile(projectile, next)) {
+      projectile.remaining = 0;
+      return;
+    }
+    final before = projectile.position;
     projectile.position = next;
     projectile.remaining -= travelled;
+    _irideProjectileContact(projectile, next);
     if (projectile.kind == LiteProjectileKind.bomb) {
       if (projectile.remaining <= 1e-9) _stopProjectile(projectile);
       return;
     }
     if (projectile.fromEnemy) {
+      final segugio = projectile._isMegaPolloSegugio;
       final radiusSquared = _square(cannon ? .68 : _playerRadius);
-      if (isGhost() &&
+      if (!segugio &&
+          isGhost() &&
           _distanceSquared(next, position) <= radiusSquared &&
           projectile.hit.add(-1)) {
         _damageGhost(projectile.damage);
       }
       for (final clone in _damageableAllies) {
-        if (clone is LiteCoopFighter &&
+        if (!segugio &&
+            clone is LiteCoopFighter &&
             isGhost(clone) &&
             _distanceSquared(next, clone.position) <= radiusSquared &&
             projectile.hit.add(-clone.id - 2)) {
@@ -9584,7 +10636,8 @@ class LiteRun {
         if (clone.hp > 0 &&
             !(clone is LiteCoopFighter && clone.protected) &&
             _distanceSquared(next, clone.position) <=
-                _square(cannon ? .62 : .43)) {
+                _square(cannon ? .62 : .43) &&
+            (!segugio || _megaPolloCanTarget(projectile, clone))) {
           final subject = -clone.id - 2;
           if (projectile.hit.contains(subject)) continue;
           if (projectile.boomerang) projectile.hit.add(subject);
@@ -9600,6 +10653,8 @@ class LiteRun {
             clone,
             projectile.damage,
             banditShot: projectile.nonLethal || projectile.banditCapture,
+            bellStrike: projectile._bellStrike,
+            hitConditions: projectile._conditionsOnHit,
           );
           if (projectile.kind == LiteProjectileKind.solrelDisc &&
               clone.hp > 0 &&
@@ -9617,6 +10672,7 @@ class LiteRun {
           !projectile.hit.contains(-1) &&
           _distanceSquared(next, position) <=
               _square(cannon ? .68 : _playerRadius) &&
+          (!segugio || _megaPolloCanTarget(projectile, null)) &&
           !_rollMateriaDodge(projectile)) {
         if (projectile.boomerang) projectile.hit.add(-1);
         final previousLife = hp;
@@ -9624,6 +10680,8 @@ class LiteRun {
         _damagePlayer(
           projectile.damage,
           banditShot: projectile.nonLethal || projectile.banditCapture,
+          bellStrike: projectile._bellStrike,
+          hitConditions: projectile._conditionsOnHit,
         );
         if (projectile.kind == LiteProjectileKind.solrelDisc &&
             hp > 0 &&
@@ -9645,12 +10703,23 @@ class LiteRun {
       }
       return;
     }
+    if (_tctMatch != null &&
+        _tctProjectileContact(projectile, before, next, cannon ? .62 : .43)) {
+      _stopProjectile(projectile);
+      return;
+    }
     for (final clone in clones) {
       if (clone.corrupted &&
           clone.hp > 0 &&
           clone.position.distanceTo(next) < .56 &&
           projectile.hit.add(clone.id)) {
+        final lifeBefore = clone.hp;
         _hitRedAlly(clone, projectile.damage);
+        clone.conditions._onLandedHit(
+          projectile._conditionsOnHit,
+          lifeBefore - clone.hp,
+          clone.hp,
+        );
         if (!projectile.boomerang) {
           _stopProjectile(projectile);
           return;
@@ -9690,7 +10759,19 @@ class LiteRun {
         sourceCloneId: projectile.sourceCloneId,
         lusierVolley: projectile.lusierVolley,
         impactFrom: projectile.origin,
+        briganteBoost: projectile.briganteFlame == 0,
+        hitConditions: projectile._conditionsOnHit,
+        hitElement: switch (projectile.kind) {
+          LiteProjectileKind.plagueAcidDart => _LiteHitElement.plagueAcid,
+          _ when projectile.magic => _LiteHitElement.magic,
+          _ => _LiteHitElement.physical,
+        },
       );
+      if (projectile.briganteFlame == 1) {
+        _splitBriganteFlame(projectile, enemy);
+        _stopProjectile(projectile);
+        return;
+      }
       if (projectile.kind == LiteProjectileKind.solrelDisc &&
           enemy.hp > 0 &&
           enemy.hp < previousLife) {
@@ -9715,13 +10796,17 @@ class LiteRun {
         final direction = _unit(
           projectileReturnTarget(projectile) - enemy.position,
         );
-        enemy.position = _move(enemy.position, direction * .90, enemy.radius);
+        enemy.position = _moveEnemyFromImpact(enemy, direction * .90);
       }
       final canPierce =
           projectile.kind == LiteProjectileKind.pulse &&
           projectile.hit.length < 2;
       if (projectile.kind.ricochets && projectile.bounces > 0) {
-        final target = _nearestEnemy(next, skip: projectile.hit);
+        final target = _nearestEnemy(
+          next,
+          skip: projectile.hit,
+          projectile: projectile,
+        );
         if (target != null &&
             _distanceSquared(next, target.position) <= 49 &&
             !_lineBlocked(next, target.position)) {
@@ -9766,6 +10851,7 @@ class LiteRun {
         projectile.damage * .72,
         projectile.sourceCloneId ?? 0,
         push: .57,
+        hitElement: _LiteHitElement.magic,
       );
       _recordImpact(LiteImpactTarget.explosion, _nextId++, projectile.position);
     }
@@ -9810,6 +10896,10 @@ class LiteRun {
     obstacle.hp -= damage;
     if (obstacle.hp > 0) return;
     _destroyCover(obstacle);
+    if (_tctMatch != null) {
+      if (partyAttack) _tctCoverShards(obstacle.center, sourceCloneId);
+      return;
+    }
     if (obstacle.atriumBarrier || obstacle.amphoraObser != null) return;
     if (partyAttack &&
         !obstacle.mapShortcut &&
@@ -9852,10 +10942,24 @@ class LiteRun {
 
   void _destroyCover(LiteObstacle obstacle) {
     if (!obstacles.remove(obstacle)) return;
+    if (_tctMatch != null) {
+      _recordImpact(LiteImpactTarget.fissure, _nextId++, obstacle.center);
+      return;
+    }
     _encounterNoise(obstacle.center, 8);
     if (obstacle.amphoraObser case final amount?) {
       if (amount > 0) {
         loot.add(LiteLoot(obstacle.center, LiteLootKind.obser, amount));
+      }
+      if (obstacle.amphoraLunar) {
+        loot.add(
+          LiteLoot(
+            obstacle.center,
+            LiteLootKind.lunarSymbol,
+            3,
+            nonSolarOnly: true,
+          ),
+        );
       }
       _recordImpact(LiteImpactTarget.fissure, _nextId++, obstacle.center);
       return;
@@ -9944,6 +11048,7 @@ class LiteRun {
         target != LiteImpactTarget.verdict &&
         target != LiteImpactTarget.clash &&
         target != LiteImpactTarget.materiaDodge &&
+        target != LiteImpactTarget.bellResonance &&
         target != LiteImpactTarget.explosion) {
       return;
     }
@@ -9994,58 +11099,95 @@ class LiteRun {
     double damage, {
     bool banditShot = false,
     bool banditCollision = false,
+    _LiteBellStrike? bellStrike,
+    List<LiteCondition> hitConditions = const [],
+    LiteCondition? conditionPulse,
   }) {
+    final pulse = conditionPulse != null;
+    final directLife = conditionPulse == LiteCondition.corrosione;
     if (inExplorationAtrium(clone.position)) return;
-    damage *= _floorDamageScale;
+    if (!directLife) damage *= _floorDamageScale;
     if (clone is LiteCoopFighter) {
       if (clone.hp <= 0) {
-        _damageGhost(damage, clone);
+        if (!clone.hired) _damageGhost(damage, clone);
         return;
       }
       if (clone.hero == LiteHero.assassino) {
         clone._assassinQuiet = _assassinQuietDelay;
       }
-      if (openProtects(clone.id) || (clone.protected && !banditCollision))
+      final protected = directLife
+          ? clone._shadowProtection > 1e-9
+          : clone.protected;
+      if (openProtects(clone.id) || (protected && !banditCollision)) {
         return;
-      if (damage > 0) _openAssassinBox(clone);
-      if (clone.supply.fed(LiteRestItem.crosta, stage)) damage *= .80;
-      if (clone._night.solarMantle > 0) damage *= .55;
-      damage *= 1 - relicProtection;
-      if (clone.supply._treasureBuffs.has(LiteRareFloorBuff.difesa))
-        damage *= .92;
-      if (clone.hero == LiteHero.cavaliereLunare &&
-          clone.weapon.moveset == LiteWeapon.spadaScudo) {
-        damage = max(1, damage - 2);
       }
-      if (clone.blocking) {
+      if (damage > 0 && !pulse) _openAssassinBox(clone);
+      if (!directLife) {
+        if (clone.supply.fed(LiteRestItem.crosta, stage)) damage *= .80;
+        if (clone._night.solarMantle > 0) damage *= .55;
+        damage *= 1 - relicProtection;
+        if (clone.supply._treasureBuffs.has(LiteRareFloorBuff.difesa)) {
+          damage *= .92;
+        }
+        if (clone.hero == LiteHero.cavaliereLunare &&
+            clone.weapon.moveset == LiteWeapon.spadaScudo) {
+          damage = max(1, damage - 2);
+        }
+      }
+      if (!pulse && clone.blocking) {
         if (solarCampaign) _progressOptionalQuest('lunare');
         damage = clone._block.absorb(clone.weapon, damage);
+        if (clone._block.brokenFor > 0) _breakFighterGuard(clone);
+        _recoverTctFoodGuard(clone);
         if (damage <= 0) return;
       }
-      final ward = clone.supply._treasureBuffs.absorb(damage);
-      final normalShield = min(clone.shield, damage - ward);
+      final ward = directLife ? 0.0 : clone.supply._treasureBuffs.absorb(damage);
+      final normalShield = directLife ? 0.0 : min(clone.shield, damage - ward);
       clone.shield -= normalShield;
       final absorbed = normalShield + ward;
       final life = min(clone.hp, damage - absorbed);
       clone.hp -= life;
-      if (life > 0 || absorbed > 0) _shadowRays.remove((false, clone.id));
-      clone._protection = life > 0 ? lifeHitProtection : shieldHitProtection;
-      if (clone._rescue case final rescue?) {
-        rescue.pause = rescueHitPause;
+      clone.conditions._onLandedHit(hitConditions, life, clone.hp);
+      if (!pulse && life > 0 && clone.hp > 0) {
+        _ringFighter(clone._night, clone.position, clone.id, bellStrike);
+      }
+      if (!pulse) {
+        if (life > 0 || absorbed > 0) _shadowRays.remove((false, clone.id));
+        clone._protection = life > 0 ? lifeHitProtection : shieldHitProtection;
+        if (clone._rescue case final rescue?) {
+          rescue.pause = rescueHitPause;
+        }
+      }
+      final hitAt = clone.position;
+      if (clone.hp <= 0 && !clone.hired && _defeatExpansionEntrant(clone)) {
+        _recordImpact(
+          LiteImpactTarget.ally,
+          clone.id,
+          hitAt,
+          life: life,
+          shield: absorbed,
+        );
+        return;
       }
       if (clone._mimic case final form? when clone.hp <= 0) {
         _revertMimic(form, clone);
       }
-      if (clone.hp <= 0) _emberRebirth(clone);
-      if (clone.hp <= 0 && !clone.supply.token) _tryAnimalRebirth(clone);
+      if (!clone.hired && clone.hp <= 0) _emberRebirth(clone);
+      if (_tctMatch != null && !clone.hired && clone.hp <= 0) {
+        _consumeRevivalToken(clone);
+      }
+      if (_tctMatch == null &&
+          !clone.hired &&
+          clone.hp <= 0 &&
+          !clone.supply.token) {
+        _tryAnimalRebirth(clone);
+      }
       if (clone.hp <= 0) {
-        _queueCoopRescue(clone);
-        if (banditShot &&
-            _canBanditCapture() &&
-            hostDown &&
-            !_partyHasPendingRevivalToken &&
-            coopFighters.every((fighter) => fighter.hp <= 0)) {
-          _pendingBanditCapture = true;
+        if (clone.hired) {
+          clone.downRemaining = allyRescueWindow;
+        } else if (_tctMatch == null) {
+          _queueCoopRescue(clone);
+          _requestBanditCapture(banditShot: banditShot);
         }
         clone._night.reset();
         clone._plagueFormRemaining = 0;
@@ -10067,7 +11209,7 @@ class LiteRun {
         life: life,
         shield: absorbed,
       );
-      if (clone.hero == LiteHero.scostubandito && clone.hp > 0) {
+      if (!pulse && clone.hero == LiteHero.scostubandito && clone.hp > 0) {
         clone.shield = _banditGuard(
           clone._bandit,
           clone.position,
@@ -10080,11 +11222,17 @@ class LiteRun {
     }
     if (clone.hp <= 0 || clone.burrowing || clone.forgedProtected) return;
     final previousHp = clone.hp;
-    final wardDamage = min(clone.erratoWard, damage * .5);
+    final wardDamage = directLife ? 0.0 : min(clone.erratoWard, damage * .5);
     clone.erratoWard -= wardDamage;
     final carapace =
+        !directLife &&
         clone.companion == LiteCompanion.armadilloCompagno && clone.swing > 0;
-    clone._takeDamage((damage - wardDamage) * (carapace ? .5 : 1));
+    final remaining = (damage - wardDamage) * (carapace ? .5 : 1);
+    clone._takeDamage(pulse ? remaining : _guardCompanionDamage(clone, remaining));
+    clone.conditions._onLandedHit(
+      clone.forgedWeapon || clone.assassinDecoy ? const [] : hitConditions,
+      previousHp - clone.hp, clone.hp,
+    );
     if (clone.hp <= 0 && clone.companion == LiteCompanion.bunnys) {
       _bunnysPetDeathHeal(clone);
     }
@@ -10118,10 +11266,9 @@ class LiteRun {
         continue;
       _hitEnemy(enemy, 6, ownerCanHeal: false);
       if (enemy.hp > 0) {
-        enemy.position = _move(
-          enemy.position,
+        enemy.position = _moveEnemyFromImpact(
+          enemy,
           _unit(enemy.position - source) * .8,
-          enemy.radius,
         );
       }
     }
@@ -10139,13 +11286,52 @@ class LiteRun {
     bool forceImpact = false,
     double launch = 0,
     bool spectralStrike = false,
+    bool briganteBoost = true,
+    List<LiteCondition> hitConditions = const [],
+    LiteCondition? conditionPulse,
+    _LiteHitElement hitElement = _LiteHitElement.physical,
+    bool fromStareyes = false,
   }) {
+    final pulse = conditionPulse != null;
+    final directLife = conditionPulse == LiteCondition.corrosione;
     if (enemy.hp <= 0) return;
+    if (!pulse &&
+        !_annexAllowsPartyHit(
+          enemy,
+          host: ownerCanHeal,
+          sourceId: sourceCloneId,
+        )) {
+      return;
+    }
     if (spectralStrike
         ? _waitingAtChamberDoor(enemy) ||
               _openScenes.any((scene) => scene.enemyId == enemy.id) ||
               enemy.burrow?.exposed == false
         : _enemyIntangible(enemy)) {
+      return;
+    }
+    if (pocketWatchActive &&
+        enemies.contains(enemy) &&
+        amount > 0 &&
+        amount.isFinite) {
+      _pocketWatch.hits.add(
+        _LiteWatchHit.at(
+          enemy.id,
+          amount,
+          ownerCanHeal,
+          sourceCloneId,
+          vampireStrike,
+          lusierVolley ?? _activeLusierAttack,
+          impactFrom,
+          forceImpact,
+          launch,
+          spectralStrike,
+          briganteBoost,
+          hitConditions,
+          hitElement,
+          fromStareyes: fromStareyes,
+        ),
+      );
       return;
     }
     final vampire = sourceCloneId == null
@@ -10166,6 +11352,9 @@ class LiteRun {
       amount *= 1.10;
     }
     if (mortal?.vampirePact == LiteVampirePact.ferocia) amount *= 1.60;
+    if (briganteBoost && (mortal?._briganteOpen ?? 0) > 0) {
+      amount *= LiteBrigante.damageBonus;
+    }
     final mirror = enemy.mirror;
     final defense = enemy.fordGuarding
         ? 3
@@ -10174,13 +11363,18 @@ class LiteRun {
         : mirror?.weapon.moveset == LiteWeapon.spadaScudo
         ? 1
         : 0;
-    var damage = max(
-      1.0,
-      amount * (1 + (spectralStrike ? 0 : relicDamage)) - defense,
-    );
-    if (enemy.kind == LiteEnemyKind.aberrazioneSolare && enemy.windup > .12) {
+    var damage = pulse
+        ? amount
+        : max(1.0, amount * (1 + (spectralStrike ? 0 : relicDamage)) - defense);
+    if (enemy.kind == LiteEnemyKind.megaPolloBionico) {
+      damage *= _megaPolloDamageScale(enemy, hitElement, conditionPulse);
+    }
+    if (!pulse &&
+        enemy.kind == LiteEnemyKind.aberrazioneSolare &&
+        enemy.windup > .12) {
       damage *= .55;
-    } else if ((enemy.kind == LiteEnemyKind.eliteLunare ||
+    } else if (!pulse &&
+        (enemy.kind == LiteEnemyKind.eliteLunare ||
             enemy.kind == LiteEnemyKind.custodeLunare) &&
         enemy.cooldown > .70 &&
         !enemy.attacking) {
@@ -10197,12 +11391,12 @@ class LiteRun {
         _canSurpriseEnemy(enemy, striker);
     if (surprise) damage *= 5;
     var absorbed = 0.0;
-    if (enemy.erratoWard > 0) {
+    if (!directLife && enemy.erratoWard > 0) {
       absorbed = min(enemy.erratoWard, damage * .5);
       enemy.erratoWard -= absorbed;
       damage -= absorbed;
     }
-    if (mirror != null && mirror.shield > 0) {
+    if (!directLife && mirror != null && mirror.shield > 0) {
       absorbed = min(mirror.shield, damage);
       mirror.shield -= absorbed;
       damage -= absorbed;
@@ -10232,8 +11426,45 @@ class LiteRun {
           : 1;
       damage = enemy.maxHp / hits + 1e-8;
     }
+    if (!pulse && !surprise && enemy.blocking) {
+      final incoming = damage;
+      damage = enemy._activeGuard.absorb(enemy._guardWeapon, damage);
+      // A real attack stopped by a guard still counts for Nature's memory.
+      // Only Life loss causes fear or enables Gambio's defensive shove.
+      if (incoming > 0 && damage <= 0 &&
+          (ownerCanHeal || vampire != null) && _isFaunaCreature(enemy)) {
+        _noteFaunaProvocation(vampire);
+      }
+      if (enemy._activeGuard.brokenFor > 0) {
+        enemy.windup = 0;
+        enemy.chamberWarning = null;
+        enemy.preparingBeam = false;
+        enemy.archonAttack = null;
+        enemy._megaPolloCue = null;
+        enemy._scientistCue = null;
+        mirror?.chargingVerdict = false;
+        _cancelFaunaStrike(enemy);
+      }
+      if (damage <= 0 && absorbed <= 0) return;
+    }
     final lifeLost = min(enemy.hp, damage);
+    if (lifeLost > 0) _interruptPatalpaMeal(enemy);
     enemy.hp = max(0, enemy.hp - damage);
+    if (enemy.kind == LiteEnemyKind.megaPolloBionico) {
+      _checkMegaPolloBreach(enemy);
+    }
+    enemy.conditions._onLandedHit(
+      hitConditions,
+      lifeLost,
+      enemy.hp,
+      resistsFreeze:
+          enemy.kind.boss ||
+          enemy.kind.elite ||
+          _liteSecretBossData.containsKey(secretEnemyId(enemy)),
+    );
+    if (lifeLost + absorbed > 0 && enemy._coopImpostor != null) {
+      enemy._coopImpostor!.unveiled = true;
+    }
     if (striker != null && !spectralStrike && lifeLost + absorbed > 0) {
       if (enemy.guard != null) enemy._surpriseSpent.add(striker);
     }
@@ -10251,6 +11482,17 @@ class LiteRun {
         }
       }
     }
+    if (!pulse && !spectralStrike && lifeLost > 0) {
+      _ringEnemy(enemy, attacker, hostOwner: ownerCanHeal);
+    }
+    if (!pulse &&
+        !spectralStrike &&
+        lifeLost + absorbed > 0 &&
+        enemy.hp > 0 &&
+        (ownerCanHeal || attacker != null) &&
+        _frozenTearEquipped(attacker)) {
+      enemy._addFrozenTear(time);
+    }
     final plagueSource = spectralStrike
         ? null
         : attacker?.hero == LiteHero.curatorePeste && attacker!.plagueForm
@@ -10267,6 +11509,7 @@ class LiteRun {
       );
     }
     final silent =
+        !pulse &&
         enemy.guard != null &&
         lifeLost + absorbed > 0 &&
         _encounterImpact(
@@ -10293,7 +11536,8 @@ class LiteRun {
       silent: silent,
     );
     enemy.hitFlash = .14;
-    if (enemy.kind == LiteEnemyKind.arconte) _checkArchonBreach(enemy);
+    if (!inSecretAct && enemy.kind == LiteEnemyKind.arconte)
+      _checkArchonBreach(enemy);
     if (enemy.kind == LiteEnemyKind.aerovyr &&
         enemy.hp <= 0 &&
         !enemy._stormRevived) {
@@ -10317,6 +11561,12 @@ class LiteRun {
       if (launch > 0) enemy.stunned = max(enemy.stunned, .55);
     }
     if (enemy.hp <= 0) {
+      final rushReplica = _rushBossFor(enemy) != null;
+      if (!rushReplica &&
+          !spectralStrike &&
+          (ownerCanHeal || attacker != null)) {
+        _claimCapturedEnemy(enemy, attacker);
+      }
       if (isFloorMimic(enemy)) {
         final companionOwner = sourceCloneId == null
             ? null
@@ -10360,14 +11610,15 @@ class LiteRun {
           livery: enemy.livery,
         ),
       );
+      if (rushReplica) {
+        if (enemy.kind == LiteEnemyKind.veyrth) _activeBeam = null;
+        if (enemy.kind == LiteEnemyKind.baghest) _redGrips.clear();
+        return;
+      }
     }
-    if (LiteAnimal.forCreature(enemy.kind) != null ||
-        (enemy.kind.armoredArmadillo ||
-                enemy.kind == LiteEnemyKind.gambio ||
-                enemy.kind.fordBoar) &&
-            fauna.contains(enemy)) {
+    if (_isFaunaCreature(enemy)) {
       if (lifeLost > 0 && (ownerCanHeal || attacker != null)) {
-        _noteFaunaHit(enemy, attacker?.position ?? position);
+        _noteFaunaHit(enemy, attacker, direct: !pulse);
       }
       if (enemy.hp <= 0 && (ownerCanHeal || attacker != null)) {
         achievements.add('fauna-abbattuta-${enemy.kind.name}');
@@ -10377,7 +11628,17 @@ class LiteRun {
       }
       return;
     }
-    if (enemy.hp > 0) return;
+    if (enemy.hp > 0 || _recordPosteaGuardDefeat(enemy)) return;
+    _rememberEnemyDefeat(
+      enemy,
+      striker,
+      surprise || silent,
+      impactFrom ?? attacker?.position ?? position,
+    );
+    if (isCoopImpostor(enemy)) {
+      loot.add(LiteLoot(enemy.position, LiteLootKind.obser, 12));
+      return;
+    }
     _banditEscapeDefeat(enemy);
     if (inBanditEscape && !enemy.banditWarden) return;
     if (enemy.pupParent case final parentId?) {
@@ -10420,6 +11681,15 @@ class LiteRun {
       }
     }
     final kind = enemy.kind;
+    if (kind == LiteEnemyKind.scienziatoPazzo) {
+      if (!achievements.add(LitePosteaScientist.defeatKey)) return;
+      _creditRaysertchDiscount(attacker, hostFinisher: ownerCanHeal);
+    }
+    _recordBossDefeat(enemy);
+    if (kind == LiteEnemyKind.megaPolloBionico) {
+      achievements.add(LiteMegaPolloCombat.defeatKey);
+    }
+    _recordBanditHunt(kind, attacker, ownerCanHeal);
     if (kind == LiteEnemyKind.bunnys) _bunnysDeathHeal(enemy);
     if (kind == LiteEnemyKind.baghest) _redGrips.clear();
     if (!kind.echo &&
@@ -10439,7 +11709,9 @@ class LiteRun {
       }
     }
     if (kind.echo) {
-      if (kind == LiteEnemyKind.minionVeyrth && isVeyrthArena) {
+      if (kind == LiteEnemyKind.minionVeyrth &&
+          isVeyrthArena &&
+          !bossRushActive) {
         _progressQuest(0);
       }
       return;
@@ -10508,7 +11780,9 @@ class LiteRun {
           kind == LiteEnemyKind.veyrth && isFinalFloor) {
         _finalBossDefeated = true;
       }
-      _progressQuest(2);
+      if (kind != LiteEnemyKind.scienziatoPazzo && !isMegaPolloInDen(enemy)) {
+        _progressQuest(2);
+      }
     } else if (kind.elite) {
       eliteDefeated = true;
       spentOculum += 3;
@@ -10533,7 +11807,9 @@ class LiteRun {
       if (hp < maxHp * .42 && _rng.nextDouble() < .25) {
         loot.add(LiteLoot(enemy.position, LiteLootKind.healing, 10));
       }
-      _progressQuest(0);
+      if (!isFloorWingEnemy(enemy) && !_isAnnexArenaEnemy(enemy)) {
+        _progressQuest(0);
+      }
     }
     if (!dead &&
         ownerCanHeal &&
@@ -10550,13 +11826,7 @@ class LiteRun {
         : 16 + stage;
     exp += experience;
     for (final fighter in coopFighters) {
-      final oldLevel = fighter.level;
-      fighter.experience += experience;
-      if (fighter.hp > 0 && fighter.level > oldLevel) {
-        fighter
-          ..hp = fighter.maxHp
-          ..oculum = fighter.maxOculum;
-      }
+      _grantCoopExperience(fighter, experience);
     }
     if (attacker?.hero == LiteHero.evasore &&
         attacker!.hp > 0 &&
@@ -10566,12 +11836,11 @@ class LiteRun {
     while (exp >= level * 45) {
       exp -= level * 45;
       level++;
-      if (isSpectating()) {
+      if (hp <= 0) {
         message = 'Livello $level · In attesa di rianimazione.';
       } else {
-        hp = maxHp;
-        oculum = maxOculum;
-        message = 'Livello $level · Vita e Oculum ripristinati.';
+        _recoverAfterLevelUp();
+        message = 'Livello $level · +25% Vita massima e Oculum ripristinato.';
       }
     }
     if (kind == LiteEnemyKind.rasvyr) {
@@ -10659,42 +11928,58 @@ class LiteRun {
     double damage, {
     bool banditShot = false,
     bool banditCollision = false,
+    _LiteBellStrike? bellStrike,
+    List<LiteCondition> hitConditions = const [],
+    LiteCondition? conditionPulse,
   }) {
+    final pulse = conditionPulse != null;
+    final directLife = conditionPulse == LiteCondition.corrosione;
     if (finished || inExplorationAtrium(position)) return;
     if (hostDown) {
       _damageGhost(damage);
       return;
     }
     if (hero == LiteHero.assassino) _assassinQuiet = _assassinQuietDelay;
-    if (invulnerable && !banditCollision) return;
-    if (damage > 0) _openAssassinBox();
-    if (supply.fed(LiteRestItem.crosta, stage)) damage *= .80;
-    if (_night.solarMantle > 0) damage *= .55;
-    damage *= 1 - relicProtection;
-    if (supply._treasureBuffs.has(LiteRareFloorBuff.difesa)) damage *= .92;
-    var remaining = max(
-      1.0,
-      damage * _floorDamageScale -
-          (weapon.moveset == LiteWeapon.spadaScudo
-              ? (hero == LiteHero.cavaliereLunare ? 2 : 1)
-              : 0),
-    );
-    if (blocking) {
+    final protected = directLife ? intangible || openProtects(0) : invulnerable;
+    if (protected && !banditCollision) return;
+    if (damage > 0 && !pulse) _openAssassinBox();
+    var remaining = damage;
+    if (!directLife) {
+      if (supply.fed(LiteRestItem.crosta, stage)) damage *= .80;
+      if (_night.solarMantle > 0) damage *= .55;
+      damage *= 1 - relicProtection;
+      if (supply._treasureBuffs.has(LiteRareFloorBuff.difesa)) damage *= .92;
+      remaining = max(
+        1.0,
+        damage * _floorDamageScale -
+            (weapon.moveset == LiteWeapon.spadaScudo
+                ? (hero == LiteHero.cavaliereLunare ? 2 : 1)
+                : 0),
+      );
+    }
+    if (!pulse && blocking) {
       if (solarCampaign) _progressOptionalQuest('lunare');
       remaining = _block.absorb(weapon, remaining);
+      if (_block.brokenFor > 0) _breakFighterGuard();
+      _recoverTctFoodGuard();
       if (remaining <= 0) return;
     }
-    final ward = supply._treasureBuffs.absorb(remaining);
-    final normalShield = min(shield, remaining - ward);
+    final ward = directLife ? 0.0 : supply._treasureBuffs.absorb(remaining);
+    final normalShield = directLife ? 0.0 : min(shield, remaining - ward);
     shield -= normalShield;
     final absorbed = normalShield + ward;
     remaining -= absorbed;
     final previousHp = hp;
     hp = max(0, hp - remaining);
-    if (remaining > 0 || absorbed > 0) _shadowRays.remove((false, 0));
+    if (!pulse && (remaining > 0 || absorbed > 0))
+      _shadowRays.remove((false, 0));
     final formBroken = hp == 0 && _mimic != null;
     final collapsed = formBroken ? _mimic! : null;
     final lifeLost = max(0.0, previousHp - hp);
+    conditions._onLandedHit(hitConditions, lifeLost, hp);
+    if (!pulse && lifeLost > 0 && hp > 0) {
+      _ringFighter(_night, position, 0, bellStrike);
+    }
     _recordImpact(
       LiteImpactTarget.player,
       0,
@@ -10702,15 +11987,16 @@ class LiteRun {
       life: lifeLost,
       shield: absorbed,
     );
-    if (lifeLost > 0 || absorbed > 0) {
+    if (!pulse && (lifeLost > 0 || absorbed > 0)) {
       _hitProtectionRemaining = lifeLost > 0
           ? lifeHitProtection
           : shieldHitProtection;
       if (_rescue case final rescue?) rescue.pause = rescueHitPause;
     }
-    if (hero == LiteHero.scostubandito && hp > 0) {
+    if (!pulse && hero == LiteHero.scostubandito && hp > 0) {
       shield = _banditGuard(_bandit, position, shield, normalShield, level);
     }
+    if (hp <= 0 && _defeatExpansionEntrant()) return;
     if (collapsed != null) {
       _revertMimic(collapsed, null);
       return;
@@ -10722,6 +12008,12 @@ class LiteRun {
     if (remaining <= 0) return;
     if (remaining < previousHp) return;
     if (_emberRebirth()) return;
+    if (_tctMatch != null) {
+      if (_consumeRevivalToken()) return;
+      _block.held = false;
+      setAttackHeld(false);
+      return;
+    }
     if (playerCount == 1 && _consumeRevivalToken()) return;
     if (playerCount > 1 && supply.token) {
       _leaveHostDown();
@@ -10745,13 +12037,10 @@ class LiteRun {
       message = 'Rinascita. Ne restano $livesRemaining.';
       return;
     } else {
+      if (_requestBanditCapture(banditShot: banditShot)) return;
       if (_partyHasPendingRevivalToken ||
           coopFighters.any((fighter) => fighter.hp > 0)) {
         _leaveHostDown();
-        return;
-      }
-      if (banditShot && _canBanditCapture()) {
-        _pendingBanditCapture = true;
         return;
       }
       message = 'La run si è conclusa al piano $stage.';
@@ -10769,7 +12058,9 @@ class LiteRun {
         if (!_collectObser(item, seconds)) loot[remaining++] = item;
         continue;
       }
-      final myDistance = hostDown
+      final needsNonSolar =
+          item.kind == LiteLootKind.lunarSymbol && item.nonSolarOnly;
+      final myDistance = hostDown || needsNonSolar && hero.solar
           ? double.infinity
           : _distanceSquared(position, item.position);
       final healing =
@@ -10780,7 +12071,11 @@ class LiteRun {
         LiteCoopFighter? guest;
         var nearest = myDistance;
         for (final fighter in coopFighters) {
-          if (!fighter.connected || fighter.hp <= 0) continue;
+          if (!fighter.connected ||
+              fighter.hp <= 0 ||
+              needsNonSolar && fighter.hero.solar) {
+            continue;
+          }
           final distance = _distanceSquared(fighter.position, item.position);
           if (distance <= radiusSquared && distance < nearest) {
             nearest = distance;
@@ -10909,6 +12204,7 @@ class LiteRun {
   bool interact() {
     if (fightBanditRopes() ||
         shakeRedGrip() ||
+        interactPosteaOrganization() ||
         enterBossRush() ||
         challengeBaghest())
       return true;
@@ -11027,7 +12323,8 @@ class LiteRun {
       fighter == null ? _rescue : fighter._rescue;
 
   bool beginRescue([LiteCoopFighter? fighter]) {
-    if (finished ||
+    if (briganteTrapMoving(fighter?.id ?? 0) ||
+        finished ||
         shopOpen ||
         (fighter == null ? hostDown : fighter.hp <= 0 || !fighter.connected) ||
         _rescueFor(fighter) != null ||
@@ -11069,7 +12366,7 @@ class LiteRun {
     final ally = rescue.target.ally;
     final down = switch (ally) {
       null => hostDown,
-      LiteCoopFighter() => ally.connected && ally.hp <= 0,
+      LiteCoopFighter() when !ally.hired => ally.connected && ally.hp <= 0,
       _ => ally.down,
     };
     final from = fighter?.position ?? position;
@@ -11144,6 +12441,7 @@ class LiteRun {
 
   bool buyWeapon(LiteWeapon item) {
     if (!canBuyWeapon(item)) return false;
+    if (!_reserveInventoryWeapon(item, null)) return false;
     obser -= priceForWeapon(item);
     ownedWeapons.add(item);
     message = '${item.label} aggiunto all’equipaggiamento.';
@@ -11169,6 +12467,7 @@ class LiteRun {
     if (solarBossWaiting) return enterSolarBoss();
     if (canChooseActTwo) return false;
     if (nextActTwoRoom) return advanceActTwo();
+    if (inSecretAct) return advanceSecretAct();
     if (inThirdAct) return advanceThirdAct();
     return _nextFloor(destination);
   }
@@ -11185,6 +12484,8 @@ class LiteRun {
           ? enterSolarBoss()
           : nextActTwoRoom
           ? advanceActTwo()
+          : inSecretAct
+          ? advanceSecretAct(remote: true)
           : inThirdAct
           ? advanceThirdAct(remote: true)
           : _nextFloor(destination));
@@ -11226,7 +12527,17 @@ class LiteRun {
     if (_alertSignals.arena == inputArena)
       'alertSignals': _alertSignals.frame(includeEffects),
     if (_bossRush?.arena == inputArena) 'bossRush': _bossRush!.frame,
+    if (_activePosteaOrganization case final organization?)
+      'posteaOrganization': organization.frame,
+    if (_recentBossDefeats.isNotEmpty)
+      'bossDefeats': [for (final boss in _recentBossDefeats) boss.frame],
+    if (_eyeSymbols > 0) 'eyeSymbols': _eyeSymbols,
+    if (_eyeSymbolBosses.isNotEmpty)
+      'eyeSymbolBosses': _eyeSymbolBosses.toList(),
+    if (_eyeRelicUpgrades.isNotEmpty) 'eyeRelicUpgrades': _eyeRelicUpgradeFrame,
     if (_banditEscape case final camp?) 'banditEscape': camp.frame,
+    if (_banditHunt.floor == stage && _banditHunt.kills.isNotEmpty)
+      'banditHunt': _banditHunt.frame,
     if (progressId != null) 'progressId': progressId,
     if (hero == LiteHero.assassino) 'assassinTactical': assassinTactical,
     'customAttributes': customAttributes,
@@ -11241,6 +12552,7 @@ class LiteRun {
     if (restHub) 'restHub': true,
     if (realm case final area?) ...{'realm': area.name, 'actRoom': actRoom},
     if (inThirdAct) ...{'thirdRoom': thirdRoom, 'thirdRoute': 2},
+    if (inSecretAct) 'secret': _secretFrame(),
     if (baghestFight) ...{
       'baghestArena': _baghestEncounter,
       if (_redGrips.isNotEmpty)
@@ -11259,6 +12571,16 @@ class LiteRun {
       'floorTrapArena': _floorTrapArena,
       'floorContactTraps': _floorTrapFrames,
     },
+    if (_briganteTrapArena == inputArena && _briganteTrapRooms.isNotEmpty) ...{
+      'briganteTrapArena': _briganteTrapArena,
+      'briganteTrapRooms': [
+        for (final (actor, room) in _briganteTrapRooms) [actor, room.name],
+      ],
+    },
+    if (_briganteTrapRescues.isNotEmpty)
+      'briganteTrapRescues': [
+        for (final rescue in briganteTrapRescues) rescue._frame,
+      ],
     if (_ghosts.isNotEmpty) 'ghosts': _ghostFrames,
     if (_revivalEye.spentRooms.isNotEmpty)
       'revivalEyeUsed': _revivalEye.spentRooms.toList(),
@@ -11267,7 +12589,37 @@ class LiteRun {
       'mappedSectors': _mappedSectors,
       if (_mapWaypoint case final pin?) 'mapPoint': _savePoint(pin),
     },
+    if (hasFloorWings) 'floorWings': _floorWingsFrame,
+    if (_secretRelics.isNotEmpty) 'secretRelics': _secretRelicFrame,
+    if (_clownHammerSwings.isNotEmpty) 'clownHammer': _clownHammerFrame,
+    if (pocketWatchActive) 'pocketWatch': _pocketWatch.frame,
+    if (_briganteDaggers.isNotEmpty)
+      'briganteDaggers': {
+        for (final entry in _briganteDaggers.entries)
+          entry.key.toString(): entry.value._frame,
+      },
+    if (_daggerDeceivedEnemies.isNotEmpty)
+      'daggerDeceivedEnemies': _daggerDeceivedEnemies.toList(),
+    if (hiddenTreasureRoute case final route?) ...{
+      'hiddenTreasure': [
+        inputArena,
+        route.name,
+        hiddenTreasureCombat,
+        if (hiddenTreasureRare) true,
+      ],
+      if (hiddenTreasureCombat && secretRoomRevealed)
+        'hiddenTreasureChallenge': _hiddenChallenge.frame,
+    },
     if (_arenaEventStart != null) 'arenaEventStart': _arenaEventStart,
+    if (_expansionArenas.isNotEmpty)
+      'expansionArenas': _expansionArenas.values
+          .map((state) => state.frame)
+          .toList(),
+    if (_annexArena case final state?
+        when state.room == inputArena &&
+            state.phase != LiteAnnexArenaPhase.hidden)
+      'annexArena': state.frame,
+    if (fieldEvent case final event?) 'fieldEvent': event._frame,
     if (_claimedWell != null) 'claimedWell': _claimedWell,
     if (solarPhase case final phase?) 'solarPhase': phase.name,
     if (solarStairs case final stairs?) 'solarStairs': _savePoint(stairs),
@@ -11276,6 +12628,7 @@ class LiteRun {
           .map((animal) => animal._json(includeEffects: includeEffects))
           .toList(),
     if (_provokedRooms.isNotEmpty) 'provokedRooms': _provokedRooms.toList(),
+    if (_nature.hasState) 'motherNature': _nature.toJson(inputArena),
     if (_sparedRooms.isNotEmpty) 'sparedRooms': _sparedRooms.toList(),
     if (supply.active) 'supplies': supply.frame,
     if (_goblinWave > 0) 'goblinWave': _goblinWave,
@@ -11284,19 +12637,45 @@ class LiteRun {
     if (allowMechanicalChicken) 'allowMechanicalChicken': true,
     if (groundShots.isNotEmpty)
       'groundShots': groundShots.map((floor) => floor.frame).toList(),
+    if (_stareyesWaves.isNotEmpty)
+      'stareyesWaves': _stareyesWaves.map((wave) => wave._frame).toList(),
     if (slimeKills > 0) 'slimeKills': slimeKills,
     'version': schemaVersion,
     'campaignVersion': _campaignVersion,
+    if (_tctMatch case final match?) ...{
+      'tctMatch': match.toJson(),
+      'tctRound': _tctRound,
+      if (_tctFoodGuardSpent.isNotEmpty)
+        'tctFoodGuardSpent': _tctFoodGuardSpent.toList(),
+      if (_tctPotionsUsed.isNotEmpty) 'tctPotionsUsed': Map.of(_tctPotionsUsed),
+      if (_tctShock.isNotEmpty || _tctPetStun.isNotEmpty)
+        'tctCompanionConditions': [
+          for (final id in {..._tctShock.keys, ..._tctPetStun.keys})
+            [id, _tctShock[id] ?? 0, _tctPetStun[id] ?? 0],
+        ],
+      if (_tctCompanions.isNotEmpty)
+        'tctCompanions': [
+          for (final entry in _tctCompanions.entries)
+            [entry.key, entry.value.slot, entry.value.order],
+        ],
+    },
     if (lastStage == _legacyFinalStage) 'legacyFinal': true,
     if (_legacyVeyrthFinal) 'legacyVeyrthFinal': true,
     if (_legacyOrdinary23 && stage == veyrthStage) 'legacyOrdinary23': true,
     'seed': seed,
+    if (_patalpaLostStation case (final arena, final station)
+        when arena == inputArena)
+      'patalpaService': [arena, station.name],
     if (explorationRoutes) ...{
       'explorationRoutes': true,
       'suspendedRoutes': suspendedRoutes,
+      if (compassChambers) 'compassChambers': true,
+      if (_compassChamberIndex case final index?) 'compassChamber': index,
       if (_suspendedFloor) 'suspendedFloor': true,
       if (_routedFloorArena case final arena?) 'routedFloorArena': arena,
       if (_regionalRoutes) 'regionalRoutes': true,
+      // Positions and obstacles on checkpoints without this marker use the older floor geometry.
+      if (_remoteBossChamber) 'remoteBossChamber': true,
       if (_reachedChamber) 'reachedChamber': true,
     },
     if (upgrades.isNotEmpty) 'upgrades': LitePermanentUpgrade.encode(upgrades),
@@ -11326,9 +12705,19 @@ class LiteRun {
     if (plagueForm) 'plagueForm': _plagueFormRemaining,
     if (_mimic case final form?) 'mimic': form.frame,
     if (_night.active) 'night': _night.frame,
+    if (conditions._frame case final active?) 'conditions': active,
     'oculum': oculum,
     'shield': shield,
     'powers': _savePowers(_powerRanks),
+    if (_enemyMemory._records.isNotEmpty) 'enemyMemory': _enemyMemory.frame,
+    if (_enemyMemoryCheckpoint case final checkpoint?)
+      'enemyMemoryCheckpoint': checkpoint.toJson(),
+    if (_lastImpostorCheck >= 0) 'impostorCheck': _lastImpostorCheck,
+    if (_impostorFloors.isNotEmpty) 'impostorFloors': [..._impostorFloors],
+    if (_marketRanks.isNotEmpty)
+      'marketRanks': _marketRanks.map(
+        (item, rank) => MapEntry(item.name, rank),
+      ),
     'powerOffers': _powerOffers.map((power) => power.name).toList(),
     'position': _savePoint(position),
     'aim': _savePoint(aim),
@@ -11336,10 +12725,21 @@ class LiteRun {
         .map((enemy) => enemy._json(includeEffects: includeEffects))
         .toList(),
     if (includeEffects) 'stride': stride._frame(),
-    if (includeEffects && _idleFor.values.any((age) => age >= idleSceneDelay))
+    if (_briganteGuardWaves.isNotEmpty)
+      'briganteGuardWaves': _briganteGuardWaves
+          .map((wave) => wave._frame())
+          .toList(),
+    if (_iceChill.isNotEmpty)
+      'iceChill': {
+        for (final entry in _iceChill.entries)
+          entry.key.toString(): entry.value,
+      },
+    if (includeEffects && _idleFor.isNotEmpty)
       'idleScenes': {
         for (final entry in _idleFor.entries)
-          if (entry.value >= idleSceneDelay) entry.key.toString(): entry.value,
+          if (entry.value >= idleSceneDelay ||
+              stillnessRingInvisible(entry.key))
+            entry.key.toString(): entry.value,
       },
     if (includeEffects && _openScenes.isNotEmpty)
       'openScenes': _openScenes.map((scene) => scene._frame()).toList(),
@@ -11362,8 +12762,14 @@ class LiteRun {
           .map((field) => field._frame)
           .toList(),
     'clones': clones
-        .map((clone) => clone._json(includeEffects: includeEffects))
+        .map(
+          (clone) => clone is LiteCoopFighter && clone.hired
+              ? clone._wire(time: time, includeEffects: includeEffects)
+              : clone._json(includeEffects: includeEffects),
+        )
         .toList(),
+    if (_hiredAt.isNotEmpty)
+      'hiredAt': _hiredAt.map((receipt) => [receipt.$1, receipt.$2]).toList(),
     if (coopFighters.isNotEmpty)
       'fighters': coopFighters
           .map(
@@ -11393,6 +12799,11 @@ class LiteRun {
           entry.key.toString(): max(0, entry.value - time),
       },
     'stageClear': stageClear,
+    if (_irideHealingFrame() case final data?) 'irideHealing': data,
+    if (bossFloorSkullStartedAt case final start?
+        when includeEffects &&
+            time - start < LiteBossFloorSkull.breakupDuration)
+      'bossFloorSkull': [inputArena, start],
     'eliteDefeated': eliteDefeated,
     'dead': dead,
     'victorious': victorious,
@@ -11403,6 +12814,7 @@ class LiteRun {
     'eliteReleased': _eliteReleased,
     'nextId': _nextId,
     if (_allyTradeRevision > 0) 'allyTradeRevision': _allyTradeRevision,
+    if (_rarePetSold) 'rarePetSold': true,
     if (includeEffects && _allyTrades.isNotEmpty)
       'allyTrades': _allyTrades.map((trade) => trade._frame).toList(),
     'attackCooldown': _attackCooldown,
@@ -11420,6 +12832,7 @@ class LiteRun {
     'dashCooldown': _dashCooldown,
     if (_block.worn) 'blockWear': _block.frame,
     if (_block.exposed) 'blockExposedFor': _block.exposedFor,
+    if (_block.effectsFrame case final effects?) 'blockEffects': effects,
     if (includeEffects && blocking) 'blocking': true,
     if (_openCombatRooms.isNotEmpty)
       'openCombatRooms': _openCombatRooms.toList(),
@@ -11441,7 +12854,10 @@ class LiteRun {
     'message': message,
   };
 
-  factory LiteRun.fromJson(Map<String, dynamic> json) {
+  factory LiteRun.fromJson(
+    Map<String, dynamic> json, {
+    bool enableCompassChambers = false,
+  }) {
     if (json['version'] != schemaVersion) {
       throw const FormatException(
         'Versione del salvataggio Oculum RL non riconosciuta.',
@@ -11455,6 +12871,9 @@ class LiteRun {
       allowGlue: json['allowGlue'] == true,
       allowMechanicalChicken: json['allowMechanicalChicken'] == true,
       explorationRoutes: json['explorationRoutes'] == true,
+      // Keep old coordinates for the floor in this frame. Enable the
+      // new layout when a resumed campaign generates its next floor.
+      compassChambers: enableCompassChambers || json['compassChambers'] == true,
       suspendedRoutes:
           json['explorationRoutes'] == true && json['suspendedRoutes'] != false,
       upgrades: LitePermanentUpgrade.read(json['upgrades']),
@@ -11474,7 +12893,16 @@ class LiteRun {
         ? json['routedFloorArena'] as String
         : null;
     run._regionalRoutes = json['regionalRoutes'] == true;
+    run._remoteBossChamber = json['remoteBossChamber'] == true;
     run._reachedChamber = json['reachedChamber'] == true;
+    final compassIndex = json['compassChamber'];
+    run._compassChamberIndex =
+        run.compassChambers &&
+            compassIndex is int &&
+            compassIndex >= 0 &&
+            compassIndex < 8
+        ? compassIndex
+        : null;
     run.weapon = _assassinPrimary(
       run.hero,
       _enum(LiteWeapon.values, json['weapon'], run.weapon),
@@ -11510,6 +12938,32 @@ class LiteRun {
       LiteFloorLayout.standard,
     );
     run._powerRanks.addAll(_readPowers(json['powers']));
+    run._enemyMemory.restore(json['enemyMemory']);
+    final memoryCheckpoint = LiteEnemyMemoryCheckpoint.read(
+      json['enemyMemoryCheckpoint'],
+    );
+    if (memoryCheckpoint != null && run._ownsEnemyMemory(memoryCheckpoint)) {
+      run._enemyMemoryCheckpoint = memoryCheckpoint;
+    }
+    final briganteTraps = _list(json['briganteTrapRooms']);
+    for (final record in briganteTraps.take(84)) {
+      if (record case [final int actor, final String sector]) {
+        final room = LiteMapSector.values
+            .where((room) => room.name == sector)
+            .firstOrNull;
+        if (room != null) run._briganteTrapRooms.add((actor, room));
+      }
+    }
+    run
+      .._lastImpostorCheck = _int(json['impostorCheck'], -1)
+      .._impostorFloors.addAll(
+        _list(json['impostorFloors'])
+            .whereType<int>()
+            .where((floor) => floor >= 13 && floor <= 120)
+            .toSet()
+            .take(3),
+      );
+    run._restorePaidMarketRanks(json['marketRanks']);
     final savedOffers = _list(json['powerOffers']);
     run._powerOffers.addAll(
       savedOffers
@@ -11550,6 +13004,7 @@ class LiteRun {
             .whereType<LiteGroundShot>(),
       );
     run._night.restore(json['night']);
+    run.conditions._restore(json['conditions'], _num(json['hp']));
     for (final name in _list(json['actRelics']).take(3)) {
       final relic = LiteActRelic.values
           .where((item) => item.name == name)
@@ -11600,6 +13055,12 @@ class LiteRun {
     load(run.enemies, json['enemies'], LiteEnemy._read);
     load(run.projectiles, json['projectiles'], LiteProjectile._read);
     load(run.clones, json['clones'], LiteClone._read);
+    for (final data in _list(json['hiredAt']).take(512)) {
+      if (data case [final int buyer, final String arena]
+          when buyer >= 0 && arena.length <= 100) {
+        run._hiredAt.add((buyer, arena));
+      }
+    }
     load(
       run._divoramituFields,
       _list(json['divoramituFields']).take(12).toList(),
@@ -11622,11 +13083,6 @@ class LiteRun {
           !animal.kind.fordBoar &&
           !animal.kind.armoredArmadillo &&
           LiteAnimal.forCreature(animal.kind) == null,
-    );
-    run._provokedRooms.addAll(
-      _list(json['provokedRooms'])
-          .whereType<int>()
-          .where((floor) => floor >= 0 && floor <= run.stage),
     );
     run._sparedRooms.addAll(
       _list(json['sparedRooms'])
@@ -11697,15 +13153,42 @@ class LiteRun {
         run._openScenes.add(cinematic);
       }
     }
+    run._restoreSecretRelics(json['secretRelics']);
+    run._restoreEyeRelicUpgrades(json['eyeRelicUpgrades']);
+    run._pocketWatch.restore(json['pocketWatch']);
+    if (json['briganteDaggers'] case final Map items) {
+      for (final id in [0, ...run.coopFighters.map((fighter) => fighter.id)]) {
+        if (LiteBriganteDagger._read(items[id.toString()]) case final blade?) {
+          run._briganteDaggers[id] = blade;
+        }
+      }
+    }
+    run._daggerDeceivedEnemies.addAll(
+      _list(json['daggerDeceivedEnemies']).whereType<int>(),
+    );
     if (json['idleScenes'] case final Map ages) {
       for (final id in [0, ...run.coopFighters.map((fighter) => fighter.id)]) {
         final age = _num(ages[id.toString()]);
-        if (age.isFinite && age >= idleSceneDelay) {
-          run._idleFor[id] = min(age, 60);
+        final owner = run._coopFighterById(id);
+        final threshold =
+            run.hasSecretRelic(LiteSecretRelic.stillnessRing, owner)
+            ? run.stillnessRingDelay(owner)
+            : idleSceneDelay;
+        if (age.isFinite && age >= threshold) {
+          final hero = owner?.hero ?? run.hero;
+          run._idleFor[id] = hero == LiteHero.brigantePet ? age : min(age, 60);
         }
       }
     }
     run._restoreBurstTraces(json['burstTraces']);
+    run._briganteGuardWaves
+      ..clear()
+      ..addAll(
+        _list(json['briganteGuardWaves'])
+            .take(6)
+            .map(LiteBriganteGuardWave._read)
+            .nonNulls,
+      );
     for (final value in _list(json['impacts']).take(16)) {
       if (LiteCombatImpact._fromFrame(value, run.time) case final impact?) {
         run._combatImpacts.add(impact);
@@ -11720,6 +13203,25 @@ class LiteRun {
       LiteThirdAct.rooms.length,
     );
     if (run.stage != run.lastStage || run.realm != null) run.thirdRoom = 0;
+    run._bossRush = _LiteBossRush.read(json['bossRush']);
+    run._restoreBossDefeats(json['bossDefeats']);
+    run._restoreEyeSymbols(json);
+    run._restoreSecretFrame(json['secret']);
+    if (json['iceChill'] case final Map chill when run.inFrozenBiome) {
+      for (final id in [0, ...run.coopFighters.map((fighter) => fighter.id)]) {
+        final remaining = _num(chill[id.toString()]);
+        if (remaining.isFinite && remaining > 0) {
+          run._iceChill[id] = min(3, remaining);
+        }
+      }
+    }
+    if (run._briganteTrapRooms.isNotEmpty) {
+      final savedTrapArena = json['briganteTrapArena'];
+      run._briganteTrapArena = savedTrapArena is String
+          ? savedTrapArena
+          : run.inputArena;
+    }
+    if (run.inSecretAct) run._prepareRoutedFloor();
     if (run.inThirdAct && run.thirdRoom == LiteThirdAct.rooms.length) {
       for (final enemy in run.enemies.where(
         (unit) => unit.kind == LiteEnemyKind.aerovyr,
@@ -11738,14 +13240,27 @@ class LiteRun {
         json['victorious'] == true &&
         run.isFinalFloor &&
         !run.dead &&
-        (!run.inThirdAct || run.thirdRoom == LiteThirdAct.rooms.length);
+        (run.inSecretAct
+            ? run.secretDepth == LiteSecretAct.stageCount &&
+                  run.achievements.contains(LiteSecretAct.completionKey)
+            : !run.inThirdAct || run.thirdRoom == LiteThirdAct.rooms.length);
     run._finalBossDefeated =
         json['finalBossDefeated'] == true || run.victorious;
     run._mappedFloor = json['mappedFloor'] == run.inputArena
         ? run.inputArena
         : null;
+    run._restoreFloorWings(json['floorWings']);
+    run._nextId = _int(json['nextId']);
+    run._restorePosteaOrganization(json['posteaOrganization']);
     run._mappedSectors = _int(json['mappedSectors'])
         .clamp(0, run._allMappedSectors);
+    run._restoreHiddenTreasure(json['hiddenTreasure']);
+    run._restorePatalpaService(json['patalpaService']);
+    run._fieldEvent = LiteFieldEvent._read(json['fieldEvent'], run.inputArena);
+    if (run.hiddenTreasureCombat) {
+      run._hiddenChallenge.restore(json['hiddenTreasureChallenge']);
+    }
+    run._restoreClownHammers(json['clownHammer']);
     if (run.hasFloorMap && json['mapPoint'] is List) {
       run.markMapPoint(_point(json['mapPoint']));
     }
@@ -11780,8 +13295,8 @@ class LiteRun {
         run.obstacles,
       );
     }
-    run._nextId = _int(json['nextId']);
     run._allyTradeRevision = max(0, _int(json['allyTradeRevision']));
+    run._rarePetSold = json['rarePetSold'] == true;
     for (final frame in _list(json['allyTrades']).take(maxCoopPlayers)) {
       if (LiteAllyTrade._read(frame) case final trade?) {
         run._allyTrades.add(trade);
@@ -11805,6 +13320,7 @@ class LiteRun {
     run._dashCooldown = _num(json['dashCooldown']);
     run._block.restore(json['blockWear']);
     run._block.exposedFor = _num(json['blockExposedFor']).clamp(0.0, 1.0);
+    run._block.restoreEffects(json['blockEffects']);
     run._block.held = json['blocking'] == true;
     run._openCombatRooms.clear();
     if (json['openCombatRooms'] case final List<dynamic> rooms) {
@@ -11826,19 +13342,49 @@ class LiteRun {
     run._strikeDirection = _point(json['strikeDirection']);
     run._lastMove = _point(json['lastMove']);
     run._restorePadFrames(json['padDashes']);
+    run._provokedRooms.addAll(
+      _natureRooms(json['provokedRooms'], run.visibleCampaignFloor),
+    );
+    run._nature.restore(json['motherNature'], run);
     run.message = json['message'] as String? ?? '';
     run._banditEscape = _BanditEscape.read(json['banditEscape']);
+    run._banditHunt.restore(json['banditHunt'], run.stage, run.coopFighters);
     for (final enemy in run.enemies) {
       enemy._banditWarden = enemy.id == run._banditEscape?.warden;
     }
-    run._bossRush = _LiteBossRush.read(json['bossRush']);
     run._restoreFloorTreasures(json);
+    run._restoreBriganteTrapRescues(json['briganteTrapRescues']);
     run._restoreLooseProps(json);
+    run._repairLegacySecretPlacements(json['secret']);
     run._restoreGhosts(json['ghosts']);
+    run._restoreExpansionArenas(json['expansionArenas']);
+    run._annexArena = _LiteAnnexArenaState.read(
+      json['annexArena'],
+      run.inputArena,
+    );
     run._restoreRevivalEye(json['revivalEyeUsed']);
     run._restoreSight(json['humanSight']);
     run._assassinStealth.restore(json['assassinStealth'], run.coopFighters);
     run._alertSignals.restore(json['alertSignals'], run.time, run.inputArena);
+    run._restoreTct(json['tctMatch'], json['tctRound']);
+    run._restoreStareyes(json['stareyesWaves']);
+    if (run._tctMatch case final match?
+        when json['tctFoodGuardSpent'] is List) {
+      run._tctFoodGuardSpent.addAll(
+        (json['tctFoodGuardSpent'] as List).whereType<String>().where(
+          match.slots.contains,
+        ),
+      );
+    }
+    run._restoreTctCompanions(json['tctCompanions']);
+    run._restoreTctMercenaryGuards();
+    run._restoreTctCompanionFields();
+    run._restoreTctCompanionConditions(json['tctCompanionConditions']);
+    run._restoreTctMarket(
+      json['tctPotionsUsed'],
+      hostBlock: json['blockWear'],
+      fighterFrames: json['fighters'],
+    );
     if (run.explorationRoutes) {
       for (final enemy in run.enemies) {
         if (!run.isFloorMimic(enemy)) {
@@ -11846,6 +13392,8 @@ class LiteRun {
         }
       }
     }
+    run._restoreBossFloorSkull(json['bossFloorSkull']);
+    run._restoreIrideHealing(json['irideHealing']);
     return run;
   }
 }

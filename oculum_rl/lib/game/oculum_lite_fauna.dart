@@ -16,11 +16,19 @@ enum LiteAnimal {
 }
 
 extension LiteFauna on LiteRun {
-  bool get faunaAggressive =>
-      _provokedRooms.length - (_provokedRooms.contains(stage) ? 1 : 0) >= 6;
+  bool get faunaAggressive => faunaAggressiveFor();
+
+  bool faunaAggressiveFor([LiteCoopFighter? fighter]) {
+    final history = _faunaHistory(fighter);
+    return history.length -
+            (history.contains(visibleCampaignFloor) ? 1 : 0) >=
+        6;
+  }
   int get provokedFaunaRooms => _provokedRooms.length;
   int get sparedFaunaRooms => _sparedRooms.length;
   Iterable<LiteEnemy> get _attackableCreatures => enemies.followedBy(fauna);
+  bool _isFaunaCreature(LiteEnemy creature) =>
+      LiteAnimal.forCreature(creature.kind) != null || fauna.contains(creature);
 
   void _populateFauna() {
     final habitat = switch (biome) {
@@ -120,12 +128,14 @@ extension LiteFauna on LiteRun {
       'pollo-meccanico-ospite-$account';
 
   bool get _hasChickenTrialParticipant =>
-      allowMechanicalChicken ||
-      coopFighters.any((fighter) => fighter.allowMechanicalChicken);
+      allowMechanicalChicken && _provokedRooms.isEmpty ||
+      coopFighters.any(
+        (fighter) =>
+            fighter.allowMechanicalChicken && _faunaHistory(fighter).isEmpty,
+      );
 
   void _ensureChickenFlock() {
     if (!_hasChickenTrialParticipant ||
-        _provokedRooms.isNotEmpty ||
         restHub ||
         goblinCamp ||
         inActTwo ||
@@ -153,7 +163,6 @@ extension LiteFauna on LiteRun {
 
   void _tickMechanicalChickenTrial(double seconds, Point<double> movement) {
     if (!_hasChickenTrialParticipant ||
-        _provokedRooms.isNotEmpty ||
         restHub ||
         goblinCamp ||
         inSolarDungeon ||
@@ -197,7 +206,7 @@ extension LiteFauna on LiteRun {
       }
     }
 
-    if (allowMechanicalChicken) {
+    if (allowMechanicalChicken && _provokedRooms.isEmpty) {
       count(
         0,
         position,
@@ -210,6 +219,7 @@ extension LiteFauna on LiteRun {
     }
     for (final fighter in coopFighters) {
       if (fighter.allowMechanicalChicken &&
+          _faunaHistory(fighter).isEmpty &&
           fighter.connected &&
           fighter.hp > 0) {
         count(
@@ -229,8 +239,13 @@ extension LiteFauna on LiteRun {
   void _tickFauna(double elapsed) {
     if (restHub || goblinCamp) return;
     _ensureChickenFlock();
+    final hated = _hatedNaturePlayers;
     for (final animal in fauna) {
       if (animal.hp <= 0) continue;
+      _tickEnemyConditions(animal, elapsed);
+      if (animal.hp <= 0) continue;
+      final pace = elapsed * animal.conditions._pace *
+          animal.frozenTearPace(time);
       final previous = animal.position;
       animal._strikePose = max(0, animal._strikePose - elapsed);
       final wild =
@@ -239,20 +254,33 @@ extension LiteFauna on LiteRun {
           animal.kind == LiteEnemyKind.gambio;
       if (wild) {
         animal.shockRemaining = max(0, animal.shockRemaining - elapsed);
-        if (animal.shockRemaining <= 0) animal.shockSource = null;
+        if (animal.shockRemaining <= 0) {
+          animal.shockSource = null;
+          animal._gambioThreat = null;
+        }
       }
-      if (animal.kind.fordBoar) {
-        _tickFordBoar(animal, elapsed);
+      if (_tickEnemyGuard(animal, elapsed) || animal.conditions.frozen) {
+        animal.hitFlash = max(0, animal.hitFlash - elapsed);
+        animal.stride._track(previous, previous, elapsed);
+        continue;
+      }
+      final fleeing = wild && animal.shockSource != null;
+      if (fleeing && _nature.faunaTargets.containsKey(animal.id)) {
+        _cancelFaunaStrike(animal);
+      }
+      if (fleeing && animal.kind == LiteEnemyKind.gambio) {
+        _fleeGambio(animal, pace);
+      } else if (!fleeing && _tickVengefulFauna(animal, pace, hated)) {
+        animal.hitFlash = max(0, animal.hitFlash - elapsed);
+      } else if (animal.kind.fordBoar) {
+        _tickFordBoar(animal, pace);
       } else if (animal.kind.armoredArmadillo) {
-        _tickTerritorialArmadillo(animal, elapsed);
-      } else if (faunaAggressive && !wild) {
-        if (!_combatantsSheltered) _enemyTick(animal, elapsed);
+        _tickTerritorialArmadillo(animal, pace);
       } else {
         animal.hitFlash = max(0, animal.hitFlash - elapsed);
         if (_hasChickenTrialParticipant &&
             animal.kind == LiteEnemyKind.pollo &&
-            (stageClear || _chickenTrial.isNotEmpty) &&
-            _provokedRooms.isEmpty) {
+            (stageClear || _chickenTrial.isNotEmpty)) {
           animal.stride._track(previous, animal.position, elapsed);
           continue;
         }
@@ -275,7 +303,7 @@ extension LiteFauna on LiteRun {
             (source != null || curious || sin(phase * 1.6) > .1)) {
           animal.position = _move(
             animal.position,
-            direction * (elapsed * (source == null ? .82 : animal.kind.speed)),
+            direction * (pace * (source == null ? .82 : animal.kind.speed)),
             animal.radius,
           );
         }
@@ -287,24 +315,89 @@ extension LiteFauna on LiteRun {
         if (travel.abs() > .002) animal._bodyFacingRight = travel > 0;
       }
     }
+    for (final animal in fauna.where((animal) => animal.hp <= 0)) {
+      _nature.faunaTargets.remove(animal.id);
+    }
     fauna.removeWhere((animal) => animal.hp <= 0);
   }
 
-  void _noteFaunaHit(LiteEnemy creature, Point<double> from) {
+  void _fleeGambio(LiteEnemy animal, double elapsed) {
+    animal.hitFlash = max(0, animal.hitFlash - elapsed);
+    final id = animal._gambioThreat;
+    final fighter = _coopFighterById(id);
+    final predator = switch (id) {
+      0 when !hostDown && !isGhost() => position,
+      _ when fighter != null && fighter.connected && fighter.hp > 0 => fighter.position,
+      _ => null,
+    };
+    final at = animal.position;
+    final away = LiteRun._unit(at - (predator ?? animal.shockSource!));
+    final heading = away.magnitude > .01
+        ? away : Point<double>(animal.bodyFacingRight == false ? -1 : 1, 0);
+    final escape = _chooseLane(at, heading, elapsed * animal.kind.speed, animal.radius,
+        rightFirst: animal.id.isEven);
+    if (escape != at && !inExplorationAtrium(escape)) {
+      animal.position = escape;
+      return;
+    }
+    if (id == null || predator == null || predator.distanceTo(at) > animal.radius + .58 ||
+        !_guardCanSee(at, predator) || openProtects(id) ||
+        (fighter?.burstRemaining ?? burstRemaining) > 0) {
+      return;
+    }
+    var pushed = predator;
+    for (var i = 0; i < 6; i++) {
+      final next = _move(pushed, heading * -.10, LiteRun._playerRadius);
+      if (next == pushed || inExplorationAtrium(next)) break;
+      pushed = next;
+    }
+    if (pushed == predator) return;
+    if (fighter == null) {
+      position = pushed;
+    } else {
+      fighter.position = pushed;
+    }
+    animal._gambioThreat = null;
+    animal._bodyFacingRight = heading.x < 0;
+    animal._strikePose = animal.kind._thirdGroundStrikePose;
+    _bestiaryCue(LiteBestiaryCue.gambioShove, at, heading * -1,
+        predator.distanceTo(pushed), -animal.id);
+  }
+
+  void _noteFaunaHit(LiteEnemy creature, LiteCoopFighter? fighter, {required bool direct}) {
+    final from = fighter?.position ?? position;
     if (creature.kind == LiteEnemyKind.gambio) {
+      if (direct) creature._gambioThreat = fighter?.id ?? 0;
       final fromSide = creature.position.x - from.x;
       if (fromSide.abs() > .002) creature._bodyFacingRight = fromSide > 0;
     }
     creature.shockSource = from;
     creature.shockRemaining = 1;
-    if (_provokedRooms.add(stage) && _provokedRooms.length == 6) {
-      achievements.add('fauna-in-allarme');
-      message = 'La fauna ha imparato a temerti. Dalla prossima stanza ti attacca a vista.';
+    _noteFaunaProvocation(fighter);
+  }
+
+  void _noteFaunaProvocation(LiteCoopFighter? fighter) {
+    final history = fighter == null
+        ? _provokedRooms
+        : _nature.guestProvocations.putIfAbsent(fighter.account, () => {});
+    if (history.add(visibleCampaignFloor) && history.length == 6) {
+      if (fighter == null) {
+        achievements.add('fauna-in-allarme');
+      } else {
+        achievements.add('fauna-in-allarme-ospite-${fighter.account}');
+      }
+      message = fighter == null
+          ? 'La fauna ha imparato a temerti. Dalla prossima stanza ti attacca a vista.'
+          : 'La fauna ha imparato a temere ${fighter.name}. Dalla prossima stanza lo attacca a vista.';
     }
   }
 
   void _noteFaunaCleared() {
-    if (fauna.isEmpty || _provokedRooms.contains(stage) || goblinCamp) return;
+    if (fauna.isEmpty ||
+        _provokedRooms.contains(visibleCampaignFloor) ||
+        goblinCamp) {
+      return;
+    }
     if (!_sparedRooms.add(stage)) return;
     _progressOptionalQuest('fauna');
     for (final animal in fauna) {
@@ -416,6 +509,7 @@ extension LiteFauna on LiteRun {
 
   bool _ownsPosteaEgg(LiteProjectile ray, LiteProjectile egg) =>
       egg.kind == LiteProjectileKind.posteaEgg &&
+      egg.fromEnemy == ray.fromEnemy &&
       egg.eggFuse != null &&
       egg.remaining > 0 &&
       ray.sourceCloneId == egg.sourceCloneId;
@@ -513,16 +607,22 @@ extension LiteFauna on LiteRun {
     }
     final distance = min(shot.remaining, shot.speed * elapsed);
     final next = shot.position + shot.direction * distance;
+    if (shot.isMegaPolloEgg && !_megaPolloSameArea(shot.origin, next)) {
+      shot.remaining = 0;
+      return;
+    }
     if (_blocked(next, .14)) {
       shot.eggFuse = .9;
       return;
     }
     shot.position = next;
-    if (_attackableCreatures.any(
-      (enemy) =>
-          enemy.hp > 0 &&
-          LiteRun._distance(next, enemy.position) <= enemy.radius + .14,
-    )) {
+    if (!shot.isMegaPolloEgg &&
+        (_tctEggContact(shot) ||
+            _attackableCreatures.any(
+              (enemy) =>
+                  enemy.hp > 0 &&
+                  LiteRun._distance(next, enemy.position) <= enemy.radius + .14,
+            ))) {
       _explodeEgg(shot);
       return;
     }
@@ -534,13 +634,17 @@ extension LiteFauna on LiteRun {
   }
 
   void _explodeEgg(LiteProjectile shot) {
-    _openBurst(
-      shot.position,
-      shot.kind == LiteProjectileKind.posteaEgg ? 2.25 : 1.65,
-      shot.damage,
-      shot.sourceCloneId ?? 0,
-      push: .48,
-    );
+    if (shot.isMegaPolloEgg) {
+      _explodeMegaPolloEgg(shot);
+    } else {
+      _openBurst(
+        shot.position,
+        shot.kind == LiteProjectileKind.posteaEgg ? 2.25 : 1.65,
+        shot.damage,
+        shot.sourceCloneId ?? 0,
+        push: .48,
+      );
+    }
     _recordImpact(LiteImpactTarget.explosion, _nextId++, shot.position);
     shot.remaining = 0;
   }

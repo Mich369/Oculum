@@ -211,7 +211,8 @@ extension LiteGoblinCombat on LiteRun {
       return false;
     final origin = caller?.position ?? position;
     var raised = false;
-    if (caller != null &&
+    if (_tctMatch == null &&
+        caller != null &&
         hostDown &&
         LiteRun._distanceSquared(origin, position) <= 100) {
       hp = maxHp * .5;
@@ -219,7 +220,10 @@ extension LiteGoblinCombat on LiteRun {
       _hitProtectionRemaining = .95;
       raised = true;
     }
-    for (final ally in _damageableAllies) {
+    final eligible = _tctMatch == null
+        ? _damageableAllies
+        : clones.where((clone) => clone.ownerId == (caller?.id ?? 0));
+    for (final ally in eligible) {
       if (ally.hp > 0 ||
           !ally.canBeRevived ||
           ally.expiresAfter != null ||

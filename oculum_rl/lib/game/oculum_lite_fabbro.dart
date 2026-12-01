@@ -88,7 +88,7 @@ extension _LiteFabbro on LiteRun {
   }
 
   void _tickForgedWeapon(LiteClone arm, double elapsed) {
-    final owner = _coopFighterById(arm.ownerId);
+    final owner = _escortOwnerById(arm.ownerId);
     if (owner?.connected == false) return;
     final at = owner?.position ?? position;
     final target = _companionTarget(arm, at);

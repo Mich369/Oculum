@@ -156,6 +156,10 @@ void main() {
             ..stage = 6
             ..restHub = true
             ..obser = 900;
+      run.supply.restore({
+        ...run.supply.frame,
+        'inventoryGrid': {'dimensionRank': 1},
+      });
       final weaponPrices = {
         LiteRestItem.beccoCaverna: LiteWeapon.beccoCaverna,
         LiteRestItem.falceFunerys: LiteWeapon.falceFunerys,

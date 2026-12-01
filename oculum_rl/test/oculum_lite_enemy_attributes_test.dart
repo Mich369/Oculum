@@ -250,12 +250,30 @@ void main() {
         explorationRoutes: true,
         difficulty: LiteDifficulty.moltoFacile,
       );
+      final original = LiteEnemy(
+        9500, LiteEnemyKind.luce, const Point(18, 11), 138,
+      )..cooldown = 100;
+      world
+        ..stage = 3
+        ..enemies.clear()
+        ..enemies.add(original)
+        ..obstacles.clear();
+      world.projectiles.add(
+        LiteProjectile(
+          position: original.position - const Point(.25, 0),
+          direction: const Point(1, 0),
+          speed: 9,
+          remaining: 1,
+          damage: 10000,
+        ),
+      );
+      world.step(.125);
+      expect(original.hp, 0);
       world
         ..stage = 13
         ..stageClear = true
         ..position = world.bossRushGate
-        ..enemies.clear()
-        ..obstacles.clear();
+        ..enemies.clear();
       expect(world.enterBossRush(), isTrue);
       final run = world.toJson();
       final roster = (run['bossRush'] as Map)['roster'] as List;
@@ -263,15 +281,9 @@ void main() {
       final boss = world.enemies.single;
       expect(boss.profile?.originFloor, floor);
       expect(boss.profile?.applyBalance, isFalse);
-      final previousLife =
-          (boss.kind.health *
-                  world.difficulty.enemyStrength *
-                  (1 + .10 * floor) *
-                  (1 + LiteRun.enemyLifeBonusAt(floor) / 100) *
-                  (1 + LiteRun.challengeBonus(floor, boss.kind).life / 100) *
-                  world.monsterLifeMultiplier)
-              .roundToDouble();
-      expect(boss.maxHp, closeTo(previousLife * 1.15, 1e-8));
+      expect(floor, 3);
+      expect(boss.maxHp, original.maxHp);
+      expect(boss.hp, original.maxHp);
       expect(boss.attackDamage, boss.kind.damage.toDouble());
     },
   );

@@ -28,8 +28,10 @@ void _eliminateGuard(
   bool witnessed = false,
   bool alert = false,
 }) {
-  const attackFrom = Point<double>(21, 5);
-  const contact = Point<double>(23, 5);
+  // The lower passage keeps the attacker out of sight while the patrol
+  // checks cover after an earlier ambush.
+  const attackFrom = Point<double>(14, 20);
+  const contact = Point<double>(16, 20);
   final guard = LiteEnemy(901 + world.stage, LiteEnemyKind.rasvyr, contact, 3)
     ..guard = (LiteGuard(contact)
       ..facing = const Point(1, 0)
@@ -41,7 +43,7 @@ void _eliminateGuard(
     ..enemies.clear()
     ..enemies.add(guard);
   if (witnessed) {
-    const witness = Point<double>(26, 5);
+    const witness = Point<double>(19, 20);
     world.enemies.add(
       LiteEnemy(920, LiteEnemyKind.scostubandito, witness, 500)
         ..cooldown = 90
@@ -73,7 +75,14 @@ void _eliminateGuard(
   expect(
     world.defeats.firstWhere((event) => event.subjectId == guard.id).silent,
     !alert,
+    reason: 'Piano ${world.stage}, guardia ${guard.guard!.mode}',
   );
+  if (witnessed) {
+    expect(
+      world.enemies.singleWhere((enemy) => enemy.id == 920).guard!.mode,
+      LiteGuardMode.allerta,
+    );
+  }
 }
 
 void _clearFloor(LiteRun world) {

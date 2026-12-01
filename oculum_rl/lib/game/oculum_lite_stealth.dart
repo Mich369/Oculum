@@ -26,6 +26,9 @@ class LiteGuard {
   int? _attackSubject, _focusSubject;
   _LiteBanditSighting? _banditSighting;
   double _nextScan = 0, _nextPlan = 0;
+  double _memorySearchAt = 0;
+  int _memorySearchSide = 0;
+  int? _lastMemoryBush;
   double? _arrived;
   Point<double>? _waypoint;
   int get knownObstacleCount => _cover.length;
@@ -61,6 +64,8 @@ class LiteGuard {
         ],
       if (_nextScan > 0) 'scan': _nextScan,
       if (_nextPlan > 0) 'plan': _nextPlan,
+      if (_memorySearchAt > 0)
+        'ambushSearch': [_memorySearchAt, _memorySearchSide, _lastMemoryBush],
       if (_arrived != null) 'arrived': _arrived!,
       if (_waypoint case final point?) 'path': _savePoint(point),
     },
@@ -89,6 +94,12 @@ class LiteGuard {
       .._nextPlan = _num(memo['plan'])
       .._arrived = memo['arrived'] is num ? _num(memo['arrived']) : null
       .._waypoint = memo['path'] is List ? _point(memo['path']) : null;
+    if (memo['ambushSearch'] case [final num at, final int side, final int? bush]) {
+      guard
+        .._memorySearchAt = at.toDouble()
+        .._memorySearchSide = side
+        .._lastMemoryBush = bush;
+    }
     if (memo['banditSighting'] case [
       final int subject,
       final num x,
@@ -257,7 +268,7 @@ extension LiteCampStealth on LiteRun {
   }
 
   bool enemyEngagedForMusic(LiteEnemy enemy) {
-    if (enemy.hp <= 0 || restHub || finished) return false;
+    if (enemy.hp <= 0 || restHub || finished || coopImpostorUndercover(enemy)) return false;
     final guard = enemy.guard;
     if (guard != null) {
       // A Gran Scostumato can spawn pre-alerted with no actual target.
@@ -291,10 +302,12 @@ extension LiteCampStealth on LiteRun {
   }
 
   bool companionConcealed(LiteClone ally) {
-    if (ally is LiteCoopFighter || ally.hp <= 0 || ally.corrupted) return false;
+    if (ally is LiteCoopFighter && !ally.hired || ally.hp <= 0 || ally.corrupted) return false;
     if (_assassinVeiled) return true;
-    final owner = _coopFighterById(ally.ownerId);
-    if (ally.ownerId != 0 && (owner == null || !owner.connected)) return false;
+    final sponsor = _contractFighterById(ally.ownerId);
+    final ownerId = sponsor?.ownerId ?? ally.ownerId;
+    final owner = _coopFighterById(ownerId);
+    if (ownerId != 0 && (owner == null || !owner.connected)) return false;
     if (ally._escortLanding != null) return true;
     if ((owner?.hp ?? hp) <= 0 || bossRushActive) return false;
     if (_hasRoutedFloor) return _waitingForOwnerAlert(owner);
@@ -306,11 +319,11 @@ extension LiteCampStealth on LiteRun {
       if (guard == null) continue;
       patrolled = true;
       if (guard.mode == LiteGuardMode.allerta &&
-          guard._focusSubject == ally.ownerId)
+          guard._focusSubject == ownerId)
         return false;
     }
     if (!patrolled) return false;
-    final sight = _humanSpotting[ally.ownerId];
+    final sight = _humanSpotting[ownerId];
     return sight?.visible != true ||
         (sight?.warningUntil ?? 0) > _sightClock + 1e-8;
   }
@@ -356,7 +369,7 @@ extension LiteCampStealth on LiteRun {
       }
     }
 
-    final owner = _coopFighterById(ally.ownerId)?.position ?? position;
+    final owner = _escortOwnerById(ally.ownerId)?.position ?? position;
     final angle = (ally.id % 8) * pi / 4;
     final trail = owner + Point(cos(angle), sin(angle)) * .65;
     final delta = trail - ally.position;
@@ -1046,6 +1059,11 @@ extension LiteCampStealth on LiteRun {
         (guard.attention == 0 ||
             guard._arrived != null && time - guard._arrived! >= 1.7)) {
       _forgetGuardTarget(guard);
+    }
+    _lookForRememberedAmbush(enemy, guard);
+    if (guard.mode == LiteGuardMode.ronda &&
+        _tickIdleSuspendedPatrol(enemy, elapsed)) {
+      return null;
     }
     if (guard.target case final goal?) {
       if (goal.distanceTo(enemy.position) > .35) {

@@ -214,6 +214,7 @@ extension _LiteShadowArts on LiteRun {
               damage,
               ownerCanHeal: ray.casterId == 0,
               sourceCloneId: ray.casterId == 0 ? null : ray.casterId,
+              hitElement: _LiteHitElement.magic,
               impactFrom: ray.start,
             );
           }

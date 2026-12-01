@@ -20,6 +20,23 @@ class LiteWeaponFusion {
   }
 }
 
+LiteWeaponFusion? _validWeaponFusion(
+  LiteWeaponFusion? pair,
+  LiteHero hero,
+  bool assassinTactical,
+  Iterable<LiteWeapon> owned,
+) {
+  if (pair == null ||
+      !_heroHasWeaponArt(hero) ||
+      _assassinPrimary(hero, pair.primary, tactical: assassinTactical) !=
+          pair.primary ||
+      !owned.contains(pair.primary) ||
+      !owned.contains(pair.secondary)) {
+    return null;
+  }
+  return pair;
+}
+
 bool _hasSwordFusion(LiteWeapon equipped, LiteWeaponFusion? pair) =>
     pair != null &&
     pair.primary == equipped &&
@@ -33,7 +50,9 @@ extension LiteForgeFusion on LiteRun {
       ? List.of(ownedWeapons)
       : {fighter.weapon, ...fighter.ownedWeapons}.toList();
 
-  List<LiteWeapon> get signatureWeapons => {
+  List<LiteWeapon> get signatureWeapons => signatureStock;
+
+  static List<LiteWeapon> get signatureStock => {
     for (final hero in LiteHero.values)
       if (hero.fixedWeapon case final weapon? when !hero.bodyOnly) weapon,
     LiteWeapon.chakram,
@@ -45,11 +64,14 @@ extension LiteForgeFusion on LiteRun {
     LiteWeapon.bobinaPostea,
   }.toList();
 
-  int signaturePrice(LiteWeapon item) => item.frontierWeapon
-      ? LiteRestItem.values
-            .firstWhere((entry) => entry.weapon == item)
-            .basePrice
-      : priceForWeapon(item) + (item.isBossLoot ? 18 : 0);
+  int signaturePrice(LiteWeapon item) {
+    if (item == LiteWeapon.stareyes) return LiteStareyesMerchant.price;
+    return item.frontierWeapon
+        ? LiteRestItem.values
+              .firstWhere((entry) => entry.weapon == item)
+              .basePrice
+        : priceForWeapon(item) + (item.isBossLoot ? 18 : 0);
+  }
 
   bool _forgeOpen(LiteCoopFighter? fighter) =>
       canUseRestStation(LiteRestStation.forge, fighter) &&
@@ -57,12 +79,15 @@ extension LiteForgeFusion on LiteRun {
 
   bool canBuySignature(LiteWeapon item, [LiteCoopFighter? fighter]) =>
       _forgeOpen(fighter) &&
-      signatureWeapons.contains(item) &&
+      (item == LiteWeapon.stareyes
+          ? _canClaimStareyesAtForge(fighter)
+          : signatureWeapons.contains(item)) &&
       !forgeInventory(fighter).contains(item) &&
       (fighter?.obser ?? obser) >= signaturePrice(item);
 
   bool buySignature(LiteWeapon item, [LiteCoopFighter? fighter]) {
     if (!canBuySignature(item, fighter)) return false;
+    if (!_reserveInventoryWeapon(item, fighter)) return false;
     if (fighter == null) {
       obser -= signaturePrice(item);
       ownedWeapons.add(item);
@@ -70,28 +95,18 @@ extension LiteForgeFusion on LiteRun {
       fighter.obser -= signaturePrice(item);
       fighter.ownedWeapons.add(item);
     }
+    if (item == LiteWeapon.stareyes) _markStareyesSold();
     message = 'Equipaggiamento · ${item.label} acquistata.';
     return true;
   }
 
-  LiteWeaponFusion? weaponFusion([LiteCoopFighter? fighter]) {
-    final pair = (fighter?.supply ?? supply)._fusion;
-    if (pair == null ||
-        !hasWeaponArt(fighter) ||
-        !_assassinCanEquip(pair.primary, fighter)) {
-      return null;
-    }
-    if (fighter == null) {
-      return ownedWeapons.contains(pair.primary) &&
-              ownedWeapons.contains(pair.secondary)
-          ? pair
-          : null;
-    }
-    return fighter.ownedWeapons.contains(pair.primary) &&
-            fighter.ownedWeapons.contains(pair.secondary)
-        ? pair
-        : null;
-  }
+  LiteWeaponFusion? weaponFusion([LiteCoopFighter? fighter]) =>
+      _validWeaponFusion(
+        (fighter?.supply ?? supply)._fusion,
+        fighter?.hero ?? hero,
+        fighter?.assassinTactical ?? assassinTactical,
+        fighter?.ownedWeapons ?? ownedWeapons,
+      );
 
   LiteWeapon? fusedWeapon([LiteCoopFighter? fighter]) {
     final pair = weaponFusion(fighter);
@@ -123,7 +138,9 @@ extension LiteForgeFusion on LiteRun {
     LiteCoopFighter? fighter,
   ]) {
     if (!canFuse(primary, secondary, fighter)) return false;
-    (fighter?.supply ?? supply)._fusion = LiteWeaponFusion(primary, secondary);
+    (fighter?.supply ?? supply)._replaceFusion(
+      LiteWeaponFusion(primary, secondary),
+    );
     if (fighter == null) {
       weapon = primary;
       obser -= fusionPrice;
@@ -137,7 +154,7 @@ extension LiteForgeFusion on LiteRun {
 
   bool splitWeapons([LiteCoopFighter? fighter]) {
     if (!_forgeOpen(fighter) || weaponFusion(fighter) == null) return false;
-    (fighter?.supply ?? supply)._fusion = null;
+    (fighter?.supply ?? supply)._replaceFusion(null);
     message = 'Fusione rimossa. Entrambe le armi sono nell’equipaggiamento.';
     return true;
   }
@@ -257,6 +274,7 @@ extension LiteForgeFusion on LiteRun {
           ..chakramAim = direction
           ..chakramSide = side
           ..chakramOrbit = orbit
+          .._secondaryChakramOrbit = orbit && continuesChakramVolley
           ..age = orbit && side == -1 ? -.30 * arenaSpeed : 0,
       );
     }
@@ -271,9 +289,11 @@ extension LiteForgeFusion on LiteRun {
     if (progress >= 1 && shot.position.distanceTo(owner) <= .52) return null;
     shot.returning = progress >= (shot.chakramOrbit ? .79 : .50);
     final arch = max(0.0, sin(pi * progress));
+    final orbitAngle = .35 + progress * 2 * pi;
+    final orbitOffset = shot._secondaryChakramOrbit ? .52 : 0;
     final centered = shot.chakramOrbit
         ? owner +
-              _rotate(aim, side * (.35 + progress * 2 * pi)) *
+              _rotate(aim, side * (orbitAngle + orbitOffset)) *
                   (2.7 +
                       (_weaponRangeScale(_coopFighterById(shot.sourceCloneId)) -
                               1) *

@@ -18,6 +18,7 @@ extension LiteWeaponTechniques on LiteWeapon {
           LiteWeapon.arco => 'Ventaglio a tre frecce',
           LiteWeapon.scettro => 'Corona folgorante',
           LiteWeapon.falceRunica => 'Richiamo di falce',
+          LiteWeapon.spadoneBrigante => 'Fendente d’indaco',
           LiteWeapon.doppieLame => 'Taglio di passaggio',
           LiteWeapon.carabinaImpulsi => 'Doppio impulso',
           LiteWeapon.piccaOssidiana => 'Stoccata lunga',
@@ -31,26 +32,33 @@ extension LiteWeaponTechniques on LiteWeapon {
           LiteWeapon.beccoCaverna => 'Stoccata di selce',
           LiteWeapon.falceFunerys => 'Raccolta del Sudario',
           LiteWeapon.bobinaPostea => 'Scarica a catena',
+          LiteWeapon.stareyes => 'Stelle rosse · ogni terzo attacco',
           LiteWeapon.armamentoNaturale => 'Talento naturale',
           _ => throw StateError('Arma sconosciuta'),
         };
 }
 
+bool _heroHasWeaponArt(LiteHero hero) =>
+    !hero.bodyOnly &&
+    hero != LiteHero.doppelganger &&
+    LiteAnimal.forHero(hero) == null;
+
 extension LiteWeaponArt on LiteRun {
   static const weaponArtCost = 3.0;
   static const weaponArtRecovery = 4.2;
 
-  bool hasWeaponArt([LiteCoopFighter? fighter]) {
-    final character = fighter?.hero ?? hero;
-    return !character.bodyOnly &&
-        character != LiteHero.doppelganger &&
-        LiteAnimal.forHero(character) == null;
-  }
+  bool hasWeaponArt([LiteCoopFighter? fighter]) =>
+      _heroHasWeaponArt(fighter?.hero ?? hero);
 
   LiteWeapon techniqueWeapon([LiteCoopFighter? fighter]) =>
       (fighter?._night ?? _night).solarMace > 0
       ? LiteWeapon.guanti
       : fighter?.weapon ?? weapon;
+
+  bool hasActiveWeaponTechnique([LiteCoopFighter? fighter]) =>
+      hasWeaponArt(fighter) &&
+      ((fighter?.hero ?? hero) == LiteHero.scostubandito ||
+          techniqueWeapon(fighter) != LiteWeapon.stareyes);
 
   String weaponArtLabel([LiteCoopFighter? fighter]) =>
       (fighter?.hero ?? hero) == LiteHero.scostubandito
@@ -65,7 +73,7 @@ extension LiteWeaponArt on LiteRun {
     final motion = fighter?._night ?? _night;
     final facing = LiteRun._unit(target - origin);
     final direction = facing.magnitude > 0 ? facing : fighter?.aim ?? aim;
-    if (!hasWeaponArt(fighter) ||
+    if (!hasActiveWeaponTechnique(fighter) ||
         finished ||
         shopOpen ||
         restHub ||
@@ -151,7 +159,7 @@ extension LiteWeaponArt on LiteRun {
           boomerang: returns,
           sourceCloneId: owner,
           ownerCanHeal: owner == null,
-        ),
+        ).._staffSeek = _LiteStaffSeek.start(item, rank),
       );
     }
 
@@ -175,6 +183,11 @@ extension LiteWeaponArt on LiteRun {
       );
     }
 
+    if (item == LiteWeapon.spadoneBrigante) {
+      melee(4.7, damage * 1.15, arc: -.17, push: 2.0 * effectScale);
+      message = '${item.technique} · tecnica dell’arma.';
+      return true;
+    }
     switch (item.moveset) {
       case LiteWeapon.boomerang || LiteWeapon.chakram:
         final type = item == LiteWeapon.chakram

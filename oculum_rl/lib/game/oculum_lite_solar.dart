@@ -2,6 +2,11 @@ part of 'oculum_lite_run.dart';
 
 enum LiteSolarPhase { courtyard, guard, rest, boss, cleared }
 
+extension LiteSolarWarning on LiteEnemy {
+  bool get solarRayBurns =>
+      kind == LiteEnemyKind.guardianoSolare && combatCycle % 3 == 1;
+}
+
 extension LiteSolarDungeon on LiteRun {
   bool get inSolarDungeon => solarPhase != null;
   bool get solarBossWaiting => solarPhase == LiteSolarPhase.rest;
@@ -148,6 +153,7 @@ extension LiteSolarDungeon on LiteRun {
       return;
     }
     final mode = enemy.combatCycle % 3;
+    final ignites = enemy.solarRayBurns;
     enemy.combatCycle++;
     if (mode == 2) {
       _astralImpact(enemy.position + direction * 1.1, 2.9, damage * 1.3);
@@ -159,6 +165,7 @@ extension LiteSolarDungeon on LiteRun {
       damage * (mode == 1 ? 1.05 : .72),
       enemy: true,
       ray: mode == 1,
+      ignites: ignites,
     );
   }
 
@@ -169,6 +176,7 @@ extension LiteSolarDungeon on LiteRun {
     int? owner,
     bool enemy = false,
     bool ray = false,
+    bool ignites = false,
   }) {
     final heading = atan2(direction.y, direction.x);
     final offsets = ray ? const [0.0] : const [-.115, .115];
@@ -188,6 +196,7 @@ extension LiteSolarDungeon on LiteRun {
               : LiteProjectileKind.solarBolt,
           ownerCanHeal: !enemy && owner == null,
           sourceCloneId: owner,
+          ignites: ignites,
         ),
       );
     }
@@ -198,16 +207,17 @@ extension LiteSolarDungeon on LiteRun {
     double radius,
     double damage, {
     bool paint = true,
+    List<LiteCondition> hitConditions = const [],
   }) {
     if (paint) _recordImpact(LiteImpactTarget.explosion, _nextId++, at);
     if (at.distanceTo(position) < radius && !_lineBlocked(at, position)) {
-      _damagePlayer(damage);
+      _damagePlayer(damage, hitConditions: hitConditions);
     }
     for (final ally in _damageableAllies) {
       if (ally.hp > 0 &&
           at.distanceTo(ally.position) < radius &&
           !_lineBlocked(at, ally.position)) {
-        _hitAlly(ally, damage);
+        _hitAlly(ally, damage, hitConditions: hitConditions);
       }
     }
   }
@@ -247,15 +257,26 @@ extension LiteSolarDungeon on LiteRun {
     );
   }
 
-  void _sunGlare(Point<double> at, Point<double> direction, int? owner) {
+  void _sunGlare(
+    Point<double> at,
+    Point<double> direction,
+    int? owner,
+    int talentSteps,
+  ) {
+    final reach = 3.4 + talentSteps * .2;
     for (final enemy in enemies) {
       if (enemy.hp <= 0 ||
           enemy.kind.boss ||
-          !LiteRun._inArc(at, direction, enemy.position, 3.4, minDot: .55) ||
+          !LiteRun._inArc(at, direction, enemy.position, reach, minDot: .55) ||
           _lineBlocked(at, enemy.position))
         continue;
-      enemy.stunned = max(.65, enemy.stunned);
-      _hitEnemy(enemy, 11, ownerCanHeal: owner == null, sourceCloneId: owner);
+      enemy.stunned = max(.65 + talentSteps * .08, enemy.stunned);
+      _hitEnemy(
+        enemy,
+        11 + talentSteps * 3.0,
+        ownerCanHeal: owner == null,
+        sourceCloneId: owner,
+      );
     }
     _recordImpact(LiteImpactTarget.explosion, _nextId++, at + direction);
   }

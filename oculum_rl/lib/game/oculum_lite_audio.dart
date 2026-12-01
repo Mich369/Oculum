@@ -7,72 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/oculum_save_profile.dart';
 import 'oculum_lite_alert_dialogue.dart';
 import 'oculum_lite_run.dart';
+import 'oculum_lite_soundtrack.dart';
+
+export 'oculum_lite_soundtrack.dart';
 
 enum _AlertAudioPriority { dialogue, spotting, boss }
-
-class LiteAdaptiveSoundtrack {
-  final _banditIntroductions = <String>{};
-  int? _seed;
-  double _time = 0;
-
-  ({String track, bool banditIntro}) cue(LiteRun run) {
-    if (run.seed != _seed || run.time < _time) {
-      reset();
-      _seed = run.seed;
-    }
-    _time = run.time;
-
-    var combat = false;
-    var banditIntroReady = false;
-    String? bossTrack;
-    var bossPriority = 0;
-    for (final enemy in run.enemies) {
-      if (!run.enemyEngagedForMusic(enemy)) continue;
-      combat = true;
-      final (track, priority) = switch (enemy.kind) {
-        LiteEnemyKind.veyrth => ('veyrth', 4),
-        LiteEnemyKind.granScostumato
-            when enemy.errato == null &&
-                (!run.inBanditEscape || enemy.banditWarden) =>
-          ('boss-banda', 3),
-        LiteEnemyKind.luce => ('luce', 2),
-        LiteEnemyKind.ombra => ('ombra', 2),
-        _ when enemy.kind.elite || enemy.kind.boss => ('elite', 1),
-        _ => (null, 0),
-      };
-      if (track == 'boss-banda' && run.banditBossIntroReady(enemy)) {
-        banditIntroReady = true;
-      }
-      if (priority > bossPriority) {
-        bossTrack = track;
-        bossPriority = priority;
-      }
-    }
-
-    final biome = (run.goblinCamp || run.inBanditEscape)
-        ? LiteBiome.campo
-        : switch (run.thirdEncounter?.region) {
-            LiteThirdRegion.oblio ||
-            LiteThirdRegion.sommerso => LiteBiome.dungeon,
-            LiteThirdRegion.nuvole => LiteBiome.postea,
-            null when run.realm == LiteRealm.postea => LiteBiome.postea,
-            _ => run.biome,
-          };
-    return (
-      track: bossTrack ?? '${combat ? 'scontro' : 'quiete'}-${biome.name}',
-      banditIntro:
-          bossTrack == 'boss-banda' &&
-          banditIntroReady &&
-          _banditIntroductions.add(run.inputArena),
-    );
-  }
-
-  void reset() {
-    _seed = null;
-    _time = 0;
-    _banditIntroductions.clear();
-  }
-}
 
 class OculumLiteAudio {
   OculumLiteAudio({this.cooperative = false});
@@ -85,6 +24,11 @@ class OculumLiteAudio {
   static const defaultMusicVolume = .35;
   static const defaultEffectsVolume = .50;
   AudioPlayer? _music;
+  AudioPlayer? _outgoingMusic;
+  double _musicMix = 1;
+  double _cueGain = 1;
+  double _playingGain = 1;
+  double _outgoingGain = 1;
   Timer? _musicRetry;
   int _musicRequest = 0;
   int _musicRetries = 0;
@@ -135,7 +79,7 @@ class OculumLiteAudio {
     applyVolumes();
   }
 
-  void update(LiteRun? run, {required bool playing}) {
+  void update(LiteRun? run, {required bool playing, int viewerId = 0}) {
     if (!identical(run, _run)) {
       _run = run;
       _lastImpact = null;
@@ -145,7 +89,11 @@ class OculumLiteAudio {
     _useAudioArena(run == null ? null : (run.seed, run.inputArena));
     if (!playing) _stopEncounterClip();
     if (run == null) _soundtrack.reset();
-    final cue = playing && run != null ? _soundtrack.cue(run) : null;
+    final cue = playing && run != null
+        ? _soundtrack.cue(run, viewerId: viewerId)
+        : null;
+    final gainChanged = _cueGain != _soundtrack.gain;
+    _cueGain = _soundtrack.gain;
     if (cue?.banditIntro == true) {
       _playAlertClip(
         () async => LiteBanditVoice.bossGranScostumato.asset,
@@ -153,7 +101,13 @@ class OculumLiteAudio {
       );
     }
     final wanted = muted || musicVolume == 0 ? null : cue?.track;
-    if (wanted == _wantedTrack) return;
+    if (wanted == _wantedTrack) {
+      if (gainChanged) {
+        _playingGain = _cueGain;
+        unawaited(_try(_applyMusicVolumes));
+      }
+      return;
+    }
     _wantedTrack = wanted;
     _musicRetry?.cancel();
     _musicRetries = 0;
@@ -180,32 +134,65 @@ class OculumLiteAudio {
   bool _currentTrackRequest(int request) =>
       !_closed && request == _musicRequest;
 
+  Future<void> _applyMusicVolumes() async {
+    await _music?.setVolume(musicOutput * _playingGain * _musicMix);
+    await _outgoingMusic?.setVolume(
+      musicOutput * _outgoingGain * (1 - _musicMix),
+    );
+  }
+
   Future<void> _applyTrack(String? track, int request) => _try(
     () async {
       if (!_currentTrackRequest(request)) return;
+      final previous = _music;
       if (track == null) {
-        await _music?.pause();
+        await previous?.pause();
         return;
       }
-      final player = _music ??= AudioPlayer();
-      await player.setVolume(musicOutput);
-      if (!_currentTrackRequest(request)) return;
-      if (_loadedTrack == track) {
-        await player.resume();
-      } else {
-        _loadedTrack = null;
-        await player.stop();
-        await player.setReleaseMode(ReleaseMode.loop);
+      if (_loadedTrack == track && previous != null) {
+        _playingGain = _cueGain;
+        await _applyMusicVolumes();
+        if (_currentTrackRequest(request)) await previous.resume();
+        return;
+      }
+      final incoming = AudioPlayer();
+      var adopted = false;
+      try {
+        await incoming.setReleaseMode(ReleaseMode.loop);
         if (!_currentTrackRequest(request)) return;
-        await player.play(
+        await incoming.play(
           AssetSource('$_prefix$track.wav'),
-          volume: musicOutput,
+          volume: previous == null ? musicOutput * _cueGain : 0,
         );
+        if (!_currentTrackRequest(request)) return;
+        _outgoingMusic = previous;
+        _outgoingGain = _playingGain;
+        _music = incoming;
         _loadedTrack = track;
+        _playingGain = _cueGain;
+        _musicMix = previous == null ? 1 : 0;
+        adopted = true;
+        if (previous != null) {
+          for (var step = 1; step <= 8 && _currentTrackRequest(request); step++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            if (!_currentTrackRequest(request)) break;
+            final progress = step / 8;
+            _musicMix = progress * progress * (3 - 2 * progress);
+            await _applyMusicVolumes();
+          }
+        }
+      } finally {
+        if (adopted) {
+          _outgoingMusic = null;
+          _musicMix = 1;
+          await previous?.dispose();
+          await _applyMusicVolumes();
+        } else {
+          await incoming.dispose();
+        }
       }
     },
     onFailure: () {
-      _loadedTrack = null;
       if (track == null ||
           !_currentTrackRequest(request) ||
           musicOutput == 0 ||
@@ -220,10 +207,7 @@ class OculumLiteAudio {
   );
 
   void applyVolumes() {
-    final player = _music;
-    if (player != null) {
-      unawaited(_try(() => player.setVolume(musicOutput)));
-    }
+    unawaited(_try(_applyMusicVolumes));
     for (final effect in _effects.values) {
       unawaited(_try(() => effect.setVolume(effectsOutput)));
     }
@@ -287,12 +271,16 @@ class OculumLiteAudio {
           LiteImpactTarget.emberRebirth => ('sentenza', 4),
           LiteImpactTarget.artCast => ('colpo', 2),
           LiteImpactTarget.chamberStrike => ('sentenza', 4),
-          LiteImpactTarget.bunnysHeal => ('', 0),
+          LiteImpactTarget.bunnysHeal ||
+          LiteImpactTarget.irideHeal => ('', 0),
+          LiteImpactTarget.bellResonance => ('sentenza', 3),
           LiteImpactTarget.materiaDodge => ('scatto-arcano', 2),
           LiteImpactTarget.bestiaryCast when impact.life == 1 => (
             'sentenza',
             2,
           ),
+          LiteImpactTarget.bestiaryCast
+              when impact.life == LiteBestiaryCue.turrisSpark.index + 1 => ('sentenza', 4),
           LiteImpactTarget.bestiaryCast => ('scatto-inchiostro', 2),
           LiteImpactTarget.frontierCast when impact.life == 5 => ('scudo', 2),
           LiteImpactTarget.frontierCast => ('scatto-arcano', 2),

@@ -172,12 +172,15 @@ extension LiteDashCrossings on LiteRun {
     }
     _dashLandings.remove(fighterId);
     final freeJump = _freeDashOrigins.remove(fighterId) != null;
-    final finish = usesSuspendedFloor ? suspendedCrossings.last.$2 : _farPad;
-    if (!freeJump &&
-        landing == finish &&
-        achievements.add('passaggio-scatto-$inputArena')) {
-      _awardPartyObser(9);
-      message = 'Passaggio della pedana · +9 Obser.';
+    if (!freeJump) {
+      final finish = usesSuspendedFloor
+          ? suspendedCrossings.lastOrNull?.$2
+          : _farPad;
+      if (landing == finish &&
+          achievements.add('passaggio-scatto-$inputArena')) {
+        _awardPartyObser(9);
+        message = 'Passaggio della pedana · +9 Obser.';
+      }
     }
     return landing;
   }
@@ -196,7 +199,7 @@ extension LiteDashCrossings on LiteRun {
 
   void _restorePadFrames(Object? data) {
     final connections = _dashConnections;
-    if (connections.isEmpty) return;
+    if (connections.isEmpty && !usesSuspendedFloor) return;
     for (final saved in _list(data)) {
       if (saved is! List || (saved.length != 3 && saved.length != 4)) continue;
       final id = _int(saved[0], -1);
@@ -247,6 +250,42 @@ extension LiteDashCrossings on LiteRun {
           .._dashDirection = LiteRun._unit(landing - fighter.position)
           .._protection = max(fighter._protection, duration);
       }
+    }
+    if (secretFloor case final floor?) _repairStrandedSecretFighters(floor);
+  }
+
+  /// A previous reader could discard a secret-floor free dash and save its
+  /// airborne coordinates again. Re-seat only living actors without a valid
+  /// dash on the walkable portion of the same floor.
+  void _repairStrandedSecretFighters(LiteSecretFloor floor) {
+    const radius = LiteRun._playerRadius;
+    void repair(int id, Point<double> at, void Function(Point<double>) move) {
+      if (_dashLandings.containsKey(id) ||
+          _supportedBySuspendedFloor(at.x, at.y, radius)) {
+        return;
+      }
+      move(
+        floor._groundedSite(
+          at,
+          radius + .05,
+          accepts: (site) => !_blocked(site, radius),
+        ),
+      );
+      _burstTraces.remove(id);
+    }
+
+    if (!hostDown) {
+      repair(0, position, (at) {
+        position = at;
+        _burstTime = 0;
+      });
+    }
+    for (final fighter in coopFighters) {
+      if (fighter.hp <= 0) continue;
+      repair(fighter.id, fighter.position, (at) {
+        fighter.position = at;
+        fighter._dashRemaining = 0;
+      });
     }
   }
 }

@@ -125,7 +125,8 @@ class _LiteAttributeGrowth {
       LiteHero.demoneMaggiore ||
       LiteHero.vedettaEiva ||
       LiteHero.rasvyr ||
-      LiteHero.fabbro => LiteAttribute.volonta,
+      LiteHero.fabbro ||
+      LiteHero.brigantePet => LiteAttribute.volonta,
       LiteHero.evasore ||
       LiteHero.dronePostea ||
       LiteHero.ombra ||
@@ -230,7 +231,8 @@ extension LiteRunAttributes on LiteRun {
 
   double attributeAttackSpeed([LiteCoopFighter? fighter]) =>
       (1 + min(.12, _attributeGain(LiteAttribute.materia, fighter) * .004)) *
-      _treasureAttackScale(fighter);
+      _treasureAttackScale(fighter) *
+      (fighter?.supply ?? supply)._raysertchAttackSpeed;
 
   double attributeAttackReach([LiteCoopFighter? fighter]) =>
       1 + min(.12, _attributeGain(LiteAttribute.volonta, fighter) * .004);

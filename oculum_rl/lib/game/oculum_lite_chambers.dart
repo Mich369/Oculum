@@ -153,7 +153,11 @@ extension LiteChambers on LiteRun {
 
   bool get hasChamber =>
       hasFloorMap && !restHub && !goblinCamp && !inSolarDungeon;
-  Point<double> get chamberCenter => _expandedArea
+  Point<double> get chamberCenter =>
+      _compassChamber?.center ?? _legacyChamberCenter;
+  Point<double> get _legacyChamberCenter => _farBossChamber
+      ? const Point<double>(58.85 + LiteFloorExploration._farChamberOffset, 27)
+      : _expandedArea
       ? const Point<double>(58.85, 27)
       : _deepChamber
       ? _bossHallPoint(const Point(27.65, 11))

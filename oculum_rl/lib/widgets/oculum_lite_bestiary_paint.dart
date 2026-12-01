@@ -72,9 +72,51 @@ void _paintBestiaryBody(
   canvas.restore();
 }
 
+AssetImage? _canonicalMotionArt(
+  LiteEnemyKind kind,
+  LiteEnemyLivery? livery,
+  int seed,
+) => switch ((kind, livery)) {
+  (LiteEnemyKind.golemCarne, LiteEnemyLivery.marmo) => const AssetImage(
+    'assets/oculum/lite/golem-carne-i1-motion-ink.png',
+  ),
+  (LiteEnemyKind.golemCarne, LiteEnemyLivery.natura) => const AssetImage(
+    'assets/oculum/lite/golem-carne-j1-motion-ink.png',
+  ),
+  (LiteEnemyKind.golemCarne, _) => const AssetImage(
+    'assets/oculum/lite/golem-carne-g-motion-ink.png',
+  ),
+  (LiteEnemyKind.rondineGuglie, LiteEnemyLivery.ocra) => const AssetImage(
+    'assets/oculum/lite/rondine-guglie-i-motion-ink.png',
+  ),
+  (LiteEnemyKind.rondineGuglie, LiteEnemyLivery.perlaMagenta) =>
+    const AssetImage('assets/oculum/lite/rondine-guglie-j-motion-ink.png'),
+  (LiteEnemyKind.rondineGuglie, _) => const AssetImage(
+    'assets/oculum/lite/rondine-guglie-f-motion-ink.png',
+  ),
+  (LiteEnemyKind.gambio, LiteEnemyLivery.indacoSalvia) => const AssetImage(
+    'assets/oculum/lite/gambio-i-motion-ink.png',
+  ),
+  (LiteEnemyKind.gambio, LiteEnemyLivery.gelsoAmbra) => const AssetImage(
+    'assets/oculum/lite/gambio-j-motion-ink.png',
+  ),
+  (LiteEnemyKind.gambio, _) when seed.isEven => const AssetImage(
+    'assets/oculum/lite/gambio-c-motion-ink.png',
+  ),
+  _ => null,
+};
+
+const _canonicalPoseCell = 256.0;
+
+ui.Image? _canonicalPoseAtlas(ui.Image? atlas) =>
+    atlas?.width == _canonicalPoseCell * 3 &&
+        atlas?.height == _canonicalPoseCell * 2
+    ? atlas
+    : null;
+
 void _paintCanonicalCreature(
   Canvas canvas,
-  ui.Image atlas,
+  ui.Image? atlas,
   LiteEnemyKind kind,
   LiteStride? stride,
   double time,
@@ -84,6 +126,7 @@ void _paintCanonicalCreature(
   required double release,
   bool fleeing = false,
   LiteEnemyLivery? livery,
+  ui.Image? motion,
   ui.Image? variants,
 }) {
   final golem = kind == LiteEnemyKind.golemCarne;
@@ -107,6 +150,7 @@ void _paintCanonicalCreature(
     LiteEnemyKind.golemCarne when strike > 0 => 5,
     LiteEnemyKind.rondineGuglie when winding => windup > .22 ? 3 : 4,
     LiteEnemyKind.rondineGuglie when strike > 0 => 5,
+    LiteEnemyKind.gambio when strike > 0 && !fallen => 3,
     LiteEnemyKind.gambio when fleeing && moving => gait.isEven ? 3 : 2,
     LiteEnemyKind.gambio when !moving && !fallen => switch ((time * 4).floor() %
         14) {
@@ -117,7 +161,9 @@ void _paintCanonicalCreature(
     _ => moving ? step : 0,
   };
   final row = livery == null ? -1 : kind.canonicalLiveries.indexOf(livery);
-  final useVariants = variants != null && row >= 0;
+  final useVariants = motion == null && variants != null && row >= 0;
+  final body = motion ?? (useVariants ? variants : atlas);
+  if (body == null) return;
   final paletteFrame = switch (kind) {
     LiteEnemyKind.golemCarne =>
       winding
@@ -139,7 +185,7 @@ void _paintCanonicalCreature(
           : 0,
   };
   final index = useVariants ? row * 3 + paletteFrame : frame;
-  const side = 256.0;
+  const side = _canonicalPoseCell;
   final size = golem
       ? 3.44
       : fish
@@ -183,7 +229,7 @@ void _paintCanonicalCreature(
     canvas.rotate(.038 * math.sin(travel * 7.3));
   }
   canvas.drawImageRect(
-    useVariants ? variants : atlas,
+    body,
     region,
     Rect.fromLTWH(-size / 2, -size * 236 / side - bob, size, size),
     fallen
@@ -288,6 +334,88 @@ void _paintGolemImpact(
   }
 }
 
+const _turrisLight = Color(0xffe6f4a8);
+const _turrisBlue = Color(0xff47b8da);
+const _furcaFoam = Color(0xff74e5da);
+
+void _paintTurrisSparkWarning(
+  Canvas canvas, Offset fish, LiteTurrisSpark spark, double windup,
+) {
+  final origin = _offset(spark.origin);
+  final end = _offset(spark.end);
+  final approach = origin - fish;
+  final phase = (1 - windup / .69).clamp(0.0, 1.0);
+  final tint = _turrisBlue.withValues(alpha: .45 + phase * .43);
+  if (approach.distance > .18) {
+    for (var t = .16; t < .94; t += .18) {
+      _inkSlash(canvas, fish + approach * t,
+          fish + approach * (t + .060), tint, .063);
+    }
+  }
+  final axis = _offset(spark.direction);
+  final side = Offset(-axis.dy, axis.dx);
+  final radius = spark.halfWidth;
+  final length = (end - origin).distance;
+  canvas.drawLine(origin, end, Paint()
+    ..color = _turrisBlue.withValues(alpha: .12 + phase * .12)
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = radius * 2);
+  _oval(canvas, origin, .21, .21, _ink, stroke: tint, strokeWidth: .034);
+  if (length <= .03) return;
+  for (final edge in [-1.0, 1.0]) {
+    _inkSlash(canvas, origin + side * (edge * radius),
+        end + side * (edge * radius), tint.withValues(alpha: .58), .035);
+  }
+  _lines(canvas, [end - axis * .14 + side * .17, end,
+      end - axis * .14 - side * .17], tint, .052);
+}
+
+void _paintTurrisSpark(Canvas canvas, Offset origin, Offset axis, double reach, double age) {
+  if (age >= .22 || axis.distance < .01) return;
+  final phase = age / .22;
+  final fade = 1 - phase;
+  final side = Offset(-axis.dy, axis.dx);
+  final beak = origin - const Offset(0, .66) + axis * .36;
+  final tip = origin - const Offset(0, .51) + axis * math.max(.37, reach);
+  final forward = tip - beak;
+  final bolt = [beak,
+    beak + forward * .29 + side * .13,
+    beak + forward * .45 - side * .10,
+    beak + forward * .72 + side * .08,
+    tip,
+  ];
+  _lines(canvas, bolt, _ink.withValues(alpha: fade * .93), .146);
+  _lines(canvas, bolt, _turrisBlue.withValues(alpha: fade), .099);
+  _lines(canvas, bolt, _turrisLight.withValues(alpha: fade), .038);
+  for (final edge in [-1.0, 1.0]) {
+    final fork = bolt[edge == -1 ? 1 : 3];
+    _inkSlash(canvas, fork, fork + forward * .16 + side * (edge * .24),
+        _turrisBlue.withValues(alpha: fade * .85), .050);
+    final drop = beak + side * (edge * (.16 + phase * .31));
+    _inkSlash(canvas, drop, drop - axis * .125, _turrisLight.withValues(alpha: fade), .046);
+  }
+  _oval(canvas, beak, .16 + phase * .10, .16 + phase * .10,
+      _turrisLight.withValues(alpha: fade * .85));
+}
+
+void _paintFurcaSwift(Canvas canvas, Offset origin, Offset axis, double duration, double age) {
+  if (duration <= 0 || age >= duration || axis.distance < .01) return;
+  final t = age / duration;
+  final side = Offset(-axis.dy, axis.dx);
+  final tint = _furcaFoam.withValues(alpha: (1 - t) * .86);
+  for (final edge in [-1.0, 1.0]) {
+    for (var fin = 0; fin < 3; fin++) {
+      final spread = .24 + fin * .115 + t * .18;
+      final shift = .05 * math.sin(age * 88 + fin);
+      final root = origin - const Offset(0, .58) - axis * (.12 + fin * .15);
+      final tip = root + side * (edge * (spread + shift)) - axis * (.28 + t * .28);
+      _lines(canvas, [root, root + side * edge * spread * .64, tip],
+          _ink.withValues(alpha: (1 - t) * .72), .101);
+      _lines(canvas, [root, root + side * edge * spread * .64, tip], tint, .048);
+    }
+  }
+}
+
 void _paintBestiaryCue(Canvas canvas, LiteCombatImpact impact, double age) {
   if (age < 0 || age >= .50) return;
   final at = _offset(impact.position);
@@ -299,6 +427,21 @@ void _paintBestiaryCue(Canvas canvas, LiteCombatImpact impact, double age) {
       ? null
       : LiteBestiaryCue.values.elementAtOrNull(cueIndex);
   switch (cue) {
+    case LiteBestiaryCue.turrisSpark:
+      _paintTurrisSpark(canvas, at, facing, impact.shield, age);
+      return;
+    case LiteBestiaryCue.furcaSwift:
+      _paintFurcaSwift(canvas, at, facing, impact.shield, age);
+      return;
+    case LiteBestiaryCue.gambioShove:
+      if (age >= .22) return;
+      final side = Offset(-facing.dy, facing.dx);
+      for (final edge in [-.11, 0.0, .11]) {
+        final origin = at - const Offset(0, .38) + facing * (.32 + age) + side * edge;
+        _inkSlash(canvas, origin, origin + facing * (.18 + impact.shield * .24),
+            const Color(0xfff0cc9d).withValues(alpha: 1 - age / .22), .052);
+      }
+      return;
     case LiteBestiaryCue.golemImpact ||
         LiteBestiaryCue.golemMarble ||
         LiteBestiaryCue.golemRoots ||

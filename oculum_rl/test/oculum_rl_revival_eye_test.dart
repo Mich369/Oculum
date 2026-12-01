@@ -68,7 +68,86 @@ void _keepPresent(LiteRun run, String account) {
   run.setCoopControls(account, const Point(0, 0), run.position, attack: false);
 }
 
+LiteRun _enterSecretAct(int seed, {int players = 1}) {
+  final run = LiteRun.fromJson(
+    _world(seed, players: players).toJson()
+      ..['stage'] = LiteRun.finalStage
+      ..['thirdRoom'] = LiteThirdAct.rooms.length
+      ..['thirdRoute'] = 2
+      ..['stageClear'] = true
+      ..['victorious'] = true
+      ..['achievements'] = ['campagna-completata', 'atto-iii-completato'],
+  );
+  if (players == 2) {
+    expect(
+      run.addCoopFighter(
+        'reviver',
+        'Ospite',
+        LiteHero.evasore,
+        LiteWeapon.arco,
+      ),
+      isTrue,
+    );
+  }
+  expect(run.enterSecretAct(), isTrue);
+  return run;
+}
+
+void _walkSecret(LiteRun run, Point<double> target, {String? guest}) {
+  Point<double> position() =>
+      guest == null ? run.position : run.coopFighter(guest)!.position;
+  for (
+    var tick = 0;
+    tick < 1000 && position().distanceTo(target) > .08;
+    tick++
+  ) {
+    final delta = target - position();
+    if (guest != null) {
+      run.setCoopControls(guest, delta, target, attack: false, slow: true);
+      run.step(.023);
+    } else {
+      run.step(.023, move: delta, walk: true);
+    }
+  }
+  expect(position().distanceTo(target), lessThanOrEqualTo(.08));
+}
+
 void main() {
+  test('secret coffin is reachable on foot and does not reopen', () {
+    final run = _enterSecretAct(1);
+    final coffin = run.vampireCoffinPosition;
+    expect(coffin, isNotNull);
+    expect(run.floorSectorAt(coffin!), LiteMapSector.cuore);
+    expect(run.canOpenVampireCoffin(), isFalse);
+
+    _walkSecret(run, const Point(27, 27));
+    _walkSecret(run, coffin);
+    expect(run.useRest(), isTrue);
+    expect(run.vampireCoffinOpened, isTrue);
+    expect(run.revivalEyeCharges, 11);
+    expect(run.unlockedHeroesFor(run.hero), contains(LiteHero.vampiro));
+    final restored = _restore(run);
+    expect(restored.vampireCoffinPosition, coffin);
+    expect(restored.openVampireCoffin(), isFalse);
+    expect(restored.revivalEyeCharges, 11);
+  });
+
+  test('guest reaches the secret revival plate after checkpoint reload', () {
+    final started = _enterSecretAct(2, players: 2);
+    final eye = started.revivalEyePosition;
+    expect(eye, isNotNull);
+    expect(started.floorSectorAt(eye!), LiteMapSector.cuore);
+    final run = _restore(started..hp = 0);
+    expect(run.hostDown, isTrue);
+    expect(run.revivalEyePosition, eye);
+
+    _walkSecret(run, const Point(27, 27), guest: 'reviver');
+    _walkSecret(run, eye, guest: 'reviver');
+    expect(run.hp, closeTo(run.maxHp * .35, 1e-8));
+    expect(run.revivalEyeCharges, 11);
+    expect(_restore(run).revivalEyeSpent, isTrue);
+  });
+
   test('seed defines a stable reachable plate and may generate no plate', () {
     var placed = 0;
     for (var seed = 1; seed <= 60; seed++) {

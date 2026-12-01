@@ -61,19 +61,34 @@ void main() {
     expect(voices, hasLength(2));
     await show(LiteShopkeeper.veggente);
     expect(voices.last, startsWith('voce-veggente-'));
+
+    final count = voices.length;
+    await show(LiteShopkeeper.reliquie);
+    final relicGreeting = visibleLine();
+    await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+    await tester.pump();
+    expect(visibleLine(), isNot(relicGreeting));
+    expect(voices, hasLength(count));
   });
 
-  test('each merchant has six distinct lines and three bundled cues', () async {
-    for (final merchant in LiteShopkeeper.values) {
-      expect(merchant.greetings.toSet(), hasLength(6));
-      for (var variation = 1; variation <= 3; variation++) {
-        final voice = await rootBundle.load(
-          'assets/oculum/lite/audio/voce-${merchant.name}-$variation.wav',
-        );
-        expect(voice.lengthInBytes, greaterThan(15000));
-        expect(voice.getUint32(0), 0x52494646);
-        expect(voice.getUint32(8), 0x57415645);
+  test(
+    'merchants have six distinct lines and voiced merchants have bundled cues',
+    () async {
+      for (final merchant in LiteShopkeeper.values) {
+        expect(merchant.greetings.toSet(), hasLength(6));
+        if (!merchant.hasRecordedGreeting) {
+          expect(merchant, LiteShopkeeper.reliquie);
+          continue;
+        }
+        for (var variation = 1; variation <= 3; variation++) {
+          final voice = await rootBundle.load(
+            'assets/oculum/lite/audio/voce-${merchant.name}-$variation.wav',
+          );
+          expect(voice.lengthInBytes, greaterThan(15000));
+          expect(voice.getUint32(0), 0x52494646);
+          expect(voice.getUint32(8), 0x57415645);
+        }
       }
-    }
-  });
+    },
+  );
 }

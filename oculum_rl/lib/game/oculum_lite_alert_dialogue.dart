@@ -294,6 +294,7 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
     LiteAlertSound.ombra,
   ),
   LiteHero.pustryth => ('Pustryth', 'Krrrk… HSSS!', LiteAlertSound.sibilo),
+  LiteHero.brigantePet => ('Brigante dei pet', 'Li ho visti. Tenete il passo.', LiteAlertSound.evasore),
   LiteHero.armadilloCorazzato => (
     'Armadillo Corazzato',
     'Trrr-TRAK! Hrff!',
@@ -317,6 +318,10 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
     LiteEnemyKind.costrutto => ('KRRR… THUM!', LiteAlertSound.roccia),
     LiteEnemyKind.ragnoSaldatore => ('Tik-tik… FZZZT!', LiteAlertSound.metallo),
     LiteEnemyKind.dronePostea => ('Bip bip. BZZZRT!', LiteAlertSound.metallo),
+    LiteEnemyKind.megaPolloBionico => ('KRAK! KRRAAM!', LiteAlertSound.metallo),
+    LiteEnemyKind.guardiaMinorePostea ||
+    LiteEnemyKind.guardiaElitePostea => ('Intrusi nel reparto!', LiteAlertSound.metallo),
+    LiteEnemyKind.scienziatoPazzo => ('ARRKH… RRAAAH!', LiteAlertSound.sibilo),
     LiteEnemyKind.miruscyrus => ('Krik-krik… SSRAK!', LiteAlertSound.zampa),
     LiteEnemyKind.luce => (
       'Eccomi. Vediamo cosa fai della tua Luce.',
@@ -333,7 +338,8 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
     LiteEnemyKind.orbryx => ('Brrup! PRRÒ!', LiteAlertSound.liquido),
     LiteEnemyKind.golemCarne => ('KRRR… THUM!', LiteAlertSound.roccia),
     LiteEnemyKind.rondineGuglie => ('Fshhh… bluup!', LiteAlertSound.liquido),
-    LiteEnemyKind.gambio => ('Prr? Pip!', LiteAlertSound.zampa),
+    LiteEnemyKind.gambio ||
+    LiteEnemyKind.patalpa => ('Prr? Pip!', LiteAlertSound.zampa),
     LiteEnemyKind.fayrek => ('RRAAHH!', LiteAlertSound.ruggitoForesta),
     LiteEnemyKind.mudBoar ||
     LiteEnemyKind.bipedMudBoar => ('Khronk! Grruh!', LiteAlertSound.zampa),

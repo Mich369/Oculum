@@ -38,22 +38,62 @@ void _paintInkFinish(
   );
 }
 
-void _paintBlockGuard(Canvas canvas, Offset feet, double resistance) {
-  final at = feet - const Offset(0, .68);
-  final outline = Rect.fromCenter(center: at, width: 1.52, height: 1.82);
-  const ink = Color(0xff9dd7ed);
-  canvas.drawOval(outline, Paint()..color = ink.withValues(alpha: .09));
-  canvas.drawArc(
-    outline,
-    -math.pi / 2,
-    math.pi * 2 * resistance,
-    false,
-    Paint()
-      ..color = ink.withValues(alpha: .82)
-      ..strokeWidth = .061
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke,
-  );
+double _guardCompression(LiteGuardVisual? guard) => guard == null
+    ? 1
+    : 1 - (guard.resistance > 0 ? .09 : 0) - .08 * guard.impact;
+
+void _paintBlockGuard(
+  Canvas canvas,
+  Offset feet,
+  LiteGuardVisual guard, {
+  double scale = 1,
+}) {
+  canvas.save();
+  canvas.translate(feet.dx, feet.dy);
+  canvas.scale(scale, scale);
+  const at = Offset(0, -.62);
+  const blue = Color(0xffb7e0e8);
+  const amber = Color(0xffffc481);
+  final outline = Rect.fromCenter(center: at, width: 1.50, height: 1.44);
+  if (guard.resistance > 0) {
+    canvas.drawOval(outline, Paint()..color = blue.withValues(alpha: .07));
+    final start = -.77 * math.pi;
+    final sweep = 1.54 * math.pi * guard.resistance;
+    for (final (color, width) in [(const Color(0xd52b2635), .114), (blue, .047)]) {
+      canvas.drawArc(
+        outline, start, sweep, false,
+        Paint()
+          ..color = color
+          ..strokeWidth = width
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
+    }
+  }
+  if (guard.impact > 0) {
+    final burst = 1 - guard.impact;
+    final broken = guard.broken > 0;
+    for (var i = 0; i < (broken ? 8 : 5); i++) {
+      final angle = i * (broken ? 2.40 : 1.36) + .49;
+      final axis = Offset(math.cos(angle), math.sin(angle));
+      final inner = at + axis * (.70 + burst * (broken ? .50 : .26));
+      final outer = inner + axis * (.11 + (i % 3) * .045);
+      _inkSlash(canvas, inner, outer, (broken ? amber : blue)
+          .withValues(alpha: guard.impact), broken ? .075 : .045);
+    }
+  }
+  if (guard.broken > 0) {
+    final fade = guard.broken;
+    final stagger = (1 - fade) * .35;
+    final mark = at - Offset(0, .73 + stagger);
+    final color = amber.withValues(alpha: fade);
+    _inkSlash(canvas, mark - const Offset(.25, .02), mark, color, .064);
+    _inkSlash(canvas, mark + const Offset(.04, .02),
+        mark + const Offset(.21, -.09), color, .070);
+    _inkSlash(canvas, mark + const Offset(.26, .04),
+        mark + const Offset(.39, .03), color, .050);
+  }
+  canvas.restore();
 }
 
 void _paintOpenPulse(
@@ -109,6 +149,7 @@ void _paintOpenPulse(
     LiteHero.moscaCampana => const Color(0xffffcf84),
     LiteHero.armadilloCorazzato => const Color(0xffdda477),
     LiteHero.pustryth => const Color(0xffcdd393),
+    LiteHero.brigantePet => const Color(0xff9182ea),
     LiteHero.scostubanditoErrato ||
     LiteHero.scostubanditoVeteranoErrato => const Color(0xffb78ed9),
     LiteHero.assassino => const Color(0xffb5d4cc),
@@ -913,7 +954,11 @@ void _astralWarning(Canvas canvas, LiteEnemy enemy) {
   if (delta.distance < .01) return;
   final direction = delta / delta.distance;
   final side = Offset(-direction.dy, direction.dx);
-  final pigment = solar ? const Color(0xffefb45d) : const Color(0xffad95ed);
+  final pigment = enemy.solarRayBurns
+      ? const Color(0xffff845b)
+      : solar
+      ? const Color(0xffefb45d)
+      : const Color(0xffad95ed);
   final phase = (1 - enemy.windup / (solar ? 1.10 : .86)).clamp(0.0, 1.0);
   final slam =
       enemy.kind == LiteEnemyKind.custodeLunare ||
@@ -956,6 +1001,15 @@ void _astralWarning(Canvas canvas, LiteEnemy enemy) {
       enemy.kind == LiteEnemyKind.guardianoSolare && enemy.combatCycle % 3 == 0;
   final half = both ? span * .116 : (ranged ? .23 : .53);
   final end = start + direction * span;
+  if (enemy.solarRayBurns) {
+    _inkSlash(
+      canvas,
+      start,
+      end,
+      pigment.withValues(alpha: .28 + phase * .51),
+      .045,
+    );
+  }
   _poly(canvas, [
     start - side * .09,
     start + side * .09,
@@ -1259,49 +1313,6 @@ void _paintEmberRebirth(Canvas canvas, Offset from, Offset into, double age) {
       .078,
     );
   }
-}
-
-void _paintChamberFloor(Canvas canvas, Offset at, bool won, bool major) {
-  final paint = Paint()
-    ..color = won ? const Color(0x20406961) : const Color(0x55351624);
-  final shape = Path()
-    ..moveTo(at.dx - 3.6, at.dy - 2.6)
-    ..lineTo(at.dx + 2.7, at.dy - 2.55)
-    ..lineTo(at.dx + 3.3, at.dy - 1.4)
-    ..lineTo(at.dx + 3.3, at.dy + 2.1)
-    ..lineTo(at.dx + 2.45, at.dy + 2.65)
-    ..lineTo(at.dx - 2.6, at.dy + 2.65)
-    ..lineTo(at.dx - 3.65, at.dy + .95);
-  canvas.drawPath(shape, paint);
-  final color = won ? const Color(0xad628377) : const Color(0xbac18964);
-  for (final sign in [-1.0, 1.0]) {
-    final end = at + Offset(-1.6, 2.48 * sign);
-    _lines(
-      canvas,
-      [
-        end - Offset(2.0, .16 * sign),
-        end,
-        end + Offset(.58, .24 * sign),
-        end + Offset(4.75, .24 * sign),
-      ],
-      color,
-      major ? .082 : .06,
-    );
-  }
-  _inkSlash(
-    canvas,
-    at - const Offset(1.45, 0),
-    at - const Offset(.42, .46),
-    color,
-    .11,
-  );
-  _inkSlash(
-    canvas,
-    at - const Offset(1.45, 0),
-    at - const Offset(.42, -.46),
-    color,
-    .11,
-  );
 }
 
 Color _chamberTone(LiteEnemyKind? kind, bool awakened) => switch (kind) {

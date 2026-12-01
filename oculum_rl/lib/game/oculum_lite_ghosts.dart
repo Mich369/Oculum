@@ -1,5 +1,10 @@
 part of 'oculum_lite_run.dart';
 
+const _ghostFuryDuration = 3.0;
+const _ghostInvulnerabilityDuration = 6.0;
+const _ghostDefenseDuration = 9.0;
+const _ghostReinforcedDamage = .75;
+
 class LiteGhostStatus {
   const LiteGhostStatus._(
     this.damageTaken,
@@ -8,6 +13,7 @@ class LiteGhostStatus {
     this.talentRemaining,
     this.punchPose,
     this.talentPose,
+    this.age,
   );
 
   final double damageTaken;
@@ -16,6 +22,14 @@ class LiteGhostStatus {
   final double talentRemaining;
   final double punchPose;
   final double talentPose;
+
+  /// Time since becoming a ghost, capped at the end of its opening bonuses.
+  final double age;
+
+  double get bonusDamageRemaining => max(0, _ghostFuryDuration - age);
+  double get invulnerabilityRemaining =>
+      max(0, _ghostInvulnerabilityDuration - age);
+  double get defenseRemaining => max(0, _ghostDefenseDuration - age);
 
   bool get weakened => damageTaken > 100;
 }
@@ -27,9 +41,12 @@ class _LiteGhostState {
   double punchPose = 0;
   double talentPose = 0;
   double impactProtection = 0;
+  double age = 0;
   bool defeated = false;
 
   bool get weakened => damageTaken > 100;
+
+  double get outgoingMultiplier => age < _ghostFuryDuration ? 2 : 1;
 
   List<Object?> frame(int id) => [
     id,
@@ -40,6 +57,7 @@ class _LiteGhostState {
     talentPose,
     impactProtection,
     defeated,
+    age,
   ];
 }
 
@@ -76,6 +94,7 @@ extension LiteGhosts on LiteRun {
       state.talentRemaining,
       (state.punchPose / .22).clamp(0.0, 1.0),
       (state.talentPose / .50).clamp(0.0, 1.0),
+      state.age,
     );
   }
 
@@ -114,6 +133,7 @@ extension LiteGhosts on LiteRun {
     for (final ghost in _ghosts.values) {
       if (ghost.defeated) continue;
       ghost
+        ..age = min(_ghostDefenseDuration, ghost.age + seconds)
         ..punchRemaining = max(0, ghost.punchRemaining - seconds)
         ..talentRemaining = max(0, ghost.talentRemaining - seconds)
         ..punchPose = max(0, ghost.punchPose - seconds)
@@ -126,10 +146,14 @@ extension LiteGhosts on LiteRun {
     if (!isGhost(fighter) || !damage.isFinite || damage <= 0) return;
     final id = fighter?.id ?? 0;
     final ghost = _ghosts[id]!;
-    if (ghost.impactProtection > 0) return;
+    if (ghost.age < _ghostInvulnerabilityDuration || ghost.impactProtection > 0)
+      return;
+    final effective =
+        damage *
+        (ghost.age < _ghostDefenseDuration ? _ghostReinforcedDamage : 1);
     final wasWeakened = ghost.weakened;
     ghost
-      ..damageTaken += damage
+      ..damageTaken += effective
       ..impactProtection = .52;
     if (ghost.damageTaken >= _ghostDamageLimit) {
       ghost.defeated = true;
@@ -157,7 +181,7 @@ extension LiteGhosts on LiteRun {
       fighter == null ? LiteImpactTarget.player : LiteImpactTarget.ally,
       id,
       fighter?.position ?? position,
-      life: damage,
+      life: effective,
     );
   }
 
@@ -178,6 +202,13 @@ extension LiteGhosts on LiteRun {
           : damage >= _ghostDamageLimit;
       _ghosts[id] = _LiteGhostState()
         ..damageTaken = damage
+        // Older checkpoints already contain a ghost of unknown age.
+        ..age = raw.length > 8
+            ? _num(
+                raw[8],
+                _ghostDefenseDuration,
+              ).clamp(0.0, _ghostDefenseDuration)
+            : _ghostDefenseDuration
         ..defeated = defeated
         ..punchRemaining = _num(raw[2]).clamp(0, 2)
         ..talentRemaining = _num(raw[3]).clamp(0, 90)

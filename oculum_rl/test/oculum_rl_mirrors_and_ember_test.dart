@@ -53,7 +53,7 @@ void main() {
     expect(seen, {LiteEnemyKind.luce, LiteEnemyKind.ombra});
   });
 
-  test('mirrors cast Open and increase Art use by difficulty', () {
+  test('mirrors increase Art use and reserve their single Open', () {
     final counts = <int>[];
     for (final difficulty in LiteDifficulty.values) {
       final run =
@@ -83,13 +83,14 @@ void main() {
             ..artCooldown = 0;
       run.enemies.add(
         LiteEnemy(900, LiteEnemyKind.luce, const Point(9, 11), 1000)
+          ..hp = 499
           ..mirror = mirror,
       );
       for (var frame = 0; frame < 1560; frame++) {
         run.hp = run.maxHp;
         run.step(1 / 120);
       }
-      expect(mirror.openUses, greaterThan(0), reason: difficulty.name);
+      expect(mirror.openUses, lessThanOrEqualTo(1), reason: difficulty.name);
       expect(mirror.oculum, lessThan(100));
       counts.add(mirror.learnedUses);
     }
