@@ -77,6 +77,14 @@ void main() {
         final run = _run(seed);
         reached.add(_direction(run.position, run.chamberCenter));
         final approach = _path(run, run.chamberCenter);
+        final legacy = _run(seed, compass: false);
+        final originalLength = _path(legacy, legacy.chamberCenter).length;
+        expect(
+          approach.length,
+          greaterThan(originalLength),
+          reason:
+              'fight approach must be longer than the old route, seed $seed',
+        );
         expect(
           approach.length,
           greaterThan(27),

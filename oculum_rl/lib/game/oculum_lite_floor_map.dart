@@ -172,8 +172,8 @@ class _LiteCompassChamber {
       List<Point<double>> approach,
     ) = switch (index) {
       0 => (
-        const Point(31.3, 7.15),
-        const [Point(23, 18.7), Point(23, 8.5), Point(31.3, 8.5)],
+        const Point(38.45, 7.15),
+        const [Point(23, 18.7), Point(23, 8.5), Point(38.45, 8.5)],
       ),
       1 => (
         const Point(61.5, 7.45),
@@ -198,16 +198,16 @@ class _LiteCompassChamber {
         ],
       ),
       4 => (
-        const Point(31.3, 46.85),
-        const [Point(23, 35.3), Point(23, 45.5), Point(31.3, 45.5)],
+        const Point(39.2, 50.55),
+        const [Point(23, 35.3), Point(23, 49.3), Point(39.2, 49.3)],
       ),
       5 => (
         const Point(8.15, 46.55),
         const [Point(16.7, 35.5), Point(8.15, 35.5), Point(8.15, 45.5)],
       ),
       6 => (
-        const Point(8.15, 22),
-        const [Point(17, 26.9), Point(8.15, 26.9), Point(8.15, 22)],
+        const Point(8.15, 18.75),
+        const [Point(17, 26.9), Point(8.15, 26.9), Point(8.15, 18.75)],
       ),
       _ => (
         const Point(8.15, 7.45),

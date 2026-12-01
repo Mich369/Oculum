@@ -2,7 +2,7 @@
 
 ## Esplorazione e combattimento
 
-- Le nuove campagne spostano l’arena principale e il suo portale in una delle otto direzioni del piano. Dal seed 2 di Campo Scostubanditi si ottiene ancora la Mosca Campana rara al primo Ristoro. Costa 180 Obser e sblocca la Brigante nel salvataggio del compratore.
+- Le nuove campagne spostano l’arena principale e il suo portale in una delle otto direzioni del piano. Negli otto seed di prova il cammino al primo scontro passa da 36,6 m a 37,8–49,2 m. Dal seed 2 di Campo Scostubanditi si ottiene ancora la Mosca Campana rara al primo Ristoro. Costa 180 Obser e sblocca la Brigante nel salvataggio del compratore.
 - I salvataggi già iniziati mantengono la stanza corrente. La nuova generazione entra in funzione dal piano successivo.
 - La Rondine delle guglie usa Turris Spark e Furca Swift dal bestiario GDR. La scarica si ferma sui ripari e il battito delle pinne accelera il recupero.
 - Gambio usa la Spintarella solo se ferito, alle strette e a contatto con chi lo ha colpito. La spinta è difensiva e non infligge danni.

@@ -3850,7 +3850,9 @@ class LiteRun {
 
   final _ghosts = <int, _LiteGhostState>{};
   bool get hostDown => hp <= 0 && playerCount > 1;
-  double get height => usesSuspendedFloor ? 54 : 22;
+  double get height => usesSuspendedFloor
+      ? (_compassChamberIndex == 4 ? 58 : 54)
+      : 22;
   int _permanent(LitePermanentUpgrade upgrade) => _profileBonus(upgrade, null);
   double get maxHp =>
       (_mimic?.maxHp ??
