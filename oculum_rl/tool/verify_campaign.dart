@@ -113,6 +113,44 @@ Point<double> avoidGroundAttacks(LiteRun run, Point<double> preferred) {
   return movement;
 }
 
+bool shotWillHit(LiteRun run, LiteProjectile shot) {
+  if (!shot.fromEnemy || shot.remaining <= 0 || shot.speed <= 0) return false;
+  final offset = run.position - shot.position;
+  final forward = offset.x * shot.direction.x + offset.y * shot.direction.y;
+  return forward >= -.1 &&
+      forward < min(shot.remaining + .6, shot.speed * .14) &&
+      (offset - shot.direction * forward).magnitude < .59 &&
+      sight(run, shot.position, run.position);
+}
+
+Point<double> escapeVerdict(
+  LiteRun run,
+  Point<double> mark,
+  double remaining,
+  Point<double> preferred,
+) {
+  final at = run.position;
+  var movement = origin;
+  var best = at.distanceTo(mark);
+  final travel = (remaining * 6.5).clamp(.65, 3.4);
+  for (var option = 0; option < 16; option++) {
+    final angle = option * pi / 8;
+    final direction = Point(cos(angle), sin(angle));
+    for (final distance in [travel, travel * .6, .30]) {
+      final next = at + direction * distance;
+      if (!walkable(run, at, next)) continue;
+      final score =
+          next.distanceTo(mark) +
+          (direction.x * preferred.x + direction.y * preferred.y) * .15;
+      if (score > best) {
+        best = score;
+        movement = direction;
+      }
+    }
+  }
+  return movement;
+}
+
 final _routes = <LiteRun, (String, Point<double>, List<Point<double>>)>{};
 
 bool walkable(LiteRun run, Point<double> start, Point<double> finish) {
@@ -275,10 +313,12 @@ String play(
   final aerovyrPhases = <int>{};
   final finalAttacks = <LiteArchonAttack>{};
   final hardest = difficulty == LiteDifficulty.oculum;
+  final tactical = hardest && exploration;
   var shopping = false;
   var soughtExplorationSupply = false;
   LiteEnemy? locked;
   for (var frame = 0; frame < 80 * 60 * 60; frame++) {
+    if (tactical) run.setBlocking(false);
     if (run.canEnterThirdAct) {
       completed.add(run.stage);
       if (!run.enterThirdAct())
@@ -518,11 +558,32 @@ String play(
     } else if (move == origin) {
       move = follow(run, const Point(16, 11));
     }
-    if (run.projectiles.any(
-          (item) =>
-              item.fromEnemy && item.position.distanceTo(run.position) < 1.8,
-        ) ||
-        target.attacking && distance < 3) {
+    final verdict = tactical && target.mirror?.chargingVerdict == true
+        ? target.attackTarget
+        : null;
+    final insideVerdict =
+        verdict != null &&
+        run.position.distanceTo(verdict) < LiteRun.verdictRadius + .12;
+    if (insideVerdict) {
+      move = escapeVerdict(run, verdict, target.windup, move);
+    }
+    final imminent =
+        tactical &&
+        (insideVerdict && target.windup < .17 ||
+            run.projectiles.any((shot) => shotWillHit(run, shot)));
+    var parry = false;
+    if (imminent && !run.intangible) {
+      final escaped = move != origin && run.special(run.position + move);
+      parry = !escaped && run.blockResistance > 0;
+      if (parry) run.setBlocking(true);
+    }
+    if ((!tactical &&
+            run.projectiles.any(
+              (item) =>
+                  item.fromEnemy &&
+                  item.position.distanceTo(run.position) < 1.8,
+            )) ||
+        (!parry && !insideVerdict && target.attacking && distance < 3)) {
       run.special(run.position + move);
     }
     // Leave the Arconte alive long enough to verify each configured attack.
@@ -530,15 +591,15 @@ String play(
         target.kind == LiteEnemyKind.arconte &&
         target.archonPhase == 2 &&
         !finalAttacks.containsAll(LiteArchonAttack.values);
-    if (!observingArconte && hardest && aimed && distance < 9) {
-      if (target.kind.boss || run.hp < run.maxHp * .40) {
+    if (!parry && !observingArconte && hardest && aimed && distance < 9) {
+      if (!insideVerdict && (target.kind.boss || run.hp < run.maxHp * .40)) {
         run.useOpen(target.position);
       }
       run.useLearnedArt(target.position);
     }
     if (run.arrows == 0) {
       run.beginReload();
-    } else if (!observingArconte && aimed && distance < 9.85) {
+    } else if (!parry && !observingArconte && aimed && distance < 9.85) {
       run.attack(aimingPoint);
     }
     run.advanceFrame(tick, move: move);
