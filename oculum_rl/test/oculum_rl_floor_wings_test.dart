@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,40 @@ const southIds = {
 };
 
 void main() {
+  test('Dust is awarded after the last wing defender across a checkpoint', () {
+    var run = verification.openRun(196, LiteBiome.dungeon);
+    run.position = verification.endOf(run, LiteMapSector.alaAlta);
+    run.step(.015);
+    List<LiteEnemy> defenders() =>
+        run.enemies.where(run.isFloorWingEnemy).toList();
+
+    void strike(LiteEnemy target) {
+      run.projectiles.add(
+        LiteProjectile(
+          position: target.position,
+          direction: const Point(1, 0),
+          speed: 6,
+          remaining: .2,
+          damage: 10000,
+          ownerCanHeal: true,
+        ),
+      );
+      run.step(.04);
+    }
+
+    expect(defenders(), hasLength(2));
+    strike(defenders().first);
+    expect(defenders(), hasLength(1));
+    expect(run.ascensionDustOf(), 0);
+    run = LiteRun.fromJson(run.toJson(includeEffects: true));
+    strike(defenders().single);
+    expect(defenders(), isEmpty);
+    expect(run.ascensionDustOf(), 1);
+    expect(run.stageClear, isFalse);
+    run.step(.2);
+    expect(run.ascensionDustOf(), 1);
+  });
+
   test(
     'superficie, due percorsi fisici e frame co-op condiviso',
     verification.main,

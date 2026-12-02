@@ -124,6 +124,106 @@ void main() {
     expect(fighter.oculum, 50 - LiteScroll.velo.cost);
   });
 
+  test(
+    'saturated input sends release first and reopen on the host frame',
+    () async {
+      final fighter = world.coopFighters.single;
+      fighter.supply.scrolls[LiteScroll.velo] = 2;
+      fighter.oculum = 50;
+      final packets = <Map<String, dynamic>>[];
+      final replies = <Completer<bool>>[];
+      final firstInput = Completer<void>();
+      final releaseSeenByHost = Completer<void>();
+      late OculumLiteCoop guest;
+      final host = OculumLiteCoop(
+        runId: 'stalled-replies',
+        localAccount: 'master',
+        authority: world,
+        send: (packet) async {
+          guest.receive(
+            packet,
+            account: 'master',
+            sessionId: 'host',
+            verifiedMaster: true,
+          );
+          final control = (packet['controlAcks'] as Map?)?['ospite'];
+          if (!releaseSeenByHost.isCompleted &&
+              packets.length >= 4 &&
+              control == packets[3]['control']) {
+            releaseSeenByHost.complete();
+          }
+          return true;
+        },
+      );
+      guest = OculumLiteCoop(
+        runId: host.runId,
+        localAccount: 'ospite',
+        localSessionId: 'seat',
+        send: (packet) {
+          if (packet['kind'] != 'playInput') {
+            host.receive(
+              packet,
+              account: 'ospite',
+              sessionId: 'seat',
+              verifiedMaster: false,
+            );
+            return Future.value(true);
+          }
+          final pending = Completer<bool>();
+          replies.add(pending);
+          packets.add(packet);
+          host.receive(
+            packet,
+            account: 'ospite',
+            sessionId: 'seat',
+            verifiedMaster: false,
+          );
+          if (!firstInput.isCompleted) firstInput.complete();
+          return pending.future;
+        },
+      );
+      addTearDown(() {
+        guest.dispose();
+        host.dispose();
+        for (final pending in replies) {
+          pending.complete(true);
+        }
+      });
+
+      host.start();
+      guest.start();
+      await firstInput.future.timeout(const Duration(seconds: 2));
+      guest.useRestScroll(LiteScroll.velo);
+      guest.setMovement(const Point(1, 0), walk: true);
+      guest.setMovement(const Point(1, 0), walk: false);
+      expect(packets, hasLength(3));
+      expect(fighter.movement, const Point<double>(1, 0));
+
+      guest.move = const Point(0, 0);
+      expect(packets, hasLength(4));
+      expect(packets.last['move'], [0, 0]);
+      expect(packets.last['input'], packets[1]['input']);
+      expect(fighter.movement, const Point<double>(0, 0));
+      host.receive(
+        packets[2],
+        account: 'ospite',
+        sessionId: 'seat',
+        verifiedMaster: false,
+      );
+      expect(fighter.movement, const Point<double>(0, 0));
+      expect(fighter.supply.scrolls[LiteScroll.velo], 1);
+
+      await releaseSeenByHost.future.timeout(const Duration(seconds: 2));
+      expect(replies.every((pending) => !pending.isCompleted), isTrue);
+      guest.setMovement(const Point(-1, 0), walk: false);
+      expect(packets, hasLength(5));
+      expect(packets.last['move'], [-1, 0]);
+      expect(packets.last['input'], greaterThan(packets[3]['input']));
+      expect(fighter.movement, const Point<double>(-1, 0));
+      expect(fighter.supply.scrolls[LiteScroll.velo], 1);
+    },
+  );
+
   test('the living player keeps the fight and can rescue the authority', () {
     world
       ..enemies.clear()

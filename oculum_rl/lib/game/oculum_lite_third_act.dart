@@ -37,7 +37,9 @@ typedef LiteTurrisSpark = ({
 
 extension LiteThirdStrike on LiteEnemy {
   List<LiteCondition> get thirdGroundConditions =>
-      kind == LiteEnemyKind.thalvyr ? _coldHitConditions : const [];
+      kind == LiteEnemyKind.thalvyr || sunkenCrabMove?.critical == true
+      ? _coldHitConditions
+      : const [];
 
   List<LiteThirdImpact> thirdGroundImpacts({bool landed = false}) {
     final mark = attackTarget;
@@ -161,6 +163,7 @@ extension LiteThirdAct on LiteRun {
 
   bool enterThirdAct() {
     if (!canEnterThirdAct) return false;
+    _inventoryDrops.clear();
     victorious = false;
     thirdRoom = 1;
     _openThirdRoom();
@@ -175,6 +178,7 @@ extension LiteThirdAct on LiteRun {
         (remote ? playerCount < 2 : hostDown || !hasPortalNearby)) {
       return false;
     }
+    _leaveInventoryDropRoom();
     thirdRoom++;
     _openThirdRoom();
     return true;
@@ -295,6 +299,7 @@ extension LiteThirdAct on LiteRun {
   bool _completeThirdRoom() {
     if (!inThirdAct || stageClear) return false;
     stageClear = true;
+    _awardCombatZoneDust();
     _progressQuest(2);
     final major = thirdEncounter!.enemies.any((kind) => kind.boss);
     if (thirdRoom == 7)
@@ -405,7 +410,8 @@ extension LiteThirdAct on LiteRun {
 
   bool _tickThirdEnemy(LiteEnemy enemy, double elapsed) {
     final kind = enemy.kind;
-    if (kind == LiteEnemyKind.aerovyr && thirdRoom == rooms.length) {
+    if (kind == LiteEnemyKind.aerovyr &&
+        (thirdRoom == rooms.length || _rushBossFor(enemy) != null)) {
       _tickAerovyr(enemy, elapsed);
       return true;
     }
@@ -464,12 +470,19 @@ extension LiteThirdAct on LiteRun {
         _resolveTurrisSpark(enemy, enemy._rondineHeading!, damage);
         return true;
       }
+      final crabMove = kind == LiteEnemyKind.gelycryn
+          ? enemy._finishCrabMove()
+          : null;
+      final critical = crabMove?.critical == true;
       for (final hit in enemy.thirdGroundImpacts(landed: true)) {
         _astralImpact(
           hit.center,
           hit.radius,
-          damage * hit.damageScale,
-          hitConditions: enemy.thirdGroundConditions,
+          damage * hit.damageScale * (critical ? 1.5 : 1),
+          hitConditions: critical
+              ? _coldHitConditions
+              : enemy.thirdGroundConditions,
+          element: crabMove?.element,
         );
         if (golem) {
           final cue = switch (enemy.livery) {
@@ -509,6 +522,11 @@ extension LiteThirdAct on LiteRun {
           ? enemy.position + toward * min(distance, 2.22)
           : target;
       enemy.windup = profile.$2;
+      if (kind == LiteEnemyKind.gelycryn) {
+        enemy._sunkenCrabMove = _rng.nextInt(4) == 0
+            ? LiteSunkenCrabMove.glacygrip
+            : LiteSunkenCrabMove.gelypinch;
+      }
       if (rondine) {
         enemy._rondineHeading = null;
         enemy._rondineHeading = _rondineAim(enemy, enemy.attackTarget!);

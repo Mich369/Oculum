@@ -242,6 +242,7 @@ extension LiteDesertEye on LiteRun {
     stageClear = true;
     _progressQuest(2);
     final outcome = eye.outcome;
+    if (!outcome.positive) _awardCombatZoneDust();
     obser += outcome.obser;
     for (final fighter in coopFighters) {
       fighter.obser += outcome.obser;
@@ -277,6 +278,7 @@ extension LiteDesertEye on LiteRun {
     restore(enemies, 'enemy', LiteEnemy._read);
     restore(fauna, 'fauna', LiteEnemy._read);
     restore(obstacles, 'obstacles', LiteObstacle._read);
+    _repairInventoryDropsUnderAmphorae();
     restore(loot, 'loot', LiteLoot._read);
     restore(quests, 'quests', LiteQuest._read);
     restore(_optionalMissions, 'optional', LiteQuest._read);

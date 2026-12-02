@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
@@ -10,6 +11,16 @@ import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
 class _BunnysRecordingCanvas extends TestRecordingCanvas {
   @override
   Float64List getTransform() => Matrix4.identity().storage;
+}
+
+class _BunnysWithoutReference extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) {
+    if (key == OculumLiteArena.bunnysArt.assetName) {
+      return Future.error(FlutterError('Reference sheet absent'));
+    }
+    return rootBundle.load(key);
+  }
 }
 
 LiteRun _arena() =>
@@ -35,6 +46,55 @@ void main() {
     final old = run.toJson();
     ((old['enemies'] as List).single as Map).remove('bunnysFacingRight');
     expect(LiteRun.fromJson(old).enemies.single.bunnysFacingRight, isNull);
+  });
+
+  testWidgets('enemy and pet remain visible with just the Bunnys gait atlas', (
+    tester,
+  ) async {
+    final run = _arena()
+      ..enemies.add(
+        LiteEnemy(920, LiteEnemyKind.bunnys, const Point(15, 8), 40),
+      )
+      ..clones.add(
+        LiteClone(
+          const Point(17, 12),
+          36,
+          LiteWeapon.arco,
+          companion: LiteCompanion.bunnys,
+          id: 921,
+        ),
+      );
+    final snapshot = run.toJson(includeEffects: true);
+    ((snapshot['enemies'] as List).single as Map)['stride'] = [.2, 1, 3.1];
+    final arena = find.byType(OculumLiteArena);
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _BunnysWithoutReference(),
+        child: MaterialApp(
+          home: OculumLiteArena(run: LiteRun.fromJson(snapshot)),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await precacheImage(OculumLiteArena.bunnysGait, tester.element(arena));
+    });
+    await tester.pumpAndSettle();
+    final painter = tester
+        .widget<CustomPaint>(
+          find.descendant(of: arena, matching: find.byType(CustomPaint)),
+        )
+        .painter!;
+    final canvas = _BunnysRecordingCanvas();
+    painter.paint(canvas, const Size(800, 600));
+    final poses = canvas.invocations
+        .where(
+          (entry) => entry.invocation.memberName == #drawImageRect &&
+              (entry.invocation.positionalArguments[0] as ui.Image).width == 992,
+        )
+        .toList();
+    expect(poses, hasLength(2));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('enemy and pet render distinct grounded and airborne cels', (

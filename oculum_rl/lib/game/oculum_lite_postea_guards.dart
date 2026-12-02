@@ -411,7 +411,7 @@ extension LitePosteaGuardCombat on LiteRun {
         direction: heading,
         speed: minor ? 17 : 20,
         remaining: minor ? 9.0 : 6.8,
-        damage: enemy.kind.damage * (minor ? .53 : .46),
+        damage: enemy.kind.damage * (minor ? .53 : .46) * _seedEnemyScale,
         fromEnemy: true,
         ownerCanHeal: false,
         kind: LiteProjectileKind.rifleBullet,
@@ -432,10 +432,11 @@ extension LitePosteaGuardCombat on LiteRun {
         return;
       }
       final before = (fighter?.hp ?? hp) + (fighter?.shield ?? shield);
+      final damage = enemy.kind.damage * _seedEnemyScale;
       if (fighter == null) {
-        _damagePlayer(enemy.kind.damage.toDouble());
+        _damagePlayer(damage);
       } else {
-        _hitAlly(fighter, enemy.kind.damage.toDouble());
+        _hitAlly(fighter, damage);
       }
       final now = (fighter?.hp ?? hp) + (fighter?.shield ?? shield);
       if (now >= before || (fighter?.hp ?? hp) <= 0) return;

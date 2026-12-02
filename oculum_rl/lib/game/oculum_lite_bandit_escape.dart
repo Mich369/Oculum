@@ -547,6 +547,7 @@ extension LiteBanditEscape on LiteRun {
         ..target = null
         ..volleys = 0;
       stageClear = true;
+      _awardCombatZoneDust();
       message = 'Gran Scostumato Elité abbattuto. Raggiungi l’uscita.';
       return;
     }
@@ -728,7 +729,7 @@ extension LiteBanditEscape on LiteRun {
           _astralImpact(
             enemy.position + direction * .75,
             1.6,
-            enemy.attackDamage * difficulty.enemyStrength,
+            enemy.attackDamage * difficulty.enemyStrength * _seedEnemyScale,
           );
         } else {
           projectiles.add(
@@ -737,7 +738,8 @@ extension LiteBanditEscape on LiteRun {
               direction: direction,
               speed: 10,
               remaining: 9,
-              damage: enemy.attackDamage * difficulty.enemyStrength,
+              damage:
+                  enemy.attackDamage * difficulty.enemyStrength * _seedEnemyScale,
               fromEnemy: true,
               magic: true,
               kind: LiteProjectileKind.inkEmber,
@@ -776,7 +778,10 @@ extension LiteBanditEscape on LiteRun {
       enemy.windup = 0;
       enemy._strikePose = .37;
       final damage =
-          (camp.melee ? 28 : 24) * difficulty.enemyStrength * (1 + stage * .07);
+          (camp.melee ? 28 : 24) *
+          difficulty.enemyStrength *
+          (1 + stage * .07) *
+          _seedEnemyScale;
       if (camp.melee) {
         _wardenSweep(enemy, attack, damage);
         camp

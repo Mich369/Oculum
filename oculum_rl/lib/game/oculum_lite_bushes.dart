@@ -50,7 +50,7 @@ class LiteBush {
 
 extension LiteConcealment on LiteRun {
   static final _patterns =
-      <(LiteBushKind, bool, bool, bool, int), List<LiteBush>>{};
+      <(LiteBushKind, bool, bool, bool, int, bool), List<LiteBush>>{};
 
   bool get _hasConcealmentTerrain =>
       explorationRoutes &&
@@ -89,7 +89,8 @@ extension LiteConcealment on LiteRun {
     final floor = usesExplorableFloor;
     final alternate = (seed ^ stage ^ actRoom ^ thirdRoom).isOdd;
     final edition = hasFloorWings ? _floorWingEdition : -1;
-    return _patterns.putIfAbsent((kind, floor, alternate, usesSuspendedFloor, edition), () {
+    final key = (kind, floor, alternate, usesSuspendedFloor, edition, usesSeed67Map);
+    return _patterns.putIfAbsent(key, () {
       // The two routes remain open and the central atrium never needs cover.
       final points = floor
           ? [

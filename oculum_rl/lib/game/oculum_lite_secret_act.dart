@@ -221,6 +221,7 @@ extension LiteSecretAct on LiteRun {
 
   bool enterSecretAct() {
     if (!canEnterSecretAct) return false;
+    _inventoryDrops.clear();
     victorious = false;
     _secretDepth = 1;
     _openSecretFloor();
@@ -235,6 +236,7 @@ extension LiteSecretAct on LiteRun {
         (remote ? playerCount < 2 : hostDown || !hasPortalNearby)) {
       return false;
     }
+    _leaveInventoryDropRoom();
     _secretDepth++;
     _openSecretFloor();
     return true;
@@ -407,6 +409,7 @@ extension LiteSecretAct on LiteRun {
       return true;
     }
     stageClear = true;
+    _awardCombatZoneDust();
     _progressQuest(2);
     final depth = floor.depth;
     final rewardKey = 'secret:$depth:clear';
@@ -792,6 +795,7 @@ extension LiteSecretAct on LiteRun {
     final strength =
         difficulty.enemyStrength *
         (34 + 1.12 * secretDepth) *
+        _seedEnemyScale *
         (cue.id == 'chiusura' ? 1.12 : 1);
     if (move['pattern'] == 'stationaryShield') {
       enemy.erratoWard = enemy.maxHp * (move['shieldFraction'] as num);

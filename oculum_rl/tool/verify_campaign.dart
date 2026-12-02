@@ -313,7 +313,8 @@ String play(
   final aerovyrPhases = <int>{};
   final finalAttacks = <LiteArchonAttack>{};
   final hardest = difficulty == LiteDifficulty.oculum;
-  final tactical = hardest && exploration;
+  final tactical =
+      exploration && (hardest || difficulty == LiteDifficulty.difficile);
   var shopping = false;
   var soughtExplorationSupply = false;
   LiteEnemy? locked;
@@ -551,7 +552,7 @@ String play(
       move = open(run, run.position + side) ? side : side * -1.0;
       if (track.warning < .30) run.special(run.position + move);
     }
-    if (hardest) move = avoidGroundAttacks(run, move);
+    if (hardest || tactical) move = avoidGroundAttacks(run, move);
     final storm = run.stormWarning(target);
     if (storm != null) {
       move = avoidAerovyr(run, storm, move);

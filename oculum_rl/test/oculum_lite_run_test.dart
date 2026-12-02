@@ -2938,7 +2938,7 @@ void main() {
     expect(_restore(success).hp, success.hp);
   });
 
-  test('evasive character has four independent scroll bindings', () {
+  test('evasive character has one assignable combat scroll binding', () {
     final run = _run();
     const aim = Point<double>(12, 11);
     run.scrolls[LiteScroll.dardo.index] = 1;
@@ -2947,7 +2947,9 @@ void main() {
     expect(run.castScroll(0, aim), true);
     _wait(run, .5);
     expect(run.castScroll(0, aim), false);
-    expect(run.castScroll(2, aim), true);
+    expect(run.castScroll(2, aim), false);
+    expect(run.assignQuickScroll(LiteScroll.velo), isTrue);
+    expect(run.castScroll(0, aim), true);
     expect(run.shield, 15);
     expect(run.oculum, 4);
   });
@@ -3104,7 +3106,8 @@ void main() {
     expect(restored.obstacles, isEmpty);
     expect(restored.projectiles.single.kind, LiteProjectileKind.cannon);
     _wait(restored, .26);
-    expect(restored.hp, 78);
+    // Medio increases the cannon's previous 22 damage by 30%.
+    expect(restored.hp, closeTo(100 - 22 * 1.30, 1e-8));
   });
 
   test('Postea loot and merchant put weapons in the same saved inventory', () {
@@ -3182,11 +3185,12 @@ void main() {
       run.step(1 / 120);
       expect(run.scrolls[LiteScroll.raggioAlPlasma.index], 1);
       expect(run.equipScroll(4, LiteScroll.raggioAlPlasma), isFalse);
-      expect(run.equipScroll(3, LiteScroll.raggioAlPlasma), isTrue);
+      expect(run.equipScroll(3, LiteScroll.raggioAlPlasma), isFalse);
+      expect(run.equipScroll(0, LiteScroll.raggioAlPlasma), isTrue);
 
       final restored = _restore(run);
-      expect(restored.equippedScrolls[3], LiteScroll.raggioAlPlasma);
-      expect(restored.castScroll(3, const Point(10, 11)), isTrue);
+      expect(restored.quickCombatScroll(), LiteScroll.raggioAlPlasma);
+      expect(restored.castScroll(0, const Point(10, 11)), isTrue);
       expect(restored.projectiles.single.kind, LiteProjectileKind.plasma);
       expect(restored.projectiles.single.damage, 22);
       expect(restored.oculum, 6);
@@ -3229,6 +3233,7 @@ void main() {
       final finished = _restore(run);
       _wait(finished, .8);
       expect(finished.crystals, 1);
+      expect(finished.ascensionDust, 1);
       expect(finished.obser, run.obser);
       finished.position = finished.shopPosition;
       finished.hp = finished.maxHp * .5;
@@ -3520,6 +3525,15 @@ void main() {
     expect(crossCue.marks, contains(cross.position));
     _wait(cross, crossCue.duration + .02);
     expect(cross.hp, lessThan(cross.maxHp));
+    final crossFrame = LiteRun.fromJson(cross.toJson(includeEffects: true));
+    final crossRelease = LiteStormWarning.fromRelease(
+      crossFrame.combatImpacts.singleWhere(
+        (impact) => impact.target == LiteImpactTarget.stormRelease,
+      ),
+    )!;
+    expect(crossRelease.pattern, LiteStormPattern.croce);
+    expect(crossRelease.phase, 2);
+    expect(crossRelease.marks, crossCue.marks);
 
     final ring = prepare(500, revived: true);
     final ringOutsideCenter = _restore(ring);
@@ -3531,6 +3545,17 @@ void main() {
     _wait(ringOutsideCenter, ringCue.duration + .02);
     expect(ring.hp, ring.maxHp);
     expect(ringOutsideCenter.hp, lessThan(ringOutsideCenter.maxHp));
+    final ringFrame = LiteRun.fromJson(ring.toJson(includeEffects: true));
+    final ringRelease = LiteStormWarning.fromRelease(
+      ringFrame.combatImpacts.singleWhere(
+        (impact) => impact.target == LiteImpactTarget.stormRelease,
+      ),
+    )!;
+    expect(ringRelease.pattern, LiteStormPattern.corona);
+    expect(ringRelease.phase, 3);
+    expect(ringRelease.target, ringCue.target);
+    expect(ringRelease.inner, ringCue.inner);
+    expect(ringRelease.outer, ringCue.outer);
   });
 
   test('Aerovyr revives once and pays out only at the final defeat', () {
@@ -3586,6 +3611,12 @@ void main() {
     expect(run.aerovyrPhase(boss), 3);
     expect(run.bossStatus, contains('Aerovyr 3/3'));
     expect(run.stormWarning(boss), isNull);
+    final revivedFrame = LiteRun.fromJson(run.toJson(includeEffects: true));
+    final rebirth = revivedFrame.combatImpacts.singleWhere(
+      (impact) => impact.target == LiteImpactTarget.stormRebirth,
+    );
+    expect(rebirth.subjectId, boss.id);
+    expect(rebirth.position, boss.position);
     expect(run.stageClear, isFalse);
     expect(run.victorious, isFalse);
     expect(run.defeats, isEmpty);
@@ -3761,7 +3792,7 @@ void main() {
           .where((kind) => kind.elite && !kind.boss)
           .length;
       final bossTotal = defeated.values.where((kind) => kind.boss).length;
-      expect(run.ascensionDust, eliteTotal);
+      expect(run.ascensionDust, LiteRun.finalStage + 1);
       expect(run.bossCrystalGrades, hasLength(bossTotal));
       expect(run.spentOculum, ordinaryTotal + eliteTotal * 3 + bossTotal * 5);
       expect(run.arenaSpeedBonus, 80);
@@ -4090,7 +4121,7 @@ void main() {
       expect(enemy.mirror!.oculum, available - LiteScroll.raggioAlPlasma.cost);
       expect(enemy.mirror!.quantities[LiteScroll.raggioAlPlasma.index], 0);
       expect(restored.scrolls[LiteScroll.raggioAlPlasma.index], 3);
-      expect(restored.equippedScrolls.first, LiteScroll.onda);
+      expect(restored.quickCombatScroll(), LiteScroll.onda);
     },
   );
 
@@ -4124,6 +4155,34 @@ void main() {
       hasLength(1),
     );
     expect(run.finalBossTangible, isFalse);
+  });
+
+  test('Veyrth keeps a misplaced echo alive and moves it onto the arena', () {
+    final run = _reachFloor(LiteRun.veyrthStage)
+      ..clones.clear()
+      ..obstacles.clear();
+    final boss = run.enemies.single;
+    final echo = LiteEnemy(98712, LiteEnemyKind.minionVeyrth,
+        const Point(-15, -15), 1);
+    run.enemies.add(echo);
+    final loaded = _restore(run);
+    final restored = loaded.enemies.singleWhere((enemy) => enemy.id == echo.id);
+    expect(restored.hp, 1);
+    expect(restored.position.distanceTo(boss.position), lessThan(3));
+    expect(loaded.finalBossTangible, isFalse);
+    run.step(1 / 120);
+    expect(echo.position.distanceTo(boss.position), lessThan(3));
+    expect(run.finalBossTangible, isFalse);
+    run.projectiles.add(LiteProjectile(
+      position: echo.position,
+      direction: const Point(1, 0),
+      speed: 1,
+      remaining: 1,
+      damage: 5,
+    ));
+    run.step(1 / 120);
+    expect(echo.hp, 0);
+    expect(run.finalBossTangible, isTrue);
   });
 
   test('Veyrth keeps summoning while its attack is interrupted', () {

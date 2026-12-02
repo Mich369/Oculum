@@ -128,11 +128,13 @@ void main() {
             );
             guest = run.coopFighters.single
               ..position = run.position
-              ..obser = 200;
+              ..obser = 200
+              ..ascensionDust = rank;
           }
           run
             ..restHub = true
-            ..obser = 200;
+            ..obser = 200
+            ..ascensionDust = rank;
           for (var level = 0; level < rank; level++) {
             expect(
               run.buyRestItem(LiteRestItem.tempra, fighter: guest),
@@ -225,7 +227,8 @@ void main() {
     for (final distance in [6.0, 3.1]) {
       final run = _run()
         ..restHub = true
-        ..obser = 200;
+        ..obser = 200
+        ..ascensionDust = 3;
       for (var level = 0; level < 3; level++) {
         expect(run.buyRestItem(LiteRestItem.tempra), isTrue);
       }

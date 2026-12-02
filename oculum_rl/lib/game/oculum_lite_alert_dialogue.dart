@@ -366,11 +366,11 @@ _AlertLine _enemyLine(LiteEnemyKind kind, bool fiveFlames) {
     ),
     LiteEnemyKind.goblinColla => (
       'Fermo lì! Tanto tra un attimo lo sarai.',
-      LiteAlertSound.scostubandito,
+      LiteAlertSound.goblin,
     ),
     LiteEnemyKind.reGoblin => (
       'In piedi, goblin. Difendete la corte!',
-      LiteAlertSound.granScostumato,
+      LiteAlertSound.goblin,
     ),
     LiteEnemyKind.pollo => ('Co-co-co! COCCODÈ!', LiteAlertSound.pollo),
     LiteEnemyKind.raganella => ('Croà! Gràc!', LiteAlertSound.rana),

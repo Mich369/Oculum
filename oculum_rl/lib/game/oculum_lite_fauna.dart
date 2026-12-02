@@ -270,6 +270,8 @@ extension LiteFauna on LiteRun {
       }
       if (fleeing && animal.kind == LiteEnemyKind.gambio) {
         _fleeGambio(animal, pace);
+      } else if (animal.kind.fordBoar && animal.windup > 0) {
+        _tickFordBoar(animal, pace);
       } else if (!fleeing && _tickVengefulFauna(animal, pace, hated)) {
         animal.hitFlash = max(0, animal.hitFlash - elapsed);
       } else if (animal.kind.fordBoar) {

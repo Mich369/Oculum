@@ -329,7 +329,9 @@ Future<void> showLiteRestHub(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '$balance Obser',
+                station == LiteRestStation.forge && run.tctMatch == null
+                    ? '$balance Obser · ${run.ascensionDustOf(player)} Ascension Dust'
+                    : '$balance Obser',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
@@ -667,9 +669,15 @@ Future<void> showLiteRestHub(
                               child: Text(
                                 item == LiteRestItem.token && supplies.token
                                     ? 'Pronto'
+                                    : item == LiteRestItem.radarSegreto &&
+                                          supplies.hasSecretRadar
+                                    ? 'Attivo'
                                     : run.canBuyRestItem(item, fighter: player) &&
                                         !run.canFitRestItem(item, player)
                                     ? 'Griglia piena'
+                                    : item == LiteRestItem.tempra &&
+                                          temper != null && temper.dust > 0
+                                    ? '${temper.price} Obser + ${temper.dust} Dust'
                                     : '${run.restPrice(item, fighter: player)} Obser',
                               ),
                             ),

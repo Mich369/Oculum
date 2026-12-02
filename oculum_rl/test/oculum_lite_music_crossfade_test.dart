@@ -17,6 +17,7 @@ void main() {
     const playerChannel = 'xyz.luan/audioplayers';
     const codec = StandardMethodCodec();
     const tracks = [
+      'oculum/lite/audio/sotterraneo.wav',
       'oculum/lite/audio/quiete-dungeon.wav',
       'oculum/lite/audio/scontro-dungeon.wav',
     ];
@@ -108,5 +109,12 @@ void main() {
     run.time += .8;
     audio.update(run, playing: true);
     await waitFor(() => starts == 3);
+    audio.update(run, playing: false, shopping: true);
+    await waitFor(() => starts == 4);
+    audio.update(run, playing: false, shopping: true);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(starts, 4);
+    audio.update(run, playing: true);
+    await waitFor(() => starts == 5);
   });
 }

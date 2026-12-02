@@ -16,20 +16,11 @@ Map<int, LiteScroll> liteLegacyScrollBindings(
   LiteRun run,
   LiteCoopFighter? fighter,
 ) {
-  final hero = fighter?.hero ?? run.hero;
-  final first = hero == LiteHero.reGoblin || hero == LiteHero.slimeBlu ? 1 : 0;
-  if (fighter == null) {
-    return {
-      for (var i = first; i < liteScrollKeys.length; i++)
-        if (run.scrolls[run.equippedScrolls[i].index] > 0)
-          i: run.equippedScrolls[i],
-    };
-  }
-  final ready = LiteScroll.values
-      .where((scroll) => (fighter.supply.scrolls[scroll] ?? 0) > 0)
-      .take(liteScrollKeys.length - first)
-      .toList();
-  return {for (var i = 0; i < ready.length; i++) i + first: ready[i]};
+  return {
+    for (var i = 0; i < liteScrollKeys.length; i++)
+      if (run.combatScrollAvailable(i, fighter))
+        i: run.combatScrollAt(i, fighter)!,
+  };
 }
 
 class OculumLiteCommandGuide extends StatelessWidget {
@@ -73,7 +64,11 @@ class OculumLiteCommandGuide extends StatelessWidget {
       if (cooperative) ('Tieni R', 'Soccorri un alleato'),
       if (cooperative && run.banditRopes(player) > 0)
         ('Premi R', 'Sciogli le corde'),
-      if (!cooperative) ('4 / Rotellina', 'Cambia arma'),
+      if (run.canSwitchCombatWeapon(player))
+        if (cooperative && run.campaignQuickSlots)
+          ('4', 'Cambia arma')
+        else if (!cooperative)
+          ('4 / Rotellina', 'Cambia arma'),
       if (run.tctMatch == null) ('I', 'Griglia inventario'),
       ('Esc', cooperative ? 'Impostazioni' : 'Pausa e impostazioni'),
       ('V', hero.talentName),

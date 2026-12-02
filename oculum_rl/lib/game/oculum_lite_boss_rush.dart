@@ -259,6 +259,7 @@ extension LiteBossRush on LiteRun {
       alternateLivery: false,
       originFloor: floor,
       applyEnemyBalance: false,
+      applySeedLife: false,
     );
     final original = source.form;
     if (original != null) {
@@ -330,14 +331,17 @@ extension LiteBossRush on LiteRun {
               isFloorMimic(enemy) ||
               isMegaPolloInDen(enemy) ||
               isFloorWingEnemy(enemy) ||
+              isCoopImpostor(enemy) ||
               isPosteaGuard(enemy),
         )) {
       rush.completed = true;
       stageClear = true;
+      _awardCombatZoneDust('boss-rush');
       projectiles.removeWhere((shot) => shot.fromEnemy);
       achievements.add('boss-rush-completata');
       _awardBossRushLevel();
-      message = 'Boss Rush superata · +1 livello. Le uscite sono aperte.';
+      message =
+          'Boss Rush superata · +1 livello e +1 Ascension Dust. Le uscite sono aperte.';
     }
   }
 

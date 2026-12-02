@@ -39,7 +39,8 @@ void main() {
       'Combat score ends with a result',
     );
     check(
-      animator.phase == LiteMusicPhase.esplorazione,
+      animator.phase ==
+          (fight == 3 ? LiteMusicPhase.conclusione : LiteMusicPhase.bottega),
       'The market uses the calm cue',
     );
     if (fight == 3) break;

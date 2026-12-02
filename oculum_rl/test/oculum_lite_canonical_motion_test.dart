@@ -415,6 +415,7 @@ void main() {
   );
 
   const enemySheets = [
+    (LiteEnemyKind.golemCarne, null, 'Golem', 'golem-carne', 'g'),
     (
       LiteEnemyKind.golemCarne,
       LiteEnemyLivery.marmo,
@@ -429,13 +430,7 @@ void main() {
       'golem-carne',
       'j1',
     ),
-    (
-      LiteEnemyKind.rondineGuglie,
-      null,
-      'Rondine',
-      'rondine-guglie',
-      'f',
-    ),
+    (LiteEnemyKind.rondineGuglie, null, 'Rondine', 'rondine-guglie', 'f'),
     (
       LiteEnemyKind.rondineGuglie,
       LiteEnemyLivery.ocra,
@@ -460,9 +455,7 @@ void main() {
       final bundle = _MotionBundle(null);
       final key = GlobalKey();
       final motion = '$prefix-$slot-motion-ink.png';
-      final asset = kind == LiteEnemyKind.rondineGuglie && livery == null
-          ? '$prefix-ink.webp'
-          : motion;
+      final asset = livery == null ? '$prefix-ink.webp' : motion;
       final rgba = (await tester.runAsync(() async {
         final bytes = await rootBundle.load('assets/oculum/lite/$asset');
         final codec = await ui.instantiateImageCodec(
@@ -483,7 +476,7 @@ void main() {
           expect(run.thirdEncounter?.region, LiteThirdRegion.sommerso);
         }
         await _mount(tester, key, run, bundle);
-        await _awaitRequests(tester, bundle, 1);
+        if (livery != null) await _awaitRequests(tester, bundle, 1);
         var matches = false;
         var errors = <double>[];
         for (var frame = 0; frame < 24 && !matches; frame++) {
@@ -507,7 +500,7 @@ void main() {
           ),
         );
       }
-      expect(bundle.requests, [motion]);
+      expect(bundle.requests, livery == null ? isEmpty : [motion]);
       expect(tester.takeException(), isNull);
     });
   }
@@ -555,10 +548,8 @@ void main() {
   );
 
   const variants = [
-    (LiteEnemyKind.golemCarne, null, 'golem-carne-g'),
     (LiteEnemyKind.golemCarne, LiteEnemyLivery.marmo, 'golem-carne-i1'),
     (LiteEnemyKind.golemCarne, LiteEnemyLivery.natura, 'golem-carne-j1'),
-    (LiteEnemyKind.rondineGuglie, null, 'rondine-guglie-f'),
     (LiteEnemyKind.rondineGuglie, LiteEnemyLivery.ocra, 'rondine-guglie-i'),
     (
       LiteEnemyKind.rondineGuglie,

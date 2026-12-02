@@ -22,6 +22,8 @@ Future<void> _open(
   ChangeNotifier refresh, {
   required bool Function() canEdit,
   required bool Function(String, LiteInventoryPlacement) place,
+  bool Function(String)? drop,
+  bool Function(int)? pickUp,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -35,6 +37,8 @@ Future<void> _open(
               read: run.inventoryGrid,
               canEdit: canEdit,
               onPlace: place,
+              onDrop: drop,
+              onPickUp: pickUp,
             ),
             child: const Text('Apri'),
           ),
@@ -73,6 +77,112 @@ Future<void> _drag(
 }
 
 void main() {
+  testWidgets('a touch menu leaves a stack on the floor and picks it back up', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final run = _run()..obstacles.clear();
+    run.scrolls[LiteScroll.velo.index] = 4;
+    final refresh = ChangeNotifier();
+    addTearDown(refresh.dispose);
+    await _open(
+      tester,
+      run,
+      refresh,
+      canEdit: () => true,
+      place: run.placeInventoryItem,
+      drop: (item) {
+        final dropped = run.dropInventoryItem(item);
+        refresh.notifyListeners();
+        return dropped;
+      },
+      pickUp: (id) {
+        final collected = run.pickUpInventoryDrop(id);
+        refresh.notifyListeners();
+        return collected;
+      },
+    );
+    await tester.tap(find.byKey(_scrollChip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Azioni oggetto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lascia a terra qui'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_scrollChip), findsNothing);
+    final drop = run.inventoryDrops.single;
+    expect(drop.item.quantity, 4);
+    final pickup = find.byKey(ValueKey('inventory-pickup-${drop.id}'));
+    await tester.ensureVisible(pickup);
+    await tester.tap(pickup);
+    await tester.pumpAndSettle();
+    expect(run.inventoryDrops, isEmpty);
+    expect(run.scrolls[LiteScroll.velo.index], 4);
+    expect(find.byKey(_scrollChip), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('the context menu drops and recovers both fused weapons', (
+    tester,
+  ) async {
+    final seed = _run()
+      ..obstacles.clear()
+      ..ownedWeapons.addAll([LiteWeapon.stareyes, LiteWeapon.doppieLame]);
+    final frame = seed.toJson();
+    frame['supplies'] = {
+      'fusion': ['stareyes', 'doppieLame'],
+    };
+    final run = LiteRun.fromJson(frame);
+    final refresh = ChangeNotifier();
+    addTearDown(refresh.dispose);
+    await _open(
+      tester,
+      run,
+      refresh,
+      canEdit: () => true,
+      place: run.placeInventoryItem,
+      drop: (item) {
+        final dropped = run.dropInventoryItem(item);
+        refresh.notifyListeners();
+        return dropped;
+      },
+      pickUp: (id) {
+        final collected = run.pickUpInventoryDrop(id);
+        refresh.notifyListeners();
+        return collected;
+      },
+    );
+    final stareyes = find.byKey(
+      const ValueKey('inventory-item-weapon:stareyes'),
+    );
+    final blades = find.byKey(
+      const ValueKey('inventory-item-weapon:doppieLame'),
+    );
+    await tester.tap(blades);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Azioni oggetto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lascia a terra entrambe le armi fuse'));
+    await tester.pumpAndSettle();
+    expect(stareyes, findsNothing);
+    expect(blades, findsNothing);
+    final drop = run.inventoryDrops.single;
+    final pickup = find.byKey(ValueKey('inventory-pickup-${drop.id}'));
+    expect(find.text('Raccogli ${drop.item.label}'), findsOneWidget);
+    await tester.ensureVisible(pickup);
+    await tester.tap(pickup);
+    await tester.pumpAndSettle();
+    expect(run.weaponFusion()?.frame, ['stareyes', 'doppieLame']);
+    expect(stareyes, findsOneWidget);
+    expect(blades, findsOneWidget);
+    expect(pickup, findsNothing);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('touch rotation, collision feedback, and accepted relocation', (
     tester,
   ) async {

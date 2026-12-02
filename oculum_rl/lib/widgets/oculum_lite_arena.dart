@@ -148,6 +148,7 @@ class OculumLiteArena extends StatefulWidget {
     this.onAttackHeld,
     this.onTalent,
     this.focusAccount,
+    this.showSecretRadar = true,
     this.wholeArena = false,
     this.animationLead = 0,
     this.openSceneLead = 0,
@@ -162,6 +163,7 @@ class OculumLiteArena extends StatefulWidget {
   final ValueChanged<bool>? onAttackHeld;
   final ValueChanged<math.Point<double>>? onTalent;
   final String? focusAccount;
+  final bool showSecretRadar;
   final bool wholeArena;
   final double animationLead;
   final double openSceneLead;
@@ -1281,6 +1283,8 @@ class _OculumLiteArenaState extends State<OculumLiteArena>
               follow: fighter?.position,
               wholeArena: widget.wholeArena,
               followedFighterId: fighter?.id,
+              showSecretRadar:
+                  widget.showSecretRadar && (focus == null || fighter != null),
               hiddenSupportReveal: focus == null || fighter != null
                   ? _hiddenSupportReveal
                   : null,
@@ -2445,6 +2449,7 @@ class _ArenaPaint extends CustomPainter {
     this.follow,
     this.wholeArena = false,
     this.followedFighterId,
+    this.showSecretRadar = false,
     this.hiddenSupportReveal,
     this.animationLead = 0,
     this.openSceneLead = 0,
@@ -2486,6 +2491,7 @@ class _ArenaPaint extends CustomPainter {
   final math.Point<double>? follow;
   final bool wholeArena;
   final int? followedFighterId;
+  final bool showSecretRadar;
   final _HiddenSupportReveal? hiddenSupportReveal;
   final double animationLead;
   final double openSceneLead;
@@ -3447,6 +3453,36 @@ class _ArenaPaint extends CustomPainter {
         );
       }
     }
+    for (final drop in run.inventoryDrops) {
+      final at = _offset(drop.position);
+      if (!visible.contains(at)) continue;
+      if (drop.visibleLoot case final item?) {
+        _loot(
+          canvas,
+          item,
+          time,
+          weapons[item.weapon],
+          objects,
+          lootArt,
+          dropImages[OculumLiteArena.dropIcon(item)]?.image,
+        );
+      } else {
+        _actor(canvas, at - const Offset(0, .30), 1, 1, () {
+          final relic = drop.item.kind == LiteInventoryKind.relic;
+          final paint = Paint()..color = _ink;
+          canvas.drawCircle(Offset.zero, .28, paint);
+          paint.color = relic
+              ? const Color(0xff9fecff)
+              : const Color(0xffffd6a0);
+          canvas.drawCircle(Offset.zero, .21, paint);
+          paint
+            ..color = _ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .045;
+          canvas.drawCircle(Offset.zero, .125, paint);
+        });
+      }
+    }
 
     for (final trace in run.burstTraces) {
       _paintBurstTrace(canvas, trace, time, visible);
@@ -3531,12 +3567,7 @@ class _ArenaPaint extends CustomPainter {
     }
     final falling = <LiteEnemy, LiteCombatImpact>{
       for (final impact in run.defeats)
-        if (impact.enemyKind != null && impact.end != null)
-          (LiteEnemy(impact.subjectId, impact.enemyKind!, impact.position, 1)
-                ..hp = 0
-                ..mirror = impact.mirror
-                ..livery = impact.livery):
-              impact,
+        ?impact.fallenEnemy: impact,
     };
     final neutralCreatures = run.fauna
         .where(
@@ -3949,6 +3980,7 @@ class _ArenaPaint extends CustomPainter {
                     windup: enemy.windup,
                     release: enemy.strikePose,
                     fleeing: enemy.shockSource != null,
+                    golemLifeLossRatio: enemy.golemLifeLossRatio,
                   );
                 }
                 return;
@@ -3966,9 +3998,8 @@ class _ArenaPaint extends CustomPainter {
                     fallen: enemy.hp <= 0,
                     dashing:
                         _enemyIsDashing(enemy) ||
-                        ((enemy.kind.fordBoar ||
-                                enemy.kind == LiteEnemyKind.fayrek) &&
-                            enemy.attacking) ||
+                        enemy.fordCharging ||
+                        enemy.kind == LiteEnemyKind.fayrek && enemy.attacking ||
                         enemy.kind.armoredArmadillo &&
                             enemy.attacking &&
                             enemy.windup < .19,
@@ -3981,19 +4012,16 @@ class _ArenaPaint extends CustomPainter {
                 return;
               }
               if (enemy.kind == LiteEnemyKind.bunnys) {
-                if (dropImages[OculumLiteArena.bunnysArt]?.image
-                    case final atlas?) {
-                  _paintBunnys(
-                    canvas,
-                    atlas,
-                    dropImages[OculumLiteArena.bunnysGait]?.image,
-                    enemy.stride,
-                    animationLead,
-                    time,
-                    fallen: enemy.hp <= 0,
-                    casting: enemy.windup > 0 || enemy.strikePose > 0,
-                  );
-                }
+                _paintBunnys(
+                  canvas,
+                  dropImages[OculumLiteArena.bunnysArt]?.image,
+                  dropImages[OculumLiteArena.bunnysGait]?.image,
+                  enemy.stride,
+                  animationLead,
+                  time,
+                  fallen: enemy.hp <= 0,
+                  casting: enemy.windup > 0 || enemy.strikePose > 0,
+                );
                 return;
               }
               if (_RosterMotion.forEnemy(enemy.kind) case final motion?) {
@@ -4602,6 +4630,15 @@ class _ArenaPaint extends CustomPainter {
           if (defense != null) {
             _paintBlockGuard(canvas, at - Offset(0, lift), defense, scale: size);
           }
+          if (enemy.kind == LiteEnemyKind.aerovyr && enemy.hp > 0) {
+            _paintStormBody(
+              canvas,
+              at - Offset(0, lift),
+              size,
+              run.aerovyrPhase(enemy),
+              time,
+            );
+          }
           if (enemy.hp > 0) {
             final leapHeight = enemy.burrow == null
                 ? 0.0
@@ -4610,6 +4647,38 @@ class _ArenaPaint extends CustomPainter {
                 (secretAtlas?.height ?? _enemyHeight(enemy.kind) * size) +
                 .13 + leapHeight + enemy.scientistLeapHeight;
             final barAt = at - Offset(0, barHeight);
+            if (follower == null && enemy.lapyguardShield > 0) {
+              _oval(
+                canvas,
+                at - Offset(0, .54 * size),
+                enemy.radius * 2.45 * size,
+                1.07 * size,
+                Colors.transparent,
+                stroke: const Color(0xffa4cfe4).withValues(
+                  alpha: .32 +
+                      .55 * (enemy.lapyguardShield / enemy.lapyguardCapacity),
+                ),
+                strokeWidth: .064 * size,
+              );
+            }
+            if (enemy.sunkenCrabMove case final move? when follower == null) {
+              final label = TextPainter(
+                text: TextSpan(
+                  text: move.label,
+                  style: TextStyle(
+                    color: move.element == LiteDamageElement.ghiaccio
+                        ? const Color(0xffb0e8fa)
+                        : const Color(0xfff0d7ab),
+                    fontSize: .34,
+                    fontWeight: FontWeight.w700,
+                    shadows: const [Shadow(color: Colors.black, blurRadius: .1)],
+                  ),
+                ),
+                textDirection: TextDirection.ltr,
+              )..layout();
+              label.paint(canvas, barAt - Offset(label.width / 2, .37));
+              label.dispose();
+            }
             if (enemy.kind == LiteEnemyKind.veyrth && !bossIsTangible) {
               _oval(
                 canvas,
@@ -4637,6 +4706,33 @@ class _ArenaPaint extends CustomPainter {
                         ).firstOrNull,
                       )]
                     : _LifeBarRole.enemy,
+              );
+            }
+            if (enemy.boarCoreMaximumLife case final coreMax?) {
+              final core = at + _offset(enemy.boarBelly - enemy.position);
+              final glint = math.sin(time * 8) * .023;
+              final edge = Path()
+                ..moveTo(core.dx - .21, core.dy + .02)
+                ..lineTo(core.dx - .09, core.dy - .09)
+                ..lineTo(core.dx + .02, core.dy - .13 - glint)
+                ..lineTo(core.dx + .19, core.dy - .02)
+                ..lineTo(core.dx + .08, core.dy + .10)
+                ..lineTo(core.dx - .04, core.dy + .13)
+                ..close();
+              canvas.drawPath(edge, Paint()..color = const Color(0xff35202a));
+              canvas.drawPath(
+                edge,
+                Paint()
+                  ..color = const Color(0xffd79165)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = .032,
+              );
+              _health(
+                canvas,
+                barAt - const Offset(0, .13),
+                enemy.boarCoreLife! / coreMax,
+                size * .72,
+                _LifeBarRole.gold,
               );
             }
             final frost = enemy.frozenTearStacks(time);
@@ -4832,19 +4928,16 @@ class _ArenaPaint extends CustomPainter {
                   }
                 }
                 if (companion == LiteCompanion.bunnys) {
-                  if (dropImages[OculumLiteArena.bunnysArt]?.image
-                      case final atlas?) {
-                    _paintBunnys(
-                      canvas,
-                      atlas,
-                      dropImages[OculumLiteArena.bunnysGait]?.image,
-                      clone.stride,
-                      animationLead,
-                      time,
-                      fallen: clone.hp <= 0,
-                      casting: clone.preparingPose > 0,
-                    );
-                  }
+                  _paintBunnys(
+                    canvas,
+                    dropImages[OculumLiteArena.bunnysArt]?.image,
+                    dropImages[OculumLiteArena.bunnysGait]?.image,
+                    clone.stride,
+                    animationLead,
+                    time,
+                    fallen: clone.hp <= 0,
+                    casting: clone.preparingPose > 0,
+                  );
                   return;
                 }
                 if (companion.isSkeleton) {
@@ -5000,18 +5093,20 @@ class _ArenaPaint extends CustomPainter {
                 }
                 if (dropImages[OculumLiteArena.posteaGaits]?.image
                     case final atlas?
-                    when companion.sprite == LiteEnemyKind.dronePostea) {
+                    when companion.sprite == LiteEnemyKind.dronePostea ||
+                        companion.sprite == LiteEnemyKind.ragnoSaldatore) {
+                  final spider = companion.sprite == LiteEnemyKind.ragnoSaldatore;
                   _paintCreatureGait(
                     canvas,
                     atlas,
-                    4,
+                    spider ? 0 : 4,
                     clone.stride,
                     animationLead,
                     fallen: clone.hp <= 0,
                     winding: clone.preparingPose > 0,
                     striking: clone.swing > 0,
-                    dashing: false,
-                    height: 2.64,
+                    dashing: spider && clone.petDashing,
+                    height: spider ? 2.68 : 2.64,
                   );
                   return;
                 }
@@ -5094,7 +5189,7 @@ class _ArenaPaint extends CustomPainter {
                   );
                   return;
                 }
-                final atlas = companion == LiteCompanion.drone
+                final atlas = _usesPosteaAtlas(companion.sprite)
                     ? posteaMonsters
                     : monsters;
                 if (atlas == null ||
@@ -5749,7 +5844,16 @@ class _ArenaPaint extends CustomPainter {
     }
     for (final impact in run.combatImpacts) {
       final at = _offset(impact.position);
+      final age = time - impact.time;
+      if (LiteStormWarning.fromRelease(impact) case final storm?) {
+        _paintStormRelease(canvas, storm, age, visible);
+        continue;
+      }
       if (!visible.contains(at)) continue;
+      if (impact.target == LiteImpactTarget.stormRebirth) {
+        _paintStormRebirth(canvas, at, age);
+        continue;
+      }
       if (impact.target == LiteImpactTarget.wardenCannon ||
           impact.target == LiteImpactTarget.wardenSwing) {
         _paintWardenStrike(canvas, impact, time, run.banditCannonRadius);
@@ -5902,6 +6006,22 @@ class _ArenaPaint extends CustomPainter {
         follow == null &&
         aiming.distanceSquared > 0) {
       _reticle(canvas, player + aiming * 1.75, run.weapon);
+    }
+    if (showSecretRadar) {
+      if (run.secretRadarChamber(fighter: controlled, nearby: true)
+          case final room?) {
+        final rect = _platformRect(room);
+        if (visible.overlaps(rect)) {
+          canvas.drawRect(rect, Paint()..color = const Color(0xff100d16));
+          canvas.drawRect(
+            rect,
+            Paint()
+              ..color = const Color(0xff453749)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = .075,
+          );
+        }
+      }
     }
     canvas.restore();
 
@@ -6088,6 +6208,8 @@ void _paintCombatImpacts(
         impact.target == LiteImpactTarget.bellResonance ||
         impact.target == LiteImpactTarget.bestiaryCast ||
         impact.target == LiteImpactTarget.chamberStrike ||
+        impact.target == LiteImpactTarget.stormRelease ||
+        impact.target == LiteImpactTarget.stormRebirth ||
         impact.target == LiteImpactTarget.fissure ||
         impact.target == LiteImpactTarget.assassinSlash ||
         impact.target == LiteImpactTarget.scientistShock ||
@@ -6113,9 +6235,16 @@ void _paintCombatImpacts(
       (anchor.dy - progress * 24).clamp(9.0, size.height - 9),
     );
     final scale = 1 + .22 * (1 - age / .16).clamp(0.0, 1.0);
-    final lifeColor = impact.target == LiteImpactTarget.enemy
-        ? const Color(0xffffda9b)
-        : const Color(0xffff8d89);
+    final element = impact.element;
+    final elementLabel = element == null ? '' : ' ${element.label}';
+    final lifeColor = switch (element) {
+      LiteDamageElement.roccia => const Color(0xffe6c19a),
+      LiteDamageElement.fango => const Color(0xffe8a586),
+      LiteDamageElement.ghiaccio => const Color(0xffafe7ff),
+      null => impact.target == LiteImpactTarget.enemy
+          ? const Color(0xffffda9b)
+          : const Color(0xffff8d89),
+    };
     final painted = _impactLabel(
       canvas,
       size,
@@ -6134,7 +6263,7 @@ void _paintCombatImpacts(
         if (impact.life > 0 &&
             impact.target != LiteImpactTarget.bunnysHeal &&
             impact.target != LiteImpactTarget.irideHeal)
-          ('−${_damageLabel(impact.life)}', lifeColor),
+          ('−${_damageLabel(impact.life)}$elementLabel', lifeColor),
         if (impact.shield > 0)
           ('Scudo −${_damageLabel(impact.shield)}', const Color(0xffa2ddfd)),
       ],

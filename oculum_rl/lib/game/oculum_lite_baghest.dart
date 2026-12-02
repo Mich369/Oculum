@@ -1,6 +1,12 @@
 part of 'oculum_lite_run.dart';
 
 extension LiteRedCorruption on LiteRun {
+  static const _baghestFanWindup = .68;
+  static const _baghestShockWindup = 1.12;
+
+  double get _baghestAttackPower =>
+      difficulty.enemyStrength * difficulty._enemyAttackPower * _seedEnemyScale;
+
   bool get showsBaghestAltar =>
       !finished &&
       !usesSubArena &&
@@ -47,6 +53,7 @@ extension LiteRedCorruption on LiteRun {
 
   void _completeBaghest() {
     if (clones.any((ally) => ally.corrupted && ally.hp > 0)) return;
+    _awardCombatZoneDust('baghest');
     _baghestEncounter = null;
     _redGrips.clear();
     stageClear = true;
@@ -61,6 +68,7 @@ extension LiteRedCorruption on LiteRun {
     if (_redGrips.isEmpty ||
         ((time - elapsed) / .72).floor() == (time / .72).floor())
       return;
+    final power = _baghestAttackPower;
     for (final id in _redGrips.keys.toList()) {
       final held = _coopFighterById(id);
       if ((held?.hp ?? (id == 0 ? hp : 0)) <= 0) {
@@ -79,16 +87,16 @@ extension LiteRedCorruption on LiteRun {
           )
           .firstOrNull;
       if (nearby != null) {
-        _hitAlly(nearby, 10);
+        _hitAlly(nearby, 10 * power);
       } else if (id != 0 &&
           !hostDown &&
           at.distanceTo(position) < 4.5 &&
           !_lineBlocked(at, position)) {
-        _damagePlayer(10);
+        _damagePlayer(10 * power);
       } else if (held != null) {
-        _hitAlly(held, 6);
+        _hitAlly(held, 6 * power);
       } else {
-        _damagePlayer(6);
+        _damagePlayer(6 * power);
       }
     }
   }
@@ -135,10 +143,15 @@ extension LiteRedCorruption on LiteRun {
       final mark = boss.attackTarget ?? target ?? boss.position;
       boss._faceBossAlong(mark - boss.position);
       boss._strikePose = .24;
-      boss.cooldown = 2.0;
-      if (boss.combatCycle % 3 == 1) {
+      final shock = boss.combatCycle % 3 == 1;
+      boss.cooldown = difficulty._attackRecovery(
+        2.0,
+        shock ? _baghestShockWindup : _baghestFanWindup,
+      );
+      if (shock) {
         _redShock(boss, mark);
       } else {
+        final damage = boss.attackDamage * .72 * _baghestAttackPower;
         for (var i = -2; i <= 2; i++) {
           projectiles.add(
             LiteProjectile(
@@ -146,7 +159,7 @@ extension LiteRedCorruption on LiteRun {
               direction: _rotate(LiteRun._unit(mark - boss.position), i * .23),
               speed: 10.8,
               remaining: 11,
-              damage: boss.attackDamage * .72,
+              damage: damage,
               fromEnemy: true,
               magic: true,
             ),
@@ -165,7 +178,9 @@ extension LiteRedCorruption on LiteRun {
       boss.combatCycle++;
       boss._faceBossAlong(delta);
       boss.attackTarget = target;
-      boss.windup = boss.combatCycle % 3 == 1 ? 1.12 : .68;
+      boss.windup = boss.combatCycle % 3 == 1
+          ? _baghestShockWindup
+          : _baghestFanWindup;
     } else if (delta.magnitude > 3.8) {
       boss.position = _chooseLane(
         boss.position,
@@ -218,7 +233,7 @@ extension LiteRedCorruption on LiteRun {
           direction: direction,
           speed: 14,
           remaining: 3.8,
-          damage: 11,
+          damage: 11 * _seedEnemyScale,
           fromEnemy: true,
         ),
       );

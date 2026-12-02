@@ -9,6 +9,7 @@ class OculumLiteFloorMap extends StatefulWidget {
     super.key,
     required this.run,
     this.followedAccount,
+    this.showSecretRadar = true,
     this.tiny = false,
     this.onOpen,
     this.onMark,
@@ -16,6 +17,7 @@ class OculumLiteFloorMap extends StatefulWidget {
   });
   final LiteRun run;
   final String? followedAccount;
+  final bool showSecretRadar;
   final bool tiny;
   final ValueChanged<bool>? onOpen;
   final VoidCallback? onMark;
@@ -28,6 +30,14 @@ class OculumLiteFloorMap extends StatefulWidget {
 class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
   math.Point<double>? _localPin;
   String? _pinArena;
+
+  LiteFloorPlatform? _radarChamber() {
+    if (!widget.showSecretRadar) return null;
+    final account = widget.followedAccount;
+    final actor = account == null ? null : widget.run.coopFighter(account);
+    if (account != null && actor == null) return null;
+    return widget.run.secretRadarChamber(fighter: actor);
+  }
 
   math.Point<double>? get _pin => widget.onMark != null
       ? widget.run.mapWaypoint
@@ -61,7 +71,10 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
                             widget.run.height /
                             box.maxHeight,
                       );
-                      if (!_mappedWalkable(widget.run, at)) return;
+                      if (!_mappedWalkable(widget.run, at) ||
+                          _radarChamber()?.contains(at) == true) {
+                        return;
+                      }
                       refresh(() {
                         if (widget.onMark != null) {
                           widget.run.markMapPoint(at);
@@ -110,6 +123,7 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
     widget.followedAccount,
     _pin,
     showLabels,
+    _radarChamber,
     repaint: widget.view,
   );
 
@@ -156,21 +170,26 @@ class _FloorMapPaint extends CustomPainter {
     this.run,
     this.followedAccount,
     this.pin,
-    this.labels, {
+    this.labels,
+    this.radarChamber, {
     super.repaint,
   });
   final LiteRun run;
   final String? followedAccount;
   final math.Point<double>? pin;
   final bool labels;
+  final LiteFloorPlatform? Function() radarChamber;
   (List<LiteFloorPlatform>, double, double, int)? _coastKey;
   Path? _coast;
 
   void _paintSuspendedMap(Canvas canvas, double dx, double dy) {
     final plates = run.visibleSuspendedPlatforms;
+    final seed67 = run.usesSeed67Map;
     var discovered = 0;
-    for (final sector in LiteMapSector.values) {
-      if (run.hasMapped(sector)) discovered |= 1 << sector.index;
+    if (!seed67) {
+      for (final sector in LiteMapSector.values) {
+        if (run.hasMapped(sector)) discovered |= 1 << sector.index;
+      }
     }
     final key = (plates, dx, dy, discovered);
     final rebuildCoast = _coastKey != key;
@@ -178,23 +197,25 @@ class _FloorMapPaint extends CustomPainter {
       _coastKey = key;
       _coast = null;
     }
-    final labelsFor = labels ? <LiteMapSector, Rect>{} : null;
+    final labelsFor = labels && !seed67 ? <LiteMapSector, Rect>{} : null;
     for (final plate in plates) {
-      if (!run.hasMapped(plate.sector)) continue;
+      if (!seed67 && !run.hasMapped(plate.sector)) continue;
       final rect = Rect.fromLTRB(
         plate.left * dx,
         plate.top * dy,
         plate.right * dx,
         plate.bottom * dy,
       );
-      if (rebuildCoast) {
+      if (rebuildCoast && (!seed67 || !plate.bridge)) {
         final border = Path()..addRect(rect);
         final priorCoast = _coast;
         _coast = priorCoast == null
             ? border
             : Path.combine(PathOperation.union, priorCoast, border);
       }
-      final tone = plate.bridge
+      final tone = seed67 && plate.bridge
+          ? const Color(0xff39303b)
+          : plate.bridge
           ? const Color(0xff745e55)
           : switch (plate.sector) {
               LiteMapSector.ingresso => const Color(0xff5a465d),
@@ -435,7 +456,11 @@ class _FloorMapPaint extends CustomPainter {
           Paint()..color = const Color(0xff120d17),
         );
         canvas.drawCircle(at, radius, Paint()..color = color);
-        if (!labels || landmark.site == LiteFloorSite.encounter) continue;
+        if (!labels ||
+            run.usesSeed67Map ||
+            landmark.site == LiteFloorSite.encounter) {
+          continue;
+        }
         final name = TextPainter(
           text: TextSpan(
             text: landmark.label,
@@ -574,6 +599,21 @@ class _FloorMapPaint extends CustomPainter {
         p(run.secretCachePosition),
         labels ? 5 : 2.25,
         Paint()..color = const Color(0xffcba2e4),
+      );
+    } else if (radarChamber() case final room?) {
+      final rect = Rect.fromLTRB(
+        room.left * dx,
+        room.top * dy,
+        room.right * dx,
+        room.bottom * dy,
+      );
+      canvas.drawRect(rect, Paint()..color = const Color(0xff100d16));
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = const Color(0xff594761)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = labels ? 1.15 : .75,
       );
     }
     if (pin case final dest?) {

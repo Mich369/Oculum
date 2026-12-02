@@ -621,7 +621,10 @@ extension LiteSecretRoster on LiteRun {
     _SecretRosterMove move,
   ) {
     final strength =
-        difficulty.enemyStrength * (1 + .023 * secretDepth) * move.damage;
+        difficulty.enemyStrength *
+        (1 + .023 * secretDepth) *
+        move.damage *
+        _seedEnemyScale;
     final heading = LiteRun._unit(cue.target - cue.origin);
     final cold = move.element == 'ghiaccio';
     final conditions = cold ? _coldHitConditions : const <LiteCondition>[];

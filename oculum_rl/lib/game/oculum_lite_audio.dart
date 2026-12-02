@@ -79,7 +79,12 @@ class OculumLiteAudio {
     applyVolumes();
   }
 
-  void update(LiteRun? run, {required bool playing, int viewerId = 0}) {
+  void update(
+    LiteRun? run, {
+    required bool playing,
+    int viewerId = 0,
+    bool shopping = false,
+  }) {
     if (!identical(run, _run)) {
       _run = run;
       _lastImpact = null;
@@ -87,10 +92,10 @@ class OculumLiteAudio {
     }
     _updateRay(playing && run?.shadowRays.isNotEmpty == true);
     _useAudioArena(run == null ? null : (run.seed, run.inputArena));
-    if (!playing) _stopEncounterClip();
+    if (!playing || shopping) _stopEncounterClip();
     if (run == null) _soundtrack.reset();
-    final cue = playing && run != null
-        ? _soundtrack.cue(run, viewerId: viewerId)
+    final cue = run != null && (playing || shopping)
+        ? _soundtrack.cue(run, viewerId: viewerId, shopping: shopping)
         : null;
     final gainChanged = _cueGain != _soundtrack.gain;
     _cueGain = _soundtrack.gain;
@@ -270,7 +275,9 @@ class OculumLiteAudio {
           LiteImpactTarget.explosion => ('clash', 4),
           LiteImpactTarget.emberRebirth => ('sentenza', 4),
           LiteImpactTarget.artCast => ('colpo', 2),
-          LiteImpactTarget.chamberStrike => ('sentenza', 4),
+          LiteImpactTarget.chamberStrike ||
+          LiteImpactTarget.stormRelease => ('sentenza', 4),
+          LiteImpactTarget.stormRebirth => ('scatto-arcano', 5),
           LiteImpactTarget.bunnysHeal ||
           LiteImpactTarget.irideHeal => ('', 0),
           LiteImpactTarget.bellResonance => ('sentenza', 3),

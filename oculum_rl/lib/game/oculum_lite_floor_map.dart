@@ -244,6 +244,42 @@ typedef LiteFloorLandmark = ({
 });
 
 extension LiteFloorExploration on LiteRun {
+  bool get usesSeed67Map =>
+      _seed67Map && stage == 0 && !usesSubArena && !inSecretAct;
+
+  static const _seed67Arrival = Point<double>(8, 24);
+  static const _seed67Merchant = Point<double>(22, 21);
+  static const _seed67ChamberCenter = Point<double>(74.5, 33.5);
+  static const _seed67Portal = Point<double>(78, 33.5);
+  static const _seed67Fight = LiteFloorPlatform(
+    LiteMapSector.uscita,
+    67.5,
+    27,
+    81.5,
+    40,
+  );
+
+  static const _seed67Platforms = [
+    // Narrow causeways connect the three otherwise distinct silhouettes.
+    LiteFloorPlatform(LiteMapSector.varco, 23, 26, 34.5, 29, bridge: true),
+    LiteFloorPlatform(LiteMapSector.varco, 58, 30, 69, 33, bridge: true),
+    // The asymmetric shoulder leaves the lower opening of the n empty.
+    LiteFloorPlatform(LiteMapSector.ingresso, 5, 12, 11, 40),
+    LiteFloorPlatform(LiteMapSector.fianco, 10, 12, 20, 19),
+    LiteFloorPlatform(LiteMapSector.fianco, 18, 14, 24, 21),
+    LiteFloorPlatform(LiteMapSector.fianco, 19, 18, 25, 40),
+    // The o has four ledges, stepped corners and a real hole in the middle.
+    LiteFloorPlatform(LiteMapSector.cuore, 37, 12, 55, 18),
+    LiteFloorPlatform(LiteMapSector.cuore, 34, 15, 40, 22),
+    LiteFloorPlatform(LiteMapSector.cuore, 52, 15, 58, 22),
+    LiteFloorPlatform(LiteMapSector.cuore, 32, 19, 38, 33),
+    LiteFloorPlatform(LiteMapSector.cuore, 54, 19, 60, 33),
+    LiteFloorPlatform(LiteMapSector.cuore, 34, 30, 40, 37),
+    LiteFloorPlatform(LiteMapSector.cuore, 52, 30, 58, 37),
+    LiteFloorPlatform(LiteMapSector.cuore, 37, 34, 55, 40),
+    _seed67Fight,
+  ];
+
   bool get _hasRoutedFloor =>
       (inSecretAct || explorationRoutes && suspendedRoutes) &&
       _routedFloorArena == inputArena;
@@ -258,6 +294,7 @@ extension LiteFloorExploration on LiteRun {
           encounter == LiteEncounter.boss);
 
   bool get usesExplorableFloor =>
+      usesSeed67Map ||
       _hasRoutedFloor ||
       explorationRoutes &&
           !usesSubArena &&
@@ -270,6 +307,7 @@ extension LiteFloorExploration on LiteRun {
   void _prepareRoutedFloor() {
     _compassChamberIndex = null;
     _remoteBossChamber = false;
+    _explorationMerchantSite = null;
     if (inSecretAct) {
       _routedFloorArena = inputArena;
       _suspendedFloor = _regionalRoutes = true;
@@ -277,7 +315,7 @@ extension LiteFloorExploration on LiteRun {
       _resetFloorWings();
       return;
     }
-    _routedFloorArena = explorationRoutes && suspendedRoutes
+    _routedFloorArena = !usesSeed67Map && explorationRoutes && suspendedRoutes
         ? inputArena
         : null;
     _suspendedFloor = suspendedRoutes && usesExplorableFloor;
@@ -331,12 +369,25 @@ extension LiteFloorExploration on LiteRun {
     );
   }
 
-  bool get usesSuspendedFloor => _suspendedFloor && usesExplorableFloor;
+  bool get usesSuspendedFloor =>
+      usesSeed67Map || _suspendedFloor && usesExplorableFloor;
 
   bool get _expandedArea => _regionalRoutes && _hasRoutedFloor;
 
-  Point<double> floorPoint(Point<double> original) =>
-      usesSuspendedFloor ? original + const Point<double>(15, 16) : original;
+  Point<double> floorPoint(Point<double> original) {
+    if (!usesSeed67Map) {
+      return usesSuspendedFloor
+          ? original + const Point<double>(15, 16)
+          : original;
+    }
+    // Move ordinary props and encounters from their authored lanes onto the
+    // two stems and the far side of the loop, outside the main fight.
+    final x = original.x;
+    final y = original.y;
+    if (x < 11.5) return Point(6.35 + .30 * x, 18 + .9 * y);
+    if (x < 23) return Point(19.8 + .24 * (x - 11.5), 18 + .9 * y);
+    return Point(54.9 + .30 * (x - 23), 19.5 + .52 * y);
+  }
 
   bool get _northParkour => switch (_compassChamberIndex) {
     0 => false,
@@ -722,6 +773,7 @@ extension LiteFloorExploration on LiteRun {
 
   List<LiteFloorPlatform> get _baseSuspendedPlatforms {
     if (secretFloor case final floor?) return floor.platforms;
+    if (usesSeed67Map) return _seed67Platforms;
     if (!usesSuspendedFloor) return const [];
     if (_hasRoutedFloor) {
       final detour = _areaDetour;
@@ -756,14 +808,16 @@ extension LiteFloorExploration on LiteRun {
   ];
 
   List<(Point<double>, Point<double>)> get suspendedCrossings =>
-      inSecretAct || !usesSuspendedFloor
+      usesSeed67Map || inSecretAct || !usesSuspendedFloor
       ? const []
       : _northParkour
       ? _northCrossings
       : _southCrossings;
 
   List<Point<double>> get suspendedChestSites =>
-      secretFloor?._chestSites ??
+      usesSeed67Map
+      ? const [Point(46, 15), Point(46, 37)]
+      : secretFloor?._chestSites ??
       (!usesSuspendedFloor
           ? const []
           : [
@@ -772,7 +826,9 @@ extension LiteFloorExploration on LiteRun {
             ]);
 
   List<Point<double>> get suspendedTrapSites =>
-      secretFloor?._trapSites ??
+      usesSeed67Map
+      ? const [Point(35, 32), Point(57, 22)]
+      : secretFloor?._trapSites ??
       (!usesSuspendedFloor
           ? const []
           : [
@@ -843,6 +899,8 @@ extension LiteFloorExploration on LiteRun {
 
   bool inExplorationAtrium(Point<double> at) => inSecretAct
       ? at.x >= 2 && at.x <= 16 && at.y >= 21 && at.y <= 34
+      : usesSeed67Map
+      ? at.x >= 5 && at.x <= 11 && at.y >= 20 && at.y <= 30
       : usesExplorableFloor &&
             !bossRushActive &&
             _atrium.contains(
@@ -879,6 +937,15 @@ extension LiteFloorExploration on LiteRun {
   Point<double> restStationPoint(LiteRestStation station) {
     if (patalpaStationReplaced(station)) return _patalpaBackupCounter;
     if (inSecretAct) return _secretMarketPlace(station);
+    if (usesSeed67Map) {
+      return station == LiteRestStation.art
+          ? const Point(8, 17)
+          : _seed67Merchant;
+    }
+    if (_explorationMerchantSite case (final arena, final at)
+        when arena == inputArena && station == explorationMerchant) {
+      return at;
+    }
     if (_hasRoutedFloor) {
       final north = (station == LiteRestStation.art) == _routeBranch.isEven;
       return north ? const Point(17.3, 21.2) : const Point(21.15, 35.3);
@@ -887,6 +954,72 @@ extension LiteFloorExploration on LiteRun {
     return floorPoint(
       station == LiteRestStation.art ? _artPoint : _merchantPoint,
     );
+  }
+
+  void _placeDistantExplorationMerchant() {
+    if (!usesSuspendedFloor || !_expandedArea || _deepChamber || usesSubArena ||
+        (seed == 2 && _startingBiome == LiteBiome.campo && stage <= 5)) {
+      return;
+    }
+    // Stay on the west terrace. The chests and the trap keep their own space.
+    const shop = Point<double>(4.5, 29.4);
+    if (_blocked(shop, 1.1) ||
+        suspendedChestSites.any((chest) => chest.distanceTo(shop) < 3)) {
+      return;
+    }
+    final hazards = [
+      for (final (index, spot) in suspendedTrapSites.indexed)
+        (spot, _floorTrap(index, spot).radius + .12),
+      if (desertEyePosition case final eye?) (eye, 1.02),
+      for (final chest in suspendedChestSites) (chest, 1.42),
+    ];
+    for (final bridgeY in const [21.9, 32.1]) {
+      final route = [
+        _floorSpawn,
+        Point(_floorSpawn.x, bridgeY),
+        Point(17.8, bridgeY),
+        const Point(17.8, 26.14),
+        const Point(11.65, 26.14),
+        const Point(11.65, 29.4),
+        shop,
+      ];
+      // These lanes are axis-aligned, so collision clearance works both ways.
+      if (_isMerchantRouteClear(route, hazards)) {
+        _explorationMerchantSite = (inputArena, shop);
+        return;
+      }
+    }
+  }
+
+  bool _isMerchantRouteClear(
+    List<Point<double>> route,
+    List<(Point<double>, double)> hazards,
+  ) {
+    for (var index = 1; index < route.length; index++) {
+      final start = route[index - 1];
+      final delta = route[index] - start;
+      final samples = max(1, (delta.magnitude / .16).ceil());
+      for (var sample = 0; sample <= samples; sample++) {
+        final at = start + delta * (sample / samples);
+        if (_blockedAt(
+              at.x, at.y, LiteRun._playerRadius, ignoreAmphorae: true,
+            ) ||
+            hazards.any((hazard) => at.distanceTo(hazard.$1) < hazard.$2)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  void _restoreExplorationMerchantSite(Object? value) {
+    _explorationMerchantSite = null;
+    if (!usesSuspendedFloor || !_expandedArea || _deepChamber) return;
+    if (value case [final String arena, [final num x, final num y]]
+        when arena == inputArena && x.isFinite && y.isFinite &&
+            _supportedBySuspendedFloor(x.toDouble(), y.toDouble(), 1.1)) {
+      _explorationMerchantSite = (arena, Point(x.toDouble(), y.toDouble()));
+    }
   }
 
   String get _atriumLabel => switch (biome) {
@@ -937,7 +1070,7 @@ extension LiteFloorExploration on LiteRun {
           (
             site: LiteFloorSite.atrio,
             label: _atriumLabel,
-            position: floorPoint(_explorationStart),
+            position: _floorSpawn,
           ),
           (
             site: LiteFloorSite.art,
@@ -1029,10 +1162,13 @@ extension LiteFloorExploration on LiteRun {
       _deepChamber && !hasMapped(LiteMapSector.uscita) && !bossRushActive;
 
   void _trackChamberApproach() {
-    if (!_expandedArea || _reachedChamber || bossRushActive) return;
-    final chamber =
-        _compassChamber?.platform ??
-        (_farBossChamber ? _farHall : _arenaPlatform);
+    if ((!usesSeed67Map && !_expandedArea) || _reachedChamber || bossRushActive) {
+      return;
+    }
+    final chamber = usesSeed67Map
+        ? _seed67Fight
+        : _compassChamber?.platform ??
+              (_farBossChamber ? _farHall : _arenaPlatform);
     bool reached(Point<double> at) => chamber.contains(at);
     _reachedChamber =
         !hostDown && reached(position) ||
@@ -1053,6 +1189,7 @@ extension LiteFloorExploration on LiteRun {
               : enemy.position.x >= 49 && _bossHall.contains(enemy.position)));
 
   bool get _combatantsSheltered =>
+      usesSeed67Map && !_reachedChamber ||
       _approachingBossHall ||
       usesExplorableFloor &&
           (hostDown || inExplorationAtrium(position)) &&
@@ -1183,6 +1320,15 @@ extension LiteFloorExploration on LiteRun {
         },
       },
     };
+    if (usesSeed67Map) {
+      return [
+        _suspendedRoom(LiteMapSector.ingresso, _atriumLabel),
+        _suspendedRoom(LiteMapSector.fianco, 'Passaggio'),
+        _suspendedRoom(LiteMapSector.cuore, _explorationEncounterLabel),
+        _suspendedRoom(LiteMapSector.uscita, '$chamberGrade · $chamberTitle'),
+        _suspendedRoom(LiteMapSector.varco, 'Passerelle'),
+      ];
+    }
     if (usesSuspendedFloor) {
       return [
         for (final (sector, label) in [
@@ -1310,6 +1456,13 @@ extension LiteFloorExploration on LiteRun {
   }
 
   int get _allMappedSectors {
+    if (usesSeed67Map) {
+      return 1 << LiteMapSector.ingresso.index |
+          1 << LiteMapSector.fianco.index |
+          1 << LiteMapSector.cuore.index |
+          1 << LiteMapSector.uscita.index |
+          1 << LiteMapSector.varco.index;
+    }
     if (!usesSuspendedFloor) return 31;
     final count = _areaDetour == null
         ? LiteMapSector.deviazione.index
@@ -1323,7 +1476,7 @@ extension LiteFloorExploration on LiteRun {
     _mappedFloor = inputArena;
     _mappedSectors = 1;
     _mapWaypoint = null;
-    if (inSecretAct) return;
+    if (inSecretAct || usesSeed67Map) return;
     _placeCrossing();
     if (usesExplorableFloor) {
       _buildExplorationLayout();
@@ -1445,7 +1598,11 @@ extension LiteFloorExploration on LiteRun {
       _mapWaypoint = null;
       return;
     }
-    if (!point.x.isFinite || !point.y.isFinite) return;
+    if (!point.x.isFinite ||
+        !point.y.isFinite ||
+        secretRadarChamber()?.contains(point) == true) {
+      return;
+    }
     if (floorSectorAt(point) case final sector? when hasMapped(sector)) {
       _mapWaypoint = point;
     }

@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_coop.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 
-final _base = LiteRestItem.tempra.basePrice;
-
 LiteRun _forge({LiteHero hero = LiteHero.evasore, bool coOp = false}) =>
     LiteRun(
         seed: 251,
@@ -18,7 +16,8 @@ LiteRun _forge({LiteHero hero = LiteHero.evasore, bool coOp = false}) =>
       )
       ..restHub = true
       ..stageClear = true
-      ..obser = 2000;
+      ..obser = 2000
+      ..ascensionDust = 23;
 
 LiteRun _restore(LiteRun run, {Map<String, int>? ranks, bool guest = false}) {
   final frame = jsonDecode(
@@ -34,6 +33,26 @@ LiteRun _restore(LiteRun run, {Map<String, int>? ranks, bool guest = false}) {
 }
 
 void main() {
+  test('la campagna applica entrambe le tariffe a tutti i gradi', () {
+    final run = _forge()..obser = 2000;
+    const raw = [25, 40, 55, 70, 90, 115, 145, 180, 220, 270, 330, 400];
+    const dust = [1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3];
+    for (final (rank, price) in raw.indexed) {
+      final quote = run.weaponTemperOffer()!;
+      expect(quote.price, price);
+      expect(quote.dust, dust[rank]);
+      final before = run.obser;
+      final beforeDust = run.ascensionDust;
+      expect(run.buyWeaponTemper(quote.stamp), isTrue);
+      expect(run.effectiveForgeRank(LiteWeapon.stareyes), rank + 1);
+      expect(run.obser, before - price);
+      expect(run.ascensionDust, beforeDust - dust[rank]);
+    }
+    expect(run.obser, 60);
+    expect(run.ascensionDust, 0);
+    expect(run.weaponTemperOffer(), isNull);
+  });
+
   test(
     'Pyrel starts with seven stars per wave immediately after equipping',
     () {
@@ -100,44 +119,45 @@ void main() {
     expect(world.effectiveForgeRank(LiteWeapon.stareyes), 0);
   });
 
-  test(
-    'one joint charge upgrades only the active pair, then one at base price',
-    () {
-      final setup = _forge();
-      setup.ownedWeapons.addAll([LiteWeapon.spadaScudo, LiteWeapon.arco]);
-      expect(
-        setup.fuseWeapons(LiteWeapon.stareyes, LiteWeapon.spadaScudo),
-        isTrue,
-      );
-      final world = _restore(
-        setup,
-        ranks: {'stareyes': 11, 'spadaScudo': 10, 'arco': 8},
-      );
-      final initial = world.obser;
-      final pair = world.weaponTemperOffer()!;
-      expect(pair.joint, isTrue);
-      expect(pair.price, ((_base + 55) * 1.35).ceil());
-      expect(world.buyWeaponTemper(pair.stamp), isTrue);
-      expect(world.obser, initial - pair.price);
-      expect(world.effectiveForgeRank(LiteWeapon.stareyes), 12);
-      expect(world.effectiveForgeRank(LiteWeapon.spadaScudo), 11);
-      expect(world.effectiveForgeRank(LiteWeapon.arco), 8);
+  test('a fused pair keeps its surcharge when only one member can advance', () {
+    final setup = _forge();
+    setup.ownedWeapons.addAll([LiteWeapon.spadaScudo, LiteWeapon.arco]);
+    expect(
+      setup.fuseWeapons(LiteWeapon.stareyes, LiteWeapon.spadaScudo),
+      isTrue,
+    );
+    final world = _restore(
+      setup,
+      ranks: {'stareyes': 11, 'spadaScudo': 10, 'arco': 8},
+    );
+    final initial = world.obser;
+    final pair = world.weaponTemperOffer()!;
+    expect(pair.joint, isTrue);
+    expect(pair.price, 540);
+    expect(pair.dust, 3);
+    expect(world.buyWeaponTemper(pair.stamp), isTrue);
+    expect(world.ascensionDust, 20);
+    expect(world.obser, initial - pair.price);
+    expect(world.effectiveForgeRank(LiteWeapon.stareyes), 12);
+    expect(world.effectiveForgeRank(LiteWeapon.spadaScudo), 11);
+    expect(world.effectiveForgeRank(LiteWeapon.arco), 8);
 
-      final single = world.weaponTemperOffer()!;
-      expect(single.joint, isFalse);
-      expect(single.upgrades.single.weapon, LiteWeapon.spadaScudo);
-      expect(single.price, _base + 55);
-      expect(world.buyWeaponTemper(pair.stamp), isFalse);
-      expect(world.buyWeaponTemper(single.stamp), isTrue);
-      expect(world.obser, initial - pair.price - single.price);
-      expect(world.effectiveForgeRank(LiteWeapon.spadaScudo), 12);
-      expect(world.weaponTemperOffer(), isNull);
-      expect(world.buyRestItem(LiteRestItem.tempra), isFalse);
-    },
-  );
+    final single = world.weaponTemperOffer()!;
+    expect(single.joint, isFalse);
+    expect(single.upgrades.single.weapon, LiteWeapon.spadaScudo);
+    expect(single.price, 540);
+    expect(single.dust, 3);
+    expect(world.buyWeaponTemper(pair.stamp), isFalse);
+    expect(world.buyWeaponTemper(single.stamp), isTrue);
+    expect(world.obser, initial - pair.price - single.price);
+    expect(world.ascensionDust, 17);
+    expect(world.effectiveForgeRank(LiteWeapon.spadaScudo), 12);
+    expect(world.weaponTemperOffer(), isNull);
+    expect(world.buyRestItem(LiteRestItem.tempra), isFalse);
+  });
 
   test(
-    'a capped secondary costs one normal purchase and checks the balance',
+    'a capped secondary keeps the fusion surcharge and checks the balance',
     () {
       final setup = _forge();
       setup.ownedWeapons.add(LiteWeapon.spadaScudo);
@@ -147,27 +167,37 @@ void main() {
       );
       final world = _restore(setup, ranks: {'stareyes': 11, 'spadaScudo': 12});
       final offer = world.weaponTemperOffer()!;
-      expect(offer.price, _base + 55);
+      expect(offer.price, 540);
       expect(offer.upgrades.single.weapon, LiteWeapon.stareyes);
       world.obser = offer.price - 1;
       expect(world.buyWeaponTemper(offer.stamp), isFalse);
       expect(world.effectiveForgeRank(LiteWeapon.stareyes), 11);
       world.obser = offer.price;
+      world.ascensionDust = offer.dust - 1;
+      world.crystals = 20;
+      expect(world.canBuyRestItem(LiteRestItem.tempra), isFalse);
+      expect(world.buyWeaponTemper(offer.stamp), isFalse);
+      expect(world.obser, offer.price);
+      expect(world.effectiveForgeRank(LiteWeapon.stareyes), 11);
+      world.ascensionDust = offer.dust;
       expect(world.buyWeaponTemper(offer.stamp), isTrue);
+      expect(world.ascensionDust, 0);
+      expect(world.crystals, 20);
       expect(world.obser, 0);
       expect(world.weaponTemperOffer(), isNull);
     },
   );
 
   test(
-    'an unrelated fusion and an inactive Stareyes keep ordinary tempering',
+    'a fusion without Stareyes prices the active weapon with the surcharge',
     () {
       final world = _forge();
       world.ownedWeapons.addAll([LiteWeapon.spadaScudo, LiteWeapon.arco]);
       expect(world.fuseWeapons(LiteWeapon.spadaScudo, LiteWeapon.arco), isTrue);
       final ordinary = world.weaponTemperOffer()!;
       expect(ordinary.members.single.weapon, LiteWeapon.spadaScudo);
-      expect(ordinary.price, _base);
+      expect(ordinary.price, 34);
+      expect(ordinary.dust, 1);
       expect(world.buyRestItem(LiteRestItem.tempra), isTrue);
       expect(world.effectiveForgeRank(LiteWeapon.spadaScudo), 1);
       expect(world.effectiveForgeRank(LiteWeapon.arco), 0);
@@ -185,7 +215,9 @@ void main() {
         LiteHero.evasore,
         LiteWeapon.stareyes,
       );
-      final guest = setup.coopFighters.single..obser = 800;
+      final guest = setup.coopFighters.single
+        ..obser = 800
+        ..ascensionDust = 5;
       guest.ownedWeapons.add(LiteWeapon.spadaScudo);
       expect(
         setup.fuseWeapons(LiteWeapon.stareyes, LiteWeapon.spadaScudo, guest),
@@ -238,6 +270,8 @@ void main() {
       submit(resumed, 8, 1, 'weaponTemper', quote.stamp);
       final survivor = resumed.coopFighters.single;
       expect(survivor.obser, 710 - quote.price);
+      expect(survivor.ascensionDust, 5 - quote.dust);
+      expect(resumed.ascensionDust, 23);
       expect(resumed.effectiveForgeRank(LiteWeapon.stareyes, survivor), 11);
       expect(resumed.effectiveForgeRank(LiteWeapon.spadaScudo, survivor), 12);
       expect(resumed.effectiveForgeRank(LiteWeapon.stareyes), 0);

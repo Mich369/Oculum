@@ -121,7 +121,10 @@ void main() {
       final fan = restored.projectiles.where((shot) => shot.fromEnemy).toList();
       expect(fan, hasLength(5));
       expect(fan[2].direction.distanceTo(facing.direction), lessThan(1e-9));
-      expect(fan[2].damage, closeTo(resumed.attackDamage * .72, 1e-9));
+      expect(
+        fan[2].damage,
+        closeTo(resumed.attackDamage * .72 * .65 * 1.05, 1e-9),
+      );
       expect(fan[2].speed, 10.8);
       expect(resumed.bossFacing, facing);
       _advance(restored, .25);

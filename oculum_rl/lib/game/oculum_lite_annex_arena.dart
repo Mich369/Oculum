@@ -188,6 +188,7 @@ extension LiteAnnexArena on LiteRun {
           return;
         }
         state.phase = LiteAnnexArenaPhase.cleared;
+        _awardCombatZoneDust('annex/${arena.id}');
         leaveExpansionArena(arena.id);
         for (final fighter in coopFighters) {
           leaveExpansionArena(arena.id, fighter: fighter);
@@ -236,6 +237,7 @@ extension LiteAnnexArena on LiteRun {
       final damage =
           enemy.attackDamage *
           difficulty.enemyStrength *
+          _seedEnemyScale *
           (guard ? 1 : 1 + .045 * (state.wave - 1));
       for (final actor in actors) {
         if ((actor.at == enemy.position || cue.covers(actor.at)) &&

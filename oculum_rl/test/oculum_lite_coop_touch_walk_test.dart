@@ -174,6 +174,95 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('losing the app releases all held co-op controls together', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final run = LiteRun(
+      seed: 251,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      playerCount: 2,
+    );
+    run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco);
+    final controls = <Map<String, dynamic>>[];
+    final authority = OculumLiteCoop(
+      runId: 'foreground-loss',
+      localAccount: 'master',
+      authority: run,
+      send: (_) async => true,
+    );
+    addTearDown(authority.dispose);
+    final session = OculumLiteCoop(
+      runId: authority.runId,
+      localAccount: 'guest',
+      send: (packet) async {
+        if (packet['kind'] == 'playInput') controls.add(packet);
+        authority.receive(
+          packet,
+          account: 'guest',
+          sessionId: 'guest-device',
+          verifiedMaster: false,
+        );
+        return true;
+      },
+    );
+    addTearDown(session.dispose);
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(
+      () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    session.receive(
+      {
+        'kind': 'playState',
+        'runId': session.runId,
+        'frame': 1,
+        'world': run.toJson(includeEffects: true),
+        'acks': <String, Object>{},
+      },
+      account: 'master',
+      sessionId: 'host',
+      verifiedMaster: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: OculumLiteCoopPage(session: session)),
+    );
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyF);
+    session.holdFire(true);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    expect(controls.last['move'], [-1, 0]);
+    expect(controls.last['block'], isTrue);
+    expect(controls.last['holdAttack'], isTrue);
+    final fighter = run.coopFighters.single;
+    expect(fighter.movement, const Point<double>(-1, 0));
+    expect(fighter.blocking, isTrue);
+    final before = controls.length;
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    expect(controls.length, before + 1);
+    expect(controls.last['move'], [0, 0]);
+    expect(controls.last['block'], isFalse);
+    expect(controls.last['holdAttack'], isFalse);
+    expect(controls.last['rescue'], isFalse);
+    expect(fighter.movement, const Point<double>(0, 0));
+    expect(fighter.blocking, isFalse);
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    expect(session.move, const Point<double>(0, 0));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(session.move, const Point<double>(0, 0));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    expect(controls.last['move'], [1, 0]);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'the desktop co-op guide stays visible and the labelled scroll works',
     (tester) async {
@@ -188,8 +277,9 @@ void main() {
         weapon: LiteWeapon.arco,
         playerCount: 2,
       );
-      final scroll = run.equippedScrolls[1];
+      const scroll = LiteScroll.onda;
       run.scrolls[scroll.index] = 1;
+      expect(run.assignQuickScroll(scroll), isTrue);
       run.oculum = 50;
       final session = OculumLiteCoop(
         runId: 'command-list-host',
@@ -204,19 +294,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 24));
       expect(find.text('WASD / Frecce · Muoviti'), findsOneWidget);
       expect(find.text('Tieni R · Soccorri un alleato'), findsOneWidget);
-      expect(find.text('1 · ${scroll.label}'), findsOneWidget);
+      expect(find.text('Q · ${scroll.label}'), findsOneWidget);
       session.setTransportReady(false);
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
       expect(run.scrolls[scroll.index], 1);
       expect(find.text('WASD / Frecce · Muoviti'), findsOneWidget);
       session.setTransportReady(true);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      expect(run.scrolls[scroll.index], 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
       await tester.pump(const Duration(milliseconds: 24));
       expect(run.scrolls[scroll.index], 0);
       expect(find.text('WASD / Frecce · Muoviti'), findsOneWidget);
-      expect(find.text('1 · ${scroll.label}'), findsNothing);
+      expect(find.text('Q · ${scroll.label}'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),

@@ -157,6 +157,111 @@ void main() {
     },
   );
 
+  test(
+    'la Pittrice della Galleria è raggiungibile anche dopo il ripristino',
+    () {
+      final gallery = _enter(254);
+      _next(gallery);
+      expect(gallery.secretDepth, 2);
+      while (!gallery.stageClear) {
+        _clearWave(gallery);
+      }
+      gallery.obser = 200;
+      final current = gallery.toJson();
+      final previous = gallery.toJson();
+      (previous['secret'] as Map).remove('placementVersion');
+
+      for (final frame in [current, previous]) {
+        final run = LiteRun.fromJson(frame);
+        const station = LiteRestStation.art;
+        const lesson = LiteRestItem.artPlasma;
+        expect(run.restStations, [station]);
+        expect(run.secretMarketOpen, isFalse);
+        expect(run.restStationName(station), 'Pittrice di Art');
+        final site = run.restStationPoint(station);
+        expect(_supported(run, site, 1.1), isTrue);
+        expect(
+          run.explorationLandmarks
+              .where((landmark) => landmark.site == LiteFloorSite.art)
+              .single
+              .position,
+          site,
+        );
+        expect(run.buyRestItem(lesson), isFalse);
+
+        for (final at in [
+          const Point<double>(35, 27),
+          const Point<double>(35, 22.5),
+          const Point<double>(55, 22.5),
+          const Point<double>(55, 27),
+          Point<double>(site.x, 27),
+          site - const Point<double>(.8, 0),
+        ]) {
+          _walk(run, at);
+        }
+        expect(run.restStationNearby(), station);
+        final price = run.restPrice(lesson);
+        expect(run.buyRestItem(lesson), isTrue);
+        expect(run.obser, 200 - price);
+
+        final restored = _reload(run);
+        expect(restored.restStations, [station]);
+        expect(restored.restStationPoint(station), site);
+        expect(restored.restStationNearby(), station);
+        expect(restored.activeArt(), LiteLearnedArt.plasma);
+        expect(restored.obser, 200 - price);
+      }
+    },
+  );
+
+  test('Secret 6: R apre il banco raggiungibile più vicino', () {
+    final run = _enter(2, players: 2);
+    while (run.secretDepth < 6) {
+      _next(run);
+    }
+    while (!run.stageClear) {
+      _clearWave(run);
+    }
+    for (final at in const [
+      Point<double>(35, 27),
+      Point<double>(35, 22.5),
+      Point<double>(55, 22.5),
+      Point<double>(55, 27),
+      Point<double>(63, 27),
+      Point<double>(64, 22.1),
+    ]) {
+      _walk(run, at);
+    }
+    final remote = run.coopFighters.single;
+    expect(
+      run.setCoopControls(
+        remote.account,
+        const Point(0, 0),
+        run.position,
+        attack: false,
+      ),
+      isTrue,
+    );
+    expect(remote.connected, isTrue);
+    remote.position = run.position;
+    final legacy = run.toJson();
+    (legacy['secret'] as Map).remove('placementVersion');
+
+    for (final world in [run, _reload(run), LiteRun.fromJson(legacy)]) {
+      final guest = world.coopFighters.single;
+      expect(world.bountyHunterPosition, run.bountyHunterPosition);
+      expect(_supported(world, world.bountyHunterPosition!, 1.05), isTrue);
+      expect(world.restStationNearby(), LiteRestStation.forge);
+      expect(world.restStationNearby(guest), LiteRestStation.forge);
+      expect(world.canSpeakToBountyHunter(), isFalse);
+      expect(world.canSpeakToBountyHunter(guest), isFalse);
+
+      guest.position = const Point(64, 22.3);
+      expect(world.restStationNearby(guest), LiteRestStation.forge);
+      expect(world.canSpeakToBountyHunter(guest), isTrue);
+    }
+  });
+
   test('Galleria: scatto libero e checkpoint a mezz’aria in co-op', () {
     var run = _enter(252, players: 2);
     _next(run);

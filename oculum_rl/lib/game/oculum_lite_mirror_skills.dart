@@ -199,7 +199,7 @@ extension LiteMirrorSkills on LiteRun {
         if (distance > 9 || boss.clashRemaining > 0) return false;
         boss
           ..clashDirection = direction
-          ..clashRemaining = .29 + .055 * rank;
+          ..clashRemaining = LiteMirrorBuild._dashDuration(rank);
         build.intangible = boss.clashRemaining;
       case LiteLearnedArt.filoOmbra:
         if (distance > 7 + rank * 1.2) return false;
@@ -247,7 +247,7 @@ extension LiteMirrorSkills on LiteRun {
         boss,
         direction,
         reach,
-        build.damage * .82 * difficulty.enemyStrength,
+        build.damage * .82 * difficulty.enemyStrength * _seedEnemyScale,
         minDot: build.forgeRank == 12 ? -1e-9 : -.2,
       );
     } else if (LiteRun._usesRangedWeapon(boss) &&
@@ -468,7 +468,7 @@ extension LiteMirrorOpen on LiteRun {
       case LiteHero.evasore:
         dash(4.1 + grade, .48 + (grade - 1) * .10);
       case LiteHero.ombra:
-        dash(4.6 + grade * .65, 3);
+        dash(4.6 + grade * .65, LiteMirrorBuild._maxIntangible);
       case LiteHero.duplicatore:
         if (!_summonMirrorEcho(boss, usingOpen: true)) return false;
         _summonMirrorEcho(boss, usingOpen: true);

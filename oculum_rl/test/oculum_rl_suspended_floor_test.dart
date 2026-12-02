@@ -325,15 +325,41 @@ void main() {
     expect(sides, {false, true});
   });
 
-  test('il Fabbro del Campo si raggiunge a piedi lungo una galleria', () {
+  test('il Fabbro del Campo si raggiunge a piedi oltre la seconda passerella', () {
     final run = _run(251);
     final forge = run.restStationPoint(LiteRestStation.forge);
-    final north = forge.y < run.position.y;
-    final bridgeY = north ? 21.9 : 32.1;
-    _walk(run, [Point(31.25, bridgeY), Point(22, bridgeY), forge]);
+    expect(forge.distanceTo(run.position), greaterThan(25));
+    final path = <Point<double>>[
+      const Point(31.25, 27),
+      const Point(31.25, 21.9),
+      const Point(17.8, 21.9),
+      const Point(17.8, 26.14),
+      const Point(11.65, 26.14),
+      const Point(11.65, 29.4),
+      forge,
+    ];
+    final health = run.hp;
+    _walk(run, path);
+    expect(run.hp, health);
     expect(run.restStationNearby(), LiteRestStation.forge);
     expect(run.canUseRestStation(LiteRestStation.forge), isTrue);
     expect(run.canUseRestStation(LiteRestStation.art), isFalse);
+
+    final frame = run.toJson();
+    final restored = LiteRun.fromJson(frame);
+    expect(restored.restStationPoint(LiteRestStation.forge), forge);
+    expect(restored.canUseRestStation(LiteRestStation.forge), isTrue);
+    _walk(restored, path.reversed);
+    expect(restored.inExplorationAtrium(restored.position), isTrue);
+
+    final legacy = LiteRun.fromJson({...frame}..remove('explorationMerchantSite'));
+    expect(legacy.restStationPoint(LiteRestStation.forge).x, greaterThan(17));
+    final badSite = LiteRun.fromJson({
+      ...frame,
+      'explorationMerchantSite': [run.inputArena, [-2, -2]],
+    });
+    expect(badSite.restStationPoint(LiteRestStation.forge),
+      legacy.restStationPoint(LiteRestStation.forge));
   });
 
   test(

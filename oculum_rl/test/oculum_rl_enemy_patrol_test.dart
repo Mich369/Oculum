@@ -136,6 +136,49 @@ void main() {
     },
   );
 
+  test('a trapped airborne patrol resumes toward a reopened landing', () {
+    final (run, foe, near, far) = _byTheGap(players: 2);
+    run.step(.15);
+    expect(foe.crossingOnPatrol, isTrue);
+    final lane = far - near;
+    final direction = lane * (1 / lane.magnitude);
+    LiteObstacle cover(Point<double> at) =>
+        LiteObstacle(at.x - .10, at.y - .10, .20, .20, breakable: true);
+
+    final blockedLanding = cover(far);
+    run.obstacles.add(blockedLanding);
+    run.step(.025);
+    final blockedReturn = cover(foe.position - direction * .80);
+    run.obstacles.add(blockedReturn);
+    run.step(.12);
+    final held = foe.position;
+    run.step(.12);
+    expect(foe.position, held);
+    expect(foe.crossingOnPatrol, isTrue);
+    final savedEnemy = (run.toJson()['enemies'] as List).single as Map;
+    expect((savedEnemy['patrolFlight'] as List).last, isTrue);
+
+    run.obstacles.remove(blockedLanding);
+    final copies = [
+      run,
+      LiteRun.fromJson(run.toJson()),
+      LiteRun.fromJson(run.toJson(includeEffects: true)),
+    ];
+    for (final copy in copies) {
+      final enemy = copy.enemies.single;
+      for (var i = 0; i < 50 && enemy.crossingOnPatrol; i++) {
+        final before = enemy.position;
+        copy.step(.01);
+        expect(enemy.position.distanceTo(before), lessThanOrEqualTo(.132));
+        expect(enemy.position.distanceTo(far), lessThan(before.distanceTo(far)));
+        expect(copy.inExplorationAtrium(enemy.position), isFalse);
+      }
+      expect(enemy.position, far);
+      expect(enemy.crossingOnPatrol, isFalse);
+      expect(copy.obser, 0);
+    }
+  });
+
   test('a scripted boss never takes a patrol crossing', () {
     final (run, boss, near, _) = _byTheGap(kind: LiteEnemyKind.fayrek);
     run.step(.21);

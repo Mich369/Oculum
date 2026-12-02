@@ -25,9 +25,11 @@ extension LiteTctCombat on LiteRun {
     }
     final run = LiteRun(
       seed: seed,
+      enableSeed67Challenge: false,
       hero: host.hero,
       weapon: host.weapon,
       biome: LiteBiome.dungeon,
+      enableSeed67Map: false,
       playerCount: match.slots.length,
     );
     run._tctMatch = match;

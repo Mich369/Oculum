@@ -171,6 +171,7 @@ void main() {
       guest()
         ..position = const Point(108.8, 27)
         ..obser = 200
+        ..ascensionDust = 3
         ..shield = 100000;
       run().restHub = true;
       guest().position = run().restStationPoint(LiteRestStation.forge);

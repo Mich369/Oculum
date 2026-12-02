@@ -1,10 +1,6 @@
 # Oculum RL
 
-Per avviare Oculum RL su Windows conserva `data` e le DLL accanto all’eseguibile. Windows Test ha una cartella, uno ZIP e un profilo propri.
-
-## Oculum RL 0.9.77 · Ponte 08
-
-[Registro del Ponte 08](docs/1.0/CHANGELOG-PONTE-08.md) · [Download verificati](https://github.com/Mich369/Oculum/releases/tag/oculum-rl-v0.9.77)
+La versione Windows autonoma si avvia da `Gioca/Oculum RL.exe` nella cartella della versione attiva. Su questa installazione, `C:/Oculum App/Oculum RL/VERSIONE-ATTIVA.json` indica il percorso. Mantieni `data` e le DLL accanto all’eseguibile. Windows Test ha una cartella, uno ZIP e un profilo di salvataggio propri.
 
 ## Oculum RL 0.6 — Mappa sospesa
 
@@ -86,7 +82,7 @@ Il disco ha un anello d’acciaio e la stessa sagoma nella mano e in volo. Ruota
 3. Per il fianco, gira sotto la palizzata, poi risali verso la prima sentinella restando alle sue spalle. Tieni **Ctrl** per camminare. Ripeti correndo sullo stesso percorso per vedere la sentinella indagare. Con il **tasto destro** puoi distrarla mandando avanti un clone. Un colpo di Forza letale durante il passo lento può restare silenzioso. Una sentinella con visuale libera può comunque vederlo.
 4. Clicca la minimappa per i nomi dei settori e per segnare un punto. Una parte della mappa si rivela entrando nella relativa zona. Nel Regno Sotterraneo attacca la barriera della scorciatoia dall’interno per aprirla. Nelle Cappelle di Roccia del Regno Affogato l’acqua rallenta. Le scariche dello Scettro possono raggiungere un secondo bersaglio nella stessa pozza.
 
-Nella Sala di ristoro il Fabbro applica fino a **12 ranghi per arma**. Ogni rango aggiunge il 4% ai Danni dell’arma. La prima tempra costa 17 Obser e il prezzo sale di 5 Obser per rango. A rango 12, **G** con Spada e scudo descrive un semicerchio davanti al personaggio. La portata della Riposta passa da 3,1 m a 6,2 m e i bersagli colpiti possono essere sbalzati di 12 m se il terreno è libero.
+Nella Sala di ristoro il Fabbro applica fino a **12 ranghi per arma**. Ogni rango aggiunge il 4% ai Danni dell’arma. In campagna la prima Tempra costa 25 Obser e 1 Ascension Dust, la dodicesima 400 Obser e 3 Ascension Dust. Le fusioni aumentano del 35% il costo in Obser, arrotondato per eccesso. Guadagni 1 Dust personale per zona di combattimento completata, anche se sei a terra e connesso in co-op. I cristalli restano una risorsa distinta. A rango 12, **G** con Spada e scudo descrive un semicerchio davanti al personaggio. La portata della Riposta passa da 3,1 m a 6,2 m e i bersagli colpiti possono essere sbalzati di 12 m se il terreno è libero.
 
 Dal secondo ristoro la **Venditrice di Art** propone Plasma, Falci di Vaitern e Linfa verde. La scelta si salva per la run. Con **E** usi l’Art, con **G** la tecnica dell’arma. Guardia Solare ed Elité hanno Affondo della pattuglia, il Cavaliere Lunare ha Affondo delle lame lunari. Il riepilogo prima del portale mostra equipaggiamento, progressi e potenziamenti ancora da scegliere.
 

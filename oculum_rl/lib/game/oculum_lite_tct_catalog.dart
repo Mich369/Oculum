@@ -104,8 +104,9 @@ class LiteTctCatalog {
           weapon: weapon,
         ),
     for (final item in LiteRestItem.values)
-      // The service only has an effect after actual campaign fauna provocation.
+      // These offers only work in the campaign.
       if (item != LiteRestItem.perdonoMadreNatura &&
+          item != LiteRestItem.radarSegreto &&
           item.station != LiteRestStation.relics)
         for (final rank
             in LitePaidMarket.containsBoost(item)

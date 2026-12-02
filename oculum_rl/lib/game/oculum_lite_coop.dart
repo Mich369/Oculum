@@ -8,6 +8,27 @@ import 'oculum_lite_tct_online.dart';
 
 typedef LiteCoopSend = Future<bool> Function(Map<String, dynamic> packet);
 
+/// An empty room has no checkpoint. A present checkpoint must decode before
+/// the Master can accept the lease and start saving.
+bool restoreLiteMasterCheckpoint(
+  Object? snapshot,
+  bool Function(Map<dynamic, dynamic> saved) restore,
+) {
+  if (snapshot == null) return true;
+  if (snapshot is! Map ||
+      snapshot['world'] is! Map ||
+      snapshot['lobby'] is! Map) {
+    return false;
+  }
+  try {
+    return restore(snapshot);
+  } on FormatException {
+    return false;
+  } on TypeError {
+    return false;
+  }
+}
+
 class _LiteNewRunVote {
   _LiteNewRunVote(this.id, LiteRun world, this.deadline)
     : stage = world.stage,
@@ -145,7 +166,7 @@ class OculumLiteCoop extends ChangeNotifier {
   bool _transportReady = true;
   bool _usesInputAcks = false;
   bool _waiting = false;
-  int _inputPosts = 0;
+  final _inputPosts = <int>{};
   Map<String, dynamic>? _pendingInput;
   int get epoch => _epoch;
   LiteRun? run;
@@ -155,7 +176,7 @@ class OculumLiteCoop extends ChangeNotifier {
   final _lastControl = <String, int>{};
   final _lastRestAction = <String, int>{};
   final _satSession = <String, String>{};
-  final _watching = <String, double>{};
+  final _watching = <(String, String), ({double seen, bool shortOrigins})>{};
   final _lastControlAt = <String, double>{};
   String? _authorityArena;
   final _confirmed = <String>{};
@@ -477,7 +498,7 @@ class OculumLiteCoop extends ChangeNotifier {
   void _resetInputs() {
     _sendGeneration++;
     _posting = false;
-    _inputPosts = 0;
+    _inputPosts.clear();
     _pendingInput = null;
     _timeOfSend = -1;
     _move = const Point(0, 0);
@@ -489,10 +510,32 @@ class OculumLiteCoop extends ChangeNotifier {
         _bomb = _rest = _assassinBox = false;
     _blockSent = _rescueSent = _rescuing = false;
     _restAction = null;
-    setBlocking(false);
+    _blocking = _attackHeld = false;
+    authority?.setBlocking(false);
     authority?.endRescue();
-    holdFire(false);
+    authority?.setAttackHeld(false);
     _lastAttackHeld = false;
+  }
+
+  void releaseHeldControls({required bool walk}) {
+    if (_closed) return;
+    final changed =
+        _move != const Point<double>(0, 0) ||
+        _slowed != walk ||
+        _blocking ||
+        _rescuing ||
+        _attackHeld;
+    _move = const Point(0, 0);
+    _slowed = walk;
+    _blocking = _rescuing = _attackHeld = false;
+    if (authority case final world?) {
+      world.setBlocking(false);
+      world.endRescue();
+      world.setAttackHeld(false);
+    } else if (changed) {
+      // The urgent slot carries the release of every held control together.
+      _sendRelease();
+    }
   }
 
   void setMovement(Point<double> direction, {required bool walk}) {
@@ -551,8 +594,10 @@ class OculumLiteCoop extends ChangeNotifier {
   }
 
   void holdFire(bool held) {
+    final wasHeld = _attackHeld;
     _attackHeld = held && canAct;
     authority?.setAttackHeld(_attackHeld);
+    if (wasHeld && !_attackHeld) _sendRelease();
   }
 
   void talent() {
@@ -613,8 +658,16 @@ class OculumLiteCoop extends ChangeNotifier {
   }
 
   void setBlocking(bool held) {
+    final wasHeld = _blocking;
     _blocking = held && canAct;
     authority?.setBlocking(_blocking);
+    if (wasHeld && !_blocking) _sendRelease();
+  }
+
+  void _sendRelease() {
+    if (active && !host && canAct) {
+      _sendGuestInput(_clock.elapsedMilliseconds / 1000, immediate: true);
+    }
   }
 
   void setRescuing(bool held) {
@@ -764,7 +817,19 @@ class OculumLiteCoop extends ChangeNotifier {
   void buyRarePet() => _orderRest('buyRarePet', '');
   void hireBounty(LiteBountyContract contract) =>
       _orderRest('bounty', contract.name);
-  void buyRestItem(LiteRestItem item) => _orderRest('buy', item.name);
+  void buyRestItem(LiteRestItem item) {
+    if (item == LiteRestItem.tempra) {
+      final world = run;
+      if (world == null) return;
+      final fighter = host ? null : localFighter;
+      if (!host && fighter == null) return;
+      if (world.weaponTemperOffer(fighter) case final offer?) {
+        buyWeaponTemper(offer);
+      }
+      return;
+    }
+    _orderRest('buy', item.name);
+  }
   void buyWeaponTemper(LiteTemperOffer offer) =>
       _orderRest('weaponTemper', offer.stamp);
   void buyInventoryExpansion(LiteInventoryExpansionOffer offer) =>
@@ -797,6 +862,21 @@ class OculumLiteCoop extends ChangeNotifier {
   void castLearnedArt({bool extra = false}) =>
       _orderRest(extra ? 'extraArt' : 'art', '');
   void equipRestArt(LiteRestItem item) => _orderRest('equipArt', item.name);
+  void cycleCombatWeapon([int direction = 1]) {
+    if (onlineTct || !canAct || run?.campaignQuickSlots != true) return;
+    _orderRest('cycleWeapon', direction < 0 ? '-1' : '1');
+  }
+
+  void castCombatScroll(int slot) {
+    if (host) {
+      castHostScroll(slot);
+    } else if (localFighter case final fighter?) {
+      if (run?.combatScrollAt(slot, fighter) case final item?) {
+        useRestScroll(item);
+      }
+    }
+  }
+
   void castHostScroll(int slot) {
     final world = authority;
     if (!canAct ||
@@ -813,6 +893,28 @@ class OculumLiteCoop extends ChangeNotifier {
   void spendAttributePoint(LiteAttribute attribute) =>
       _orderRest('attribute', attribute.name);
 
+  bool assignQuickWeapon(int slot, LiteWeapon? item) {
+    if (onlineTct || !canAct || (!host && _restAction != null)) return false;
+    if (authority case final world?) {
+      final changed = world.assignQuickWeapon(slot, item);
+      if (changed) notifyListeners();
+      return changed;
+    }
+    _orderRest('quickWeapon', '$slot/${item?.name ?? '-'}');
+    return true;
+  }
+
+  bool assignQuickScroll(LiteScroll? item) {
+    if (onlineTct || !canAct || (!host && _restAction != null)) return false;
+    if (authority case final world?) {
+      final changed = world.assignQuickScroll(item);
+      if (changed) notifyListeners();
+      return changed;
+    }
+    _orderRest('quickScroll', item?.name ?? '-');
+    return true;
+  }
+
   bool placeInventoryItem(String id, LiteInventoryPlacement placement) {
     if (onlineTct || !canAct || (!host && _restAction != null)) return false;
     if (authority case final world?) {
@@ -824,6 +926,32 @@ class OculumLiteCoop extends ChangeNotifier {
       'inventoryPlace',
       '$id/${placement.x}/${placement.y}/${placement.turns}',
     );
+    return true;
+  }
+
+  bool dropInventoryItem(String id) {
+    if (onlineTct || !canAct || (!host && _restAction != null)) return false;
+    if (authority case final world?) {
+      final dropped = world.dropInventoryItem(id);
+      if (dropped) notifyListeners();
+      return dropped;
+    }
+    _orderRest(
+      'inventoryDrop',
+      id,
+      fusionRevision: id.startsWith('weapon:') ? _localFusionRevision : null,
+    );
+    return true;
+  }
+
+  bool pickUpInventoryDrop(int id) {
+    if (onlineTct || !canAct || (!host && _restAction != null)) return false;
+    if (authority case final world?) {
+      final pickedUp = world.pickUpInventoryDrop(id);
+      if (pickedUp) notifyListeners();
+      return pickedUp;
+    }
+    _orderRest('inventoryPickUp', id.toString());
     return true;
   }
 
@@ -876,6 +1004,33 @@ class OculumLiteCoop extends ChangeNotifier {
         kind != 'grimoireCast') {
       return;
     }
+    if (kind == 'quickWeapon') {
+      if (id is String && id.length <= 64) {
+        if (id.split('/') case [final index, final name]) {
+          final slot = int.tryParse(index);
+          final item = LiteWeapon.values
+              .where((item) => item.name == name)
+              .firstOrNull;
+          if (slot != null && (item != null || name == '-')) {
+            world.assignQuickWeapon(slot, item, fighter);
+          }
+        }
+      }
+      return;
+    }
+    if (kind == 'quickScroll') {
+      final item = LiteScroll.values
+          .where((item) => item.name == id)
+          .firstOrNull;
+      if (item != null || id == '-') world.assignQuickScroll(item, fighter);
+      return;
+    }
+    if (kind == 'cycleWeapon') {
+      if (world.campaignQuickSlots && (id == '1' || id == '-1')) {
+        world.switchCombatWeapon(id == '1' ? 1 : -1, fighter);
+      }
+      return;
+    }
     if (kind == 'inventoryExpansion') {
       if (id is String && id.length <= 96) {
         if (id.split('/') case [final offeredRank, final offeredArena]) {
@@ -897,6 +1052,28 @@ class OculumLiteCoop extends ChangeNotifier {
             world.placeInventoryItem(key, (x: x, y: y, turns: turns), fighter);
           }
         }
+      }
+      return;
+    }
+    if (kind == 'inventoryDrop') {
+      if (id is String && id.length <= 96) {
+        if (id.startsWith('weapon:') &&
+            (fusionRevision != null ||
+                world.weaponFusion(fighter)?.frame.contains(id.substring(7)) ==
+                    true) &&
+            (fusionRevision is! int ||
+                fusionRevision !=
+                    (fighter?.supply ?? world.supply).fusionRevision)) {
+          return;
+        }
+        world.dropInventoryItem(id, fighter);
+      }
+      return;
+    }
+    if (kind == 'inventoryPickUp') {
+      if (id is String && id.length <= 16) {
+        final drop = int.tryParse(id);
+        if (drop != null) world.pickUpInventoryDrop(drop, fighter);
       }
       return;
     }
@@ -977,7 +1154,13 @@ class OculumLiteCoop extends ChangeNotifier {
       final scroll = LiteScroll.values
           .where((value) => value.name == id)
           .firstOrNull;
-      if (scroll != null) world.castRestScroll(scroll, aim, fighter);
+      if (scroll != null) {
+        if (!world.campaignQuickSlots) {
+          world.castRestScroll(scroll, aim, fighter);
+        } else if (scroll == world.quickCombatScroll(fighter)) {
+          world.castCombatScroll(world.quickScrollIndex(fighter), aim, fighter);
+        }
+      }
       return;
     }
     if (kind == 'bounty') {
@@ -1056,9 +1239,7 @@ class OculumLiteCoop extends ChangeNotifier {
         .where((value) => value.name == id)
         .firstOrNull;
     if (item == null) return;
-    if (kind == 'buy' &&
-        (item != LiteRestItem.tempra ||
-            (world.weaponTemperOffer(fighter)?.members.length ?? 0) < 2)) {
+    if (kind == 'buy' && item != LiteRestItem.tempra) {
       world.buyRestItem(item, fighter: fighter);
     }
     if (kind == 'equipArt') world.equipRestArt(item, fighter: fighter);
@@ -1117,6 +1298,7 @@ class OculumLiteCoop extends ChangeNotifier {
         'runId': runId,
         'epoch': _epoch,
         if (onlineTct) 'mode': LiteTctOnlineRoster.roomKind,
+        if (!host && !onlineTct) 'shortProjectileOrigins': true,
         ...packet,
       });
     } on Exception {
@@ -1125,6 +1307,18 @@ class OculumLiteCoop extends ChangeNotifier {
   }
 
   Future<bool> _announce() => _transmit({'kind': 'playJoin'});
+
+  void _watch(
+    String account,
+    String sessionId,
+    Map<String, dynamic> packet,
+    double now,
+  ) {
+    _watching[(account, sessionId)] = (
+      seen: now,
+      shortOrigins: packet['shortProjectileOrigins'] == true,
+    );
+  }
 
   void _tick() {
     final now = _clock.elapsedMilliseconds / 1000;
@@ -1154,7 +1348,7 @@ class OculumLiteCoop extends ChangeNotifier {
         if (world.finished) _finishRetryVote(world, now);
       }
       _timeOfStep = now;
-      _watching.removeWhere((_, at) => now - at > 4);
+      _watching.removeWhere((_, watcher) => now - watcher.seen > 4);
       if (_watching.isNotEmpty && now - _timeOfSend >= .16) {
         _timeOfSend = now;
         _publish(world);
@@ -1208,10 +1402,23 @@ class OculumLiteCoop extends ChangeNotifier {
         _attackHeld != _lastAttackHeld ||
         _rescuing != _rescueSent;
     final interval = controlChanged ? .04 : (hasInput ? .11 : .41);
-    // Allow a movement change to pass an outstanding RPC. A pending action
-    // accompanies the newer controls with the same ID until the Master acks it.
-    final limit = _usesInputAcks && controlChanged ? 3 : 1;
-    if (_inputPosts < limit && (immediate || now - _timeOfSend >= interval)) {
+    final releasing =
+        _lastMoveSent != const Point<double>(0, 0) &&
+            move == const Point<double>(0, 0) ||
+        _blockSent && !_blocking ||
+        _lastAttackHeld && !_attackHeld ||
+        _rescueSent && !_rescuing;
+    // Leave one slot for releasing a held input even at the normal cap.
+    // Retries still carry the original one-shot action ID.
+    final limit = !_usesInputAcks
+        ? 1
+        : releasing
+        ? 4
+        : controlChanged
+        ? 3
+        : 1;
+    if (_inputPosts.length < limit &&
+        (immediate || now - _timeOfSend >= interval)) {
       _timeOfSend = now;
       final state = run;
       final fighter = localFighter;
@@ -1286,10 +1493,11 @@ class OculumLiteCoop extends ChangeNotifier {
 
   void _postInput(Map<String, dynamic> packet) {
     final generation = _sendGeneration;
-    _inputPosts++;
+    final control = packet['control'] as int;
+    _inputPosts.add(control);
     unawaited(
       _transmit(packet).whenComplete(() {
-        if (_sendGeneration == generation) _inputPosts--;
+        if (_sendGeneration == generation) _inputPosts.remove(control);
       }),
     );
   }
@@ -1299,11 +1507,20 @@ class OculumLiteCoop extends ChangeNotifier {
     _syncNewRunArena(world);
     _posting = true;
     final generation = _sendGeneration;
+    final shortOrigins =
+        !onlineTct &&
+        _watching.isNotEmpty &&
+        _watching.values.every((watcher) => watcher.shortOrigins);
     unawaited(
       _transmit({
         'kind': 'playState',
         'frame': ++_counter,
-        'world': world.toJson(includeEffects: true),
+        // An older client can ignore a compact packet received before its
+        // first join is processed. Its join requests the original body.
+        (shortOrigins ? 'worldWithShortOrigins' : 'world'): world.toJson(
+          includeEffects: true,
+          shortProjectileOrigins: shortOrigins,
+        ),
         'destination': destination?.name,
         'confirmed': _confirmed.length,
         if (_retryVotes.isNotEmpty)
@@ -1318,6 +1535,11 @@ class OculumLiteCoop extends ChangeNotifier {
           for (final entry in _lastInput.entries)
             entry.key: [_satSession[entry.key], entry.value],
         },
+        if (_lastControl.entries.any((e) => e.value != _lastInput[e.key]))
+          'controlAcks': {
+            for (final entry in _lastControl.entries)
+              if (entry.value != _lastInput[entry.key]) entry.key: entry.value,
+          },
       }).whenComplete(() {
         if (_sendGeneration == generation) _posting = false;
       }),
@@ -1346,7 +1568,7 @@ class OculumLiteCoop extends ChangeNotifier {
     final world = authority;
     if (world == null) {
       final frame = packet['frame'];
-      final body = packet['world'];
+      final body = packet['world'] ?? packet['worldWithShortOrigins'];
       if (!verifiedMaster ||
           packet['kind'] != 'playState' ||
           frame is! int ||
@@ -1374,14 +1596,21 @@ class OculumLiteCoop extends ChangeNotifier {
         final acks = packet['acks'];
         _usesInputAcks = acks is Map;
         final localAck = acks is Map ? acks[localAccount] : null;
-        if (localAck case final List ack when ack.length == 2) {
-          final pending = _pendingInput?['input'];
-          if ((localSessionId == null || ack[0] == localSessionId) &&
-              pending is int &&
-              ack[1] is int &&
-              (ack[1] as int) >= pending) {
+        if (localAck case [final session, final int input]
+            when (localSessionId == null || session == localSessionId) &&
+                input > 0 &&
+                input <= _counter) {
+          if (_pendingInput?['input'] case final int pending
+              when input >= pending) {
             _pendingInput = null;
           }
+          final controlAcks = packet['controlAcks'];
+          final held = controlAcks is Map ? controlAcks[localAccount] : null;
+          final control = held is int && held >= input && held <= _counter
+              ? held
+              : input;
+          // A world frame proves delivery even if the request has no reply.
+          _inputPosts.removeWhere((sequence) => sequence <= control);
         }
         if (restored.finished) {
           _retryVotes.clear();
@@ -1424,7 +1653,7 @@ class OculumLiteCoop extends ChangeNotifier {
     final now = _clock.elapsedMilliseconds / 1000;
     if (packet['kind'] == 'playJoin') {
       if (onlineTct && !tctRoster!.slotsByAccount.containsKey(account)) return;
-      _watching[account] = now;
+      _watch(account, sessionId, packet, now);
       if (active) _publish(world);
       return;
     }
@@ -1449,7 +1678,7 @@ class OculumLiteCoop extends ChangeNotifier {
           '$sessionId-$shoppingRound-$nonce',
           DateTime.now().toUtc(),
         );
-        _watching[account] = now;
+        _watch(account, sessionId, packet, now);
       }
       return;
     }
@@ -1483,7 +1712,7 @@ class OculumLiteCoop extends ChangeNotifier {
           packet['newRunArenaRevision'] == _newRunArenaRevision;
       if (packet['newRunPropose'] == true) {
         if (correctNewRunScope && packet['newRunPrior'] == _newRunVote?.id) {
-          _watching[account] = now;
+          _watch(account, sessionId, packet, now);
           _proposeNewRun(world, account);
         }
         return;
@@ -1491,13 +1720,13 @@ class OculumLiteCoop extends ChangeNotifier {
       if (packet['newRunBallot'] case final String id) {
         final agree = packet['newRunChoice'];
         if (correctNewRunScope && agree is bool) {
-          _watching[account] = now;
+          _watch(account, sessionId, packet, now);
           _recordNewRunVote(world, account, id, agree);
         }
         return;
       }
       if (packet['retry'] case final bool agree) {
-        _watching[account] = now;
+        _watch(account, sessionId, packet, now);
         _recordRetryVote(world, account, agree);
         return;
       }
@@ -1537,7 +1766,7 @@ class OculumLiteCoop extends ChangeNotifier {
     _lastInput[account] = input;
     _lastControl[account] = control;
     _lastControlAt[account] = now;
-    _watching[account] = now;
+    _watch(account, sessionId, packet, now);
     world.setCoopControls(
       fighter.account,
       direction,

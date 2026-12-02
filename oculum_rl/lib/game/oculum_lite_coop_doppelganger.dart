@@ -127,6 +127,7 @@ extension LiteCoopDoppelganger on LiteRun {
         mirrorOf: source,
         alternateLivery: false,
         applyEnemyBalance: false,
+        applySeedLife: false,
       );
       final copiedLife = source?.maxHp ?? maxHp;
       enemy

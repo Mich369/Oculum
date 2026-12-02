@@ -153,8 +153,9 @@ extension LiteChambers on LiteRun {
 
   bool get hasChamber =>
       hasFloorMap && !restHub && !goblinCamp && !inSolarDungeon;
-  Point<double> get chamberCenter =>
-      _compassChamber?.center ?? _legacyChamberCenter;
+  Point<double> get chamberCenter => usesSeed67Map
+      ? LiteFloorExploration._seed67ChamberCenter
+      : _compassChamber?.center ?? _legacyChamberCenter;
   Point<double> get _legacyChamberCenter => _farBossChamber
       ? const Point<double>(58.85 + LiteFloorExploration._farChamberOffset, 27)
       : _expandedArea
@@ -231,10 +232,8 @@ extension LiteChambers on LiteRun {
       enemy.chamberCycle++;
       final scale = enemy.exalted ? 1.19 : 1.0;
       final damage =
-          min(32.0, 5 + .64 * enemy.attackDamage) *
+          min(32.0, (5 + .64 * enemy.attackDamage) * _seedEnemyScale) *
           difficulty.enemyStrength *
-          _floorDamageScale *
-          _rushDamageRatio(enemy) *
           _rushDamageRatio(enemy) *
           scale;
       if (cue.pattern == LiteChamberPattern.ventaglio) {

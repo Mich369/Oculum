@@ -3,6 +3,7 @@ import 'oculum_lite_tct_match.dart';
 
 enum LiteMusicPhase {
   esplorazione,
+  bottega,
   sospetto,
   allerta,
   combattimento,
@@ -32,7 +33,11 @@ class LiteAdaptiveSoundtrack {
     _ => 1,
   };
 
-  ({String track, bool banditIntro}) cue(LiteRun run, {int viewerId = 0}) {
+  ({String track, bool banditIntro}) cue(
+    LiteRun run, {
+    int viewerId = 0,
+    bool shopping = false,
+  }) {
     if (run.seed != _seed || run.time < _time) {
       reset();
       _seed = run.seed;
@@ -46,7 +51,11 @@ class LiteAdaptiveSoundtrack {
     }
     if (run.tctMatch case final match?) {
       final fighting = match.phase == LiteTctPhase.fighting;
-      phase = fighting ? LiteMusicPhase.arena : LiteMusicPhase.esplorazione;
+      phase = switch (match.phase) {
+        LiteTctPhase.fighting => LiteMusicPhase.arena,
+        LiteTctPhase.shopping => LiteMusicPhase.bottega,
+        LiteTctPhase.completed => LiteMusicPhase.conclusione,
+      };
       return (
         track: '${fighting ? 'scontro' : 'quiete'}-${run.biome.name}',
         banditIntro: false,
@@ -56,6 +65,19 @@ class LiteAdaptiveSoundtrack {
         .where((fighter) => fighter.id == viewerId && fighter.connected)
         .firstOrNull;
     final listener = viewer?.position ?? run.position;
+    final biome = (run.goblinCamp || run.inBanditEscape)
+        ? LiteBiome.campo
+        : switch (run.thirdEncounter?.region) {
+            LiteThirdRegion.oblio ||
+            LiteThirdRegion.sommerso => LiteBiome.dungeon,
+            LiteThirdRegion.nuvole => LiteBiome.postea,
+            null when run.realm == LiteRealm.postea => LiteBiome.postea,
+            _ => run.secretEnvironmentBiome ?? run.biome,
+          };
+    final classicShop = viewerId == 0 && run.playerCount == 1;
+    if (shopping || run.restHub || classicShop && run.shopOpen) {
+      return _shopCue(biome);
+    }
     var engaged = 0;
     var attacking = 0;
     var suspect = false;
@@ -64,7 +86,7 @@ class LiteAdaptiveSoundtrack {
     var banditIntroReady = false;
     String? bossTrack;
     var bossPriority = 0;
-    if (!run.restHub && !run.finished) {
+    if (!run.finished) {
       for (final enemy in run.enemies) {
         if (enemy.hp <= 0 || run.coopImpostorUndercover(enemy)) continue;
         final distance = enemy.position.distanceTo(listener);
@@ -101,15 +123,6 @@ class LiteAdaptiveSoundtrack {
         }
       }
     }
-    final biome = (run.goblinCamp || run.inBanditEscape)
-        ? LiteBiome.campo
-        : switch (run.thirdEncounter?.region) {
-            LiteThirdRegion.oblio ||
-            LiteThirdRegion.sommerso => LiteBiome.dungeon,
-            LiteThirdRegion.nuvole => LiteBiome.postea,
-            null when run.realm == LiteRealm.postea => LiteBiome.postea,
-            _ => run.secretEnvironmentBiome ?? run.biome,
-          };
     if (engaged > 0) {
       final arena = run.annexArena;
       final inAnnex =
@@ -139,15 +152,37 @@ class LiteAdaptiveSoundtrack {
             _banditIntroductions.add(run.inputArena),
       );
     }
+    if (run.restStationNearby(viewer) != null ||
+        classicShop && run.canOpenShop ||
+        run.canSpeakToBountyHunter(viewer) ||
+        run.canSpeakToRarePetVendor(viewer) ||
+        run.canSpeakToPetTrader(viewer) ||
+        run.canSpeakToReysercth(viewer)) {
+      return _shopCue(biome);
+    }
     final previous = _lastCombatTrack;
-    if (!run.restHub &&
-        !run.finished &&
+    if (!run.finished &&
         previous != null &&
         run.time - _lastThreatTime < _releaseGrace) {
       phase = LiteMusicPhase.conclusione;
       return (track: previous, banditIntro: false);
     }
     phase = suspect ? LiteMusicPhase.sospetto : LiteMusicPhase.esplorazione;
+    final track = switch (biome) {
+      LiteBiome.campo => 'campo',
+      LiteBiome.foresta => 'foresta',
+      LiteBiome.dungeon => 'sotterraneo',
+      LiteBiome.postea => 'postea',
+      LiteBiome.deserto => 'viaggio-deserto',
+      LiteBiome.orea => 'viaggio-orea',
+    };
+    return (track: track, banditIntro: false);
+  }
+
+  ({String track, bool banditIntro}) _shopCue(LiteBiome biome) {
+    phase = LiteMusicPhase.bottega;
+    _lastCombatTrack = null;
+    _lastThreatTime = double.negativeInfinity;
     return (track: 'quiete-${biome.name}', banditIntro: false);
   }
 

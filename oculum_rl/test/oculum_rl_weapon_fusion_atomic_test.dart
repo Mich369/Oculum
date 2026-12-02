@@ -98,6 +98,7 @@ void main() {
   test('rejected fusion preserves the complete loadout and the balance', () {
     final run = _forge();
     run.ownedWeapons.addAll([LiteWeapon.spadaScudo, LiteWeapon.segugio5]);
+    run.ascensionDust = 1;
     expect(run.buyRestItem(LiteRestItem.tempra), isTrue);
     expect(run.fuseWeapons(LiteWeapon.chakram, LiteWeapon.spadaScudo), isTrue);
     final before = run.toJson();
@@ -194,7 +195,8 @@ void main() {
       );
       final guest = world.coopFighters.single
         ..position = world.restStationPoint(LiteRestStation.forge)
-        ..obser = 500;
+        ..obser = 500
+        ..ascensionDust = 1;
       guest.ownedWeapons.addAll([LiteWeapon.spadaScudo, LiteWeapon.segugio5]);
       expect(world.buyRestItem(LiteRestItem.tempra, fighter: guest), isTrue);
       final startBalance = guest.obser;

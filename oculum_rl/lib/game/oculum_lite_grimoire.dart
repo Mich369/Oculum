@@ -146,10 +146,9 @@ extension LiteGrimoireUse on LiteRun {
       case LiteGrimoireActionKind.scroll:
         if (fighter == null)
           return castScroll(0, target, useGrimoireSlot: true);
-        final scroll = fighter.supply.scrolls.entries
-            .where((entry) => entry.value > 0)
-            .firstOrNull
-            ?.key;
+        final scroll = campaignQuickSlots
+            ? quickCombatScroll(fighter)
+            : _legacyGrimoireScroll(fighter);
         return scroll != null && castRestScroll(scroll, target, fighter);
       case LiteGrimoireActionKind.art:
         final art = action!.art!;

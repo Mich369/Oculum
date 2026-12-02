@@ -200,6 +200,8 @@ extension LiteDashCrossings on LiteRun {
   void _restorePadFrames(Object? data) {
     final connections = _dashConnections;
     if (connections.isEmpty && !usesSuspendedFloor) return;
+    final recoverRoutedFloor = usesSuspendedFloor && !inSecretAct;
+    final launchSites = <int, Point<double>>{};
     for (final saved in _list(data)) {
       if (saved is! List || (saved.length != 3 && saved.length != 4)) continue;
       final id = _int(saved[0], -1);
@@ -208,20 +210,11 @@ extension LiteDashCrossings on LiteRun {
       final at = fighter?.position ?? position;
       final landing = _point(saved[1]);
       final duration = _num(saved[2]).clamp(0.0, _padDuration).toDouble();
-      if (duration <= 0 || _blocked(landing, LiteRun._playerRadius)) continue;
       final freeJump = saved.length == 4;
       final Point<double> start;
       if (freeJump) {
         if (!usesSuspendedFloor || saved[3] is! List) continue;
         start = _point(saved[3]);
-        final projected = _freeDashLanding(
-          start,
-          LiteRun._unit(landing - start),
-        );
-        if (projected == null ||
-            projected.distanceTo(landing) > _sweepStep * 2) {
-          continue;
-        }
       } else {
         final pair = connections
             .where((ends) => ends.$1 == landing || ends.$2 == landing)
@@ -233,10 +226,25 @@ extension LiteDashCrossings on LiteRun {
       final delta = at - start;
       final along = delta.x * axis.x + delta.y * axis.y;
       final lateral = delta.x * axis.y - delta.y * axis.x;
-      if (along < -1.2 ||
-          along > start.distanceTo(landing) + 1.2 ||
-          lateral.abs() > 1.2) {
+      final length = start.distanceTo(landing);
+      if (along < -1.2 || along > length + 1.2 || lateral.abs() > 1.2) {
         continue;
+      }
+      if (recoverRoutedFloor &&
+          length <= _jumpReach &&
+          at.distanceTo(start) <= _jumpReach + 1.2) {
+        launchSites[id] = start;
+      }
+      if (duration <= 0 || _blocked(landing, LiteRun._playerRadius)) continue;
+      if (freeJump) {
+        final projected = _freeDashLanding(
+          start,
+          LiteRun._unit(landing - start),
+        );
+        if (projected == null ||
+            projected.distanceTo(landing) > _sweepStep * 2) {
+          continue;
+        }
       }
       _dashLandings[id] = landing;
       if (freeJump) _freeDashOrigins[id] = start;
@@ -251,7 +259,48 @@ extension LiteDashCrossings on LiteRun {
           .._protection = max(fighter._protection, duration);
       }
     }
-    if (secretFloor case final floor?) _repairStrandedSecretFighters(floor);
+    if (secretFloor case final floor?) {
+      _repairStrandedSecretFighters(floor);
+    } else if (recoverRoutedFloor) {
+      _repairStrandedRoutedFighters(launchSites);
+    }
+  }
+
+  void _repairStrandedRoutedFighters(Map<int, Point<double>> launchSites) {
+    const radius = LiteRun._playerRadius;
+    Point<double>? destination(int id, Point<double> at, Point<double> spawn) {
+      if (_dashLandings.containsKey(id) ||
+          _supportedBySuspendedFloor(at.x, at.y, radius)) {
+        return null;
+      }
+      // Return to the launch bank or floor entry so recovery cannot skip a gate.
+      final launch = launchSites[id];
+      if (launch != null && !_blocked(launch, radius)) return launch;
+      final entry = _safePoint(spawn, radius, _floorSpawn);
+      return _blocked(entry, radius) ? null : entry;
+    }
+
+    final hostRecovery = hp <= 0 ? null : destination(0, position, _floorSpawn);
+    if (hostRecovery != null) {
+      position = hostRecovery;
+      _burstTime = 0;
+      _burstTraces.remove(0);
+      stride._reset();
+    }
+    for (final (index, fighter) in coopFighters.indexed) {
+      if (fighter.hp <= 0) continue;
+      final recovery = destination(
+        fighter.id,
+        fighter.position,
+        _coopSpawn(index),
+      );
+      if (recovery == null) continue;
+      fighter
+        ..position = recovery
+        .._dashRemaining = 0;
+      _burstTraces.remove(fighter.id);
+      fighter.stride._reset();
+    }
   }
 
   /// A previous reader could discard a secret-floor free dash and save its

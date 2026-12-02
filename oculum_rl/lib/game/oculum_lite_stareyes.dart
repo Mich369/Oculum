@@ -3,11 +3,12 @@ part of 'oculum_lite_run.dart';
 typedef LiteTemperMember = ({LiteWeapon weapon, int rank});
 
 class LiteTemperOffer {
-  LiteTemperOffer._(this.stamp, this.price, List<LiteTemperMember> members)
+  LiteTemperOffer._(this.stamp, this.price, this.dust, List<LiteTemperMember> members)
     : members = List.unmodifiable(members);
 
   final String stamp;
   final int price;
+  final int dust;
   final List<LiteTemperMember> members;
   Iterable<LiteTemperMember> get upgrades =>
       members.where((item) => item.rank < 12);
@@ -15,6 +16,11 @@ class LiteTemperOffer {
 }
 
 extension LiteStareyesTempering on LiteRun {
+  static const _campaignTemperPrices = [
+    25, 40, 55, 70, 90, 115, 145, 180, 220, 270, 330, 400,
+  ];
+  static const _campaignTemperDust = [1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3];
+
   static int startingRank(LiteHero hero) => switch (hero) {
     LiteHero.pyrel || LiteHero.demoneMaggiore || LiteHero.cavaliereLunare => 3,
     LiteHero.demoneIntermedio => 2,
@@ -43,16 +49,19 @@ extension LiteStareyesTempering on LiteRun {
     ];
     final applicable = members.where((item) => item.rank < 12).toList();
     if (applicable.isEmpty) return null;
-    final single =
-        LiteRestItem.tempra.basePrice +
-        applicable.map((item) => item.rank).reduce(max) * 5;
-    final price = applicable.length == 2 ? (single * 135 + 99) ~/ 100 : single;
+    final rank = applicable.map((item) => item.rank).reduce(max);
+    final single = tctMatch == null
+        ? _campaignTemperPrices[rank]
+        : LiteRestItem.tempra.basePrice + rank * 5;
+    final price = partner == null ? single : (single * 135 + 99) ~/ 100;
+    final dust = tctMatch == null ? _campaignTemperDust[rank] : 0;
     final kit = fighter?.supply ?? supply;
     final memberStamp = members
         .map((item) => '${item.weapon.name}-${item.rank}')
         .join('/');
-    final stamp = '${kit.fusionRevision}:$memberStamp:$price';
-    return LiteTemperOffer._(stamp, price, members);
+    final stamp = '${kit.fusionRevision}:${kit._temperRevision}:'
+        '$memberStamp:$price:$dust';
+    return LiteTemperOffer._(stamp, price, dust, members);
   }
 
   bool buyWeaponTemper(String stamp, [LiteCoopFighter? fighter]) {
@@ -60,12 +69,14 @@ extension LiteStareyesTempering on LiteRun {
     if (offer == null ||
         offer.stamp != stamp ||
         !_forgeOpen(fighter) ||
-        (fighter?.obser ?? obser) < offer.price ||
+        !_canAffordWeaponTemper(offer, fighter) ||
         (fighter != null && !coopFighters.contains(fighter))) {
       return false;
     }
     final kit = fighter?.supply ?? supply;
     final upgrades = offer.upgrades.toList();
+    _spendAscensionDust(offer.dust, fighter);
+    kit._temperRevision++;
     for (final item in upgrades) {
       kit._forgeRanks[item.weapon] = item.rank + 1;
     }
@@ -105,6 +116,10 @@ extension LiteStareyesTempering on LiteRun {
         .join(' ');
     return true;
   }
+
+  bool _canAffordWeaponTemper(LiteTemperOffer offer, LiteCoopFighter? fighter) =>
+      (fighter?.obser ?? obser) >= offer.price &&
+      ascensionDustOf(fighter) >= offer.dust;
 }
 
 class LiteStareyesWave {

@@ -228,6 +228,9 @@ extension LiteFloorTreasures on LiteRun {
       (fighter == null ? hp > 0 : fighter.connected && fighter.hp > 0) &&
       !_dashLandings.containsKey(fighter?.id ?? 0);
 
+  bool _withinFloorChestReach(Point<double> from, Point<double> chest) =>
+      from.distanceTo(chest) <= _mimicTrigger && !_lineBlocked(from, chest);
+
   int? _nearFloorChest(LiteCoopFighter? fighter) {
     if (!usesSuspendedFloor ||
         finished ||
@@ -239,13 +242,13 @@ extension LiteFloorTreasures on LiteRun {
     if (hiddenTreasureRoute case final chamber?
         when _allowHiddenChest &&
             !_chestOpened(_hiddenChestIndex) &&
-            at.distanceTo(_treasureChest(chamber)) <= _mimicTrigger) {
+            _withinFloorChestReach(at, _treasureChest(chamber))) {
       return _hiddenChestIndex;
     }
     for (final (index, site) in suspendedChestSites.indexed) {
       if (!_chestOpened(index) &&
           !_isMimicChest(index) &&
-          at.distanceTo(site) <= _mimicTrigger) {
+          _withinFloorChestReach(at, site)) {
         return index;
       }
     }
@@ -284,13 +287,14 @@ extension LiteFloorTreasures on LiteRun {
       if (_chestOpened(index) || !_isMimicChest(index)) continue;
       bool within(LiteCoopFighter? fighter) =>
           _canReachFloorChest(fighter) &&
-          (fighter?.position ?? position).distanceTo(at) <= _mimicTrigger;
+          _withinFloorChestReach(fighter?.position ?? position, at);
       if (!within(null) && !coopFighters.any(within)) continue;
       _markChestOpened(index);
       final life =
           (39 + stage * 4.0) *
           difficulty.enemyStrength *
           monsterLifeMultiplier *
+          _seedEnemyScale *
           LiteEnemyKind.slime.spawnLifeScale;
       enemies.add(
         LiteEnemy(_nextId++, LiteEnemyKind.slime, at, life)
@@ -339,7 +343,7 @@ extension LiteFloorTreasures on LiteRun {
       if (enemy.windup > 0) return;
       enemy._strikePose = .28;
       enemy.cooldown = .9;
-      final damage = 11 + stage * .76;
+      final damage = (11 + stage * .76) * _seedEnemyScale;
       bool reached(Point<double> at) =>
           enemy.position.distanceTo(at) <= _mimicReach &&
           !_lineBlocked(enemy.position, at);

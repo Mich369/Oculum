@@ -183,6 +183,10 @@ extension LiteForgeFusion on LiteRun {
       (fighter?.weapon ?? weapon).moveset == LiteWeapon.arco ||
       fusedWeapon(fighter)?.moveset == LiteWeapon.arco;
 
+  bool _hasStaff([LiteCoopFighter? fighter]) =>
+      (fighter?.weapon ?? weapon).moveset == LiteWeapon.scettro ||
+      fusedWeapon(fighter)?.moveset == LiteWeapon.scettro;
+
   void setAttackHeld(bool held) {
     _attackHeld = held;
     if (!held) _heldRecovery = .30;

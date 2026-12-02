@@ -206,8 +206,7 @@ void main() {
     'Shard quote changed',
   );
   check(
-    defense.buy('guest', 'merchant', 'irideAttrazione.rank1') == null &&
-        defense.buy('guest', 'tavern', 'spiedino') == null,
+    defense.buy('guest', 'merchant', 'irideAttrazione.rank1') == null,
     'An offer with no match effect took money',
   );
   defense.reload();

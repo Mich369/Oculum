@@ -1,7 +1,7 @@
 name: oculum_rl
 description: "Oculum RL, campagna roguelite 2D"
 publish_to: none
-version: 0.9.77+59
+version: 0.9.83+65
 
 environment:
   sdk: ^3.13.1
@@ -30,6 +30,7 @@ flutter:
     - assets/oculum/lite/
     - assets/oculum/lite/secret/
     - assets/oculum/lite/audio/
+    - assets/oculum/theme_stories/webp/kingi_wrong_future_canon_20261119_f_cd1a4468.webp
   fonts:
     - family: Poppins
       fonts:

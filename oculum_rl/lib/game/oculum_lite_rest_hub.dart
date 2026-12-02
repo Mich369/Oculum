@@ -219,6 +219,12 @@ enum LiteRestItem {
     LiteRestStation.relics,
     72,
     'Ogni colpo rallenta dello 0,5% per 3 s. Fino a 20 accumuli indipendenti.',
+  ),
+  radarSegreto(
+    'Radar Segreto',
+    LiteRestStation.merchant,
+    200,
+    'Mostra la sagoma della stanza segreta sulla mappa e quando ti avvicini. Vale per tutta la run.',
   );
 
   const LiteRestItem(this.label, this.station, this.basePrice, this.effect);
@@ -291,10 +297,13 @@ class LiteRestLoadout {
   final _evolutions = <LiteRestItem, int>{};
   final _receipts = <LiteRestItem, int>{};
   bool _ownsFrozenTear = false;
+  bool _ownsSecretRadar = false;
+  bool get hasSecretRadar => _ownsSecretRadar;
   final scrolls = <LiteScroll, int>{};
   final _forgeRanks = <LiteWeapon, int>{};
   LiteWeaponFusion? _fusion;
   int _fusionRevision = 0;
+  int _temperRevision = 0;
   int get fusionRevision => _fusionRevision;
 
   void _replaceFusion(LiteWeaponFusion? pair) {
@@ -375,9 +384,11 @@ class LiteRestLoadout {
       _evolutions.isNotEmpty ||
       _receipts.isNotEmpty ||
       _ownsFrozenTear ||
+      _ownsSecretRadar ||
       _forgeRanks.isNotEmpty ||
       _fusion != null ||
       _fusionRevision > 0 ||
+      _temperRevision > 0 ||
       vampirePact != null ||
       reysercthMod != null ||
       _raysertchScientistVictory ||
@@ -404,6 +415,7 @@ class LiteRestLoadout {
     if (_inventoryLayout.active) 'inventoryGrid': _inventoryLayout.frame,
     if (_treasureBuffs.active) 'rareFloorBuffs': _treasureBuffs.frame,
     if (_ownsFrozenTear) 'frozenTear': true,
+    if (_ownsSecretRadar) 'secretRadar': true,
     if (token) 'token': true,
     if (emberSpent) 'emberSpent': true,
     if (emberCooldown > 0) 'emberCooldown': emberCooldown,
@@ -427,6 +439,7 @@ class LiteRestLoadout {
       'receipts': _receipts.map((key, value) => MapEntry(key.name, value)),
     if (_fusion case final pair?) 'fusion': pair.frame,
     if (_fusionRevision > 0) 'fusionRevision': _fusionRevision,
+    if (_temperRevision > 0) 'temperRevision': _temperRevision,
     if (vampirePact case final pact?) 'vampirePact': pact.name,
     if (reysercthMod case final upgrade?) 'reysercthMod': upgrade.name,
     if (_raysertchScientistVictory) 'raysertchScientistVictory': true,
@@ -451,6 +464,7 @@ class LiteRestLoadout {
   void restore(Object? data) {
     _inventoryLayout.restore(data is Map ? data['inventoryGrid'] : null);
     _ownsFrozenTear = false;
+    _ownsSecretRadar = data is Map && data['secretRadar'] == true;
     if (data is! Map) return;
     final oldReceipts = data['receipts'];
     _ownsFrozenTear =
@@ -521,6 +535,7 @@ class LiteRestLoadout {
     read('receipts', _receipts, 3);
     _fusion = LiteWeaponFusion.read(data['fusion']);
     _fusionRevision = max(0, _int(data['fusionRevision']));
+    _temperRevision = max(0, _int(data['temperRevision']));
     vampirePact = LiteVampirePact.values
         .where((choice) => choice.name == data['vampirePact'])
         .firstOrNull;
@@ -558,9 +573,21 @@ extension LiteRestHub on LiteRun {
   static const grimoirePrice = 24;
   static const tutorDiscountPercent = 20;
 
+  bool get _inColdResinGallery => secretDepth == 2;
+
+  List<LiteRestStation> get _secretRestStations {
+    if (_inColdResinGallery && stageClear && !finished) {
+      return const [LiteRestStation.art];
+    }
+    return secretMarketStations;
+  }
+
   Iterable<LiteRestStation> get restStations =>
-      (inSecretAct ? secretMarketStations :
-      restHub ? LiteRestStation.values : explorationStations).where(
+      (inSecretAct
+          ? _secretRestStations
+          : restHub
+          ? LiteRestStation.values
+          : explorationStations).where(
         (station) => switch (station) {
           LiteRestStation.art => artDealerOpen,
           LiteRestStation.relics => relicMerchantAvailable,
@@ -606,6 +633,7 @@ extension LiteRestHub on LiteRun {
   };
 
   bool get devilArtTutor {
+    if (_inColdResinGallery) return false;
     final random = _LiteRandom(seed ^ (stage * 10037) ^ 0x2f861);
     random.nextDouble();
     return random.nextInt(100) < 12;
@@ -722,7 +750,9 @@ extension LiteRestHub on LiteRun {
 
   bool canBuyRestItem(LiteRestItem item, {LiteCoopFighter? fighter}) {
     final atClassicMerchant =
-        (item == LiteRestItem.token || item == LiteRestItem.perdonoMadreNatura) &&
+        (item == LiteRestItem.token ||
+            item == LiteRestItem.perdonoMadreNatura ||
+            item == LiteRestItem.radarSegreto) &&
         fighter == null &&
         shopOpen &&
         canOpenShop;
@@ -733,6 +763,14 @@ extension LiteRestHub on LiteRun {
     if (isPaidMarketBoost(item)) return restItemInStock(item) &&
       paidMarketRank(item) < paidMarketRankLimit(item);
     final kit = fighter?.supply ?? supply;
+    if (item == LiteRestItem.radarSegreto) {
+      return restItemInStock(item) &&
+          !kit.hasSecretRadar &&
+          (fighter == null ||
+              fighter.connected &&
+                  !fighter.hired &&
+                  coopFighters.contains(fighter));
+    }
     if (item.art case final art?) {
       return artDealerOpen &&
           (!kit.knowsArt(art) || kit.artTraining(art) < 2) &&
@@ -740,7 +778,10 @@ extension LiteRestHub on LiteRun {
               achievements.contains('baghest-sconfitto'));
     }
     if (item == LiteRestItem.tempra) {
-      return hasWeaponArt(fighter) && weaponTemperOffer(fighter) != null;
+      final offer = weaponTemperOffer(fighter);
+      return hasWeaponArt(fighter) &&
+          offer != null &&
+          _canAffordWeaponTemper(offer, fighter);
     }
     if (item == LiteRestItem.token) return !kit.token;
     if (item == LiteRestItem.lacrimaCongelata) {
@@ -789,7 +830,9 @@ extension LiteRestHub on LiteRun {
     final price = restPrice(item, fighter: fighter);
     final firstLesson = item.art != null && !kit.hasGrimoire;
     final studying = item.art != null && kit.knowsArt(item.art!);
-    if (item == LiteRestItem.perdonoMadreNatura) {
+    if (item == LiteRestItem.radarSegreto) {
+      kit._ownsSecretRadar = true;
+    } else if (item == LiteRestItem.perdonoMadreNatura) {
       _forgiveNature(fighter);
     } else if (isPaidMarketBoost(item)) {
       _grantPaidMarketBoost(item);

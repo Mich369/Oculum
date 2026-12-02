@@ -80,22 +80,25 @@ extension LiteEnemyPatrolCrossings on LiteRun {
   bool _patrolFlightLane(
     Point<double> first,
     Point<double> last,
-    double radius,
-  ) {
+    double radius, {
+    bool continuing = false,
+  }) {
     final delta = last - first;
     final length = delta.magnitude;
     if (length > _patrolAirLimit ||
-        length < 1 ||
-        !_patrolGroundSafely(first, radius) ||
+        (!continuing &&
+            (length < 1 || !_patrolGroundSafely(first, radius))) ||
         !_patrolGroundSafely(last, radius)) {
       return false;
     }
-    final count = (length / .10).ceil();
-    var crossesVoid = false;
+    final count = max(1, (length / .10).ceil());
+    var crossesVoid = continuing;
     for (var i = 0; i <= count; i++) {
       final at = first + delta * (i / count);
       if (!_patrolAirSafely(at, radius)) return false;
-      crossesVoid |= !_supportedBySuspendedFloor(at.x, at.y, radius);
+      if (!crossesVoid) {
+        crossesVoid = !_supportedBySuspendedFloor(at.x, at.y, radius);
+      }
     }
     return crossesVoid;
   }
@@ -282,27 +285,26 @@ extension LiteEnemyPatrolCrossings on LiteRun {
     }
 
     var next = stepToward(landing);
-    if (!flight.returning &&
-        (!_patrolGroundSafely(landing, enemy.radius) ||
-            !_patrolAirSafely(next, enemy.radius))) {
-      flight = _LitePatrolFlight(flight.start, flight.end, true);
+    if (!_patrolGroundSafely(landing, enemy.radius) ||
+        !_patrolAirSafely(next, enemy.radius)) {
+      final alternative = flight.returning ? flight.end : flight.start;
+      if (!_patrolFlightLane(at, alternative, enemy.radius, continuing: true)) {
+        _recordBurstTrace(-enemy.id, at, 0);
+        if (_patrolGroundSafely(at, enemy.radius)) {
+          enemy
+            .._patrolFlight = null
+            .._patrolWaitUntil = time + 3.0;
+        }
+        return;
+      }
+      flight = _LitePatrolFlight(flight.start, flight.end, !flight.returning);
       enemy._patrolFlight = flight;
-      landing = flight.start;
+      landing = alternative;
       next = stepToward(landing);
       _writePatrolFlightTrace(enemy, flight);
     }
-    if (!_burstTraces.containsKey(-enemy.id)) {
+    if (_burstTraces[-enemy.id]?.finished != false) {
       _writePatrolFlightTrace(enemy, flight);
-    }
-    if (!_patrolAirSafely(next, enemy.radius)) {
-      // A newly placed cover can obstruct a return too. Do not move through it.
-      if (_patrolGroundSafely(at, enemy.radius)) {
-        enemy
-          .._patrolFlight = null
-          .._patrolWaitUntil = time + 3.0;
-        _recordBurstTrace(-enemy.id, at, 0);
-      }
-      return;
     }
     if (next != landing) {
       enemy.position = next;
@@ -316,7 +318,6 @@ extension LiteEnemyPatrolCrossings on LiteRun {
       );
       return;
     }
-    if (!_patrolGroundSafely(landing, enemy.radius)) return;
     enemy
       ..position = landing
       .._patrolFlight = null

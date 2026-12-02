@@ -130,14 +130,34 @@ void main() {
     expect(coop.effectsVolume, .7);
   });
 
-  test('each area changes from exploration to combat and back', () {
+  const exploration = {
+    LiteBiome.campo: 'campo',
+    LiteBiome.foresta: 'foresta',
+    LiteBiome.dungeon: 'sotterraneo',
+    LiteBiome.postea: 'postea',
+    LiteBiome.deserto: 'viaggio-deserto',
+    LiteBiome.orea: 'viaggio-orea',
+  };
+
+  test('all six areas have distinct exploration, shop and combat scores', () {
     for (final area in LiteBiome.values) {
       final director = LiteAdaptiveSoundtrack();
       final patrol = _patrol(LiteEnemyKind.scostubandito);
       final run = _run(area)..enemies.add(patrol);
-      expect(director.cue(run).track, 'quiete-${area.name}');
+      expect(director.cue(run).track, exploration[area]);
+      final shop = director.cue(run, shopping: true);
+      expect(shop.track, 'quiete-${area.name}');
+      expect(director.phase, LiteMusicPhase.bottega);
+      final tracks = {exploration[area]!, shop.track, 'scontro-${area.name}'};
+      expect(tracks, hasLength(3));
+      for (final track in tracks) {
+        expect(
+          File('assets/oculum/lite/audio/$track.wav').existsSync(),
+          isTrue,
+        );
+      }
       patrol.guard!.mode = LiteGuardMode.indaga;
-      expect(director.cue(run).track, 'quiete-${area.name}');
+      expect(director.cue(run).track, exploration[area]);
 
       run.step(.02);
       expect(director.cue(run).track, 'scontro-${area.name}');
@@ -146,8 +166,59 @@ void main() {
 
       run.position = const Point(3, 21);
       _tick(run, 3.2);
-      expect(director.cue(run).track, 'quiete-${area.name}');
+      expect(director.cue(run).track, exploration[area]);
     }
+  });
+
+  test('music is local to the person entering the shop or fight', () {
+    final run = _run(LiteBiome.deserto, players: 2);
+    expect(
+      run.addCoopFighter('guest', 'Guest', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    final guest = run.coopFighter('guest')!;
+    final stall = run.restStationPoint(run.explorationMerchant);
+    guest.position = stall;
+    run.position = stall + const Point<double>(27, 0);
+    run.enemies.add(
+      LiteEnemy(
+        6101,
+        LiteEnemyKind.slime,
+        run.position + const Point<double>(2, 0),
+        120,
+      )
+        ..attackTarget = run.position,
+    );
+    final hostMusic = LiteAdaptiveSoundtrack();
+    final guestMusic = LiteAdaptiveSoundtrack();
+    expect(hostMusic.cue(run).track, 'scontro-deserto');
+    expect(guestMusic.cue(run, viewerId: guest.id).track, 'quiete-deserto');
+    guest.position = stall + const Point<double>(0, -6);
+    expect(guestMusic.cue(run, viewerId: guest.id).track, 'viaggio-deserto');
+    expect(
+      guestMusic.cue(run, viewerId: guest.id, shopping: true).track,
+      'quiete-deserto',
+    );
+    expect(hostMusic.cue(run).track, 'scontro-deserto');
+  });
+
+  test('the classic shop cue is independent of the legacy paused run', () {
+    final run = LiteRun(
+      seed: 39,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.spadaScudo,
+      biome: LiteBiome.dungeon,
+    )
+      ..enemies.clear()
+      ..stageClear = true;
+    run.position = run.shopPosition;
+    expect(run.interact(), isTrue);
+    expect(run.shopOpen, isTrue);
+    final director = LiteAdaptiveSoundtrack();
+    expect(director.cue(run).track, 'quiete-dungeon');
+    run.closeShop();
+    run.position = _heroAt;
+    expect(director.cue(run).track, 'sotterraneo');
   });
 
   test(
@@ -161,7 +232,7 @@ void main() {
         ..attention = 12;
       run.obstacles.add(LiteObstacle(21.8, 6, .5, 2, fixedMap: true));
       run.step(.1);
-      expect(director.cue(run), (track: 'quiete-deserto', banditIntro: false));
+      expect(director.cue(run), (track: 'viaggio-deserto', banditIntro: false));
 
       run.obstacles.clear();
       run.step(.02);
@@ -185,7 +256,7 @@ void main() {
 
       run.position = const Point(3, 21);
       _tick(run, 3.2);
-      expect(director.cue(run).track, 'quiete-deserto');
+      expect(director.cue(run).track, 'viaggio-deserto');
 
       boss
         ..position = _enemyAt
@@ -217,7 +288,7 @@ void main() {
     expect(director.cue(run).track, 'elite');
     expect(director.phase, LiteMusicPhase.conclusione);
     run.time += .91;
-    expect(director.cue(run).track, 'quiete-orea');
+    expect(director.cue(run).track, 'viaggio-orea');
     expect(director.phase, LiteMusicPhase.esplorazione);
   });
 }

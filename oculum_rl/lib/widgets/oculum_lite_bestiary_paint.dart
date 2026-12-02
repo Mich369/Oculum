@@ -72,6 +72,7 @@ void _paintBestiaryBody(
   canvas.restore();
 }
 
+// Golem G and Rondine F already have canonical poses in bestiaryBodies.
 AssetImage? _canonicalMotionArt(
   LiteEnemyKind kind,
   LiteEnemyLivery? livery,
@@ -83,17 +84,11 @@ AssetImage? _canonicalMotionArt(
   (LiteEnemyKind.golemCarne, LiteEnemyLivery.natura) => const AssetImage(
     'assets/oculum/lite/golem-carne-j1-motion-ink.png',
   ),
-  (LiteEnemyKind.golemCarne, _) => const AssetImage(
-    'assets/oculum/lite/golem-carne-g-motion-ink.png',
-  ),
   (LiteEnemyKind.rondineGuglie, LiteEnemyLivery.ocra) => const AssetImage(
     'assets/oculum/lite/rondine-guglie-i-motion-ink.png',
   ),
   (LiteEnemyKind.rondineGuglie, LiteEnemyLivery.perlaMagenta) =>
     const AssetImage('assets/oculum/lite/rondine-guglie-j-motion-ink.png'),
-  (LiteEnemyKind.rondineGuglie, _) => const AssetImage(
-    'assets/oculum/lite/rondine-guglie-f-motion-ink.png',
-  ),
   (LiteEnemyKind.gambio, LiteEnemyLivery.indacoSalvia) => const AssetImage(
     'assets/oculum/lite/gambio-i-motion-ink.png',
   ),
@@ -128,6 +123,7 @@ void _paintCanonicalCreature(
   LiteEnemyLivery? livery,
   ui.Image? motion,
   ui.Image? variants,
+  double golemLifeLossRatio = 0,
 }) {
   final golem = kind == LiteEnemyKind.golemCarne;
   final fish = kind == LiteEnemyKind.rondineGuglie;
@@ -228,16 +224,105 @@ void _paintCanonicalCreature(
   } else if (useVariants && golem && moving && !winding && strike <= 0) {
     canvas.rotate(.038 * math.sin(travel * 7.3));
   }
+  final target = Rect.fromLTWH(-size / 2, -size * 236 / side - bob, size, size);
   canvas.drawImageRect(
     body,
     region,
-    Rect.fromLTWH(-size / 2, -size * 236 / side - bob, size, size),
+    target,
     fallen
         ? (Paint()
             ..color = const Color(0x9effffff)
             ..filterQuality = FilterQuality.medium)
         : _monsterSampler,
   );
+  if (golem && winding && golemLifeLossRatio > 0) {
+    _paintGolemVigor(canvas, target, livery, golemLifeLossRatio);
+  }
+  canvas.restore();
+}
+
+final _golemMarbleVigor = (
+  const Color(0xfff0e2d0),
+  <Path>[
+    Path()
+      ..moveTo(77, 104)
+      ..lineTo(88, 98)
+      ..lineTo(98, 102),
+    Path()
+      ..moveTo(119, 111)
+      ..lineTo(125, 123)
+      ..lineTo(137, 130),
+    Path()
+      ..moveTo(189, 154)
+      ..lineTo(193, 165)
+      ..lineTo(203, 174),
+  ],
+);
+
+final _golemRootsVigor = (
+  const Color(0xffcad58d),
+  <Path>[
+    Path()
+      ..moveTo(84, 111)
+      ..quadraticBezierTo(94, 99, 104, 104),
+    Path()
+      ..moveTo(112, 113)
+      ..quadraticBezierTo(123, 108, 132, 130),
+    Path()
+      ..moveTo(197, 183)
+      ..quadraticBezierTo(206, 181, 209, 191)
+      ..quadraticBezierTo(212, 199, 219, 199),
+  ],
+);
+
+final _golemFleshVigor = (
+  const Color(0xffed9a76),
+  <Path>[
+    Path()
+      ..moveTo(76, 104)
+      ..quadraticBezierTo(86, 95, 98, 99),
+    Path()
+      ..moveTo(115, 111)
+      ..quadraticBezierTo(122, 123, 135, 128),
+    Path()
+      ..moveTo(190, 155)
+      ..quadraticBezierTo(197, 160, 202, 174),
+  ],
+);
+
+void _paintGolemVigor(
+  Canvas canvas,
+  Rect target,
+  LiteEnemyLivery? livery,
+  double lifeLossRatio,
+) {
+  final vigor = lifeLossRatio.clamp(0.0, 1.0).toDouble();
+  final (pigment, marks) = switch (livery) {
+    LiteEnemyLivery.marmo => _golemMarbleVigor,
+    LiteEnemyLivery.natura => _golemRootsVigor,
+    _ => _golemFleshVigor,
+  };
+
+  final brush = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final width = 2.3 + vigor * 1.6;
+  canvas.save();
+  canvas.translate(target.left, target.top);
+  canvas.scale(target.width / _canonicalPoseCell);
+  final markCount = vigor >= .55 ? 3 : 2;
+  for (var index = 0; index < markCount; index++) {
+    final mark = marks[index];
+    brush
+      ..color = const Color(0xff241c1b).withValues(alpha: .48)
+      ..strokeWidth = width + 1.6;
+    canvas.drawPath(mark, brush);
+    brush
+      ..color = pigment.withValues(alpha: .37 + vigor * .48)
+      ..strokeWidth = width;
+    canvas.drawPath(mark, brush);
+  }
   canvas.restore();
 }
 

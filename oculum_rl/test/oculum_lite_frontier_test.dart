@@ -155,7 +155,8 @@ void main() {
             )
             ..stage = 6
             ..restHub = true
-            ..obser = 900;
+            ..obser = 900
+            ..ascensionDust = 3;
       run.supply.restore({
         ...run.supply.frame,
         'inventoryGrid': {'dimensionRank': 1},

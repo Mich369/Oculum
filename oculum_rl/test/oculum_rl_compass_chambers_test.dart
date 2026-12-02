@@ -156,6 +156,11 @@ void main() {
     for (var floor = 0; floor <= 5; floor++) {
       expect(run.chamberCenter, old.chamberCenter);
       expect(run.portalPosition, old.portalPosition);
+      expect(run.toJson().containsKey('explorationMerchantSite'), isFalse);
+      expect(
+        run.restStationPoint(run.explorationMerchant),
+        old.restStationPoint(old.explorationMerchant),
+      );
       expect(
         run.suspendedPlatforms.map((p) => p.sector),
         old.suspendedPlatforms.map((p) => p.sector),

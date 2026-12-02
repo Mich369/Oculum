@@ -191,6 +191,8 @@ class _OculumLitePageState extends State<OculumLitePage>
   double _saveTime = 0;
   Object? _checkpoint;
   bool _paused = false;
+  bool _foreground = true;
+  LiteRun? _merchantRun;
   bool _showSettings = false;
   bool _mapOpen = false;
   bool _attributePanelOpen = false;
@@ -283,7 +285,12 @@ class _OculumLitePageState extends State<OculumLitePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed || _active == null) return;
+    _foreground = state == AppLifecycleState.resumed;
+    if (_active == null) return;
+    if (_foreground) {
+      _syncTicker();
+      return;
+    }
     _clearMovement();
     setState(() => _paused = true);
     _syncTicker();
@@ -948,10 +955,17 @@ class _OculumLitePageState extends State<OculumLitePage>
             .where((ally) => ally.companion != null)
             .map((ally) => (ally.id, ally.hp.ceil(), ally.down)),
       ),
-      run.scrolls[run.equippedScrolls[0].index],
-      run.scrolls[run.equippedScrolls[1].index],
-      run.scrolls[run.equippedScrolls[2].index],
-      run.scrolls[run.equippedScrolls[3].index],
+      Object.hashAll(run.combatWeaponSlots()),
+      Object.hashAll([
+        for (var slot = 0; slot < liteScrollKeys.length; slot++)
+          if (run.combatScrollAt(slot) case final item?)
+            (
+              slot,
+              item,
+              run.combatScrollCopies(item),
+              run.combatScrollAvailable(slot),
+            ),
+      ]),
       run.learnedScrolls.length,
       quests[0].current,
       quests[1].current,
@@ -979,7 +993,12 @@ class _OculumLitePageState extends State<OculumLitePage>
         !_busy &&
         !run.finished &&
         !run.shopOpen;
-    _audio.update(run, playing: playing);
+    final shopping =
+        _foreground &&
+        run != null &&
+        !run.finished &&
+        (identical(run, _merchantRun) || run.shopOpen && !_paused);
+    _audio.update(run, playing: playing, shopping: shopping);
     _alerts.update(run, viewerId: 0, playing: playing);
     if (playing == _ticker.isActive) return;
     _lastFrame = null;
@@ -1149,21 +1168,28 @@ class _OculumLitePageState extends State<OculumLitePage>
     _inventoryGridOpen = true;
     _clearMovement();
     _syncTicker();
+    bool changeInventory(bool Function() action) {
+      var changed = false;
+      _saveInventoryChange(() => changed = action());
+      if (changed) _arenaFrame.value++;
+      return changed;
+    }
+
     try {
       await showLiteInventoryGrid(
         context,
         refresh: _arenaFrame,
         read: run.inventoryGrid,
         canEdit: canEdit,
-        onPlace: (item, destination) {
-          var placed = false;
-          _saveInventoryChange(() {
-            placed = run.placeInventoryItem(item, destination);
-            return placed;
-          });
-          if (placed) _arenaFrame.value++;
-          return placed;
-        },
+        onPlace: (item, destination) =>
+            changeInventory(() => run.placeInventoryItem(item, destination)),
+        onDrop: (item) => changeInventory(() => run.dropInventoryItem(item)),
+        onPickUp: (id) => changeInventory(() => run.pickUpInventoryDrop(id)),
+        readQuickSlots: run.quickSlots,
+        onQuickWeapon: (slot, item) =>
+            changeInventory(() => run.assignQuickWeapon(slot, item)),
+        onQuickScroll: (item) =>
+            changeInventory(() => run.assignQuickScroll(item)),
       );
     } finally {
       _inventoryGridOpen = false;
@@ -1249,14 +1275,14 @@ class _OculumLitePageState extends State<OculumLitePage>
       return;
     }
     if (run.canSpeakToReysercth()) {
-      _togglePause();
-      final choice = await showLiteReysercth(context, run);
+      final choice = await _visitMerchant(
+        run,
+        () => showLiteReysercth(context, run),
+      );
       if (!mounted) return;
       if (choice != null) {
         _saveInventoryChange(() => run.acceptReysercthMod(choice, null));
       }
-      _togglePause();
-      _gameFocus.requestFocus();
       return;
     }
     if (run.canEnterBossRush) {
@@ -1265,32 +1291,34 @@ class _OculumLitePageState extends State<OculumLitePage>
       return;
     }
     if (run.canSpeakToBountyHunter()) {
-      _togglePause();
-      final contract = await showLiteBountyHunter(context, run);
+      final contract = await _visitMerchant(
+        run,
+        () => showLiteBountyHunter(context, run),
+      );
       if (!mounted) return;
-      if (contract != null)
+      if (contract != null) {
         _saveInventoryChange(() => run.hireBounty(contract));
-      _togglePause();
-      _gameFocus.requestFocus();
+      }
       return;
     }
     if (run.canSpeakToRarePetVendor()) {
-      _togglePause();
-      final buy = await showLiteRarePetVendor(context, run);
+      final buy = await _visitMerchant(
+        run,
+        () => showLiteRarePetVendor(context, run),
+      );
       if (!mounted) return;
       if (buy == true) _saveInventoryChange(run.buyRarePet);
-      _togglePause();
-      _gameFocus.requestFocus();
       return;
     }
     if (run.canSpeakToPetTrader()) {
-      _togglePause();
-      final trade = await showLitePetTrader(context, run);
+      final trade = await _visitMerchant(
+        run,
+        () => showLitePetTrader(context, run),
+      );
       if (!mounted) return;
-      if (trade != null)
+      if (trade != null) {
         _saveInventoryChange(() => run.tradePet(trade.$1, trade.$2));
-      _togglePause();
-      _gameFocus.requestFocus();
+      }
       return;
     }
     if (run.restStationNearby() case final station?) {
@@ -1419,37 +1447,57 @@ class _OculumLitePageState extends State<OculumLitePage>
     _gameFocus.requestFocus();
   }
 
-  Future<void> _openRestHub(LiteRun run, {LiteRestStation? station}) async {
-    _togglePause();
-    await showLiteRestHub(
-      context,
-      world: () => run,
-      initialStation: station,
-      openInventory: () => unawaited(_openInventoryGrid(run)),
-      playVoice: _audio.playMerchantGreeting,
-      buy: (item) => _saveInventoryChange(() => run.buyRestItem(item)),
-      buyTemper: (offer) =>
-          _saveInventoryChange(() => run.buyWeaponTemper(offer.stamp)),
-      buyExpansion: (offer) => _saveInventoryChange(
-        () => run.buyInventoryExpansion(offer.rank, offer.arena),
-      ),
-      buySignature: (item) =>
-          _saveInventoryChange(() => run.buySignature(item)),
-      equipWeapon: (item) =>
-          _saveInventoryChange(() => run.equipFromForge(item)),
-      fuseWeapons: (primary, secondary) =>
-          _saveInventoryChange(() => run.fuseWeapons(primary, secondary)),
-      splitWeapons: () => _saveInventoryChange(run.splitWeapons),
-      equip: (item) => _saveInventoryChange(() => run.equipRestArt(item)),
-      remember: (item) =>
-          _saveInventoryChange(() => run.rememberRestItem(item)),
-      exchange: () => _saveInventoryChange(run.exchangeLunarPiece),
-    );
-    _audio.stopMerchantGreeting();
-    if (!mounted) return;
-    _togglePause();
-    _gameFocus.requestFocus();
+  Future<T> _visitMerchant<T>(LiteRun run, Future<T> Function() open) async {
+    final wasPaused = _paused;
+    _merchantRun = run;
+    if (!wasPaused) {
+      _togglePause();
+    } else {
+      _syncTicker();
+    }
+    try {
+      return await open();
+    } finally {
+      _merchantRun = null;
+      _audio.stopMerchantGreeting();
+      if (mounted && identical(_active?.run, run)) {
+        if (_foreground && !wasPaused && _paused) {
+          _togglePause();
+        } else {
+          _syncTicker();
+        }
+      }
+    }
   }
+
+  Future<void> _openRestHub(LiteRun run, {LiteRestStation? station}) =>
+      _visitMerchant(
+        run,
+        () => showLiteRestHub(
+          context,
+          world: () => run,
+          initialStation: station,
+          openInventory: () => unawaited(_openInventoryGrid(run)),
+          playVoice: _audio.playMerchantGreeting,
+          buy: (item) => _saveInventoryChange(() => run.buyRestItem(item)),
+          buyTemper: (offer) =>
+              _saveInventoryChange(() => run.buyWeaponTemper(offer.stamp)),
+          buyExpansion: (offer) => _saveInventoryChange(
+            () => run.buyInventoryExpansion(offer.rank, offer.arena),
+          ),
+          buySignature: (item) =>
+              _saveInventoryChange(() => run.buySignature(item)),
+          equipWeapon: (item) =>
+              _saveInventoryChange(() => run.equipFromForge(item)),
+          fuseWeapons: (primary, secondary) =>
+              _saveInventoryChange(() => run.fuseWeapons(primary, secondary)),
+          splitWeapons: () => _saveInventoryChange(run.splitWeapons),
+          equip: (item) => _saveInventoryChange(() => run.equipRestArt(item)),
+          remember: (item) =>
+              _saveInventoryChange(() => run.rememberRestItem(item)),
+          exchange: () => _saveInventoryChange(run.exchangeLunarPiece),
+        ),
+      );
 
   bool _tryRescue(LiteRun run) {
     if (_paused ||
@@ -2553,7 +2601,8 @@ class _OculumLitePageState extends State<OculumLitePage>
                       },
               ),
             ),
-            if (!blocked && run.hasFloorMap)
+            if (!blocked &&
+                (run.hasFloorMap || run.secretRadarChamber() != null))
               Positioned(
                 left: 9,
                 top: 100,
@@ -2885,16 +2934,11 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   () => run.slimeDash(_targetFor(run)),
                                 ),
                               if (run.hero != LiteHero.doppelganger)
-                                for (
-                                  var i =
-                                      run.hero == LiteHero.slimeBlu ||
-                                          run.hero == LiteHero.reGoblin
-                                      ? 1
-                                      : 0;
-                                  i < 4;
-                                  i++
-                                )
-                                  _scrollAction(run, i),
+                                for (var i = 0; i < liteScrollKeys.length; i++)
+                                  if (run.grimoireConfigured()
+                                      ? run.grimoireSlots()[i + 2] != null
+                                      : run.combatScrollAt(i) != null)
+                                    _scrollAction(run, i),
                               if (run.hasActiveWeaponTechnique() &&
                                   run.hero != LiteHero.scostubandito)
                                 Tooltip(
@@ -2963,7 +3007,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   () => run.dash(_dashTargetFor(run)),
                                 ),
                               ?contextualAction,
-                              if (compact && run.hero != LiteHero.doppelganger)
+                              if (compact && run.canSwitchCombatWeapon())
                                 _action(
                                   'Cambia arma',
                                   () => run.switchWeapon(),
@@ -3034,7 +3078,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 const Text(_progressSaveWarning),
                               if (!run.finished)
                                 Text(
-                                  'Livello ${run.level} · EXP ${run.exp} · Ascension Dust ${run.crystals} · Obser ${run.obser}',
+                                  'Livello ${run.level} · EXP ${run.exp} · Ascension Dust ${run.ascensionDust} · Obser ${run.obser}',
                                 ),
                               if (run.finished) ...[
                                 const SizedBox(height: 8),
@@ -3072,7 +3116,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   '${active.name} · Livello ${run.level} · Seed ${run.seed}',
                                 ),
                                 Text(
-                                  '${run.exp} EXP · ${run.crystals} Ascension Dust · ${run.obser} Obser',
+                                  '${run.exp} EXP · ${run.ascensionDust} Ascension Dust · ${run.obser} Obser',
                                 ),
                                 const SizedBox(height: 8),
                                 if (run.canEnterSecretAct)
@@ -3193,6 +3237,25 @@ class _OculumLitePageState extends State<OculumLitePage>
                                                 )
                                           ? 'Gettone di Rinascita · Griglia piena'
                                           : 'Gettone di Rinascita · ${run.restPrice(LiteRestItem.token)} Obser',
+                                    ),
+                                  ),
+                                ),
+                                Tooltip(
+                                  message: LiteRestItem.radarSegreto.effect,
+                                  child: OutlinedButton(
+                                    onPressed: run.canBuyRestItem(
+                                      LiteRestItem.radarSegreto,
+                                    )
+                                        ? () => _saveInventoryChange(
+                                            () => run.buyRestItem(
+                                              LiteRestItem.radarSegreto,
+                                            ),
+                                          )
+                                        : null,
+                                    child: Text(
+                                      run.supply.hasSecretRadar
+                                          ? 'Radar Segreto · attivo'
+                                          : 'Radar Segreto · ${LiteRestItem.radarSegreto.basePrice} Obser',
                                     ),
                                   ),
                                 ),
@@ -3332,8 +3395,12 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   ),
                                 ),
                                 for (
-                                  var i = 0;
-                                  i < run.equippedScrolls.length;
+                                  var i = run.campaignQuickSlots ? 1 : 0;
+                                  i <
+                                      (run.campaignQuickSlots &&
+                                              run.hero != LiteHero.duplicatore
+                                          ? 1
+                                          : run.equippedScrolls.length);
                                   i++
                                 )
                                   DropdownButtonFormField<LiteScroll>(
@@ -3502,16 +3569,18 @@ class _OculumLitePageState extends State<OculumLitePage>
             : () => run.useGrimoire(index + 2, _targetFor(run)),
       );
     }
-    final scroll = run.equippedScrolls[index];
-    final copies = run.scrolls[scroll.index];
-    final isArt =
-        run.hero == LiteHero.duplicatore &&
-        (index > 0 || copies == 0 && run.learnedScrolls.contains(scroll));
-    final available = isArt ? run.learnedScrolls.contains(scroll) : copies > 0;
+    final scroll = run.combatScrollAt(index)!;
+    final copies = run.combatScrollCopies(scroll);
+    final isArt = run.combatScrollUsesArt(index, scroll);
+    final available = run.combatScrollAvailable(index);
     return Tooltip(
       message: '${scroll.label} · ${scroll.cost} Oculum',
       child: _action(
-        '${['Q', '1', '2', '3'][index]} · ${isArt && available ? 'Art' : copies}',
+        liteScrollKeys[index] +
+            ' · ' +
+            scroll.label +
+            ' · ' +
+            (isArt && available ? 'Art' : copies.toString()),
         available ? () => run.castScroll(index, _targetFor(run)) : null,
       ),
     );

@@ -118,13 +118,19 @@ extension LiteBountyHunter on LiteRun {
 
   bool canSpeakToBountyHunter([LiteCoopFighter? buyer]) {
     final at = bountyHunterPosition;
-    return at != null &&
-        (buyer == null
-            ? !hostDown && hp > 0
-            : buyer.hp > 0 &&
-                  buyer.connected &&
-                  coopFighters.contains(buyer)) &&
-        at.distanceTo(buyer?.position ?? position) <= 2.1;
+    final canAct = buyer == null
+        ? !hostDown && hp > 0
+        : buyer.hp > 0 && buyer.connected && coopFighters.contains(buyer);
+    if (at == null || !canAct) return false;
+    final from = buyer?.position ?? position;
+    final distance = at.distanceTo(from);
+    if (distance > 2.1 || !distance.isFinite) return false;
+
+    // Both pages check the hunter before the other counters. When their reach
+    // overlaps in a Secret market, let R open the closer available counter.
+    final station = inSecretAct ? restStationNearby(buyer) : null;
+    return station == null ||
+        distance <= from.distanceTo(restStationPoint(station));
   }
 
   LiteCoopFighter? hiredAlly([LiteCoopFighter? buyer]) {

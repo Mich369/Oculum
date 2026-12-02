@@ -126,6 +126,7 @@ extension LiteSolarDungeon on LiteRun {
         _solarWave(LiteSolarPhase.guard);
         return true;
       case LiteSolarPhase.guard:
+        _awardCombatZoneDust();
         achievements.add(LiteRun.heroUnlockKey(LiteHero.eliteSolare));
         _awardPartyObser(72);
         solarPhase = LiteSolarPhase.rest;
@@ -134,6 +135,7 @@ extension LiteSolarDungeon on LiteRun {
         message = 'Guardie sconfitte · +72 Obser. Ristoro prima del Guardiano Solare.';
         return true;
       case LiteSolarPhase.boss:
+        _awardCombatZoneDust();
         achievements.add(LiteRun.heroUnlockKey(LiteHero.guardianoSolare));
         achievements.add(LiteRun.heroUnlockKey(LiteHero.aberrazioneSolare));
         _awardPartyObser(96);
@@ -208,16 +210,17 @@ extension LiteSolarDungeon on LiteRun {
     double damage, {
     bool paint = true,
     List<LiteCondition> hitConditions = const [],
+    LiteDamageElement? element,
   }) {
     if (paint) _recordImpact(LiteImpactTarget.explosion, _nextId++, at);
     if (at.distanceTo(position) < radius && !_lineBlocked(at, position)) {
-      _damagePlayer(damage, hitConditions: hitConditions);
+      _damagePlayer(damage, hitConditions: hitConditions, element: element);
     }
     for (final ally in _damageableAllies) {
       if (ally.hp > 0 &&
           at.distanceTo(ally.position) < radius &&
           !_lineBlocked(at, ally.position)) {
-        _hitAlly(ally, damage, hitConditions: hitConditions);
+        _hitAlly(ally, damage, hitConditions: hitConditions, element: element);
       }
     }
   }

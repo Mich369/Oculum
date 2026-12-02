@@ -288,6 +288,7 @@ extension LiteEnemyTactics on LiteRun {
         enemy.attackDamage *
         difficulty.enemyStrength *
         (1 + .05 * max(0, stage - 1)) *
+        _seedEnemyScale *
         _rushDamageRatio(enemy);
     switch (kind) {
       case _EnemyOpen.solrel:

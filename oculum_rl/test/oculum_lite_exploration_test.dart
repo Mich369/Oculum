@@ -219,7 +219,9 @@ void main() {
   );
 
   test('il fabbro del seed Campo vende e tempra anche prima del guardiano', () {
-    final run = _start(251)..obser = 250;
+    final run = _start(251)
+      ..obser = 250
+      ..ascensionDust = 1;
     expect(run.explorationMerchant, LiteRestStation.forge);
     _walk(run, [run.restStationPoint(LiteRestStation.forge)]);
     expect(run.restStationNearby(), LiteRestStation.forge);

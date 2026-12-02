@@ -110,6 +110,7 @@ extension LiteGoblinCombat on LiteRun {
         message = 'Campo goblin · Entra il Re Goblin.';
       case 8:
         stageClear = true;
+        _awardCombatZoneDust();
         loot.add(LiteLoot(const Point(27.5, 11), LiteLootKind.obser, 60));
         loot.add(
           LiteLoot(const Point(27.5, 10.2), LiteLootKind.refinedGreenGem, 1),

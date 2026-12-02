@@ -17,13 +17,17 @@ typedef _FloorWingLayout = ({
 class _LiteFloorWingsState {
   String? arena;
   int visited = 0;
+  int? unattributedRooms;
   final enemies = <int>{};
+  final rooms = <int, int>{};
   final species = <int, String>{};
 
   void reset(String? room) {
     arena = room;
     visited = 0;
+    unattributedRooms = null;
     enemies.clear();
+    rooms.clear();
     species.clear();
   }
 }
@@ -119,6 +123,9 @@ extension LiteFloorWings on LiteRun {
     'arena': _floorWings.arena,
     'visited': _floorWings.visited,
     if (_floorWings.enemies.isNotEmpty) 'enemies': _floorWings.enemies.toList(),
+    if (_floorWings.rooms.isNotEmpty)
+      'rooms': _floorWings.rooms.map((id, wing) => MapEntry('$id', wing)),
+    'unattributedRooms': ?_floorWings.unattributedRooms,
     if (_floorWings.species.isNotEmpty)
       'species': {
         for (final entry in _floorWings.species.entries)
@@ -304,8 +311,9 @@ extension LiteFloorWings on LiteRun {
 
   void _restoreFloorWings(Object? raw) {
     _floorWings.reset(null);
-    if (!_canBuildFloorWings || raw is! Map || raw['arena'] != inputArena)
+    if (!_canBuildFloorWings || raw is! Map || raw['arena'] != inputArena) {
       return;
+    }
     _floorWings.arena = inputArena;
     _floorWings.visited = _int(raw['visited']).clamp(0, 15);
     final restored = _list(raw['enemies']).take(8).whereType<int>().toSet();
@@ -314,6 +322,12 @@ extension LiteFloorWings on LiteRun {
           .where((enemy) => restored.contains(enemy.id) && enemy.hp > 0)
           .map((enemy) => enemy.id),
     );
+    if (raw['rooms'] case final Map rooms) {
+      for (final id in _floorWings.enemies) {
+        final wing = rooms['$id'];
+        if (wing is int && wing >= 0 && wing < 3) _floorWings.rooms[id] = wing;
+      }
+    }
     if (raw['species'] case final Map identities) {
       for (final enemy in enemies) {
         if (!_floorWings.enemies.contains(enemy.id)) continue;
@@ -334,6 +348,48 @@ extension LiteFloorWings on LiteRun {
         }
       }
     }
+    final visitedRooms = _floorWings.visited & 7;
+    if (raw['unattributedRooms'] case final int mask
+        when mask >= 0 && mask <= 7) {
+      // Recreating a missing AI guard uses the actor's current coordinates.
+      // Preserve the original ambiguity even if a later save has a guard post.
+      _floorWings.unattributedRooms = mask & visitedRooms;
+      return;
+    }
+    for (final enemy in enemies) {
+      final id = enemy.id;
+      if (!_floorWings.enemies.contains(id) ||
+          _floorWings.rooms.containsKey(id)) {
+        continue;
+      }
+      final wing = _legacyFloorWingRoom(enemy, visitedRooms);
+      if (wing == null) {
+        _floorWings.unattributedRooms = visitedRooms;
+      } else {
+        _floorWings.rooms[id] = wing;
+      }
+    }
+  }
+
+  int? _legacyFloorWingRoom(LiteEnemy enemy, int visitedRooms) {
+    final species = _floorWings.species[enemy.id];
+    final post = enemy.guard?.post;
+    // Theme species are exclusive to one wing. Other defenders may have a
+    // saved guard post at their spawn, regardless of where they are now.
+    for (final (index, room) in _floorWingRooms.take(3).indexed) {
+      final matchesOrigin = species != null
+          ? _wingRoster(floorWingTerrain(room.sector)).contains(species)
+          : post != null && room.contains(post);
+      if (matchesOrigin) {
+        return (visitedRooms & (1 << index)) != 0 ? index : null;
+      }
+    }
+    return switch (visitedRooms) {
+      1 => 0,
+      2 => 1,
+      4 => 2,
+      _ => null,
+    };
   }
 
   void _tickFloorWingEncounters() {
@@ -342,6 +398,7 @@ extension LiteFloorWings on LiteRun {
       _floorWings.enemies.removeWhere(
         (id) => !enemies.any((enemy) => enemy.id == id && enemy.hp > 0),
       );
+      _floorWings.rooms.removeWhere((id, _) => !_floorWings.enemies.contains(id));
     }
     _floorWings.species.removeWhere((id, _) {
       if (_floorWings.enemies.contains(id)) return false;
@@ -407,6 +464,7 @@ extension LiteFloorWings on LiteRun {
           enemy._secretRadius = profile.radius;
           _floorWings.species[enemy.id] = species;
           _floorWings.enemies.add(enemy.id);
+          _floorWings.rooms[enemy.id] = index;
         }
         continue;
       }
@@ -443,7 +501,17 @@ extension LiteFloorWings on LiteRun {
         );
         final enemy = _spawnEnemy(kind, center + offset);
         _floorWings.enemies.add(enemy.id);
+        _floorWings.rooms[enemy.id] = index;
       }
+    }
+  }
+
+  void _recordFloorWingDefeat(LiteEnemy enemy) {
+    final wing = _floorWings.rooms.remove(enemy.id);
+    if (wing != null &&
+        ((_floorWings.unattributedRooms ?? 0) & (1 << wing)) == 0 &&
+        !_floorWings.rooms.containsValue(wing)) {
+      _awardCombatZoneDust('wing/$wing');
     }
   }
 }

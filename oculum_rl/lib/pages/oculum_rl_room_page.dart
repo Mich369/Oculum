@@ -474,9 +474,17 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           _showSuperseded();
           return;
         }
-        _epoch = saved['epoch'] as int;
+        final epoch = saved['epoch'] as int;
+        if (first &&
+            !restoreLiteMasterCheckpoint(
+              saved['snapshot'],
+              (snapshot) => _restoreCheckpoint(snapshot, epoch),
+            )) {
+          _showUnreadableCheckpoint();
+          return;
+        }
+        _epoch = epoch;
         _masterSession = _sessionId;
-        if (first) _restoreCheckpoint(saved['snapshot']);
       }
       if (!_currentLink(channel, generation)) return;
       setState(() {
@@ -507,21 +515,21 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     }
   }
 
-  void _restoreCheckpoint(Object? saved) {
-    if (saved is! Map || saved['world'] is! Map || saved['lobby'] is! Map)
-      return;
+  bool _restoreCheckpoint(Map<dynamic, dynamic> saved, int epoch) {
     final lobby = saved['lobby'] as Map;
     final id = lobby['runId'];
     final seats = lobby['seats'];
     final owner = _account;
-    if (id is! String || id.isEmpty || owner == null || seats is! Map) return;
+    if (id is! String || id.isEmpty || owner == null || seats is! Map) {
+      return false;
+    }
     final snapshot = Map<String, dynamic>.from(saved['world'] as Map);
     if (!LiteTctOnlineRoster.matchesRoom(
           lobby['mode'],
           onlineTct: _onlineTct,
         ) ||
         _onlineTct != (snapshot['tctMatch'] != null)) {
-      return;
+      return false;
     }
     final hostSeat = _parseSeat(seats[owner]);
     snapshot.putIfAbsent(
@@ -547,7 +555,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final world = LiteRun.fromJson(snapshot, enableCompassChambers: true);
     if (world.playerCount < 2 ||
         world.coopFighters.length != world.playerCount - 1) {
-      return;
+      return false;
     }
     final tctRoster = _onlineTct
         ? LiteTctOnlineRoster(
@@ -558,7 +566,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           )
         : null;
     if (tctRoster != null && !tctRoster.matches(world.tctMatch, id, owner)) {
-      return;
+      return false;
     }
     _seed = world.seed;
     _difficulty = world.difficulty;
@@ -570,7 +578,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       _runId = '';
       _setRematchSeats(world);
       _status = 'Nuova run approvata. Scegli il personaggio e premi Pronto.';
-      return;
+      return true;
     }
     _runId = id;
     _lunarIntroShownFor = id;
@@ -579,11 +587,12 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       runId: id,
       localAccount: owner,
       localSessionId: _sessionId,
-      epoch: _epoch,
+      epoch: epoch,
       authority: world,
       tctRoster: tctRoster,
       send: _send,
     );
+    return true;
   }
 
   Map<dynamic, dynamic> _normalizeSavedSeat(
@@ -605,6 +614,17 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     setState(() {
       _connected = false;
       _status = 'La stanza è aperta in un’altra sessione del Master.';
+    });
+  }
+
+  void _showUnreadableCheckpoint() {
+    _heartbeat?.cancel();
+    _reconnect?.cancel();
+    _run?.setTransportReady(false);
+    setState(() {
+      _connected = false;
+      _status =
+          'Salvataggio della stanza illeggibile. Aprila con la versione che lo ha creato.';
     });
   }
 
@@ -1087,6 +1107,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final uid = _account;
     final mine = _seats[uid];
     if (!_master ||
+        !_connected ||
+        _epoch <= 0 ||
+        _runId.isNotEmpty ||
         uid == null ||
         mine == null ||
         _showingLunarIntro ||
@@ -1099,7 +1122,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       await showOculumLunarPrologue(context);
       if (!mounted) return;
       setState(() => _showingLunarIntro = false);
-      if (_account != uid ||
+      if (!_connected ||
+          _account != uid ||
           _seats[uid] != mine ||
           _runId.isNotEmpty ||
           _seats.length < 2 ||
@@ -1901,7 +1925,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                   if (_master)
                     FilledButton(
                       onPressed:
-                          _seats[_account]?.ready == true &&
+                          _connected &&
+                              _seats[_account]?.ready == true &&
                               _seats.length >= 2 &&
                               _seats.values.every((seat) => seat.ready)
                           ? _start

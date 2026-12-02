@@ -839,13 +839,202 @@ void _paintMilestoneTechnique(
   canvas.restore();
 }
 
+const _stormBlue = Color(0xff99d1fc);
+const _stormViolet = Color(0xfff3b9ff);
+
+Color _stormPigment(int phase) => phase == 3 ? _stormViolet : _stormBlue;
+
+void _stormInk(
+  Canvas canvas,
+  List<Offset> points,
+  Color pigment,
+  double opacity,
+  double width,
+) {
+  final bright = Color.lerp(pigment, const Color(0xfff8eee3), .66)!;
+  for (var i = 1; i < points.length; i++) {
+    final start = points[i - 1];
+    final end = points[i];
+    final taper = .43 + .57 * i / (points.length - 1);
+    _inkSlash(canvas, start, end, _ink.withValues(alpha: opacity * .72),
+        width * taper * 2.05);
+    _inkSlash(canvas, start, end, pigment.withValues(alpha: opacity),
+        width * taper);
+    if (i.isOdd) {
+      _inkSlash(canvas, Offset.lerp(start, end, .19)!, end,
+          bright.withValues(alpha: opacity * .86), width * taper * .40);
+    }
+  }
+}
+
+void _paintStormBody(
+  Canvas canvas,
+  Offset feet,
+  double scale,
+  int phase,
+  double time,
+) {
+  if (phase == 1) return;
+  final pigment = _stormPigment(phase);
+  final wash = .57 + .25 * math.sin(time * 10);
+  for (final side in [-1, 1]) {
+    final shoulder = feet + Offset(.61 * side, -1.32) * scale;
+    final arch = shoulder + Offset(.24 * side, -.26) * scale;
+    final tip = arch + Offset(.24 * side, -.22) * scale;
+    _stormInk(
+      canvas,
+      [shoulder, arch, arch + Offset(.10 * side, .12) * scale, tip],
+      pigment,
+      wash,
+      .039 * scale,
+    );
+    if (phase == 3) {
+      final drift = math.sin(time * 8 + side) * .135;
+      final root = feet + Offset(1.02 * side, -.68 + drift) * scale;
+      _stormInk(
+        canvas,
+        [
+          root,
+          root + Offset(.16 * side, -.24) * scale,
+          root + Offset(.07 * side, -.25) * scale,
+          root + Offset(.32 * side, -.51) * scale,
+        ],
+        pigment,
+        .82,
+        .045 * scale,
+      );
+    }
+  }
+}
+
+void _paintStormRelease(
+  Canvas canvas,
+  LiteStormWarning cue,
+  double age,
+  Rect visible,
+) {
+  const duration = .42;
+  if (age < 0 || age >= duration) return;
+  final progress = age / duration;
+  final opacity = math.pow(1 - progress, .72).toDouble();
+  final tint = _stormPigment(cue.phase);
+  if (cue.pattern == LiteStormPattern.croce) {
+    for (final (index, mark) in cue.marks.indexed) {
+      final at = _offset(mark);
+      if (!visible.inflate(.60).contains(at)) continue;
+      final twist = math.sin((index + 1) * 2.17 + cue.target.x * .34);
+      final stem = (index == 0 ? 2.64 : 1.23 + twist.abs() * .51) *
+          (1 - progress * .34);
+      final high = at + Offset(.27 + twist * .62, -stem);
+      final fork = at + Offset(twist * .29, -stem * .58);
+      final footPoint = at + Offset(-twist * .16, -stem * .23);
+      _stormInk(
+        canvas,
+        [
+          high,
+          Offset.lerp(high, fork, .63)! + Offset(-.15 * twist, .09),
+          fork,
+          fork + Offset(.19 * twist, .13),
+          footPoint,
+          footPoint + Offset(twist * .07, .16),
+          at,
+        ],
+        tint,
+        opacity,
+        .043 + .032 * opacity,
+      );
+      _stormInk(
+        canvas,
+        [
+          high + Offset(.20 - .31 * twist, .19),
+          fork + Offset(.26 - .31 * twist, -.14),
+          fork,
+        ],
+        tint,
+        opacity * .60,
+        .027,
+      );
+      final scatter = .13 + .33 * progress;
+      for (final (angle, length) in const [(2.5, .26), (-.33, .40), (1.3, .11)]) {
+        final ray = Offset(math.cos(angle + twist), math.sin(angle + twist));
+        final root = at + ray * scatter;
+        _inkSlash(canvas, root, root + ray * length,
+            tint.withValues(alpha: opacity * .57), .037);
+      }
+      final foot = Rect.fromCenter(
+        center: at,
+        width: cue.radius * (1.1 + .82 * progress),
+        height: cue.radius * (.45 + .62 * progress),
+      );
+      final softStroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = tint.withValues(alpha: opacity * .62)
+        ..strokeWidth = .044 * opacity;
+      canvas.drawArc(foot, .15 + index, math.pi * 1.53, false, softStroke);
+    }
+    return;
+  }
+  final target = _offset(cue.target);
+  if (!visible.overlaps(Rect.fromCircle(center: target, radius: cue.outer))) {
+    return;
+  }
+  final travel = cue.inner + (cue.outer - cue.inner) * (.25 + progress * .53);
+  for (var i = 0; i < 16; i++) {
+    final angle = i * math.pi / 8;
+    final direction = Offset(math.cos(angle), math.sin(angle));
+    final tangent = Offset(-direction.dy, direction.dx);
+    final variation = math.sin((i + 1) * 2.83 + cue.target.y * .37);
+    final middle = travel + variation * .21;
+    final root = target + direction * middle;
+    _stormInk(
+      canvas,
+      [
+        root - direction * (.35 + variation * .09) - tangent * .33,
+        root + tangent * (.16 * variation),
+        root + direction * .15 + tangent * .21,
+        target + direction * (middle + .10 + variation * .16) + tangent * .60,
+      ],
+      tint,
+      opacity,
+      .040 + .024 * opacity,
+    );
+    final out = root + direction * (.47 + variation.abs() * .29);
+    _inkSlash(canvas, root + direction * .11, out + tangent * variation * .22,
+        tint.withValues(alpha: opacity * .49), .025 + variation.abs() * .019);
+  }
+}
+
+void _paintStormRebirth(Canvas canvas, Offset at, double age) {
+  const duration = .74;
+  if (age < 0 || age >= duration) return;
+  final progress = age / duration;
+  final opacity = math.sin(math.pi * math.pow(progress, .64));
+  for (var i = 0; i < 7; i++) {
+    final side = (i - 3) / 3;
+    final position = at + Offset(side * (1.42 - progress * .38), .12);
+    final height = (2.27 - .52 * side.abs()) * (.42 + .58 * progress);
+    final curl = math.sin(i * 3.1 + .68) * .19;
+    _stormInk(
+      canvas,
+      [
+        position,
+        position + Offset(-.40 * side + curl, -height * .23),
+        position + Offset(-.29 * side - curl * .37, -height * .51),
+        position + Offset(-.58 * side + curl * .29, -height * .65),
+        position + Offset(-.72 * side, -height),
+      ],
+      _stormViolet,
+      opacity,
+      .065,
+    );
+  }
+}
+
 void _paintStormWarning(Canvas canvas, LiteStormWarning cue) {
   final origin = _offset(cue.origin);
   final target = _offset(cue.target);
   final drive = (1 - cue.remaining / cue.duration).clamp(0.0, 1.0);
-  final shade = cue.phase == 3
-      ? const Color(0xfff3b9ff)
-      : const Color(0xff99d1fc);
+  final shade = _stormPigment(cue.phase);
   final line = shade.withValues(alpha: .50 + drive * .43);
   switch (cue.pattern) {
     case LiteStormPattern.ventaglio:

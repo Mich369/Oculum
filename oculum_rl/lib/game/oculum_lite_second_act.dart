@@ -310,6 +310,7 @@ extension LiteSecondAct on LiteRun {
 
   bool advanceActTwo() {
     if (!nextActTwoRoom || !canHostUsePortal) return false;
+    _leaveInventoryDropRoom();
     actRoom++;
     _openActRoom();
     return true;
@@ -524,6 +525,7 @@ extension LiteSecondAct on LiteRun {
       message = 'Visitazione completata · +24 Obser. Raggiungi il portale.';
     }
     stageClear = true;
+    _awardCombatZoneDust();
     return true;
   }
 
@@ -536,6 +538,7 @@ extension LiteSecondAct on LiteRun {
       final damage =
           beast.attackDamage *
           difficulty.enemyStrength *
+          _seedEnemyScale *
           (beast.kind.boss ? 1.15 : 1.0);
       if (!invulnerable &&
           !hostDown &&

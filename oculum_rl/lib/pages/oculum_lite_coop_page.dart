@@ -41,7 +41,8 @@ class OculumLiteCoopPage extends StatefulWidget {
   State<OculumLiteCoopPage> createState() => _OculumLiteCoopPageState();
 }
 
-class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
+class _OculumLiteCoopPageState extends State<OculumLiteCoopPage>
+    with WidgetsBindingObserver {
   static const _movementKeys = [
     LogicalKeyboardKey.keyW,
     LogicalKeyboardKey.keyA,
@@ -66,16 +67,21 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   Point<double> _touch = const Point(0, 0);
   int? _movePointer;
   bool _touchWalk = false;
+  bool _foreground = true;
   bool _returningForRetry = false;
   bool _settingsOpen = false;
   bool _inventoryGridOpen = false;
   bool _wasSpectating = false;
+  (int, String)? _merchantArena;
   String? _watchedAccount;
   OculumLiteCoop get _session => widget.session;
 
   @override
   void initState() {
     super.initState();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_loadAudio());
     _session.addListener(_updateMusic);
     _session.start();
@@ -85,7 +91,14 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _clear();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_updateMusic);
     _session.stop();
     _alerts.dispose();
@@ -134,6 +147,13 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     _audio.update(
       run,
       playing: run != null && !run.finished && !_session.pausedByHost,
+      shopping:
+          run != null &&
+          !run.finished &&
+          !spectating &&
+          fighterId != null &&
+          !_session.pausedByHost &&
+          _merchantArena == (run.seed, run.inputArena),
       viewerId: views.isEmpty
           ? (fighterId ?? 0)
           : (run?.coopFighter(watchedAccount ?? '')?.id ?? 0),
@@ -259,10 +279,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     _held.clear();
     _touch = const Point(0, 0);
     _movePointer = null;
-    _session.setBlocking(false);
-    _session.setRescuing(false);
-    _session.holdFire(false);
-    _setMove();
+    _session.releaseHeldControls(walk: _touchWalk);
   }
 
   LiteHero? get _localHero {
@@ -333,6 +350,11 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         read: read,
         canEdit: () => _session.canAct && _session.run?.finished == false,
         onPlace: _session.placeInventoryItem,
+        onDrop: _session.dropInventoryItem,
+        onPickUp: _session.pickUpInventoryDrop,
+        readQuickSlots: () => _session.run?.quickSlots(_grimoireFighter()),
+        onQuickWeapon: _session.assignQuickWeapon,
+        onQuickScroll: _session.assignQuickScroll,
       );
     } finally {
       _inventoryGridOpen = false;
@@ -341,6 +363,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!_foreground) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
       unawaited(_openSettings());
@@ -371,7 +394,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     if (_movementKeys.contains(key)) {
       if (event is KeyUpEvent) {
         _held.remove(key);
-      } else if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      } else if (event is KeyDownEvent) {
         _held.add(key);
       }
       _setMove();
@@ -435,16 +458,13 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     } else if (key == LogicalKeyboardKey.shiftLeft ||
         key == LogicalKeyboardKey.shiftRight) {
       _session.dash();
+    } else if (key == LogicalKeyboardKey.digit4 &&
+        _session.run?.campaignQuickSlots == true) {
+      _session.cycleCombatWeapon();
     } else if (index >= 2 && _session.run != null) {
       final run = _session.run!;
-      final fighter = _grimoireFighter();
-      if (liteLegacyScrollBindings(run, fighter)[index - 2]
-          case final scroll?) {
-        if (_session.host) {
-          _session.castHostScroll(index - 2);
-        } else {
-          _session.useRestScroll(scroll);
-        }
+      if (run.combatScrollAvailable(index - 2, _grimoireFighter())) {
+        _session.castCombatScroll(index - 2);
       }
     } else {
       return KeyEventResult.ignored;
@@ -514,10 +534,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
             (_session.host || raysertchBuyer != null) &&
             world.canSpeakToReysercth(raysertchBuyer)) {
       _clear();
-      final choice = await showLiteReysercth(
-        context,
+      final choice = await _visitMerchant(
         world,
-        fighter: raysertchBuyer,
+        () => showLiteReysercth(context, world, fighter: raysertchBuyer),
       );
       if (mounted && choice != null) _session.acceptReysercthMod(choice);
       if (mounted) _focus.requestFocus();
@@ -527,10 +546,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         when _session.canAct &&
             world.canSpeakToBountyHunter(_session.localFighter)) {
       _clear();
-      final contract = await showLiteBountyHunter(
-        context,
+      final contract = await _visitMerchant(
         world,
-        _session.localFighter,
+        () => showLiteBountyHunter(context, world, _session.localFighter),
       );
       if (mounted && contract != null) _session.hireBounty(contract);
       if (mounted) _focus.requestFocus();
@@ -540,10 +558,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         when _session.canAct &&
             world.canSpeakToRarePetVendor(_session.localFighter)) {
       _clear();
-      final buy = await showLiteRarePetVendor(
-        context,
+      final buy = await _visitMerchant(
         world,
-        _session.localFighter,
+        () => showLiteRarePetVendor(context, world, _session.localFighter),
       );
       if (mounted && buy == true) _session.buyRarePet();
       if (mounted) _focus.requestFocus();
@@ -553,10 +570,9 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
         when _session.canAct &&
             world.canSpeakToPetTrader(_session.localFighter)) {
       _clear();
-      final trade = await showLitePetTrader(
-        context,
+      final trade = await _visitMerchant(
         world,
-        _session.localFighter,
+        () => showLitePetTrader(context, world, _session.localFighter),
       );
       if (mounted && trade != null) _session.tradePet(trade.$1, trade.$2);
       if (mounted) _focus.requestFocus();
@@ -664,34 +680,48 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
     if (mounted) _focus.requestFocus();
   }
 
-  bool _visitingMerchant = false;
+  Future<T?> _visitMerchant<T>(LiteRun run, Future<T> Function() open) async {
+    if (_merchantArena != null) return null;
+    _merchantArena = (run.seed, run.inputArena);
+    _clear();
+    _updateMusic();
+    try {
+      return await open();
+    } finally {
+      _merchantArena = null;
+      _audio.stopMerchantGreeting();
+      if (mounted) {
+        _updateMusic();
+        _focus.requestFocus();
+      }
+    }
+  }
 
   Future<void> _openBotteghe({LiteRestStation? station}) async {
-    if (_visitingMerchant) return;
-    _visitingMerchant = true;
-    _clear();
-    await showLiteRestHub(
-      context,
-      world: () => _session.run,
-      initialStation: station,
-      openInventory: _openInventoryGrid,
-      playVoice: _audio.playMerchantGreeting,
-      fighter: () => _session.localFighter,
-      refresh: _session,
-      buy: _session.buyRestItem,
-      buyTemper: _session.buyWeaponTemper,
-      buyExpansion: _session.buyInventoryExpansion,
-      buySignature: _session.buySignature,
-      equipWeapon: _session.equipWeapon,
-      fuseWeapons: _session.fuseWeapons,
-      splitWeapons: _session.splitWeapons,
-      equip: _session.equipRestArt,
-      remember: _session.rememberRestItem,
-      exchange: _session.exchangeLunarPiece,
+    final run = _session.run;
+    if (run == null) return;
+    await _visitMerchant(
+      run,
+      () => showLiteRestHub(
+        context,
+        world: () => _session.run,
+        initialStation: station,
+        openInventory: _openInventoryGrid,
+        playVoice: _audio.playMerchantGreeting,
+        fighter: () => _session.localFighter,
+        refresh: _session,
+        buy: _session.buyRestItem,
+        buyTemper: _session.buyWeaponTemper,
+        buyExpansion: _session.buyInventoryExpansion,
+        buySignature: _session.buySignature,
+        equipWeapon: _session.equipWeapon,
+        fuseWeapons: _session.fuseWeapons,
+        splitWeapons: _session.splitWeapons,
+        equip: _session.equipRestArt,
+        remember: _session.rememberRestItem,
+        exchange: _session.exchangeLunarPiece,
+      ),
     );
-    _visitingMerchant = false;
-    _audio.stopMerchantGreeting();
-    if (mounted) _focus.requestFocus();
   }
 
   Widget _rescueControl(LiteRescueStatus? status) {
@@ -1173,6 +1203,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
               ? null
               : views[_spectatorViewIndex(views)];
           final cameraAccount = spectating ? watched?.account : mine?.account;
+          final showSecretRadar = !spectating && (_session.host || mine != null);
           final focus = cameraAccount == null
               ? null
               : run.coopFighter(cameraAccount);
@@ -1201,6 +1232,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                   appearance: widget.hostAppearance,
                   guestAppearances: widget.guestAppearances,
                   focusAccount: cameraAccount,
+                  showSecretRadar: showSecretRadar,
                   onAim: spectating ? null : (at) => _session.aim = at,
                   onAttack: playing || ghostPlaying
                       ? (at) {
@@ -1230,7 +1262,10 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                         }
                       : null,
                 ),
-                if (run.hasFloorMap && !run.finished)
+                if (!run.finished &&
+                    (run.hasFloorMap ||
+                        showSecretRadar &&
+                            run.secretRadarChamber(fighter: mine) != null))
                   Positioned(
                     left: 9,
                     top: 100,
@@ -1239,6 +1274,7 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                       run: run,
                       tiny: limits.maxWidth < 680,
                       followedAccount: cameraAccount,
+                      showSecretRadar: showSecretRadar,
                       onOpen: (open) {
                         _clear();
                         if (!open) _focus.requestFocus();
@@ -1781,30 +1817,23 @@ class _OculumLiteCoopPageState extends State<OculumLiteCoopPage> {
                                                 ),
                                           ),
                                         ),
-                                  if (_session.host &&
-                                      !run.grimoireConfigured(mine))
-                                    for (final slot in [0, 1, 2, 3])
-                                      if (run.scrolls[run
-                                              .equippedScrolls[slot]
-                                              .index] >
-                                          0)
-                                        FilledButton.tonal(
-                                          onPressed: () =>
-                                              _session.castHostScroll(slot),
-                                          child: Text(
-                                            run.equippedScrolls[slot].label,
-                                          ),
-                                        ),
-                                  if (mine != null &&
-                                      !run.grimoireConfigured(mine))
+                                  if (run.campaignQuickSlots &&
+                                      run.canSwitchCombatWeapon(mine))
+                                    FilledButton.tonal(
+                                      onPressed: _session.cycleCombatWeapon,
+                                      child: const Text('4 · Cambia arma'),
+                                    ),
+                                  if (!run.grimoireConfigured(mine))
                                     for (final entry
-                                        in mine.supply.scrolls.entries)
-                                      if (entry.value > 0)
-                                        FilledButton.tonal(
-                                          onPressed: () =>
-                                              _session.useRestScroll(entry.key),
-                                          child: Text(entry.key.label),
-                                        ),
+                                        in liteLegacyScrollBindings(
+                                          run,
+                                          mine,
+                                        ).entries)
+                                      FilledButton.tonal(
+                                        onPressed: () => _session
+                                            .castCombatScroll(entry.key),
+                                        child: Text(entry.value.label),
+                                      ),
                                   if (run.activeArt(mine) case final art?
                                       when !run.restHub)
                                     FilledButton.tonal(

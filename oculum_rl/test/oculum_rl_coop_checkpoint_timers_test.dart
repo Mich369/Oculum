@@ -99,6 +99,43 @@ OculumLiteCoop _reopen(OculumLiteCoop old) {
 }
 
 void main() {
+  test('an unreadable Master checkpoint never counts as an empty room', () {
+    final world = _runWithFallenMaster();
+    final frame = world.toJson();
+    var restores = 0;
+    bool restore(Map<dynamic, dynamic> saved) {
+      final loaded = LiteRun.fromJson(
+        Map<String, dynamic>.from(saved['world'] as Map),
+      );
+      restores++;
+      return loaded.seed == world.seed;
+    }
+
+    expect(restoreLiteMasterCheckpoint(null, restore), isTrue);
+    expect(restoreLiteMasterCheckpoint({'lobby': {}}, restore), isFalse);
+    final unsupported = {
+      'lobby': <String, Object>{},
+      'world': {...frame, 'version': 999},
+    };
+    expect(restoreLiteMasterCheckpoint(unsupported, restore), isFalse);
+    expect(restoreLiteMasterCheckpoint(unsupported, restore), isFalse);
+    final invalidField = {
+      'lobby': <String, Object>{},
+      'world': {...frame, 'progressId': 251},
+    };
+    expect(restoreLiteMasterCheckpoint(invalidField, restore), isFalse);
+    expect(restores, 0);
+    expect(
+      restoreLiteMasterCheckpoint({'lobby': {}, 'world': frame}, restore),
+      isTrue,
+    );
+    expect(restores, 1);
+    expect(
+      restoreLiteMasterCheckpoint({'lobby': {}, 'world': frame}, (_) => false),
+      isFalse,
+    );
+  });
+
   for (final (name, action, cooldownTenths) in [
     ('dash', 'dash', 11),
     ('Evasore talent', 'dodge', 32),

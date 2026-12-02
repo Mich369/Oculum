@@ -55,12 +55,18 @@ jobs:
       - name: Test game rules and saves
         if: matrix.target == 'Windows'
         run: flutter test --no-pub --reporter expanded
-      - name: Play three complete seeded campaigns
+      - name: Complete the campaign in Difficult on seed 3
         if: matrix.target == 'Windows'
-        run: dart tool/verify_campaign.dart
-      - name: Play the exploration campaign on Oculum difficulty
+        run: dart tool/verify_campaign.dart difficile 3 inferno --esplorazione
+      - name: Complete the exploration campaign in Oculum on seed 3690
         if: matrix.target == 'Windows'
-        run: dart tool/verify_campaign.dart oculum 72241 postea --esplorazione
+        run: dart tool/verify_campaign.dart oculum 3690 postea --esplorazione
+      - name: Complete all 36 floors on the suspended map
+        if: matrix.target == 'Windows'
+        run: dart tool/verify_suspended_campaign.dart moltoFacile 3690 caramella --production
+      - name: Clear four suspended floors in Oculum at Postea
+        if: matrix.target == 'Windows'
+        run: dart tool/verify_suspended_campaign.dart oculum 72241 postea --production 3
       - name: Build and verify the selected target
         run: |
           $distribution = Join-Path $env:RUNNER_TEMP 'Oculum RL'

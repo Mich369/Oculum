@@ -32,6 +32,19 @@ class LiteStormWarning {
     return axis.magnitude > .01 ? axis : const Point(1, 0);
   }
 
+  static LiteStormWarning? fromRelease(LiteCombatImpact effect) {
+    final target = effect.end;
+    if (effect.target != LiteImpactTarget.stormRelease || target == null) {
+      return null;
+    }
+    final phase = effect.life.toInt().clamp(1, 3);
+    final pattern = LiteStormPattern.values.elementAtOrNull(
+      effect.shield.toInt(),
+    );
+    if (pattern == null || pattern == LiteStormPattern.ventaglio) return null;
+    return LiteStormWarning(pattern, effect.position, target, phase, 0);
+  }
+
   List<Point<double>> get marks {
     final fore = direction;
     final cross = Point(-fore.y, fore.x);
@@ -71,6 +84,15 @@ extension LiteAerovyr on LiteRun {
       ..attackTarget = null
       ..combatCycle = 0
       ..cooldown = .76;
+    _recordStormEffect(
+      LiteCombatImpact(
+        LiteImpactTarget.stormRebirth,
+        enemy.id,
+        enemy.position,
+        time,
+        enemyKind: enemy.kind,
+      ),
+    );
     message = 'Aerovyr si rialza · Terza fase.';
   }
 
@@ -97,11 +119,12 @@ extension LiteAerovyr on LiteRun {
       enemy._stormPattern = null;
       enemy.attackTarget = null;
       enemy.combatCycle++;
-      enemy.cooldown = switch (warning.phase) {
+      final recovery = switch (warning.phase) {
         1 => 1.48,
         2 => 1.10,
         _ => .76,
       };
+      enemy.cooldown = difficulty._attackRecovery(recovery, warning.duration);
       _releaseStorm(enemy, warning);
       return;
     }
@@ -160,6 +183,7 @@ extension LiteAerovyr on LiteRun {
         (cue.phase == 3 ? 1.76 : 1.43) *
         enemy.attackDamage *
         difficulty.enemyStrength *
+        difficulty._enemyAttackPower *
         _challengeDamageScale(enemy.kind, source: enemy);
     if (cue.pattern == LiteStormPattern.ventaglio) {
       for (final angle in cue.spread) {
@@ -191,16 +215,22 @@ extension LiteAerovyr on LiteRun {
     for (final ally in _damageableAllies) {
       if (ally.hp > 0 && inStorm(ally.position)) _hitAlly(ally, power);
     }
-    final impactMarks = points.isNotEmpty
-        ? points
-        : [
-            for (var i = 0; i < 10; i++)
-              cue.target +
-                  Point(cos(i * pi / 5), sin(i * pi / 5)) *
-                      ((cue.inner + cue.outer) * .5),
-          ];
-    for (final at in impactMarks.where((point) => !_blocked(point, .10))) {
-      _recordImpact(LiteImpactTarget.chamberStrike, _nextId++, at);
-    }
+    _recordStormEffect(
+      LiteCombatImpact(
+        LiteImpactTarget.stormRelease,
+        enemy.id,
+        cue.origin,
+        time,
+        life: cue.phase.toDouble(),
+        shield: cue.pattern.index.toDouble(),
+        end: cue.target,
+        enemyKind: enemy.kind,
+      ),
+    );
+  }
+
+  void _recordStormEffect(LiteCombatImpact effect) {
+    if (_combatImpacts.length >= 32) _combatImpacts.removeAt(0);
+    _combatImpacts.add(effect);
   }
 }

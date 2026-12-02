@@ -113,6 +113,7 @@ extension LitePaidMarket on LiteRun {
   }
 
   bool restItemInStock(LiteRestItem item) {
+    if (item == LiteRestItem.radarSegreto) return !inSecretAct && tctMatch == null;
     if (!isPaidMarketBoost(item)) return true;
     if (paidMarketRankLimit(item) == 0) return false;
     if (!inSecretAct) return true;

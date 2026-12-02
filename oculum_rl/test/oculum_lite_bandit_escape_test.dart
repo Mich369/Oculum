@@ -12,10 +12,15 @@ void _step(LiteRun run, double seconds) {
   }
 }
 
-LiteRun _caught(int seed, {LiteHero hero = LiteHero.evasore}) {
+LiteRun _caught(
+  int seed, {
+  LiteHero hero = LiteHero.evasore,
+  bool enableSeed67Challenge = true,
+}) {
   final run =
       LiteRun(
           seed: seed,
+          enableSeed67Challenge: enableSeed67Challenge,
           hero: hero,
           weapon: LiteWeapon.arco,
           difficulty: LiteDifficulty.medio,
@@ -82,6 +87,36 @@ void _kill(LiteRun run, LiteEnemy enemy) {
 }
 
 void main() {
+  test('seed 67 scales the giant Warden and preserves the cannon warning', () {
+    ({double life, double damage, double windup}) snapshot(bool challenge) {
+      final run = _caught(67, enableSeed67Challenge: challenge);
+      _reachBoss(run);
+      final warden = run.enemies.singleWhere((enemy) => enemy.banditWarden);
+      run
+        ..enemies.removeWhere((enemy) => !enemy.banditWarden)
+        ..obstacles.clear()
+        ..position = warden.position - const Point<double>(3.6, 0)
+        ..shield = 1000;
+      for (var i = 0; i < 360 && run.banditCannonTarget == null; i++) {
+        run.step(1 / 120);
+      }
+      expect(run.banditCannonTarget, run.position);
+      final windup = run.banditWardenWindup;
+      for (var i = 0; i < 120 && run.shield == 1000; i++) {
+        run.step(1 / 120);
+      }
+      expect(run.shield, lessThan(1000));
+      return (life: warden.maxHp, damage: 1000 - run.shield, windup: windup);
+    }
+
+    final base = snapshot(false);
+    final challenge = snapshot(true);
+    expect(challenge.life, closeTo(base.life * 1.25, 1e-8));
+    expect(challenge.damage, closeTo(base.damage * 1.25, 1e-8));
+    expect(challenge.windup, .82);
+    expect(challenge.windup, base.windup);
+  });
+
   test('the escape warden owns the dedicated music and one-shot', () {
     final soundtrack = LiteAdaptiveSoundtrack();
     final run = _withRescuer(null);

@@ -221,6 +221,48 @@ extension LiteHiddenTreasures on LiteRun {
   LiteFloorPlatform _treasureChamber(LiteHiddenTreasureRoute route) =>
       hiddenTreasureRare ? _rareTreasureChamber : route.chamber;
 
+  LiteFloorPlatform? secretRadarChamber({
+    LiteCoopFighter? fighter,
+    bool nearby = false,
+  }) {
+    final kit = fighter?.supply ?? supply;
+    if (!kit.hasSecretRadar ||
+        finished ||
+        (fighter?.hp ?? hp) <= 0 ||
+        fighter?.connected == false ||
+        secretRoomRevealed ||
+        restHub ||
+        inSolarDungeon ||
+        goblinCamp ||
+        inDesertEye ||
+        inBanditEscape) {
+      return null;
+    }
+    final route = hiddenTreasureRoute;
+    final LiteFloorPlatform chamber;
+    if (route != null) {
+      chamber = _treasureChamber(route);
+    } else {
+      final gate = obstacles.where((wall) => wall.secretGate).firstOrNull;
+      if (gate == null) return null;
+      final top = floorPoint(const Point<double>(0, 0)).y;
+      chamber = LiteFloorPlatform(
+        LiteMapSector.tesoro,
+        gate.left,
+        top,
+        gate.left + gate.width,
+        gate.top,
+      );
+    }
+    if (!nearby) return chamber;
+    final at = fighter?.position ?? position;
+    final nearest = Point<double>(
+      at.x.clamp(chamber.left, chamber.right),
+      at.y.clamp(chamber.top, chamber.bottom),
+    );
+    return LiteRun._distanceSquared(at, nearest) <= 36 ? chamber : null;
+  }
+
   Point<double> _treasureChest(LiteHiddenTreasureRoute route) =>
       hiddenTreasureRare
       ? const Point<double>(3.3, 5.9)

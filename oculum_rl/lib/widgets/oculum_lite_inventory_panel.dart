@@ -12,6 +12,11 @@ Future<void> showLiteInventoryGrid(
   required LiteInventoryGrid? Function() read,
   required bool Function() canEdit,
   required bool Function(String, LiteInventoryPlacement) onPlace,
+  bool Function(String)? onDrop,
+  bool Function(int)? onPickUp,
+  LiteQuickSlots? Function()? readQuickSlots,
+  bool Function(int, LiteWeapon?)? onQuickWeapon,
+  bool Function(LiteScroll?)? onQuickScroll,
 }) => showDialog<void>(
   context: context,
   builder: (_) => _InventoryDialog(
@@ -19,6 +24,11 @@ Future<void> showLiteInventoryGrid(
     read: read,
     canEdit: canEdit,
     onPlace: onPlace,
+    onDrop: onDrop,
+    onPickUp: onPickUp,
+    readQuickSlots: readQuickSlots,
+    onQuickWeapon: onQuickWeapon,
+    onQuickScroll: onQuickScroll,
   ),
 );
 
@@ -28,12 +38,22 @@ class _InventoryDialog extends StatefulWidget {
     required this.read,
     required this.canEdit,
     required this.onPlace,
+    required this.onDrop,
+    required this.onPickUp,
+    required this.readQuickSlots,
+    required this.onQuickWeapon,
+    required this.onQuickScroll,
   });
 
   final Listenable refresh;
   final LiteInventoryGrid? Function() read;
   final bool Function() canEdit;
   final bool Function(String, LiteInventoryPlacement) onPlace;
+  final bool Function(String)? onDrop;
+  final bool Function(int)? onPickUp;
+  final LiteQuickSlots? Function()? readQuickSlots;
+  final bool Function(int, LiteWeapon?)? onQuickWeapon;
+  final bool Function(LiteScroll?)? onQuickScroll;
 
   @override
   State<_InventoryDialog> createState() => _InventoryDialogState();
@@ -46,7 +66,7 @@ class _InventoryDialogState extends State<_InventoryDialog> {
   String? _selected;
   int _turns = 0;
   Point<int>? _hover;
-  ({String id, LiteInventoryPlacement spot})? _pending;
+  bool Function(LiteInventoryGrid)? _pending;
   Timer? _confirm;
   String? _message;
 
@@ -62,7 +82,7 @@ class _InventoryDialogState extends State<_InventoryDialog> {
       grid?.entries.where((entry) => entry.item.id == id).firstOrNull;
 
   bool _confirmed(LiteInventoryGrid? grid) =>
-      _find(grid, _pending?.id)?.placement == _pending?.spot;
+      grid != null && (_pending?.call(grid) ?? true);
 
   void _select(LiteInventoryEntry entry) => setState(() {
     _selected = entry.item.id;
@@ -104,18 +124,66 @@ class _InventoryDialogState extends State<_InventoryDialog> {
       setState(() => _message = 'Spostamento non disponibile. Riprova.');
       return;
     }
+    _waitForGrid(
+      (grid) => _find(grid, id)?.placement == spot,
+      'Spostamento non confermato. Riprova.',
+    );
+  }
+
+  void _waitForGrid(
+    bool Function(LiteInventoryGrid) confirmed,
+    String failedMessage,
+  ) {
     _confirm?.cancel();
     setState(() {
-      _pending = (id: id, spot: spot);
+      _pending = confirmed;
       _message = null;
     });
     _confirm = Timer(const Duration(seconds: 4), () {
       final placed = _confirmed(widget.read());
       setState(() {
         _pending = null;
-        if (!placed) _message = 'Spostamento non confermato. Riprova.';
+        if (!placed) _message = failedMessage;
       });
     });
+  }
+
+  void _drop(String id) {
+    final grid = widget.read();
+    if (!widget.canEdit() ||
+        grid == null ||
+        !_confirmed(grid) ||
+        !grid.droppableIds.contains(id)) {
+      return;
+    }
+    if (widget.onDrop?.call(id) != true) {
+      setState(() => _message = 'Oggetto ancora nell’inventario.');
+      return;
+    }
+    _waitForGrid(
+      (grid) => _find(grid, id) == null,
+      'Oggetto ancora nell’inventario.',
+    );
+  }
+
+  void _pickUp(LiteInventoryDrop drop) {
+    final grid = widget.read();
+    if (!widget.canEdit() || !_confirmed(grid)) return;
+    final before = _find(grid, drop.item.id)?.item.quantity ?? 0;
+    final fusion = drop.fusion;
+    if (widget.onPickUp?.call(drop.id) != true) {
+      setState(() => _message = 'Oggetto ancora a terra. Controlla lo spazio.');
+      return;
+    }
+    _waitForGrid(
+      (grid) =>
+          (_find(grid, drop.item.id)?.item.quantity ?? 0) >=
+              before + drop.item.quantity &&
+          (fusion == null ||
+              grid.fusion?.primary == fusion.primary &&
+                  grid.fusion?.secondary == fusion.secondary),
+      'Raccolta non confermata. Controlla lo spazio.',
+    );
   }
 
   void _tap(LiteInventoryGrid grid, Point<int> cell) {
@@ -312,6 +380,89 @@ class _InventoryDialogState extends State<_InventoryDialog> {
     },
   );
 
+  Widget _quickSlotMenu<T extends Enum>({
+    required String title,
+    required String key,
+    required T? current,
+    required Iterable<T> items,
+    required String Function(T) label,
+    required bool editable,
+    required bool Function(T?) assign,
+    required bool Function(LiteQuickSlots, T?) confirmed,
+  }) {
+    final choices = items.toList();
+    return PopupMenuButton<String>(
+      key: ValueKey(key),
+      enabled: editable,
+      tooltip: title,
+      onSelected: (name) {
+        final item = choices.where((item) => item.name == name).firstOrNull;
+        if (item == current) return;
+        if (!assign(item)) {
+          setState(() => _message = 'Assegnazione non disponibile.');
+          return;
+        }
+        _waitForGrid((_) {
+          final slots = widget.readQuickSlots?.call();
+          return slots != null && confirmed(slots, item);
+        }, 'Assegnazione non confermata.');
+      },
+      itemBuilder: (_) => [
+        if (current != null)
+          const PopupMenuItem(value: '-', child: Text('Svuota slot')),
+        for (final item in choices)
+          PopupMenuItem(value: item.name, child: Text(label(item))),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.arrow_drop_down, size: 17),
+        label: Text(
+          title + ' · ' + (current == null ? 'Vuoto' : label(current)),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickSlots(LiteQuickSlots slots, bool editable) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Slot rapidi'),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (var index = 0; index < slots.weapons.length; index++)
+            _quickSlotMenu<LiteWeapon>(
+              title: 'Arma ' + (index + 1).toString(),
+              key: 'quick-weapon-' + index.toString(),
+              current: slots.weapons[index],
+              items: slots.availableWeapons,
+              label: (item) =>
+                  item.label + (slots.activeWeapon == item ? ' (in mano)' : ''),
+              editable: editable && widget.onQuickWeapon != null,
+              assign: (item) => widget.onQuickWeapon?.call(index, item) == true,
+              confirmed: (updated, item) => updated.weapons[index] == item,
+            ),
+          _quickSlotMenu<LiteScroll>(
+            title: switch (slots.scrollIndex) {
+              0 => 'Pergamena Q',
+              1 => 'Pergamena 1',
+              _ => 'Pergamena rapida',
+            },
+            key: 'quick-scroll',
+            current: slots.scroll,
+            items: slots.availableScrolls,
+            label: (item) => item.label,
+            editable:
+                editable &&
+                widget.onQuickScroll != null &&
+                (slots.scroll != null || slots.availableScrolls.isNotEmpty),
+            assign: (item) => widget.onQuickScroll?.call(item) == true,
+            confirmed: (updated, item) => updated.scroll == item,
+          ),
+        ],
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.refresh,
@@ -348,6 +499,9 @@ class _InventoryDialogState extends State<_InventoryDialog> {
                                 '${grid.side} × ${grid.side} · ${grid.occupied.length} caselle occupate',
                               ),
                               const SizedBox(height: 8),
+                              if (widget.readQuickSlots?.call()
+                                  case final slots?)
+                                _quickSlots(slots, editable),
                               _board(grid, selected, editable),
                               const SizedBox(height: 8),
                               if (!widget.canEdit())
@@ -367,6 +521,37 @@ class _InventoryDialogState extends State<_InventoryDialog> {
                                         ),
                                   icon: const Icon(Icons.rotate_right),
                                   label: Text('Ruota · ${_turns * 90}°'),
+                                ),
+                              if (selected != null &&
+                                  widget.onDrop != null &&
+                                  grid.droppableIds.contains(selected.item.id))
+                                PopupMenuButton<String>(
+                                  key: const ValueKey('inventory-item-actions'),
+                                  enabled: editable,
+                                  tooltip: 'Azioni oggetto',
+                                  onSelected: (_) => _drop(selected.item.id),
+                                  itemBuilder: (context) => [
+                                    PopupMenuItem(
+                                      value: 'drop',
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            grid.isFusionComponent(
+                                                  selected.item.id,
+                                                )
+                                                ? 'Lascia a terra entrambe le armi fuse'
+                                                : 'Lascia a terra qui',
+                                          ),
+                                          const Text(
+                                            'Recuperalo prima di lasciare il piano.',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               if (_message != null || waiting)
                                 Semantics(
@@ -397,6 +582,24 @@ class _InventoryDialogState extends State<_InventoryDialog> {
                               ],
                               if (grid.entries.isEmpty)
                                 const Text('Inventario vuoto.'),
+                              if (widget.onPickUp != null &&
+                                  grid.nearbyDrops.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                const Text('A terra, vicino a te'),
+                                for (final drop in grid.nearbyDrops)
+                                  TextButton.icon(
+                                    key: ValueKey(
+                                      'inventory-pickup-${drop.id}',
+                                    ),
+                                    onPressed: editable
+                                        ? () => _pickUp(drop)
+                                        : null,
+                                    icon: _inventoryIllustration(drop.item, 18),
+                                    label: Text(
+                                      'Raccogli ${_itemLabel(drop.item)}',
+                                    ),
+                                  ),
+                              ],
                             ],
                           ),
                   ),

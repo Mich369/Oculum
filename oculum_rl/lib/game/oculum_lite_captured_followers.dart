@@ -152,7 +152,8 @@ extension LiteCapturedFollowers on LiteRun {
       fiveFlames: enemy.fiveFlames,
       patalpaMeals: enemy.patalpaMeals,
       radius: enemy.radius,
-      damage: ((primary?.damage ?? enemy.attackDamage) * .68).clamp(4.0, 54.0),
+      damage: ((primary?.damage ?? enemy._baseAttackDamage) * .68)
+          .clamp(4.0, 54.0),
       pace: (ordinary?.pace ?? enemy.kind.speed).clamp(2.4, 5.0),
       reach: (primary?.startRange ?? (ranged ? 7.0 : 2.3)).clamp(1.5, 8.5),
       recovery: (primary?.recovery ?? (ranged ? .92 : .72)).clamp(.42, 1.65),

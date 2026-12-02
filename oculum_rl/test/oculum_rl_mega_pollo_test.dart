@@ -57,7 +57,13 @@ void _temper(LiteRun run, int rank, [LiteCoopFighter? guest]) {
   run
     ..restHub = true
     ..obser = 200;
-  if (guest != null) guest.obser = 200;
+  if (guest == null) {
+    run.ascensionDust = rank;
+  } else {
+    guest
+      ..obser = 200
+      ..ascensionDust = rank;
+  }
   for (var step = 0; step < rank; step++) {
     expect(run.buyRestItem(LiteRestItem.tempra, fighter: guest), isTrue);
   }

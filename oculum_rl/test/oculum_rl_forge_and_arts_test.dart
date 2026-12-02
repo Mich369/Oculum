@@ -57,7 +57,9 @@ void main() {
     expect(save.combatImpacts, isEmpty);
   });
   test('weapon tempra stops at 12 and doubles the iron riposte reach', () {
-    final run = restHub();
+    final run = restHub()
+      ..obser = 2000
+      ..ascensionDust = 23;
     expect(run.enterRestHub(), isTrue);
     final before = run.weaponDamage;
     final beforeBalance = run.obser;
@@ -67,7 +69,7 @@ void main() {
     }
     expect(run.weaponDamage, closeTo(before * 1.48, 1e-8));
     expect(run.buyRestItem(LiteRestItem.tempra), isFalse);
-    expect(run.obser, beforeBalance - 534);
+    expect(run.obser, beforeBalance - 1940);
     final restored = LiteRun.fromJson(run.toJson());
     expect(restored.supply.forgeRank(LiteWeapon.spadaScudo), 12);
     expect(restored.supply.forgeRank(LiteWeapon.arco), 0);
@@ -223,7 +225,7 @@ void main() {
   test(
     'forge pairs lower and upper rings and shields without replacing gear',
     () {
-      var run = restHub();
+      var run = restHub()..ascensionDust = 1;
       expect(run.enterRestHub(), isTrue);
       expect(run.buySignature(LiteWeapon.chakram), isTrue);
       expect(
@@ -362,6 +364,7 @@ void main() {
       ),
       isTrue,
     );
+    guest.ascensionDust = 1;
     expect(run.buyRestItem(LiteRestItem.tempra, fighter: guest), isTrue);
     final copy = LiteRun.fromJson(run.toJson(includeEffects: true))
       ..restHub = false;

@@ -282,6 +282,7 @@ extension LiteAllyTrades on LiteRun {
         } else {
           from.ownedWeapons.remove(weapon);
         }
+        _forgetQuickWeapon(weapon, from);
         if (to == null) {
           ownedWeapons.add(weapon);
         } else {

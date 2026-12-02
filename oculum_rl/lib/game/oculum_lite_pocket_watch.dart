@@ -6,6 +6,7 @@ class _LiteWatchHit {
   final int enemy;
   final double amount, launch;
   final bool owner, vampire, force, spectral, boost, fromStareyes;
+  final bool targetedBoarBelly;
   final int? source, volley;
   final Point<double>? origin;
   final List<LiteCondition> hitConditions;
@@ -13,7 +14,8 @@ class _LiteWatchHit {
 
   const _LiteWatchHit.at(this.enemy, this.amount, this.owner, this.source,
     this.vampire, this.volley, this.origin, this.force, this.launch, this.spectral,
-    this.boost, this.hitConditions, this.hitElement, {this.fromStareyes = false});
+    this.boost, this.hitConditions, this.hitElement, {
+      this.fromStareyes = false, this.targetedBoarBelly = false});
 
   List<Object?> get frame => [
     enemy, amount, owner, source, vampire, volley,
@@ -25,14 +27,15 @@ class _LiteWatchHit {
       hitConditions.single.name
     else if (hitConditions.length > 1)
       [for (final condition in hitConditions) condition.name],
-    if (hitElement != _LiteHitElement.physical) ...[
+    if (hitElement != _LiteHitElement.physical || targetedBoarBelly) ...[
       if (hitConditions.isEmpty && !fromStareyes) null,
       hitElement.name,
     ],
+    if (targetedBoarBelly) true,
   ];
 
   static _LiteWatchHit? read(Object? value) {
-    if (value is! List || value.length < 11 || value.length > 13 ||
+    if (value is! List || value.length < 11 || value.length > 14 ||
         value[0] is! int) return null;
     final amount = _num(value[1]);
     if (amount <= 0 || !amount.isFinite) return null;
@@ -41,7 +44,7 @@ class _LiteWatchHit {
       final List names => names.whereType<String>().toSet(),
       _ => const <String>{},
     };
-    final element = value.length == 13
+    final element = value.length >= 13
         ? _enum(_LiteHitElement.values, value[12], _LiteHitElement.physical)
         : _LiteHitElement.physical;
     return _LiteWatchHit.at(value[0] as int, amount, value[2] == true,
@@ -49,7 +52,8 @@ class _LiteWatchHit {
       value[6] == null ? null : _point(value[6]), value[7] == true,
       _num(value[8]), value[9] == true, value[10] == true,
       LiteCondition.values.where((kind) => conditions.contains(kind.name)).toList(),
-      element, fromStareyes: conditions.contains(_stareyesSource));
+      element, fromStareyes: conditions.contains(_stareyesSource),
+      targetedBoarBelly: value.length == 14 && value[13] == true);
   }
 }
 
@@ -128,7 +132,8 @@ extension LitePocketWatch on LiteRun {
         lusierVolley: strike.volley, impactFrom: strike.origin,
         forceImpact: strike.force, launch: strike.launch,
         spectralStrike: strike.spectral, briganteBoost: strike.boost,
-        hitConditions: strike.hitConditions, hitElement: strike.hitElement);
+        hitConditions: strike.hitConditions, hitElement: strike.hitElement,
+        targetedBoarBelly: strike.targetedBoarBelly);
       final caster = strike.owner ? 0 : strike.source;
       if (strike.fromStareyes && caster != null && enemy.hp <= 0) {
         _learnStareyesDefeat(enemy, caster);

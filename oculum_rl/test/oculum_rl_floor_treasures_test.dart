@@ -92,6 +92,43 @@ void main() {
     );
   });
 
+  LiteObstacle screenChest(LiteRun run, int index) {
+    final site = run.floorChests[index].position;
+    run.position = site - const Point<double>(1.15, 0);
+    return LiteObstacle(site.x - .59, site.y - .47, .24, .94, breakable: true);
+  }
+
+  test('solid cover blocks chest interaction until the way opens', () {
+    final run = _stage(251);
+    final cover = screenChest(run, 0);
+    run.obstacles.add(cover);
+    final before = run.obser;
+    expect(run.canOpenFloorChest(), isFalse);
+    expect(run.useRest(), isFalse);
+    expect(run.obser, before);
+    expect(run.floorChests.first.state, LiteFloorChestState.closed);
+
+    run.obstacles.remove(cover);
+    expect(run.useRest(), isTrue);
+    expect(run.useRest(), isFalse);
+    expect(run.floorChests.first.state, LiteFloorChestState.open);
+    expect(run.obser, greaterThan(before));
+  });
+
+  test('solid cover prevents a Mimic waking across the barrier', () {
+    final run = _stage(251);
+    final cover = screenChest(run, 1);
+    run.obstacles.add(cover);
+    run.step(.02);
+    expect(run.floorChests[1].state, LiteFloorChestState.closed);
+    expect(run.enemies.where(run.isFloorMimic), isEmpty);
+
+    run.obstacles.remove(cover);
+    run.step(.02);
+    expect(run.floorChests[1].state, LiteFloorChestState.awakened);
+    expect(run.enemies.where(run.isFloorMimic), hasLength(1));
+  });
+
   bool visible(LiteRun run, Point<double> site) =>
       run.floorTraps.any((trap) => trap.position == site);
 

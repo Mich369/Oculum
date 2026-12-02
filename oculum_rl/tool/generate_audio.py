@@ -56,6 +56,26 @@ SCORES = {
         ((38, 50, 57, 65), (77, 76, None, 74, 72, None, 69, None)),
         ((37, 49, 56, 63), (68, None, 71, 68, 65, None, 61, None)),
     )),
+    "viaggio-deserto": (96, 4, (
+        ((45, 52, 57, 60), (76, 77, 76, None, 72, None, 69, 72)),
+        ((46, 53, 58, 65), (77, None, 74, 72, 70, None, 72, None)),
+        ((41, 53, 60, 67), (69, 72, 77, 79, 81, None, 79, 77)),
+        ((43, 55, 62, 65), (74, 77, None, 76, 74, 72, 67, None)),
+        ((45, 52, 57, 60), (76, 81, 84, None, 83, 81, 76, 72)),
+        ((48, 55, 62, 64), (79, 77, 76, None, 72, 74, 76, None)),
+        ((46, 53, 58, 65), (74, 77, 82, None, 81, 77, 74, 70)),
+        ((40, 52, 56, 62), (68, 71, 74, 76, None, 74, 71, 68)),
+    )),
+    "viaggio-orea": (110, 3, (
+        ((53, 60, 64, 69), (77, 81, None, 84, 83, 81)),
+        ((55, 62, 65, 71), (79, 83, 86, None, 84, 83)),
+        ((57, 64, 67, 72), (84, 88, 91, 88, 84, None)),
+        ((52, 59, 67, 74), (83, 79, None, 86, 83, 79)),
+        ((53, 60, 64, 69), (81, 84, 88, None, 86, 84)),
+        ((50, 57, 65, 72), (86, 84, 81, 77, 76, None)),
+        ((55, 62, 67, 72), (79, 84, 86, None, 88, 86)),
+        ((48, 55, 64, 71), (83, 79, 76, 79, None, 76)),
+    )),
     "elite": (104, 3, (
         ((48, 55, 63, 67), (72, 75, 79, 78, 75, 72)),
         ((44, 51, 60, 67), (68, None, 72, 75, 79, None)),
@@ -272,8 +292,14 @@ def render_greeting(name, variation, breath, tone, syllables):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--merchant-voices", action="store_true", help="Only render merchant greetings")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--merchant-voices", action="store_true", help="Only render merchant greetings")
+    modes.add_argument("--adventure-scores", action="store_true", help="Only render the Desert and Orea adventure loops")
     options = parser.parse_args()
+    if options.adventure_scores:
+        for title in ("viaggio-deserto", "viaggio-orea"):
+            render_score(title, *SCORES[title])
+        raise SystemExit
     if not options.merchant_voices:
         for title, score in SCORES.items():
             render_score(title, *score)

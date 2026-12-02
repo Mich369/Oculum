@@ -185,6 +185,85 @@ void main() {
     expect(restored.desertEyePosition, isNull);
   });
 
+  test('il varco dell’Occhio riporta al piano finale sospeso', () {
+    void walkTo(LiteRun run, Point<double> target) {
+      for (var i = 0; i < 450 && run.position.distanceTo(target) > .3; i++) {
+        run.step(1 / 60, move: target - run.position, walk: true);
+      }
+      expect(run.position.distanceTo(target), lessThanOrEqualTo(.3));
+    }
+
+    for (final players in [1, 2]) {
+      final start = LiteRun(
+        seed: 9,
+        biome: LiteBiome.deserto,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.arco,
+        playerCount: players,
+        explorationRoutes: true,
+        suspendedRoutes: true,
+        compassChambers: true,
+      );
+      if (players == 2) {
+        expect(
+          start.addCoopFighter(
+            'guest',
+            'Ospite',
+            LiteHero.evasore,
+            LiteWeapon.arco,
+          ),
+          isTrue,
+        );
+      }
+      var run = LiteRun.fromJson({
+        ...start.toJson(),
+        'stage': start.lastStage - 1,
+        'stageClear': true,
+      });
+      run.position = run.portalPosition;
+      expect(run.advance(LiteBiome.deserto), isTrue);
+      expect(run.isFinalFloor, isTrue);
+      expect(run.coopPortalOpen, isFalse);
+      final boss = run.enemies.single;
+      expect(boss.kind, LiteEnemyKind.arconte);
+      final site = run.desertEyePosition!;
+      for (final waypoint in const [
+        Point<double>(30.6, 32.25),
+        Point<double>(23.6, 32.25),
+        Point<double>(22.5, 27),
+      ]) {
+        walkTo(run, waypoint);
+      }
+      for (var i = 0; i < 300 && !run.inDesertEye; i++) {
+        run.step(1 / 60, move: site - run.position, walk: true);
+      }
+      expect(run.desertEyeFortune, 20);
+      expect(run.stageClear, isTrue);
+      final rewarded = run.obser;
+      run = _reload(run);
+      walkTo(run, const Point(17, 11));
+      walkTo(run, run.portalPosition);
+      expect(run.hasPortalNearby, isTrue);
+      expect(run.coopPortalOpen, isTrue);
+      expect(
+        players == 1 ? run.advance() : run.advanceCoop(LiteBiome.postea),
+        isTrue,
+      );
+      expect(run.isFinalFloor, isTrue);
+      expect(run.biome, LiteBiome.deserto);
+      expect(run.inDesertEye, isFalse);
+      expect(run.stageClear, isFalse);
+      expect(run.finished, isFalse);
+      expect(run.coopPortalOpen, isFalse);
+      final restoredBoss = run.enemies.single;
+      expect(
+        (restoredBoss.id, restoredBoss.kind, restoredBoss.hp),
+        (boss.id, boss.kind, boss.hp),
+      );
+      expect(run.obser, rewarded);
+    }
+  });
+
   test('due sessioni coop entrano dal passo dell’ospite, riprendono dopo riapertura e tornano insieme', () async {
     var world = _desert(130, players: 2);
     expect(
