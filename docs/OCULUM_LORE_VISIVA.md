@@ -668,3 +668,8 @@ Deserto Divoratore, riferimenti aggiunti il 18 novembre: predominano distese e d
 **Scostubanditi Errati, correzione del18novembre.** Per Scostubandito errato e Scostubandito veterano dell’errato conserva identici aspetto, posa, inquadratura, scena ed equipaggiamento degli originali: cambia soltanto la resa a inchiostro. Questa correzione specifica prevale sulle nuove pose previste prima per queste due forme. I nomi restano invariati.
 
 Correzioni successive esplicite: il non Veterano ha espressione più arrabbiata; i cappelli sono sagomati per le orecchie, con aperture e bordi rinforzati. Per la base è scelta B «Passo oltre il parapetto», con il solo ritocco del cappello nella derivata B1. I due Errati conservano spada, bastone e protezioni viola originali; non ricevono fucili o cannoni. «Perfetto» conferma il risultato mostrato. Non è un'approvazione implicita di nuove composizioni per telefono o reliquia.
+
+
+## Gambio: revisione della resa C — 2 dicembre 2026
+
+Dopo il confronto O+A–F, la scelta iniziale E viene superata dalla correzione «hsmbio f», precisata con «gambio»: **F · Sintesi equilibrata** è la nuova resa della posa C, Capriola nella conca, fino al Grado I incluso. Restano H dal Grado II, I/J come varianti e la precedente C nello storico. Nessuna nuova regola, statistica o abilità. [Ricevuta esatta](theme-art/approved-gambio-rendering-20261202.json). Sorgente, pacchetti e prova online restano verifiche distinte.

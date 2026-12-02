@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "approvalId": "gambio-c-render-20261202-F",
+  "recordedAtUtc": "2026-12-02T13:36:39.362668+00:00",
+  "userMessageTimestampAvailable": false,
+  "source": "Scelta esplicita nella chat corrente, seguita dalla correzione piu recente",
+  "questionId": "call_00b01a8354b4417eb9cee450dea7065f",
+  "history": [
+    {
+      "order": 1,
+      "message": "E — Piani V5 leggeri",
+      "status": "superata_prima_di_qualsiasi_applicazione"
+    },
+    {
+      "order": 2,
+      "message": "hsmbio f",
+      "interpretedChoice": "Gambio F"
+    },
+    {
+      "order": 3,
+      "message": "gambio",
+      "clarifiesSubjectOfPreviousMessage": "Gambio",
+      "finalSlot": "F"
+    }
+  ],
+  "id": "orea_gambio",
+  "catalogueId": "orea_gambio",
+  "revisionId": "orea_gambio_c_render_revision",
+  "surface": "desktop",
+  "targetCanonicalSlot": "C",
+  "slot": "F",
+  "revision": 1,
+  "label": "Sintesi equilibrata",
+  "rawSha256": "6875a9090593fbfa4a67352420b77c3c3493f2735c6322f507f2545bdf66edd2",
+  "webpSha256": "a8598980e64b39fb3669be2fcc34eccf0630136c93b6354e35fe76feac207f45",
+  "sourceWebP": "C:\\Oculum App\\oculum\\build\\temi-produzione-20261202-1300\\galleria\\orea_gambio_c_render_revision\\F.webp",
+  "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261202_c_render_f_a8598980.webp",
+  "dimensions": [
+    1672,
+    941
+  ],
+  "maximumGrade": 1,
+  "choiceAuthority": "explicit_user_selection",
+  "status": "sorgente_verificato_nuovi_pacchetti_non_prodotti",
+  "runtimeIntegrated": true,
+  "newBuildProduced": false,
+  "preserved": [
+    "C precedente83871ed0",
+    "H dalGradoII12051427",
+    "I86fc6b7e",
+    "J3f4deb9d",
+    "immagini personalizzate"
+  ],
+  "oldArtwork": {
+    "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp",
+    "sha256": "83871ed07dc8548b32628e121cfca9e3386acc789f9dd75cac142a8cda5c6959"
+  },
+  "runtimeIntegrationScope": "Sorgenti locali: posa C fino al Grado I, scelta F; nessun nuovo pacchetto compilato",
+  "verification": {
+    "sourceTestsPassed": 13,
+    "artLogFxTests": 12,
+    "gambioLegacyWidgetTests": 1,
+    "staticAnalysis": "passed_no_issues",
+    "realOnlineRoomTest": false,
+    "androidDeviceInstall": false,
+    "proofDirectory": "build/temi-produzione-20261202-1300/qa",
+    "cumulativeLogOfflineBytesExact": true
+  }
+}

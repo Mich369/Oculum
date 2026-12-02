@@ -1,6 +1,8 @@
 part of '../../main.dart';
 
 const _monsterFxArt = <String, String>{
+  'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261202_c_render_f_a8598980.webp':
+      'orea_gambio-C',
   'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_g_e0a77fed.webp':
       'golem_carne-G',
   'assets/oculum/home_art_authored/theme_golem_carne_canon_20261129_i1_96bec9b8.webp':

@@ -3198,6 +3198,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   bool _isStockGambioTokenArtwork(String asset) =>
+      asset ==
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp' ||
       asset == OculumMonsterTheme.desktopIllustrationForId('orea_gambio') ||
       asset ==
           OculumMonsterTheme.desktopIllustrationForId('orea_gambio', grade: 2);
@@ -3222,7 +3224,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (grade < 0) {
       // The public encounter sends the resolved sprite but hides the Grade.
       final published = '${token['spriteAssetPath'] ?? ''}'.trim();
-      if (_isStockGambioTokenArtwork(published)) return published;
+      if (_isStockGambioTokenArtwork(published)) {
+        return published ==
+                'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp'
+            ? OculumMonsterTheme.desktopIllustrationForId('orea_gambio')!
+            : published;
+      }
       grade = oculumGradeForLevel(
         masterInitiativeTokenLevel(token),
         rebirth: readBoolValue(token['rebirthato']),

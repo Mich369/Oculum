@@ -44,17 +44,34 @@
     },
     {
       "id": "orea_gambio",
-      "slot": "C",
+      "slot": "F",
       "role": "base",
       "visualVariantId": null,
-      "sha256": "83871ed07dc8548b32628e121cfca9e3386acc789f9dd75cac142a8cda5c6959",
-      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp",
+      "sha256": "a8598980e64b39fb3669be2fcc34eccf0630136c93b6354e35fe76feac207f45",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261202_c_render_f_a8598980.webp",
       "dimensions": [
         1672,
         941
       ],
-      "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json",
-      "maximumGrade": 1
+      "sourceManifest": "expressive_ink_player_20261117/orea_gambio_c_render_revision/MANIFEST.json",
+      "maximumGrade": 1,
+      "originalCompositionSlot": "C",
+      "renderingRevision": "20261202-F",
+      "approvalReceipt": "docs/theme-art/approved-gambio-rendering-20261202.json",
+      "previousApprovedArtwork": {
+        "id": "orea_gambio",
+        "slot": "C",
+        "role": "base",
+        "visualVariantId": null,
+        "sha256": "83871ed07dc8548b32628e121cfca9e3386acc789f9dd75cac142a8cda5c6959",
+        "runtimeWebP": "assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp",
+        "dimensions": [
+          1672,
+          941
+        ],
+        "sourceManifest": "gruppo-forme/orea_gambio/MANIFEST.json",
+        "maximumGrade": 1
+      }
     },
     {
       "id": "orea_gambio",

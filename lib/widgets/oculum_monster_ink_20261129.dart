@@ -297,7 +297,7 @@ const _november29MonsterArt = <String, _ApprovedInkArtwork>{
   ),
   'orea_gambio': (
     base:
-        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261202_c_render_f_a8598980.webp',
     gradeTwoBase:
         'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_h_12051427.webp',
     variants: {

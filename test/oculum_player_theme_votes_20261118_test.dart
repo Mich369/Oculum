@@ -1011,6 +1011,41 @@ void main() {
         {...token, 'id': 'gambio-grade-two', 'grade': 2},
         {
           ...token,
+          'id': 'gambio-legacy-one',
+          'grade': 1,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-legacy-two',
+          'grade': 2,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-legacy-public',
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {...token, 'id': 'gambio-public-h', 'spriteAssetPath': gradeTwoArt},
+        {
+          ...token,
+          'id': 'gambio-indaco',
+          'grade': 2,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-gelso',
+          'grade': 1,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+        },
+        {
+          ...token,
           'id': 'gambio-custom',
           'grade': 2,
           'spriteAssetPath': customAsset,
@@ -1020,10 +1055,20 @@ void main() {
         .cast<Map<String, dynamic>>();
     expect(
       tokens.map((entry) => entry['spriteAssetPath']),
-      unorderedEquals([gradeOneArt, gradeTwoArt, customAsset]),
+      unorderedEquals([
+        gradeOneArt,
+        gradeTwoArt,
+        gradeOneArt,
+        gradeTwoArt,
+        gradeOneArt,
+        gradeTwoArt,
+        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+        customAsset,
+      ]),
     );
     // Enemy artwork and Grade remain subject to encounter visibility.
-    expect(publicTokens, hasLength(3));
+    expect(publicTokens, hasLength(9));
     expect(
       publicTokens.map((entry) => entry['spriteAssetPath']),
       everyElement(''),
@@ -1031,9 +1076,9 @@ void main() {
     expect(publicTokens.every((entry) => !entry.containsKey('grade')), isTrue);
     final TextEditingController grade = state.gradoController;
     for (final (value, suffix) in [
-      ('1', 'c_83871ed0.webp'),
+      ('1', 'c_render_f_a8598980.webp'),
       ('2', 'h_12051427.webp'),
-      ('1', 'c_83871ed0.webp'),
+      ('1', 'c_render_f_a8598980.webp'),
     ]) {
       grade.text = value;
       await tester.pump();

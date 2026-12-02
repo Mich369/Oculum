@@ -1,5 +1,10 @@
 # Registro cumulativo per i giocatori
 
+## Gambio: ombre e pennello — 2 dicembre 2026
+
+- La posa Capriola nella conca di Gambio usa la resa F · Sintesi equilibrata scelta dall’utente: ombre più unite nel nido e sul fianco, meno tratteggio uniforme, pennello concentrato sul muso e sulle orecchie. Si applica fino al Grado I incluso; dal Grado II resta H.
+- I token salvati con la precedente C riconoscono la nuova resa del catalogo. Indaco e salvia, Gelso e ambra e le immagini personali conservano le proprie selezioni. Gli effetti di movimento e impatto restano collegati alla stessa posa e palette.
+
 ## Vita delle schede storiche e creazione oggetti — 1 dicembre 2026
 
 - Una scheda inattiva viva che non ha ancora salvato la Vita attuale entra nella turnistica con la propria Vita massima. Lo zero già salvato, i KO e le morti confermate restano invariati. La Vita della scheda aperta non viene sostituita.

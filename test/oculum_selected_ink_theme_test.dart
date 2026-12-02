@@ -83,23 +83,28 @@ void main() {
     }
   });
 
-  test('Gambio uses C through Grade I and H from Grade II', () {
-    final gambio = monsterBookEntryById('orea_gambio')!;
-    final color = oculumMonsterColors(gambio).first;
-    for (final grade in [0, 1, 2, 3]) {
-      final suffix = grade < 2 ? 'c_83871ed0.webp' : 'h_12051427.webp';
-      final theme = OculumMonsterTheme(gambio, color, grade: grade);
-      expect(theme.illustration, endsWith(suffix));
-      expect(
-        oculumMonsterThemeById(theme.id, grade: grade)?.illustration,
-        theme.illustration,
-      );
-      expect(
-        oculumCreatureRecognitionTheme(gambio, grade: grade).illustration,
-        theme.illustration,
-      );
-    }
-  });
+  test(
+    'Gambio uses the approved C rendering through Grade I and H from Grade II',
+    () {
+      final gambio = monsterBookEntryById('orea_gambio')!;
+      final color = oculumMonsterColors(gambio).first;
+      for (final grade in [0, 1, 2, 3]) {
+        final suffix = grade < 2
+            ? 'c_render_f_a8598980.webp'
+            : 'h_12051427.webp';
+        final theme = OculumMonsterTheme(gambio, color, grade: grade);
+        expect(theme.illustration, endsWith(suffix));
+        expect(
+          oculumMonsterThemeById(theme.id, grade: grade)?.illustration,
+          theme.illustration,
+        );
+        expect(
+          oculumCreatureRecognitionTheme(gambio, grade: grade).illustration,
+          theme.illustration,
+        );
+      }
+    },
+  );
 
   test(
     'all selected desktop art belongs to the exact catalogue entry',
