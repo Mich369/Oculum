@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Difese tardive dopo il riavvio di una Fight — 3 dicembre 2026
+
+- Quando il Master riavvia una Fight sulla stessa turnistica, le richieste precedenti si chiudono. Le vecchie risposte e i loro duplicati non risolvono colpi, non spendono Azioni o Reazioni e non aggiungono log o contributi alle ricompense della nuova Fight.
+- Il controllo segue l’incontro anche quando il Player ne sta guardando un altro e conserva la compatibilità con le richieste storiche prive dell’istanza del combattimento.
+- Le nuove richieste di protezione Pawn conservano il legame con la Fight anche durante un’attesa o dopo un timeout. Una risposta diventata obsoleta libera la richiesta senza sottrarre Vita nella nuova Fight.
+
 ## Gambio: ombre e pennello — 2 dicembre 2026
 
 - La posa Capriola nella conca di Gambio usa la resa F · Sintesi equilibrata scelta dall’utente: ombre più unite nel nido e sul fianco, meno tratteggio uniforme, pennello concentrato sul muso e sulle orecchie. Si applica fino al Grado I incluso; dal Grado II resta H.

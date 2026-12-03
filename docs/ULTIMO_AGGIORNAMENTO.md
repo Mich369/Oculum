@@ -1,8 +1,8 @@
-# Gambio: nuova resa scelta — 2 dicembre 2026
+# Difese tardive e riavvio della Fight — 3 dicembre 2026
 
-- F · Sintesi equilibrata aggiorna Capriola nella conca fino al Grado I: ombre più unite e meno tratteggio. H dal Grado II e le varianti Indaco e salvia e Gelso e ambra restano disponibili.
-- I token con la vecchia C seguono il catalogo aggiornato; le immagini personali e le impostazioni grafiche salvate conservano la precedenza.
+- Il riavvio di una Fight chiude le richieste precedenti e blocca risposte tardive o duplicate prima di applicare colpi, risorse di turno o contributi alle ricompense.
+- Il controllo copre anche gli incontri non selezionati e le nuove richieste Pawn in attesa o recuperate dopo un timeout. Le richieste obsolete si liberano senza sottrarre Vita alla nuova Fight.
 
-Restano incluse le correzioni a Vita, EXP, crafting e consumabili del 1 dicembre, le trenta reliquie e i cinque sfondi telefono del 30 novembre e gli aggiornamenti precedenti.
+Restano inclusi Gambio F fino al Grado I, H dal II e le varianti già scelte, le correzioni a Vita, EXP, crafting e consumabili, le trenta reliquie e i cinque sfondi telefono e gli aggiornamenti precedenti. Immagini personali, impostazioni ed editor mantengono le personalizzazioni salvate.
 
 [Log cumulativo](REGISTRO_AGGIORNAMENTI.md)

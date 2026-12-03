@@ -1398,9 +1398,36 @@ extension _OculumPawnRuntime on _OculumHomePageState {
         pawn.posteaType != 'healer',
   );
 
+  bool _pawnDamageFightIsCurrent(Map<String, dynamic> request) {
+    final raw = request['combatFightContext'];
+    if (raw is! Map) return true; // Manual damage and older persisted requests.
+    final context = Map<String, dynamic>.from(raw);
+    final original = onlineCombatRequests['${context['id'] ?? ''}'];
+    return _onlineCombatFightIsCurrent(context) &&
+        (original == null || _onlineCombatFightIsCurrent(original));
+  }
+
+  void _discardStalePawnDamage(Map<String, dynamic> request) {
+    final id = '${request['requestId']}';
+    pawnDamageRetryTimers.remove(id)?.cancel();
+    final waiter = pawnDamageWaiters.remove(id);
+    if (waiter != null && !waiter.isCompleted) waiter.complete(0);
+    if (pawnPendingDamage['requestId'] == id) {
+      pawnPendingDamage = {};
+      if (mounted) {
+        notifyActiveSheetSummaryChanged();
+        programmaSalvataggio();
+      }
+    }
+  }
+
   void retryPawnDamage(Map<String, dynamic> request) {
     final id = '${request['requestId']}';
     if ('${request['campaignId']}' != activeCampaignId) return;
+    if (!_pawnDamageFightIsCurrent(request)) {
+      _discardStalePawnDamage(request);
+      return;
+    }
     unawaited(sendPawnMessage('pawn_intercept_request', request));
     pawnDamageRetryTimers.putIfAbsent(
       id,
@@ -1409,12 +1436,19 @@ extension _OculumPawnRuntime on _OculumHomePageState {
           pawnDamageRetryTimers.remove(id)?.cancel();
           return;
         }
+        if (!_pawnDamageFightIsCurrent(request)) {
+          _discardStalePawnDamage(request);
+          return;
+        }
         unawaited(sendPawnMessage('pawn_intercept_request', request));
       }),
     );
   }
 
-  Future<int> requestPawnHpInterception(int amount) async {
+  Future<int> requestPawnHpInterception(
+    int amount, {
+    Map<String, dynamic>? combatFightContext,
+  }) async {
     final id =
         'pawn_hit_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1000000)}';
     final waiter = Completer<int>();
@@ -1424,9 +1458,28 @@ extension _OculumPawnRuntime on _OculumHomePageState {
       'campaignId': activeCampaignId,
       'sheetTag': pawnSenderTag,
       'amount': amount,
+      if (combatFightContext != null)
+        'combatFightContext': {
+          for (final key in const [
+            'id',
+            'encounterId',
+            'sourceTag',
+            'targetTag',
+            'sourceFightInstance',
+            'targetFightInstance',
+          ])
+            if (combatFightContext.containsKey(key))
+              key: combatFightContext[key],
+        },
     };
+    final pending = pawnPendingDamage;
     await forzaSalvataggioImmediato(soloLocale: true);
-    retryPawnDamage(pawnPendingDamage);
+    if (pawnPendingDamage['requestId'] != id ||
+        !_pawnDamageFightIsCurrent(pending)) {
+      _discardStalePawnDamage(pending);
+      return 0;
+    }
+    retryPawnDamage(pending);
     notifyActiveSheetSummaryChanged();
     aggiungiLog(
       'Danno alla Vita in attesa del Master: $amount HP, protezione Pawn da risolvere.',
@@ -1612,6 +1665,10 @@ extension _OculumPawnRuntime on _OculumHomePageState {
     } else if (event == 'pawn_intercept_result' &&
         pawnPendingDamage['requestId'] == payload['requestId'] &&
         pawnPendingDamage['sheetTag'] == payload['sheetTag']) {
+      if (!_pawnDamageFightIsCurrent(pawnPendingDamage)) {
+        _discardStalePawnDamage(pawnPendingDamage);
+        return;
+      }
       final id = '${payload['requestId']}';
       final remaining = readIntValue(
         payload['remaining'],
@@ -1651,6 +1708,15 @@ extension _OculumPawnRuntime on _OculumHomePageState {
     final tag = '${payload['sheetTag']}';
     final amount = max(0, readIntValue(payload['amount']));
     if (id.isEmpty || amount == 0) {
+      return;
+    }
+    if (!_pawnDamageFightIsCurrent(payload)) {
+      await sendPawnMessage('pawn_intercept_result', {
+        'requestId': id,
+        'sheetTag': tag,
+        'amount': amount,
+        'remaining': 0,
+      });
       return;
     }
     var receipt = pawnDamageReceipts[id];

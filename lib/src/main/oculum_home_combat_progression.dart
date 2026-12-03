@@ -829,9 +829,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         .where((id) => id.isNotEmpty)
         .toList();
     for (final request in onlineCombatRequests.values) {
-      if (request['encounterId'] == id && request['kind'] == 'escape') {
+      if (request['encounterId'] != id) continue;
+      request['closedForFightRestart'] = true;
+      if (request['status'] == 'pending' || request['kind'] == 'escape') {
         request['status'] = 'closed';
       }
+    }
+    if (pawnPendingDamage.isNotEmpty &&
+        !_pawnDamageFightIsCurrent(pawnPendingDamage)) {
+      _discardStalePawnDamage(pawnPendingDamage);
     }
     final fightInstanceId = DateTime.now().microsecondsSinceEpoch.toString();
     group['combatEnded'] = false;
@@ -6644,7 +6650,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     String nonLethalBanditSourceId = '',
     bool criticalShieldAlreadyBroken = false,
     ValueChanged<_CombatLogImpact>? onImpact,
+    bool Function()? damageIsCurrent,
+    Map<String, dynamic>? combatFightContext,
   }) async {
+    if (damageIsCurrent?.call() == false) return;
     final trainingDamage = isNonLethalTrainingForSheet(
       encounterId: damageEncounterId,
     );
@@ -7538,15 +7547,18 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           shieldImpactsShown = true;
           if (shieldImpact != null || protectionWorn) programmaSalvataggio();
           try {
-            rimanente = await requestPawnHpInterception(rimanente);
+            rimanente = await requestPawnHpInterception(
+              rimanente,
+              combatFightContext: combatFightContext,
+            );
           } catch (error) {
-            if (mounted) {
+            if (mounted && damageIsCurrent?.call() != false) {
               risultato = 'Protezione Pawn in sospeso: $error';
               notifyDiceResultChanged();
             }
             return;
           }
-          if (!mounted) return;
+          if (!mounted || damageIsCurrent?.call() == false) return;
           // Preserve changes received while waiting for the authoritative reply.
           hp = hpCorrenti();
           hpPrima = hp;

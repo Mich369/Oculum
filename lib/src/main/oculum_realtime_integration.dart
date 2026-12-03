@@ -3409,6 +3409,29 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       return;
     }
     final encountersRaw = snapshotRaw['encounters'];
+    // Keep legacy requests tied to their old tokens before replacing any
+    // encounter, including boards that the player is not currently viewing.
+    for (final previousFight in [
+      realtimeVisibleInitiativeSnapshot,
+      ...realtimeEncounterSnapshots,
+    ]) {
+      if (previousFight['campaignId'] != null &&
+          previousFight['campaignId'] != payload['campaignId']) {
+        continue;
+      }
+      final previousTokens = previousFight['tokens'];
+      if (previousTokens is! List) continue;
+      for (final request in onlineCombatRequests.values) {
+        if (request['encounterId'] == previousFight['encounterId']) {
+          _rememberOnlineCombatFightInstances(
+            request,
+            tokens: previousTokens.whereType<Map>().map(
+              (token) => Map<String, dynamic>.from(token),
+            ),
+          );
+        }
+      }
+    }
     final activeFightInstances = <String, String>{};
     final campaignId = payload['campaignId'];
     for (final fight in <Map>[
@@ -3582,12 +3605,26 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         .whereType<Map>()
         .map((t) => '${t['sheetTag'] ?? t['id']}')
         .toSet();
+    final visibleEncounterIds = {
+      '${selectedSnapshot['encounterId'] ?? ''}',
+      for (final encounter in realtimeEncounterSnapshots)
+        '${encounter['encounterId'] ?? ''}',
+    };
     for (final request in onlineCombatRequests.values) {
       if (aliases.contains('${request['encounterId']}') &&
           mergedTags.contains('${request['sourceTag']}') &&
           mergedTags.contains('${request['targetTag']}')) {
         request['encounterId'] = selectedSnapshot['encounterId'];
       }
+      if (visibleEncounterIds.contains('${request['encounterId']}') &&
+          !_onlineCombatFightIsCurrent(request)) {
+        request['closedForFightRestart'] = true;
+        if (request['status'] == 'pending') request['status'] = 'closed';
+      }
+    }
+    if (pawnPendingDamage.isNotEmpty &&
+        !_pawnDamageFightIsCurrent(pawnPendingDamage)) {
+      _discardStalePawnDamage(pawnPendingDamage);
     }
     syncCurrentSheetEncounterTurn();
     syncOwnedEncounterTurns();
