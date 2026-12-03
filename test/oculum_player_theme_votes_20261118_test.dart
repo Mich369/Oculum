@@ -1053,20 +1053,24 @@ void main() {
       ]);
     final publicTokens = (probe.initiativeSnapshot()['tokens'] as List)
         .cast<Map<String, dynamic>>();
-    expect(
-      tokens.map((entry) => entry['spriteAssetPath']),
-      unorderedEquals([
-        gradeOneArt,
-        gradeTwoArt,
-        gradeOneArt,
-        gradeTwoArt,
-        gradeOneArt,
-        gradeTwoArt,
-        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
-        'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
-        customAsset,
-      ]),
-    );
+    final expectedSprites = <String, String>{
+      'gambio-grade-one': gradeOneArt,
+      'gambio-grade-two': gradeTwoArt,
+      'gambio-legacy-one': gradeOneArt,
+      'gambio-legacy-two': gradeTwoArt,
+      'gambio-legacy-public': gradeOneArt,
+      'gambio-public-h': gradeTwoArt,
+      'gambio-indaco':
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+      'gambio-gelso':
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+      'gambio-custom': customAsset,
+    };
+    expect(tokens, hasLength(expectedSprites.length));
+    expect(<String, String>{
+      for (final entry in tokens)
+        entry['id'] as String: entry['spriteAssetPath'] as String,
+    }, expectedSprites);
     // Enemy artwork and Grade remain subject to encounter visibility.
     expect(publicTokens, hasLength(9));
     expect(
