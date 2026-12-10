@@ -89,6 +89,48 @@ void _expectNoOpenAuthoredKit(MonsterBookEntry monster, CharacterArt primary) {
   }
 
   expectNoOpen(primary);
+  if (monster.id == 'fayrek') {
+    // Confirmed 2026-11-29 starter: two one-form, 1-Oculum techniques.
+    // Its authored kit predates the shared-catalogue move and has no Open.
+    expect(monster.encounterRules['authoredSkillPool'], isTrue);
+    expect(monster.encounterRules['fixedInkLoadout'], isTrue);
+    expect(monster.skillIds, ['fayrek_morso', 'fayrek_guardia']);
+    final restored = CharacterArt.fromJson(primary.toJson());
+    expect(restored.toJson(), primary.toJson());
+    expectNoOpen(restored);
+    expect(restored.nome, 'Istinto cremisi');
+    expect(restored.skills.map((skill) => skill.nome), [
+      'Morso cremisi',
+      'Guardia ferina',
+    ]);
+    for (final skill in restored.skills) {
+      expect(skill.livello, 1);
+      expect(skill.effettiPerLivello.skip(1), everyElement(isEmpty));
+      expect(skill.risorsaCostoPerLivello(1), 'oculum');
+      expect(skill.oculumMinimoPerLivello(1), 1);
+      expect(skill.oculumMassimoPerLivello(1), 1);
+    }
+    final bite = restored.skills.first.effettiEvoluzione(1).single;
+    expect(bite.id, 'fayrek_morso');
+    expect(bite.type, 'danno');
+    expect(bite.valueExpression, 'danni+2');
+    expect(bite.elementType, 'Fisico');
+    expect(bite.recipient, 'bersaglio');
+    final guard = restored.skills.last.effettiEvoluzione(1).single;
+    expect(guard.id, 'fayrek_guardia');
+    expect(guard.type, 'difesa');
+    expect(guard.valueExpression, '2');
+    expect(guard.recipient, 'se_stesso');
+    expect(guard.mode, 'finche_attivo');
+    expect(guard.duration, '1');
+    expect(
+      oculumMonsterBookOpenPool(monster, primary: restored),
+      isEmpty,
+      reason: monster.id,
+    );
+    expect(oculumMonsterBookWeakOpen(monster, restored), isNull);
+    return;
+  }
   if (oculumIsSoulFighter(monster.id)) {
     expect(monster.skillIds, [
       'soul_fighter_cut',
@@ -374,7 +416,8 @@ void main() {
       )) {
         final art = oculumMonsterBookArt(monster);
         final baseId = monster.id.split('_variante_').first;
-        if (oculumIsSoulFighter(monster.id) || monster.id == 'durafur') {
+        if (oculumIsSoulFighter(monster.id) ||
+            const {'durafur', 'fayrek'}.contains(monster.id)) {
           _expectNoOpenAuthoredKit(monster, art);
           continue;
         }

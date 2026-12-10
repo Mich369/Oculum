@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum/game/oculum_combat_scout_rules.dart';
 import 'package:oculum/main.dart';
 import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 
@@ -112,9 +113,32 @@ void main() {
   test(
     'every Book creature generates from its powers without changing its source',
     () {
+      final fayrek = defaultMonsterBookEntries.singleWhere(
+        (monster) => monster.id == 'fayrek',
+      );
+      const fayrekBaseStats = {
+        'resilienza': 11,
+        'volonta': 6,
+        'materia': 9,
+        'oculum': 2,
+      };
+      expect(fayrek.stats, {'level': 1, 'grade': 0, ...fayrekBaseStats});
+      expect(fayrek.encounterRules['creationBaseStatLevel'], 1);
+      final fayrekAtLevelOne = oculumMonsterCreationStats(fayrek, 1);
+      expect(fayrekAtLevelOne, fayrekBaseStats);
+      expect(oculumScoutPower(1, fayrekAtLevelOne.values), 29);
+      expect(oculumMonsterBookPower(fayrek), 29);
+
       for (final monster in defaultMonsterBookEntries) {
         final before = monster.toJson();
         final base = oculumMonsterCreationStats(monster, 0);
+        final baseStatLevel = readIntValue(
+          monster.encounterRules['creationBaseStatLevel'],
+        );
+        final baseBudget = oculumGeneratedMonsterBudget(
+          monster.creationStatType,
+          baseStatLevel,
+        );
         for (final level in [0, 1, 10, 30, 200]) {
           final stats = oculumMonsterCreationStats(monster, level);
           for (final key in base.keys) {
@@ -132,10 +156,19 @@ void main() {
             }
           }
           if (level > 0) {
+            // Authored presets already include growth through their base level.
+            final growthBudget = level > baseStatLevel
+                ? oculumGeneratedMonsterBudget(
+                        monster.creationStatType,
+                        level,
+                      ) -
+                      baseBudget
+                : 0;
             expect(
               stats.values.fold<int>(0, (a, b) => a + b),
-              base.values.fold<int>(0, (a, b) => a + b) +
-                  oculumGeneratedMonsterBudget(monster.creationStatType, level),
+              base.values.fold<int>(0, (a, b) => a + b) + growthBudget,
+              reason:
+                  '${monster.id}: level=$level, baseStatLevel=$baseStatLevel',
             );
           }
         }
