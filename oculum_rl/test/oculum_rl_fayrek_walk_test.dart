@@ -81,6 +81,11 @@ Future<({CustomPainter painter, ui.Image north, ui.Image south})> _mount(
   );
   final images = (await tester.runAsync(() async {
     final context = tester.element(arena);
+    await precacheImage(
+      OculumLiteArena.bestiaryBodies[LiteEnemyKind.fayrek]!,
+      context,
+      onError: (error, _) => throw error,
+    );
     return (await _atlas(context, _north), await _atlas(context, _south));
   }))!;
   addTearDown(images.$1.dispose);

@@ -149,17 +149,29 @@ Future<void> _mount(
   GlobalKey key,
   LiteRun run,
   _MotionBundle bundle,
-) => tester.pumpWidget(
-  DefaultAssetBundle(
-    bundle: bundle,
-    child: MaterialApp(
-      home: RepaintBoundary(
-        key: key,
-        child: OculumLiteArena(run: run, wholeArena: true),
+) async {
+  await tester.pumpWidget(
+    DefaultAssetBundle(
+      bundle: bundle,
+      child: MaterialApp(
+        home: RepaintBoundary(
+          key: key,
+          child: OculumLiteArena(run: run, wholeArena: true),
+        ),
       ),
     ),
-  ),
-);
+  );
+  final context = tester.element(find.byType(OculumLiteArena));
+  await tester.runAsync(() async {
+    for (final body in {
+      for (final enemy in run.visibleFightBodies)
+        if (OculumLiteArena.bestiaryBodies[enemy.kind] case final base?) base,
+    }) {
+      await precacheImage(body, context, onError: (error, _) => throw error);
+    }
+  });
+  await tester.pump();
+}
 
 Future<void> _tickImages(WidgetTester tester) async {
   await tester.runAsync(

@@ -88,6 +88,9 @@ void main() {
         final context = tester.element(arena);
         bundle.ready.complete();
         await precacheImage(asset, context);
+        if (OculumLiteArena.bestiaryBodies[kind] case final body?) {
+          await precacheImage(body, context, onError: (error, _) => throw error);
+        }
       });
       await tester.pumpAndSettle();
       expect(loading, findsNothing);

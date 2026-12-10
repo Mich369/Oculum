@@ -49,6 +49,12 @@ Future<({List<Rect> cells, bool settled})> _draw(
   final assetContext = tester.element(arena);
   ImageInfo? artInfo;
   await tester.runAsync(() async {
+    for (final body in {
+      for (final enemy in run.visibleFightBodies)
+        if (OculumLiteArena.bestiaryBodies[enemy.kind] case final base?) base,
+    }) {
+      await precacheImage(body, assetContext, onError: (error, _) => throw error);
+    }
     await precacheImage(art, assetContext);
     final stream = art.resolve(createLocalImageConfiguration(assetContext));
     final listener = ImageStreamListener((info, _) => artInfo = info);
