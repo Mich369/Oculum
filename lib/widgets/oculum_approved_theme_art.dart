@@ -19,6 +19,8 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/element_pack_acido_canon_20261118_b_ac4df5ae.webp',
   'element_pack_angelico':
       'assets/oculum/theme_stories/webp/element_pack_angelico_canon_20261118_d_db1a1e09.webp',
+  'element_pack_caos':
+      'assets/oculum/theme_stories/webp/element_pack_caos_canon_20261210_b_07598476.webp',
   'element_pack_esplosivo':
       'assets/oculum/theme_stories/webp/element_pack_esplosivo_canon_20261118_d_8ccf2c04.webp',
   'element_pack_oculum':
@@ -159,6 +161,8 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/plane_isole_canon_20261129_e_40f5aaa4.webp',
   'plane_affogato':
       'assets/oculum/theme_stories/webp/plane_affogato_canon_20261129_e_6f82123c.webp',
+  'storm_cathedral':
+      'assets/oculum/theme_stories/webp/storm_cathedral_canon_20261210_b_4ff66782.webp',
 };
 
 String? oculumApprovedThemeStoryAsset(String id) =>

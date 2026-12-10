@@ -1,5 +1,10 @@
 # Registro cumulativo per i giocatori
 
+## Due sfondi Expressive Ink scelti — 10 dicembre 2026
+
+- Frammenti discordanti e Cattedrale tempesta usano la proposta B, Ombre d’inchiostro, scelta dall’utente. Restano gli stessi ID dei temi e le impostazioni salvate.
+- Le immagini personali mantengono la precedenza. Le scene telefono dedicate e le reliquie conservano le proprie selezioni; dove manca una scena telefono dedicata resta il normale fallback desktop.
+
 ## Monster Book e salvataggi delle campagne — 10 dicembre 2026
 
 - Il catalogo condiviso del Monster Book è separato dai due vecchi minigiochi in preparazione di Rinascita. Restano gli stessi identificativi di mostri e bottini: le schede e le personalizzazioni salvate continuano a riferirsi alle stesse creature.

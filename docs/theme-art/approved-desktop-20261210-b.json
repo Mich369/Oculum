@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "run": "20261210-b",
+  "recordedAtUtc": "2026-12-10T13:58:28.653819+00:00",
+  "confirmedOnLocalDate": "2026-12-10",
+  "source": "explicit_user_choice_in_current_chat",
+  "choiceAuthority": "L’utente ha risposto B — Ombre d’inchiostro a entrambe le domande per Frammenti discordanti e Cattedrale tempesta.",
+  "isDelegatedSelection": false,
+  "surface": "desktop",
+  "status": "sorgenti_integrati_in_attesa_pacchetti",
+  "choices": [
+    {
+      "id": "element_pack_caos",
+      "catalogueId": "element_pack_caos",
+      "name": "Frammenti discordanti",
+      "surface": "desktop",
+      "slot": "B",
+      "label": "Ombre d’inchiostro",
+      "sha256": "07598476a2ccfc67c4dc3d60788e2d62f5ba3462421e515f838edc7c55bc36c8",
+      "sourceWebP": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\element_pack_caos\\B.webp",
+      "sourceManifest": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\element_pack_caos\\MANIFEST.json",
+      "sourceManifestSha256": "b031d4bef4989fc29dc6c3c79be5853ce82c938e432e10dc9231e1824ca66b50",
+      "presentationReceipt": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\CONSEGNA-TEMI-20261123-1215.json",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_caos_canon_20261210_b_07598476.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceVerification": {
+        "sha256": "07598476a2ccfc67c4dc3d60788e2d62f5ba3462421e515f838edc7c55bc36c8",
+        "format": "WEBP",
+        "dimensions": [
+          1672,
+          941
+        ],
+        "numChannels": 4,
+        "decoded": true,
+        "decoder": "package:image 4.8.0, existing project dependency",
+        "decodedHasAlphaChannel": true,
+        "hasEncodedAlpha": false,
+        "webpChunks": [
+          "VP8 "
+        ]
+      },
+      "sourceIdentity": {
+        "device": "3792713277669927286",
+        "inode": "1125899909708115",
+        "nlink": 1,
+        "bytes": 463332
+      },
+      "selectionMethod": "explicit_user_choice",
+      "isNewExplicitHumanLetterVote": true,
+      "approvalId": "desktop-element_pack_caos-20261210-B",
+      "runtimeIntegrated": true,
+      "copyIdentity": {
+        "device": "3792713277669927286",
+        "inode": "16888498602916226",
+        "nlink": 1,
+        "bytes": 463332
+      },
+      "independentNtfsCopy": true,
+      "phoneSceneBefore": null,
+      "relicBefore": "assets/themes/element_pack_caos/overlays/relic.png"
+    },
+    {
+      "id": "storm_cathedral",
+      "catalogueId": "storm_cathedral",
+      "name": "Cattedrale tempesta",
+      "surface": "desktop",
+      "slot": "B",
+      "label": "Ombre d’inchiostro",
+      "sha256": "4ff66782db325d6bd2c1bde3c2b4c171ccc245094dec9e3522cae7205c4ef71f",
+      "sourceWebP": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\storm_cathedral\\B.webp",
+      "sourceManifest": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\storm_cathedral\\MANIFEST.json",
+      "sourceManifestSha256": "daac81afca97801ae86c6d9744cd92c971fd8fbc05372099f4fe1d2503fd67ea",
+      "presentationReceipt": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\CONSEGNA-TEMI-20261123-1215.json",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/storm_cathedral_canon_20261210_b_4ff66782.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceVerification": {
+        "sha256": "4ff66782db325d6bd2c1bde3c2b4c171ccc245094dec9e3522cae7205c4ef71f",
+        "format": "WEBP",
+        "dimensions": [
+          1672,
+          941
+        ],
+        "numChannels": 4,
+        "decoded": true,
+        "decoder": "package:image 4.8.0, existing project dependency",
+        "decodedHasAlphaChannel": true,
+        "hasEncodedAlpha": false,
+        "webpChunks": [
+          "VP8 "
+        ]
+      },
+      "sourceIdentity": {
+        "device": "3792713277669927286",
+        "inode": "1125899909708145",
+        "nlink": 1,
+        "bytes": 394652
+      },
+      "selectionMethod": "explicit_user_choice",
+      "isNewExplicitHumanLetterVote": true,
+      "approvalId": "desktop-storm_cathedral-20261210-B",
+      "runtimeIntegrated": true,
+      "copyIdentity": {
+        "device": "3792713277669927286",
+        "inode": "10133099161865314",
+        "nlink": 1,
+        "bytes": 394652
+      },
+      "independentNtfsCopy": true,
+      "phoneSceneBefore": null,
+      "relicBefore": "assets/themes/storm_cathedral/overlays/relic.png"
+    }
+  ],
+  "preserved": [
+    "Stable theme IDs and saved customizations",
+    "Phone and relic maps",
+    "Originals, rejected proposals and prior packages"
+  ],
+  "compiledBuildVerified": false,
+  "flutterTestsExecutedForThisChange": true,
+  "published": false,
+  "runtimeIntegrated": true,
+  "verification": {
+    "sha256AndSourceDestinationBytesMatch": true,
+    "onlyTwoSelectedImagesDecoded": true,
+    "decoder": "Dart package:image 4.8.0, existing project dependency",
+    "standaloneResolverChecksPassed": 14,
+    "desktopAddedIds": [
+      "element_pack_caos",
+      "storm_cathedral"
+    ],
+    "allPreviousDesktopMappingsUnchanged": true,
+    "phoneAndRelicMappingsUnchanged": true,
+    "customAssetOverridePrecedenceVerified": true,
+    "sourceIdentitiesAndManifestsUnchanged": true,
+    "copiesHaveIndependentNtfsIdentity": true,
+    "pubspecAlreadyIncludesTargetAssetDirectory": true,
+    "uiOrCompiledBuildVerified": false,
+    "localFlutterTestsPassed": 17,
+    "localFlutterTestLog": "build/lotti-conservati-20261210/TEMI-B-TEST.log"
+  }
+}

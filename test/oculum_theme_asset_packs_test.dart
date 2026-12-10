@@ -14,6 +14,56 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'two explicit desktop B choices keep IDs and surface overrides',
+    () async {
+      final receipt =
+          jsonDecode(
+                File(
+                  'docs/theme-art/approved-desktop-20261210-b.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final choices = receipt['choices'] as List;
+      expect(choices.map((c) => c['catalogueId']), [
+        'element_pack_caos',
+        'storm_cathedral',
+      ]);
+      for (final choice in choices) {
+        final id = choice['catalogueId'] as String;
+        final pack = oculumThemeAssetPacks[id]!;
+        expect(choice['slot'], 'B');
+        expect(pack.storyScene, choice['runtimeWebP']);
+        expect(pack.storySceneMobileAsset, choice['phoneSceneBefore']);
+        expect(pack.relic, choice['relicBefore']);
+        final bytes = await File(pack.storyScene).readAsBytes();
+        expect(
+          SHA256Digest()
+              .process(bytes)
+              .map((v) => v.toRadixString(16).padLeft(2, '0'))
+              .join(),
+          choice['sha256'],
+        );
+        final codec = await ui.instantiateImageCodec(bytes);
+        final image = (await codec.getNextFrame()).image;
+        expect([image.width, image.height], choice['dimensions']);
+        image.dispose();
+        codec.dispose();
+        final custom = OculumThemeAssetPack(
+          id,
+          'Custom',
+          'Custom',
+          'Custom',
+          storySceneAsset: 'custom-desktop.webp',
+          storySceneMobileAsset: 'custom-phone.webp',
+          relicAsset: 'custom-relic.webp',
+        );
+        expect(custom.storyScene, 'custom-desktop.webp');
+        expect(custom.storySceneMobileAsset, 'custom-phone.webp');
+        expect(custom.relic, 'custom-relic.webp');
+      }
+    },
+  );
   final delegated =
       (jsonDecode(
                 File(

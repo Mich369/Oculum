@@ -1,5 +1,6 @@
 # Monster Book e campagne — 10 dicembre 2026
 
+- Frammenti discordanti e Cattedrale tempesta adottano la proposta B, Ombre d’inchiostro, scelta dall’utente. ID dei temi, immagini personali, scene telefono dedicate e reliquie conservano le proprie impostazioni.
 - Il catalogo condiviso del Monster Book è separato dai vecchi minigiochi, conservando gli ID di mostri e bottini e le personalizzazioni delle schede.
 - Scoperte del Monster Book Party e dati della cassa vengono conservati nel salvataggio completo e nella copia della propria campagna, anche con ID personalizzati o storici.
 
