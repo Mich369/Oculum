@@ -587,7 +587,20 @@ void main() {
               as List)
           .cast<Map<String, dynamic>>();
 
+  final december10DesktopChoices =
+      (jsonDecode(
+                File(
+                  'docs/theme-art/approved-desktop-20261210-b.json',
+                ).readAsStringSync(),
+              )['choices']
+              as List)
+          .cast<Map<String, dynamic>>();
+
   test('The canon contains exactly the approved desktop IDs', () {
+    expect(december10DesktopChoices.map((choice) => choice['catalogueId']), [
+      'element_pack_caos',
+      'storm_cathedral',
+    ]);
     expect(
       oculumApprovedThemeStoryAssets.keys,
       unorderedEquals([
@@ -599,6 +612,7 @@ void main() {
         ...november29Choices
             .where((choice) => choice['surface'] == 'desktop')
             .map((choice) => choice['catalogueId']),
+        ...december10DesktopChoices.map((choice) => choice['catalogueId']),
         'kingi_wrong_future',
         'element_pack_oculum',
       ]),
@@ -606,6 +620,17 @@ void main() {
     expect(oculumApprovedThemeStoryAsset('whispering_reliquary'), isNull);
     expect(oculumApprovedThemeStoryAsset('element_pack_laser'), isNull);
     expect(oculumApprovedThemeStoryAsset('senka_kamaria'), isNull);
+    for (final choice in december10DesktopChoices) {
+      final id = choice['catalogueId'] as String;
+      expect(choice['surface'], 'desktop', reason: id);
+      expect(choice['slot'], 'B', reason: id);
+      expect(
+        oculumApprovedThemeStoryAsset(id),
+        choice['runtimeWebP'],
+        reason: id,
+      );
+      expect(oculumThemeAssetPacks[id]!.storyScene, choice['runtimeWebP']);
+    }
   });
 
   test(
