@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 1,
+  "run": "20261210-phone",
+  "recordedAtUtc": "2026-12-10T18:36:29.220627+01:00",
+  "surface": "phone",
+  "isDelegatedSelection": true,
+  "choiceAuthority": "Scelte telefono delegate dall’utente: «stessa cosa versione telefono» dopo «alle reliquie pensaci tu», incarico mantenuto nella nuova chat. B è una scelta Codex fra le sei proposte verificate; non una nuova lettera votata dall’utente.",
+  "source": "standing_explicit_user_delegation",
+  "status": "source_integrated_local_tests_and_real_widget_render_verified_pending_packages",
+  "choices": [
+    {
+      "catalogueId": "element_pack_caos",
+      "name": "Frammenti discordanti",
+      "surface": "phone",
+      "slot": "B",
+      "label": "Ombre d'inchiostro",
+      "selectionMethod": "delegated_user_choice",
+      "isNewExplicitHumanLetterVote": false,
+      "reason": "Mantiene la resa a ombre di inchiostro del desktopB e conserva i motivi vincolanti nei ritagli stretti.",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/element_pack_caos_mobile_canon_20261210_b_91adbc29.webp",
+      "sha256": "91adbc2963092a20d4ae0dacd94096d31e4a5bad14235bea7430594bce5ad59d",
+      "dimensions": [
+        941,
+        1672
+      ],
+      "decoded": true,
+      "opaque": true,
+      "lossless": true,
+      "rgbaPixelsEqualNative": true,
+      "sourceWebP": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\element_pack_caos_phone\\B.webp",
+      "sourceManifest": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\element_pack_caos_phone\\MANIFEST.json",
+      "sourceManifestSha256": "634d5e17b4c7041e2977e566b7c679041eb1ebcdfabb02d6baa47d319ca6ec7e",
+      "sourceNativePng": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\element_pack_caos_phone\\archive\\nativi\\B-native.png",
+      "sourceNativeSha256": "2230c5ad820f5ad9942691dc6a7e51e927ec2bfc2fa56969e38ab9382cfebcbb",
+      "sourceIdentity": {
+        "volume": "3792713277669927286",
+        "fileId": "5348024558184981",
+        "links": 1,
+        "bytes": 2211260
+      },
+      "copyIdentity": {
+        "volume": "3792713277669927286",
+        "fileId": "2251799816716458",
+        "links": 1,
+        "bytes": 2211260
+      },
+      "independentNtfsCopy": true,
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_caos_canon_20261210_b_07598476.webp",
+      "desktopSha256": "07598476a2ccfc67c4dc3d60788e2d62f5ba3462421e515f838edc7c55bc36c8",
+      "desktopSlot": "B",
+      "relicBefore": "assets/themes/element_pack_caos/overlays/relic.png",
+      "phoneBefore": null,
+      "landmarks": {
+        "teacup_complete": [
+          0.2104144527098831,
+          0.5095693779904307,
+          0.3708820403825717,
+          0.5669856459330144
+        ],
+        "main_right_cube_complete": [
+          0.6493092454835282,
+          0.3666267942583732,
+          0.8650371944739639,
+          0.5119617224880383
+        ]
+      },
+      "landmarkAnnotationSource": "C:\\Oculum App\\oculum\\build\\artwork-heartbeat-20261210-1653\\chaos-phone\\LANDMARKS-B.json",
+      "verifiedCropViewports": [
+        [
+          360,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          768,
+          1024
+        ]
+      ],
+      "simulatedCropInspected": true,
+      "actualWidgetRendered": true,
+      "installedPhoneOrRealPhoneVerified": false,
+      "verifiedWidgetViewports": [
+        [
+          360,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1440,
+          1000
+        ],
+        [
+          1920,
+          1080
+        ]
+      ],
+      "verifiedScaffoldViewports": [
+        {
+          "viewport": [
+            390,
+            844
+          ],
+          "body": [
+            390,
+            676
+          ],
+          "sceneSurface": "phone"
+        },
+        {
+          "viewport": [
+            800,
+            480
+          ],
+          "body": [
+            800,
+            312
+          ],
+          "sceneSurface": "desktop"
+        },
+        {
+          "viewport": [
+            780,
+            460
+          ],
+          "body": [
+            780,
+            292
+          ],
+          "sceneSurface": "desktop"
+        },
+        {
+          "viewport": [
+            560,
+            320
+          ],
+          "body": [
+            560,
+            152
+          ],
+          "sceneSurface": "desktop"
+        }
+      ]
+    },
+    {
+      "catalogueId": "storm_cathedral",
+      "name": "Cattedrale tempesta",
+      "surface": "phone",
+      "slot": "B",
+      "label": "Ombre d'inchiostro",
+      "selectionMethod": "delegated_user_choice",
+      "isNewExplicitHumanLetterVote": false,
+      "reason": "Mantiene la resa a ombre di inchiostro del desktopB e conserva i motivi vincolanti nei ritagli stretti.",
+      "runtimeWebP": "assets/oculum/theme_stories/webp/storm_cathedral_mobile_canon_20261210_b_1185e701.webp",
+      "sha256": "1185e701c627f21351c24997a57437e8133801b0a8cf07e2ded6ed3988b9899c",
+      "dimensions": [
+        941,
+        1672
+      ],
+      "decoded": true,
+      "opaque": true,
+      "lossless": true,
+      "rgbaPixelsEqualNative": true,
+      "sourceWebP": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\storm_cathedral_phone\\B.webp",
+      "sourceManifest": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\storm_cathedral_phone\\MANIFEST.json",
+      "sourceManifestSha256": "f441437aca4262fa7bf2fa8651c580ef7fdb58d9a9b911c7c3b1d18189575a3f",
+      "sourceNativePng": "C:\\Users\\michy\\.codex\\worktrees\\oculum-session-radar\\oculum\\output\\artwork\\expressive_ink_player_20261117\\storm_cathedral_phone\\archive\\nativi\\B-native.png",
+      "sourceNativeSha256": "644d438c2843d4b5abc7661caa5a82eb2e6b4c360b179202634a323827849f90",
+      "sourceIdentity": {
+        "volume": "3792713277669927286",
+        "fileId": "5066549581474417",
+        "links": 1,
+        "bytes": 1750108
+      },
+      "copyIdentity": {
+        "volume": "3792713277669927286",
+        "fileId": "2251799816716459",
+        "links": 1,
+        "bytes": 1750108
+      },
+      "independentNtfsCopy": true,
+      "desktopAsset": "assets/oculum/theme_stories/webp/storm_cathedral_canon_20261210_b_4ff66782.webp",
+      "desktopSha256": "4ff66782db325d6bd2c1bde3c2b4c171ccc245094dec9e3522cae7205c4ef71f",
+      "desktopSlot": "B",
+      "relicBefore": "assets/themes/storm_cathedral/overlays/relic.png",
+      "phoneBefore": null,
+      "landmarks": {
+        "campana_grande": [
+          0.1742826780021254,
+          0.39174641148325356,
+          0.36769394261424015,
+          0.5454545454545454
+        ],
+        "campana_piccola": [
+          0.3390010626992561,
+          0.4366028708133971,
+          0.45589798087141337,
+          0.5472488038277512
+        ]
+      },
+      "landmarkAnnotationSource": "C:\\Oculum App\\oculum\\build\\artwork-heartbeat-20261210-1653\\storm-phone\\LANDMARKS-B.json",
+      "verifiedCropViewports": [
+        [
+          360,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          768,
+          1024
+        ]
+      ],
+      "simulatedCropInspected": true,
+      "actualWidgetRendered": true,
+      "installedPhoneOrRealPhoneVerified": false,
+      "verifiedWidgetViewports": [
+        [
+          360,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          1440,
+          1000
+        ],
+        [
+          1920,
+          1080
+        ]
+      ],
+      "verifiedScaffoldViewports": [
+        {
+          "viewport": [
+            390,
+            844
+          ],
+          "body": [
+            390,
+            676
+          ],
+          "sceneSurface": "phone"
+        },
+        {
+          "viewport": [
+            800,
+            480
+          ],
+          "body": [
+            800,
+            312
+          ],
+          "sceneSurface": "desktop"
+        },
+        {
+          "viewport": [
+            780,
+            460
+          ],
+          "body": [
+            780,
+            292
+          ],
+          "sceneSurface": "desktop"
+        },
+        {
+          "viewport": [
+            560,
+            320
+          ],
+          "body": [
+            560,
+            152
+          ],
+          "sceneSurface": "desktop"
+        }
+      ]
+    }
+  ],
+  "originalsAndUnselectedVariantsPreserved": true,
+  "desktopAndRelicMapsModified": false,
+  "userCustomOverridesPreserved": true,
+  "verification": {
+    "nativeAndWebpDecodeExecuted": true,
+    "simulatedCropsExecuted": true,
+    "flutterTestsExecuted": true,
+    "actualWidgetRenderExecuted": true,
+    "localPackagesCompiled": false,
+    "ciExecutedForThisChange": false,
+    "installedPhoneOrRealPhoneVerified": false,
+    "localTestsPassed": 37,
+    "widgetCaptureCount": 18,
+    "widgetResults": "build/artwork-heartbeat-20261210-1653/flutter-render-qa/after-scaffold-constraints/RENDER-CROP-RESULTS.json",
+    "redBeforeMap": "build/artwork-heartbeat-20261210-1653/flutter-render-qa/PHONE-CROP-RED.log",
+    "greenRegressions": "build/artwork-heartbeat-20261210-1653/flutter-render-qa/after-scaffold-constraints/SCAFFOLD-CONSTRAINTS-REGRESSIONI.log",
+    "scaffoldRedBeforeFix": "build/artwork-heartbeat-20261210-1653/flutter-render-qa/after-scaffold-constraints/SCAFFOLD-CONSTRAINTS-RED.log",
+    "staticAnalysis": "build/artwork-heartbeat-20261210-1653/flutter-render-qa/after-scaffold-constraints/SCAFFOLD-CONSTRAINTS-ANALYZE.log"
+  },
+  "audit": "build/artwork-heartbeat-20261210-1653/phone-audit/PHONE-AUDIT.json",
+  "compactViewportMaxAspectRatio": 1.7,
+  "compactViewportRule": "Only the two unmodified canonical desktop+phone pairs use the actual LayoutBuilder painted-area aspect ratio, after Scaffold bars: phone below1.7 and desktop otherwise. All other packs, monsters, Senka and explicit artwork overrides retain their prior viewport rules.",
+  "updatedAtUtc": "2026-12-10T18:29:25.845495+00:00",
+  "verificationLimits": [
+    "Headless real Flutter widget and equivalent Scaffold renders; not the installed application, authenticated online sessions or a physical phone.",
+    "Centered cover still crops at extreme aspect ratios outside the verified formats. No universal preservation of every image detail at arbitrary window dimensions is claimed."
+  ]
+}

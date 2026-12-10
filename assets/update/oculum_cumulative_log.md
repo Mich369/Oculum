@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Due scene telefono complete — 10 dicembre 2026
+
+- Frammenti discordanti e Cattedrale tempesta hanno due scene verticali dedicate in Expressive Ink. Nei ritagli stretti restano visibili la tazza e il grande cubo di Frammenti discordanti e le due campane della Cattedrale, prima esclusi dal ritaglio centrale dello sfondo desktop.
+- Le due composizioni si adattano anche a tablet e finestre compatte. La scelta tra scena verticale e desktop segue lo spazio effettivo dello sfondo, tenendo conto delle barre dell'app anche sul telefono in orizzontale. Le finestre larghe continuano a usare lo sfondo desktop scelto; le immagini personali mantengono il proprio comportamento.
+- Le scelte telefono sono delegate dall'utente e distinte dalle due B desktop già confermate. Gli sfondi desktop, le reliquie e gli ID salvati conservano le proprie selezioni; le immagini e le impostazioni personali mantengono la precedenza.
+
 ## Due sfondi Expressive Ink scelti — 10 dicembre 2026
 
 - Frammenti discordanti e Cattedrale tempesta usano la proposta B, Ombre d’inchiostro, scelta dall’utente. Restano gli stessi ID dei temi e le impostazioni salvate.

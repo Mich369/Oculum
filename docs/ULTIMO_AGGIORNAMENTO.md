@@ -1,5 +1,6 @@
-# Monster Book e campagne — 10 dicembre 2026
+# Telefono, Monster Book e campagne — 10 dicembre 2026
 
+- Due scene telefono dedicate per Frammenti discordanti e Cattedrale tempesta, con tazza, cubo e campane nei ritagli stretti. La composizione segue lo spazio disponibile dopo le barre dell'app, anche in orizzontale. Scelte delegate dall'utente; reliquie e immagini personali conservano le proprie impostazioni.
 - Frammenti discordanti e Cattedrale tempesta adottano la proposta B, Ombre d’inchiostro, scelta dall’utente. ID dei temi, immagini personali, scene telefono dedicate e reliquie conservano le proprie impostazioni.
 - Il catalogo condiviso del Monster Book è separato dai vecchi minigiochi, conservando gli ID di mostri e bottini e le personalizzazioni delle schede.
 - Scoperte del Monster Book Party e dati della cassa vengono conservati nel salvataggio completo e nella copia della propria campagna, anche con ID personalizzati o storici.

@@ -40,6 +40,26 @@ class OculumThemeAssetPack {
       'assets/oculum/theme_stories/webp/$id.webp';
   String? get storySceneMobileAsset =>
       _authoredStorySceneMobileAsset ?? oculumApprovedThemePhoneStoryAssets[id];
+
+  /// Unmodified canonical pairs with dedicated compact compositions.
+  bool get hasCanonicalCompactScenes {
+    if (!const {'element_pack_caos', 'storm_cathedral'}.contains(id)) {
+      return false;
+    }
+    final approvedPhone = oculumApprovedThemePhoneStoryAssets[id];
+    return approvedPhone != null &&
+        storySceneMobileAsset == approvedPhone &&
+        storyScene == oculumApprovedThemeStoryAsset(id);
+  }
+
+  /// These two compositions retain their cup, cubes and bells in compact views.
+  /// Explicit artwork overrides keep their existing framing and precedence.
+  bool prefersPhoneSceneForCompactViewport(double aspectRatio) =>
+      aspectRatio.isFinite &&
+      aspectRatio > 0 &&
+      aspectRatio < 1.7 &&
+      hasCanonicalCompactScenes;
+
   String frame(String role, {String variant = ""}) =>
       "assets/themes/$_frameId/frames/$role${variant.isEmpty ? "" : "-$variant"}.png";
   String scene({required bool mobile, String variant = ""}) =>

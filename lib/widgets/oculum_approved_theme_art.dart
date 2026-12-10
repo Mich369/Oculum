@@ -290,6 +290,10 @@ const oculumApprovedThemePhoneStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/restyle_sogno_mobile_canon_20261130_f_59bf20a5.webp',
   'kingi_wrong_future':
       'assets/oculum/theme_stories/webp/kingi_wrong_future_mobile_canon_20261130_d_f0a2400c.webp',
+  'element_pack_caos':
+      'assets/oculum/theme_stories/webp/element_pack_caos_mobile_canon_20261210_b_91adbc29.webp',
+  'storm_cathedral':
+      'assets/oculum/theme_stories/webp/storm_cathedral_mobile_canon_20261210_b_1185e701.webp',
 };
 
 /// Only the three already selectable Home scenes included in this vote.

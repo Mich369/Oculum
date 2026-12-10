@@ -559,6 +559,7 @@ void main() {
       'approved-relics-20261129-0812',
       'approved-relics-20261129-1617',
       'approved-delegated-art-20261130',
+      'approved-phone-20261210',
     ])
       ...((jsonDecode(File('docs/theme-art/$name.json').readAsStringSync())
               as Map<String, dynamic>)['choices']
