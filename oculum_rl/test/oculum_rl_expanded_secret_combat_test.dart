@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
 import 'package:oculum_rl/widgets/oculum_lite_floor_map.dart';
-import 'package:oculum_rl/widgets/oculum_lite_floor_map.dart';
 
 LiteRun _atDepth(int depth) {
   final fresh = LiteRun(

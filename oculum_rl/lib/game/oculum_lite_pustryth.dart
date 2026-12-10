@@ -82,7 +82,7 @@ extension LiteMiasmaAttack on LiteRun {
       if (!hostDown && connects(position)) {
         _damagePlayer(
           damage,
-          hostileSourceId: caster?.id,
+          hostileSourceId: caster.id,
         );
       }
       for (final ally in _damageableAllies) {
@@ -90,7 +90,7 @@ extension LiteMiasmaAttack on LiteRun {
           _hitAlly(
             ally,
             damage,
-            hostileSourceId: caster?.id,
+            hostileSourceId: caster.id,
           );
         }
       }
