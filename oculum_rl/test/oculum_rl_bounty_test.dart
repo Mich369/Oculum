@@ -76,6 +76,77 @@ LiteRun _offers(LiteBountyContract contract) {
 }
 
 void main() {
+  test('Ristoro: the nearest counter wins after crossing the portal', () {
+    for (final seats in [1, 2]) {
+      final run = LiteRun(
+        seed: 2,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.arco,
+        biome: LiteBiome.campo,
+        playerCount: seats,
+        explorationRoutes: true,
+        suspendedRoutes: true,
+      );
+      if (seats == 2) {
+        expect(
+          run.addCoopFighter(
+            'ospite',
+            'Ospite',
+            LiteHero.evasore,
+            LiteWeapon.arco,
+          ),
+          isTrue,
+        );
+      }
+      while (run.stage < 5) {
+        _clear(run);
+        run.position = run.portalPosition;
+        expect(
+          seats == 2 ? run.advanceCoop(run.biome) : run.advance(run.biome),
+          isTrue,
+        );
+      }
+      _clear(run);
+      run.position = run.portalPosition;
+      expect(run.enterRestHub(), isTrue);
+
+      final forge = run.restStationPoint(LiteRestStation.forge);
+      final hunter = run.bountyHunterPosition!;
+      final direction = (hunter - forge) * (1 / hunter.distanceTo(forge));
+      final guest = run.coopFighter('ospite');
+      final nearForge = forge + direction * 1.65;
+      final nearHunter = hunter - direction * 1.60;
+      if (guest == null) {
+        run.position = nearForge;
+      } else {
+        expect(
+          run.setCoopControls(
+            guest.account,
+            const Point(0, 0),
+            nearForge,
+            attack: false,
+          ),
+          isTrue,
+        );
+        expect(guest.connected, isTrue);
+        guest.position = nearForge;
+      }
+      final restored = LiteRun.fromJson(run.toJson(includeEffects: true));
+      for (final world in [run, restored]) {
+        final buyer = world.coopFighter('ospite');
+        expect(world.restStationNearby(buyer), LiteRestStation.forge);
+        expect(world.canSpeakToBountyHunter(buyer), isFalse);
+        if (buyer == null) {
+          world.position = nearHunter;
+        } else {
+          buyer.position = nearHunter;
+        }
+        expect(world.restStationNearby(buyer), LiteRestStation.forge);
+        expect(world.canSpeakToBountyHunter(buyer), isTrue);
+      }
+    }
+  });
+
   test('a contract is available after clearing, nearby, and charged once', () {
     final run = _stage(clear: false);
     expect(run.bountyHunterPosition, isNull);

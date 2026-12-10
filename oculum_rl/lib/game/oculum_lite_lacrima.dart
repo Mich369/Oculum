@@ -14,7 +14,10 @@ extension LiteFrozenTear on LiteRun {
     artwork: 'assets/oculum/lite/lacrima-congelata-ink.png',
   );
 
-  bool get relicMerchantAvailable {
+  bool get relicMerchantAvailable =>
+      thirdMarket?.$1 == LiteRestStation.relics || _ambientRelicMerchantAvailable;
+
+  bool get _ambientRelicMerchantAvailable {
     final floor = visibleCampaignFloor;
     if (floor < 4 || inSecretAct || tctMatch != null) return false;
     final chance = min(28, 8 + floor ~/ 3 + difficulty.index * 2);

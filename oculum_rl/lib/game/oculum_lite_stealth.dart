@@ -301,15 +301,41 @@ extension LiteCampStealth on LiteRun {
     );
   }
 
+  int _companionPlayerId(LiteClone ally) =>
+      _contractFighterById(ally.ownerId)?.ownerId ?? ally.ownerId;
+
+  LiteEnemy? _hostileForSupport(int? id) => id == null
+      ? null
+      : enemies.where(
+          (enemy) =>
+              enemy.id == id && enemy.hp > 0 && !_isFaunaCreature(enemy),
+        ).firstOrNull;
+
+  void _cueCompanions(int owner, int? hostile) {
+    if (_tctMatch != null) return;
+    final threat = _hostileForSupport(hostile);
+    if (threat == null) return;
+    _companionCombatCues[owner] = (enemy: threat.id, until: time + 10);
+  }
+
+  LiteEnemy? _companionCue(int owner) {
+    final cue = _companionCombatCues[owner];
+    if (cue == null || cue.until < time) return null;
+    return _hostileForSupport(cue.enemy);
+  }
+
   bool companionConcealed(LiteClone ally) {
     if (ally is LiteCoopFighter && !ally.hired || ally.hp <= 0 || ally.corrupted) return false;
     if (_assassinVeiled) return true;
-    final sponsor = _contractFighterById(ally.ownerId);
-    final ownerId = sponsor?.ownerId ?? ally.ownerId;
+    final ownerId = _companionPlayerId(ally);
     final owner = _coopFighterById(ownerId);
     if (ownerId != 0 && (owner == null || !owner.connected)) return false;
     if (ally._escortLanding != null) return true;
-    if ((owner?.hp ?? hp) <= 0 || bossRushActive) return false;
+    if ((owner?.hp ?? hp) <= 0 ||
+        bossRushActive ||
+        _companionCue(ownerId) != null) {
+      return false;
+    }
     if (_hasRoutedFloor) return _waitingForOwnerAlert(owner);
     var patrolled = false;
     for (final enemy in enemies) {
@@ -334,6 +360,8 @@ extension LiteCampStealth on LiteRun {
     final id = owner?.id ?? 0;
     final seat = _humanEyes.indexWhere((actor) => actor.id == id);
     final mask = seat < 0 ? 0 : 1 << seat;
+    // In a party a nearby windup may be aimed at a different player.
+    final solo = coopFighters.isEmpty;
     for (final enemy in enemies) {
       if (enemy.hp <= 0) continue;
       final guard = enemy.guard;
@@ -343,7 +371,8 @@ extension LiteCampStealth on LiteRun {
           return false;
         }
       } else if (((_aggressiveSight[enemy.id]?._seenHumans ?? 0) & mask) != 0 ||
-          enemy.attacking &&
+          solo &&
+              enemy.attacking &&
               (enemy.attackTarget?.distanceTo(at) ?? double.infinity) <= 1.5) {
         return false;
       }
@@ -543,7 +572,7 @@ extension LiteCampStealth on LiteRun {
           mind._focusSubject = null;
         }
       }
-      if (!sheltered) {
+      if (!sheltered || _cloudGuardSkipsMainShelter(enemy)) {
         for (final (seat, actor) in _humanEyes.indexed) {
           final previousBush = _humanSpotting[actor.id]?.bush;
           final entered = actor.bush != null && actor.bush != previousBush;
@@ -950,6 +979,7 @@ extension LiteCampStealth on LiteRun {
     Point<double>? seen, warningPoint, heard;
     int? seenSubject;
     var seenHuman = false;
+    var seenPriority = 3;
     var sightDistance = double.infinity, warningDistance = double.infinity;
     var soundDistance = double.infinity;
     void observe(
@@ -957,6 +987,7 @@ extension LiteCampStealth on LiteRun {
       Point<double> at, {
       bool warning = false,
       bool human = false,
+      bool watchingMotion = false,
     }) {
       final distance = enemy.position.distanceTo(at);
       if (warning) {
@@ -964,7 +995,14 @@ extension LiteCampStealth on LiteRun {
           warningDistance = distance;
           warningPoint = at;
         }
-      } else if (distance < sightDistance) {
+        return;
+      }
+      // Motion can defer a switch between players, but even a deferred player
+      // takes precedence over a summon if no other player is visible.
+      final priority = human ? (watchingMotion ? 1 : 0) : 2;
+      if (priority < seenPriority ||
+          priority == seenPriority && distance < sightDistance) {
+        seenPriority = priority;
         sightDistance = distance;
         seen = at;
         seenSubject = id;
@@ -989,28 +1027,28 @@ extension LiteCampStealth on LiteRun {
     for (final (seat, actor) in _humanEyes.indexed) {
       if (!actor.active) continue;
       final motion = guard._alertMotion[actor.id]?.choice;
+      final fallback =
+          motion == _LiteMotionChoice.ignored && actor.id != guard._focusSubject;
       if (guard._seenHumans & (1 << seat) != 0 &&
-          (motion == null || motion == _LiteMotionChoice.point)) {
+          !_boxHiddenFrom(actor.id, enemy.id) &&
+          (motion == null || motion == _LiteMotionChoice.point || fallback)) {
         observe(
           actor.id,
           actor.at,
           human: true,
           warning: (_humanSpotting[actor.id]?.warningUntil ?? 0) > _sightClock,
+          watchingMotion: fallback,
         );
       }
       hear(actor.at, actor.quiet, actor.speed);
     }
-    final confirmingHuman =
-        seenHuman &&
-        (guard.mode != LiteGuardMode.allerta ||
-            (_forgetfulBandit(enemy) && guard._banditSighting == null));
     for (final clone in clones) {
       if (clone.hp <= 0 ||
           clone.corrupted ||
           companionConcealed(clone) ||
           inExplorationAtrium(clone.position))
         continue;
-      if (!confirmingHuman &&
+      if (!seenHuman &&
           !_assassinVeiled &&
           _guardSees(enemy, clone.position)) {
         observe(clone.id, clone.position);
@@ -1024,6 +1062,10 @@ extension LiteCampStealth on LiteRun {
         .._attackSubject = seenSubject
         .._arrived = null;
       if (seenHuman) {
+        if (guard._alertMotion[seenSubject]?.choice ==
+            _LiteMotionChoice.ignored) {
+          guard._alertMotion.remove(seenSubject);
+        }
         guard._focusSubject = seenSubject;
         if (_forgetfulBandit(enemy)) {
           final viewer = seenSubject!;
@@ -1082,7 +1124,7 @@ extension LiteCampStealth on LiteRun {
 
   void _observeCover(LiteEnemy enemy, LiteGuard mind) {
     if (time < mind._nextScan) return;
-    mind._nextScan = time + .27;
+    mind._nextScan = time + (isFloorWingEnemy(enemy) ? .20 : .27);
     final at = enemy.position;
     final sense = _LiteEnemySenses.forKind(enemy.kind);
     bool visible(Point<double> point) {

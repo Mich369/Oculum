@@ -34,6 +34,8 @@ class _LiteFloorWingsState {
 
 extension LiteFloorWings on LiteRun {
   static const double _floorWingsWidth = 132;
+  static const _combatWingCount = 3;
+  static const _maxWingDefenders = 3;
   static final _layouts = List<_FloorWingLayout>.generate(4, _makeFloorWings);
   static final _terrain = Expando<Map<int, List<LiteFloorPlatform>>>();
 
@@ -63,7 +65,10 @@ extension LiteFloorWings on LiteRun {
   LiteFloorWingTerrain floorWingTerrainAt(Point<double> point) =>
       floorWingTerrain(floorSectorAt(point) ?? LiteMapSector.ingresso);
 
-  Iterable<LiteBush> _floorWingBushes(LiteBushKind local, bool alternate) sync* {
+  Iterable<LiteBush> _floorWingBushes(
+    LiteBushKind local,
+    bool alternate,
+  ) sync* {
     for (final (index, room) in _layouts[_floorWingEdition].rooms.indexed) {
       final kind = switch (floorWingTerrain(room.sector)) {
         LiteFloorWingTerrain.flyingIslands => LiteBushKind.nuvola,
@@ -98,22 +103,28 @@ extension LiteFloorWings on LiteRun {
     'habitat_affogato_granchio_delle_anfore',
     'eiva_razza_cisterne_variante_natura',
   ];
+  static const _drownedWingRosterWithPools = [..._drownedWingRoster, _frondRaiderId];
 
   List<String> _wingRoster(LiteFloorWingTerrain terrain) => switch (terrain) {
     LiteFloorWingTerrain.local => const [],
     LiteFloorWingTerrain.flyingIslands => _flyingWingRoster,
-    LiteFloorWingTerrain.drownedRealm => _drownedWingRoster,
+    LiteFloorWingTerrain.drownedRealm => canonicalEncounters
+        ? _drownedWingRosterWithPools
+        : _drownedWingRoster,
   };
 
-  static const _wingRosterKinds = {..._flyingWingRoster, ..._drownedWingRoster};
+  bool _isDrownedWingSpecies(String species) =>
+      _drownedWingRoster.contains(species) ||
+      canonicalEncounters && species == _frondRaiderId;
 
-  Set<String> get floorWingCreatureRoster =>
-      hasFloorWings ? _wingRosterKinds : const {};
+  Set<String> get floorWingCreatureRoster => hasFloorWings
+      ? {..._flyingWingRoster, ..._wingRoster(LiteFloorWingTerrain.drownedRealm)}
+      : const {};
 
   bool _floorWingMayPursue(LiteEnemy enemy, Point<double> target) {
     final species = _floorWings.species[enemy.id];
     if (species == null) return true;
-    final terrain = _drownedWingRoster.contains(species)
+    final terrain = _isDrownedWingSpecies(species)
         ? LiteFloorWingTerrain.drownedRealm
         : LiteFloorWingTerrain.flyingIslands;
     return floorWingTerrainAt(target) == terrain;
@@ -301,6 +312,27 @@ extension LiteFloorWings on LiteRun {
   Point<double> _floorWingCenter(LiteFloorPlatform room) =>
       Point((room.left + room.right) / 2, (room.top + room.bottom) / 2);
 
+  Point<double> _floorWingSpawnPoint(
+    Point<double> center,
+    int slot,
+    _LiteRandom rng, {
+    required bool themed,
+  }) {
+    final spread = themed ? 2.55 : 2.15;
+    final depth = themed ? .95 : .85;
+    final offset = switch (slot) {
+      0 => Point(-spread, -depth),
+      1 => Point(spread, depth),
+      _ => const Point<double>(0, -2.8),
+    };
+    return center +
+        offset +
+        Point(
+          (rng.nextDouble() - .5) * (themed ? .70 : .65),
+          (rng.nextDouble() - .5) * .60,
+        );
+  }
+
   void _resetFloorWings() {
     for (final id in _floorWings.species.keys) {
       _secretMoves.remove(id);
@@ -316,7 +348,10 @@ extension LiteFloorWings on LiteRun {
     }
     _floorWings.arena = inputArena;
     _floorWings.visited = _int(raw['visited']).clamp(0, 15);
-    final restored = _list(raw['enemies']).take(8).whereType<int>().toSet();
+    final restored = _list(raw['enemies'])
+        .take(_combatWingCount * _maxWingDefenders)
+        .whereType<int>()
+        .toSet();
     _floorWings.enemies.addAll(
       enemies
           .where((enemy) => restored.contains(enemy.id) && enemy.hp > 0)
@@ -325,7 +360,9 @@ extension LiteFloorWings on LiteRun {
     if (raw['rooms'] case final Map rooms) {
       for (final id in _floorWings.enemies) {
         final wing = rooms['$id'];
-        if (wing is int && wing >= 0 && wing < 3) _floorWings.rooms[id] = wing;
+        if (wing is int && wing >= 0 && wing < _combatWingCount) {
+          _floorWings.rooms[id] = wing;
+        }
       }
     }
     if (raw['species'] case final Map identities) {
@@ -334,14 +371,14 @@ extension LiteFloorWings on LiteRun {
         final saved = identities['${enemy.id}'];
         if (saved is! List || saved.length != 3) continue;
         final species = saved[0];
-        if (species is! String || !_wingRosterKinds.contains(species)) continue;
+        if (species is! String ||
+            !_flyingWingRoster.contains(species) && !_isDrownedWingSpecies(species)) continue;
         final profile = _secretRosterProfiles[species];
         if (profile == null) continue;
         _floorWings.species[enemy.id] = species;
         enemy._secretRadius = profile.radius;
         final moveId = saved[1];
-        if (moveId is String &&
-            profile.moves.any((move) => move.id == moveId)) {
+        if (moveId is String && _canRestoreRosterMove(species, moveId)) {
           _secretMoves[enemy.id] = moveId;
           final round = _int(saved[2]).clamp(0, 2);
           if (round != 0) _secretMoveRound[enemy.id] = round;
@@ -376,7 +413,8 @@ extension LiteFloorWings on LiteRun {
     final post = enemy.guard?.post;
     // Theme species are exclusive to one wing. Other defenders may have a
     // saved guard post at their spawn, regardless of where they are now.
-    for (final (index, room) in _floorWingRooms.take(3).indexed) {
+    for (final (index, room)
+        in _floorWingRooms.take(_combatWingCount).indexed) {
       final matchesOrigin = species != null
           ? _wingRoster(floorWingTerrain(room.sector)).contains(species)
           : post != null && room.contains(post);
@@ -398,7 +436,9 @@ extension LiteFloorWings on LiteRun {
       _floorWings.enemies.removeWhere(
         (id) => !enemies.any((enemy) => enemy.id == id && enemy.hp > 0),
       );
-      _floorWings.rooms.removeWhere((id, _) => !_floorWings.enemies.contains(id));
+      _floorWings.rooms.removeWhere(
+        (id, _) => !_floorWings.enemies.contains(id),
+      );
     }
     _floorWings.species.removeWhere((id, _) {
       if (_floorWings.enemies.contains(id)) return false;
@@ -424,7 +464,7 @@ extension LiteFloorWings on LiteRun {
       if (!approached) continue;
       _floorWings.visited |= flag;
       final center = _floorWingCenter(room);
-      if (index == 3) {
+      if (index == _combatWingCount) {
         loot.add(LiteLoot(center, LiteLootKind.obser, 5));
         continue;
       }
@@ -440,18 +480,25 @@ extension LiteFloorWings on LiteRun {
             ..nextDouble();
       if (index != 2 && rng.nextInt(5) == 0) continue;
 
-      final wingRoster = _wingRoster(floorWingTerrain(room.sector)).toList();
+      final count = _maxWingDefenders - 1 + rng.nextInt(2);
+      final terrain = floorWingTerrain(room.sector);
+      final wingRoster = _wingRoster(terrain);
       if (wingRoster.isNotEmpty) {
-        final count = 1 + rng.nextInt(min(2, wingRoster.length));
+        // Keep the original position RNG draws for the wing. Only the new
+        // composition uses a separate stream; content must not move terrain.
+        final placementRoster = terrain == LiteFloorWingTerrain.drownedRealm
+            ? _drownedWingRoster
+            : wingRoster;
+        final remaining = placementRoster.toList();
+        final composition = canonicalEncounters && terrain == LiteFloorWingTerrain.drownedRealm
+            ? _drownedWingComposition(count, _LiteRandom(seed ^ (stage * 6317) ^ (index * 22739))..nextDouble())
+            : null;
         for (var slot = 0; slot < count; slot++) {
-          final species = wingRoster.removeAt(rng.nextInt(wingRoster.length));
+          if (remaining.isEmpty) remaining.addAll(placementRoster);
+          final legacyDraw = remaining.removeAt(rng.nextInt(remaining.length));
+          final species = composition?[slot] ?? legacyDraw;
           final profile = _secretRosterProfiles[species]!;
-          final at =
-              center +
-              Point(
-                (slot == 0 ? -2.55 : 2.55) + (rng.nextDouble() - .5) * .70,
-                (slot == 0 ? -.95 : .95) + (rng.nextDouble() - .5) * .60,
-              );
+          final at = _floorWingSpawnPoint(center, slot, rng, themed: true);
           final enemy = _spawnEnemy(
             LiteEnemyKind.gablyn,
             at,
@@ -469,37 +516,30 @@ extension LiteFloorWings on LiteRun {
         continue;
       }
       final roster = switch (biome) {
-              LiteBiome.campo => const [LiteEnemyKind.scostubandito],
-              LiteBiome.foresta => const [
-                LiteEnemyKind.babyForestDemon,
-                LiteEnemyKind.moscaCampana,
-                LiteEnemyKind.slime,
-              ],
-              LiteBiome.dungeon => const [
-                LiteEnemyKind.slime,
-                LiteEnemyKind.gablyn,
-              ],
-              LiteBiome.postea => const [
-                LiteEnemyKind.ragnoSaldatore,
-                LiteEnemyKind.dronePostea,
-              ],
-              LiteBiome.deserto => const [LiteEnemyKind.rasvyr],
-              LiteBiome.orea => const [LiteEnemyKind.orbryx],
-            };
+        LiteBiome.campo => const [LiteEnemyKind.scostubandito],
+        LiteBiome.foresta => const [
+          LiteEnemyKind.babyForestDemon,
+          LiteEnemyKind.moscaCampana,
+          LiteEnemyKind.slime,
+        ],
+        LiteBiome.dungeon => const [LiteEnemyKind.slime, LiteEnemyKind.gablyn],
+        LiteBiome.postea => const [
+          LiteEnemyKind.ragnoSaldatore,
+          LiteEnemyKind.dronePostea,
+        ],
+        LiteBiome.deserto => const [LiteEnemyKind.rasvyr],
+        LiteBiome.orea => const [LiteEnemyKind.orbryx],
+      };
       final remaining = roster.toList();
-      final count = 1 + rng.nextInt(2);
       for (var slot = 0; slot < count; slot++) {
         if (remaining.isEmpty) remaining.addAll(roster);
         final kind = solarCampaign && slot == 1
             ? (rng.nextInt(2) == 0
-                ? LiteEnemyKind.guardiaLunare
-                : LiteEnemyKind.lupoLunare)
+                  ? LiteEnemyKind.guardiaLunare
+                  : LiteEnemyKind.lupoLunare)
             : remaining.removeAt(rng.nextInt(remaining.length));
-        final offset = Point(
-          (slot == 0 ? -2.15 : 2.15) + (rng.nextDouble() - .5) * .65,
-          (slot == 0 ? -.85 : .85) + (rng.nextDouble() - .5) * .60,
-        );
-        final enemy = _spawnEnemy(kind, center + offset);
+        final at = _floorWingSpawnPoint(center, slot, rng, themed: false);
+        final enemy = _spawnEnemy(kind, at);
         _floorWings.enemies.add(enemy.id);
         _floorWings.rooms[enemy.id] = index;
       }

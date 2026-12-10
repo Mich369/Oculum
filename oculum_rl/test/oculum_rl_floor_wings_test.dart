@@ -43,11 +43,13 @@ void main() {
       run.step(.04);
     }
 
-    expect(defenders(), hasLength(2));
+    expect(defenders(), hasLength(3));
     strike(defenders().first);
-    expect(defenders(), hasLength(1));
+    expect(defenders(), hasLength(2));
     expect(run.ascensionDustOf(), 0);
     run = LiteRun.fromJson(run.toJson(includeEffects: true));
+    strike(defenders().first);
+    expect(run.ascensionDustOf(), 0);
     strike(defenders().single);
     expect(defenders(), isEmpty);
     expect(run.ascensionDustOf(), 1);
@@ -77,10 +79,9 @@ void main() {
                 run.floorWingTerrainAt(enemy.position) == terrain,
           )
           .toList();
-      expect(local, hasLength(2));
+      expect(local, hasLength(3));
       final species = local.map(run.secretEnemyId).toSet();
-      expect(ids.containsAll(species), isTrue);
-      expect(species, hasLength(2));
+      expect(species, ids);
       for (final enemy in local) {
         expect(run.secretRosterMoves(enemy), isNotEmpty);
         expect(run.secretRosterVisual(enemy)?.holdsWeapon, isFalse);
@@ -103,6 +104,75 @@ void main() {
       quiet.step(.015);
     }
     expect(quiet.enemies.where(quiet.isFloorWingEnemy), isEmpty);
+  });
+
+  test('nine optional defenders survive a shared checkpoint', () {
+    var run = verification.openRun(204, LiteBiome.dungeon, 2);
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.ashley, LiteWeapon.guanti),
+      isTrue,
+    );
+    final mainIds = run.enemies.map((enemy) => enemy.id).toSet();
+    for (final (index, sector) in [
+      LiteMapSector.alaAlta,
+      LiteMapSector.alaBassa,
+      LiteMapSector.corteEst,
+    ].indexed) {
+      final center = verification.endOf(run, sector);
+      if (index == 1) {
+        run.coopFighter('guest')!.position = center;
+        expect(
+          run.setCoopControls(
+            'guest',
+            const Point(0, 0),
+            center,
+            attack: false,
+          ),
+          isTrue,
+        );
+      } else {
+        run.position = center;
+      }
+      run.step(.015);
+      final group = run.enemies
+          .where(
+            (enemy) =>
+                run.isFloorWingEnemy(enemy) &&
+                run.floorSectorAt(enemy.position) == sector,
+          )
+          .toList();
+      expect(group, hasLength(3), reason: 'Wing ${sector.name}');
+      for (final (i, enemy) in group.indexed) {
+        expect(enemy.position.distanceTo(center), lessThan(4));
+        for (final other in group.skip(i + 1)) {
+          expect(
+            enemy.position.distanceTo(other.position),
+            greaterThan(enemy.radius + other.radius),
+          );
+        }
+      }
+    }
+    final defenders = run.enemies.where(run.isFloorWingEnemy);
+    final ids = defenders.map((enemy) => enemy.id).toSet();
+    expect(ids, hasLength(9));
+    run = LiteRun.fromJson(run.toJson(includeEffects: true));
+    expect(
+      run.enemies.where(run.isFloorWingEnemy).map((enemy) => enemy.id).toSet(),
+      ids,
+    );
+    expect(
+      run.enemies
+          .where((enemy) => !run.isFloorWingEnemy(enemy))
+          .map((enemy) => enemy.id)
+          .toSet(),
+      mainIds,
+    );
+    run.step(.05);
+    expect(
+      run.enemies.where(run.isFloorWingEnemy).map((enemy) => enemy.id).toSet(),
+      ids,
+    );
+    expect(run.stageClear, isFalse);
   });
 
   testWidgets('l’arena reale disegna i due terreni e i mostri completi', (

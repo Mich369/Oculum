@@ -34,6 +34,9 @@ class LiteMegaPolloCue {
       : attack.label;
   double get _segugioInterval => fractured ? .47 : .60;
   double get windup => attack.windup * (fractured ? .78 : 1);
+  double get _actionDuration => attack == LiteMegaPolloAttack.segugio
+      ? windup + (segugioWaves - 1) * _segugioInterval
+      : windup;
   double get currentWindup => _wavesReleased > 0 ? _segugioInterval : windup;
   double get width => fractured ? .88 : .70;
   double get blastRadius => fractured ? 2.0 : 1.68;
@@ -257,11 +260,11 @@ extension LiteMegaPolloCombat on LiteRun {
         !_lineBlocked(shot.position, at);
 
     if (!hostDown && hits(position, LiteRun._playerRadius)) {
-      _damagePlayer(shot.damage);
+      _damagePlayer(shot.damage, hostileSourceId: shot.hostileSourceId);
     }
     for (final ally in _damageableAllies) {
       if (ally.hp > 0 && !ally.corrupted && hits(ally.position, .42)) {
-        _hitAlly(ally, shot.damage);
+        _hitAlly(ally, shot.damage, hostileSourceId: shot.hostileSourceId);
       }
     }
   }
@@ -283,7 +286,10 @@ extension LiteMegaPolloCombat on LiteRun {
         return;
       }
       boss._megaPolloCue = null;
-      boss.cooldown = fractured ? .60 : 1.16;
+      boss.cooldown = difficulty._attackRecovery(
+        fractured ? .60 : 1.16,
+        cue._actionDuration,
+      );
       return;
     }
     boss._megaPolloCue = null;
@@ -355,6 +361,7 @@ extension LiteMegaPolloCombat on LiteRun {
     final damage =
         cue.attack.damage *
         difficulty.enemyStrength *
+        difficulty._enemyAttackPower *
         _challengeDamageScale(boss.kind, source: boss) *
         (cue.fractured ? 1.18 : 1);
     if (cue.attack == LiteMegaPolloAttack.raffica ||
@@ -371,6 +378,7 @@ extension LiteMegaPolloCombat on LiteRun {
               remaining: 17,
               damage: damage,
               fromEnemy: true,
+              hostileSourceId: boss.id,
               kind: segugio
                   ? LiteProjectileKind.megaPolloSegugio
                   : LiteProjectileKind.megaPolloRaffica,
@@ -392,6 +400,7 @@ extension LiteMegaPolloCombat on LiteRun {
             remaining: max(.001, origin.distanceTo(mark)),
             damage: damage,
             fromEnemy: true,
+            hostileSourceId: boss.id,
             kind: LiteProjectileKind.posteaEgg,
           ),
         );
@@ -419,9 +428,11 @@ extension LiteMegaPolloCombat on LiteRun {
     }
 
     if (!hostDown && hits(position, LiteRun._playerRadius))
-      _damagePlayer(damage);
+      _damagePlayer(damage, hostileSourceId: boss.id);
     for (final ally in _damageableAllies) {
-      if (ally.hp > 0 && hits(ally.position, .42)) _hitAlly(ally, damage);
+      if (ally.hp > 0 && hits(ally.position, .42)) {
+        _hitAlly(ally, damage, hostileSourceId: boss.id);
+      }
     }
   }
 }

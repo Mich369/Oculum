@@ -100,7 +100,9 @@ void main() {
           expect(world.hiddenTreasureRare, isFalse);
         }
       }
-      expect(dens, combatRooms);
+      expect(secretRooms, 4096);
+      expect(dens, lessThan(combatRooms));
+      expect(combatRooms / secretRooms, inInclusiveRange(.42, .50));
       expect(dens / 4096, inInclusiveRange(.06, .095));
       expect(rareRooms / secretRooms, inInclusiveRange(.075, .105));
     },

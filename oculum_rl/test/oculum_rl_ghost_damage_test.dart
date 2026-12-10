@@ -119,58 +119,104 @@ void main() {
 
   for (final hostGhost in [true, false]) {
     for (final defeated in [true, false]) {
-      test('hostGhost=$hostGhost defeated=$defeated can be rescued', () {
-        var run = _world(hostGhost: hostGhost);
-        var guest = run.coopFighter('guest')!;
-        var fighter = hostGhost ? null : guest;
+      test(
+        'manual rescue requires a spectator (host=$hostGhost, spectator=$defeated)',
+        () {
+          var run = _world(hostGhost: hostGhost);
+          var guest = run.coopFighter('guest')!;
+          var fighter = hostGhost ? null : guest;
 
-        if (defeated) {
+          if (defeated) {
+            final at = fighter?.position ?? run.position;
+            run.setCoopControls('guest', const Point(0, 0), at, attack: false);
+            final limit = 100 + max(run.maxHp, guest.maxHp);
+            expect(run.ghostStatus(fighter)!.damageLimit, limit);
+            _shoot(run, at, limit - 1);
+            expect(run.isGhost(fighter), isTrue);
+            expect(run.ghostStatus(fighter)!.damageTaken, limit - 1);
+            for (var i = 0; i < 3; i++) {
+              run.step(.2);
+            }
+            run.setCoopControls('guest', const Point(0, 0), at, attack: false);
+            _shoot(run, at, 1);
+            expect(run.isSpectating(fighter), isTrue);
+            expect(run.isGhost(fighter), isFalse);
+            expect(run.ghostPunch(at + const Point(1, 0), fighter), isFalse);
+            run = LiteRun.fromJson(run.toJson());
+            guest = run.coopFighter('guest')!;
+            fighter = hostGhost ? null : guest;
+            expect(run.isSpectating(fighter), isTrue);
+          }
+
           final at = fighter?.position ?? run.position;
-          run.setCoopControls('guest', const Point(0, 0), at, attack: false);
-          final limit = 100 + max(run.maxHp, guest.maxHp);
-          expect(run.ghostStatus(fighter)!.damageLimit, limit);
-          _shoot(run, at, limit - 1);
-          expect(run.isGhost(fighter), isTrue);
-          expect(run.ghostStatus(fighter)!.damageTaken, limit - 1);
-          for (var i = 0; i < 3; i++) {
+          final nearby = at + const Point<double>(0, 1);
+          if (hostGhost) {
+            guest.position = nearby;
+          } else {
+            run.position = nearby;
+            expect(run.beginRescue(), defeated);
+          }
+          expect(run.canRescueNearby(hostGhost ? guest : null), defeated);
+          run.projectiles.clear();
+          for (var i = 0; i < 7; i++) {
+            run.setCoopControls(
+              'guest',
+              const Point(0, 0),
+              at,
+              attack: false,
+              rescue: hostGhost,
+            );
             run.step(.2);
           }
-          run.setCoopControls('guest', const Point(0, 0), at, attack: false);
-          _shoot(run, at, 1);
-          expect(run.isSpectating(fighter), isTrue);
-          expect(run.isGhost(fighter), isFalse);
-          expect(run.ghostPunch(at + const Point(1, 0), fighter), isFalse);
-          run = LiteRun.fromJson(run.toJson());
-          guest = run.coopFighter('guest')!;
-          fighter = hostGhost ? null : guest;
-          expect(run.isSpectating(fighter), isTrue);
-        }
-
-        final at = fighter?.position ?? run.position;
-        final nearby = at + const Point<double>(0, 1);
-        if (hostGhost) {
-          guest.position = nearby;
-        } else {
-          run.position = nearby;
-          expect(run.beginRescue(), isTrue);
-        }
-        run.projectiles.clear();
-        for (var i = 0; i < 7; i++) {
-          run.setCoopControls(
-            'guest',
-            const Point(0, 0),
-            at,
-            attack: false,
-            rescue: hostGhost,
-          );
-          run.step(.2);
-        }
-        expect(fighter?.hp ?? run.hp, greaterThan(0));
-        expect(run.isSpectating(fighter), isFalse);
-        expect(run.isGhost(fighter), isFalse);
-      });
+          expect(fighter?.hp ?? run.hp, defeated ? greaterThan(0) : 0);
+          expect(run.isSpectating(fighter), isFalse);
+          expect(run.isGhost(fighter), !defeated);
+        },
+      );
     }
   }
+
+  test(
+    'the Goblin King can raise a spectator while an active ghost stays dead',
+    () {
+      final source = LiteRun(
+        seed: 104,
+        hero: LiteHero.reGoblin,
+        weapon: LiteWeapon.guanti,
+        playerCount: 2,
+      );
+      source.addCoopFighter(
+        'guest',
+        'Ospite',
+        LiteHero.ashley,
+        LiteWeapon.arco,
+      );
+      final downed = source.coopFighter('guest')!
+        ..position = source.position
+        ..hp = 0;
+      source.oculum = 10;
+
+      LiteRun restore({required bool spectator}) => LiteRun.fromJson({
+        ...source.toJson(),
+        'ghosts': [
+          [downed.id, 0, 0, 0, 0, 0, 0, spectator, 9],
+        ],
+      });
+      final activeRun = restore(spectator: false);
+      final active = activeRun.coopFighter('guest')!;
+      expect(activeRun.isGhost(active), isTrue);
+      expect(activeRun.royalCall(), isFalse);
+      expect(active.hp, 0);
+      expect(activeRun.oculum, 10);
+
+      final spectatorRun = restore(spectator: true);
+      final spectator = spectatorRun.coopFighter('guest')!;
+      expect(spectatorRun.isSpectating(spectator), isTrue);
+      expect(spectatorRun.royalCall(), isTrue);
+      expect(spectator.hp, spectator.maxHp * .5);
+      expect(spectatorRun.oculum, 6);
+    },
+  );
 
   test('a spectator survives a floor transition without being revived', () {
     var run = _world(hostGhost: true);

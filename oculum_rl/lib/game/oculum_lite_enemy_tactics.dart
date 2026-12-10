@@ -36,6 +36,7 @@ enum _EnemyOpen {
 
 extension LiteEnemyTactics on LiteRun {
   LiteThreatRank threatRankFor(LiteEnemy enemy) {
+    if (enemy._floorPrincipalRank case final rank?) return rank;
     final identity = _secretActors[enemy.id];
     if (enemy.kind == LiteEnemyKind.divoramitu ||
         _secretMiniBosses.contains(identity)) {
@@ -318,7 +319,7 @@ extension LiteEnemyTactics on LiteRun {
         final party = _damageableAllies;
         final vitality = {for (final ally in party) ally.id: ally.hp};
         final before = hp;
-        _astralImpact(from, kind.reach, damage * 1.44);
+        _astralImpact(from, kind.reach, damage * 1.44, hostileSourceId: enemy.id);
         if (hp < before && hp > 0) push(position, (at) => position = at);
         for (final ally in party) {
           if (ally.hp > 0 && ally.hp < vitality[ally.id]!) {

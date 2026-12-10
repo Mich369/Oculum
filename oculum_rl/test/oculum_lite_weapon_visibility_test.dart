@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -15,6 +16,123 @@ class _RecordingArenaCanvas extends TestRecordingCanvas {
 }
 
 void main() {
+  testWidgets('Funerys uses planted claws instead of a floating scythe', (
+    tester,
+  ) async {
+    const scythe = LiteWeapon.falceFunerys;
+    const initialPosition = Point<double>(14, 11);
+    final run = LiteRun(seed: 251, hero: LiteHero.funerys, weapon: scythe)
+      ..position = initialPosition
+      ..obstacles.clear()
+      ..enemies.clear()
+      ..fauna.clear()
+      ..loot.clear();
+    final view = ValueNotifier(0);
+    final capture = GlobalKey();
+    final overlayFrames = <String>[];
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    Future<void> checkFrame(Size size, String label, int cell) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: RepaintBoundary(
+            key: capture,
+            child: OculumLiteArena(run: run, view: view),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        final context = tester.element(find.byType(OculumLiteArena));
+        await precacheImage(OculumLiteArena.cryptGaits, context);
+        await precacheImage(OculumLiteArena.weaponArt(scythe)!, context);
+      });
+      view.value++;
+      await tester.pumpAndSettle();
+
+      final painter = tester
+          .widget<CustomPaint>(
+            find.descendant(
+              of: find.byType(OculumLiteArena),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .painter!;
+      final canvas = _RecordingArenaCanvas();
+      painter.paint(canvas, size);
+      final spriteDraws = [
+        for (final call in canvas.invocations)
+          if (call.invocation.memberName == #drawImageRect)
+            (
+              call.invocation.positionalArguments[0] as ui.Image,
+              call.invocation.positionalArguments[1] as Rect,
+              call.invocation.positionalArguments[2] as Rect,
+            ),
+      ];
+      final pose = spriteDraws.singleWhere(
+        (draw) =>
+            draw.$1.width == 2048 &&
+            draw.$1.height == 256 &&
+            draw.$3.size == const Size.square(2.65),
+      );
+      expect(pose.$2, Rect.fromLTWH(cell * 256, 0, 256, 256));
+      if (spriteDraws.any(
+        (draw) => draw.$3 == const Rect.fromLTWH(0, 0, 192, 192),
+      )) {
+        overlayFrames.add(label);
+      }
+
+      if (Platform.environment['OCULUM_FUNERYS_CAPTURE'] case final dir?) {
+        await tester.runAsync(() async {
+          final boundary =
+              capture.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage();
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          await File('$dir/funerys-$label.png')
+              .writeAsBytes(Uint8List.sublistView(png));
+          image.dispose();
+        });
+      }
+    }
+
+    const desktop = Size(1280, 720);
+    const compact = Size(480, 320);
+    await checkFrame(desktop, 'riposo-desktop', 0);
+    for (var i = 0; i < 10; i++) {
+      run.step(.02, move: const Point(1, 0), walk: true);
+    }
+    expect(run.position.x, greaterThan(initialPosition.x));
+    expect((run.stride.distance * 2.17).floor().isOdd, isTrue);
+    await checkFrame(compact, 'cammino-compatto', 1);
+
+    final target = LiteEnemy(
+      903,
+      LiteEnemyKind.slime,
+      run.position + const Point(2, 0),
+      100,
+    )..stunned = 10;
+    run.enemies.add(target);
+    expect(run.attack(target.position), isTrue);
+    expect(target.hp, lessThan(100));
+    await checkFrame(desktop, 'colpo-desktop', 3);
+    expect(run.useWeaponArt(target.position), isTrue);
+    expect(
+      run.combatImpacts.where(
+        (impact) => impact.target == LiteImpactTarget.frontierCast,
+      ),
+      isNotEmpty,
+    );
+
+    expect(overlayFrames, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    view.dispose();
+  });
+
   testWidgets('natural fighters do not hold the weapon from their loadout', (
     tester,
   ) async {

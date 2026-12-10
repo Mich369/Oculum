@@ -379,6 +379,111 @@ void main() {
     expect(foe.guard!.target, old.attackTarget);
   });
 
+  test('an engaged guard prioritizes a visible player over a closer clone', () {
+    final run = _newRun();
+    final enemy = _focusOn(run);
+    _showTo(run, enemy);
+    expect(enemy.guard!.mode, LiteGuardMode.allerta);
+    final clone = LiteClone(
+      const Point(22, 7),
+      24,
+      LiteWeapon.guanti,
+      id: 95000,
+    );
+    run.clones.add(clone);
+    expect(run.companionConcealed(clone), isFalse);
+
+    run.step(1 / 120);
+
+    expect(enemy.attackTarget, run.position);
+  });
+
+  test('an engaged guard takes over a visible guest when it loses the host', () {
+    final run = _newRun(players: 2);
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    final guest = run.coopFighters.single..position = const Point(20, 7);
+    expect(
+      run.setCoopControls(
+        guest.account,
+        const Point(0, 0),
+        const Point(24, 7),
+        attack: false,
+      ),
+      isTrue,
+    );
+    final enemy = _focusOn(run);
+    run.position = const Point(3, 21);
+    enemy.guard = LiteGuard.read([
+      const [24, 7],
+      'allerta',
+      const [-1, 0],
+      const [20.5, 7],
+      8,
+      {
+        'focus': 0,
+        'last': const [20.5, 7],
+        // A previous decision to ignore the guest while tracking the host.
+        'motion': [
+          [guest.id, 0, 3],
+        ],
+      },
+    ]);
+
+    run.step(1 / 120);
+
+    expect(enemy.attackTarget, guest.position);
+    run.step(1 / 120);
+    expect(enemy.attackTarget, guest.position);
+
+    final restored = _roundTrip(run, temporal: true);
+    restored.step(1 / 120);
+    expect(
+      restored.enemies.single.attackTarget,
+      restored.coopFighters.single.position,
+    );
+  });
+
+  test('a co-op enemy without patrol AI prioritizes a visible player', () {
+    final run = LiteRun(
+      seed: 41119,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.guanti,
+      playerCount: 2,
+    )..position = const Point(14, 7);
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    final guest = run.coopFighter('guest')!..position = const Point(5, 7);
+    run.setCoopControls('guest', const Point(0, 0), const Point(18, 7),
+        attack: false);
+    expect(guest.connected, isTrue);
+    final enemy = LiteEnemy(6100, LiteEnemyKind.rasvyr, const Point(18, 7), 120)
+      ..cooldown = 90;
+    final clone = LiteClone(
+      const Point(16.5, 7),
+      24,
+      LiteWeapon.guanti,
+      id: 95000,
+    );
+    run.enemies
+      ..clear()
+      ..add(enemy);
+    run.obstacles.clear();
+    run.clones.add(clone);
+    expect(run.companionConcealed(clone), isFalse);
+
+    run.step(1 / 120);
+    expect(enemy.attackTarget, run.position);
+
+    run.obstacles.add(LiteObstacle(15, 6, .35, 2, fixedMap: true));
+    run.step(1 / 120);
+    expect(enemy.attackTarget!.distanceTo(clone.position), lessThan(.16));
+  });
+
   test('fauna in a quiet region does not become a combat patrol', () {
     final run = _newRun(biome: LiteBiome.foresta);
     expect(run.fauna, isNotEmpty);

@@ -420,7 +420,8 @@ extension LiteSecretRoster on LiteRun {
   List<({String id, String name, String? sourceId, String? element})>
   secretRosterMoves(LiteEnemy enemy) => [
     for (final move
-        in _secretRosterProfiles[secretEnemyId(enemy)]?.moves ??
+        in _canonicalKit(secretEnemyId(enemy))?.skills ??
+            _secretRosterProfiles[secretEnemyId(enemy)]?.moves ??
             const <_SecretRosterMove>[])
       (
         id: move.id,
@@ -431,13 +432,14 @@ extension LiteSecretRoster on LiteRun {
   ];
 
   LiteSecretCue? secretRosterCue(LiteEnemy enemy) {
-    final profile = _secretRosterProfiles[secretEnemyId(enemy)];
+    final species = secretEnemyId(enemy);
+    final profile = _secretRosterProfiles[species];
     final target = enemy.attackTarget;
     final id = _secretMoves[enemy.id];
     if (profile == null || target == null || id == null || !enemy.attacking) {
       return null;
     }
-    final move = profile.moves.where((move) => move.id == id).firstOrNull;
+    final move = _secretTechnique(species, profile, id);
     if (move == null) return null;
     final recipient = move.action == _SecretRosterAction.heal
         ? enemies
@@ -466,19 +468,35 @@ extension LiteSecretRoster on LiteRun {
     );
   }
 
+  _SecretRosterMove? _secretTechnique(
+    String? species,
+    _SecretRosterProfile profile,
+    String id,
+  ) {
+    final kit = _canonicalKit(species);
+    if (kit?.open.id == id) return kit!.open;
+    final selected = kit?.skills.where((move) => move.id == id).firstOrNull;
+    // An older Master can still be fighting with the authored two-move kit.
+    return selected ?? profile.moves.where((move) => move.id == id).firstOrNull;
+  }
+
   bool _tickSecretRoster(LiteEnemy enemy, double elapsed) {
-    final profile = _secretRosterProfiles[secretEnemyId(enemy)];
+    final species = secretEnemyId(enemy);
+    final profile = _secretRosterProfiles[species];
     if (profile == null) return false;
+    final kit = _canonicalKit(species);
     if (secretRosterCue(enemy) case final cue?) {
       // The older save format could have a lightning windup before it had a token.
       if (cue.id == 'tempesta-fulmine') enemy._openSpent = true;
-      final move = profile.moves.firstWhere((move) => move.id == cue.id);
+      final move = _secretTechnique(species, profile, cue.id)!;
       _stepSecretRosterMove(enemy, cue, move, elapsed);
       if (enemy.windup <= elapsed) {
         _releaseSecretRosterMove(enemy, secretRosterCue(enemy)!, move);
         enemy
           ..windup = 0
-          ..cooldown = move.recovery
+          ..cooldown = isFloorWingEnemy(enemy)
+              ? max(.45, move.recovery * .85)
+              : move.recovery * _secretRecoveryScale
           ..combatCycle = enemy.combatCycle + 1
           .._strikePose = .24
           ..attackTarget = null
@@ -491,7 +509,9 @@ extension LiteSecretRoster on LiteRun {
     }
     _secretMoves.remove(enemy.id);
     enemy._secretRecipient = null;
-    final tacticalRole = profile.moves.any((move) => move.action == _SecretRosterAction.heal)
+    final tacticalRole = kit != null && species == _frondRaiderId
+        ? LiteEnemyRole.assaltatore
+        : profile.moves.any((move) => move.action == _SecretRosterAction.heal)
         ? LiteEnemyRole.incantatore
         : profile.moves.any((move) => move.guard > 0 || move.action == _SecretRosterAction.cover)
         ? LiteEnemyRole.difensore
@@ -510,9 +530,11 @@ extension LiteSecretRoster on LiteRun {
     final flank =
         Point(-forward.y, forward.x) * (enemy.combatCycle.isEven ? 1.0 : -1.0);
     final blockedAttack = _lineBlocked(enemy.position, target);
-    final lightning = profile.moves.last.id == 'tempesta-fulmine' ? profile.moves.last : null;
-    final moveCount = profile.moves.length - (lightning == null ? 0 : 1);
-    var move = profile.moves[enemy.combatCycle % moveCount];
+    final moves = kit?.skills ?? profile.moves;
+    final legacyOpen = moves.last.id == 'tempesta-fulmine' ? moves.last : null;
+    final open = kit?.open ?? legacyOpen;
+    final moveCount = moves.length - (legacyOpen == null ? 0 : 1);
+    var move = moves[enemy.combatCycle % moveCount];
     bool locked(_SecretRosterMove action) =>
         action.guard > 0 && enemy.erratoWard >= enemy.maxHp * action.guard ||
         action.action == _SecretRosterAction.cover &&
@@ -524,19 +546,21 @@ extension LiteSecretRoster on LiteRun {
             !blockedAttack && distance <= action.startRange);
     var recipient = healTarget(move);
     if (locked(move) || (move.action == _SecretRosterAction.heal && recipient == null)) {
-      move = profile.moves.first;
+      move = moves.first;
       recipient = healTarget(move);
     }
-    if (enemy.cooldown <= 0 && lightning != null && _enemyOpenReady(enemy) &&
-        _enemyCanSeeOpenTarget(enemy, lightning.startRange, aimedAt: target) &&
+    final kitOpenInReach = enemy.hp <= enemy.maxHp * .72 || distance <= 3.2;
+    if (enemy.cooldown <= 0 && open != null && _enemyOpenReady(enemy) &&
+        (kit == null || kitOpenInReach) &&
+        _enemyCanSeeOpenTarget(enemy, open.startRange, aimedAt: target) &&
         _considerEnemyOpen(enemy)) {
-      move = lightning;
+      move = open;
       recipient = null;
-    } else if (difficulty.index >= LiteDifficulty.difficile.index &&
+    } else if ((kit != null || difficulty.index >= LiteDifficulty.difficile.index) &&
         !available(move, recipient)) {
       // Take a usable move from this creature's own rotation instead of winding
       // up out of reach, refreshing existing armour, or healing an empty slot.
-      for (final alternate in profile.moves.take(moveCount)) {
+      for (final alternate in moves.take(moveCount)) {
         if (alternate == move) continue;
         final patient = healTarget(alternate);
         if (!available(alternate, patient)) continue;
@@ -549,6 +573,7 @@ extension LiteSecretRoster on LiteRun {
     if (enemy.cooldown <= 0 && canAct) {
       final aim = switch (move.action) {
         _SecretRosterAction.sidestep => enemy.position + flank * move.extent,
+        _SecretRosterAction.cover when kit != null => enemy.position + flank * 1.6,
         _SecretRosterAction.cover => enemy.position + forward * 1.7,
         _SecretRosterAction.ward => enemy.position,
         _SecretRosterAction.heal => recipient!.position,
@@ -562,7 +587,12 @@ extension LiteSecretRoster on LiteRun {
       return true;
     }
     if (enemy.strikePose > 0) return true;
-    final approach = distance > move.startRange * .70 || blockedAttack;
+    // A defensive action waiting out its cooldown must not make the rest
+    // of the kit irrelevant: step into the selected damaging moves' range.
+    final startRange = kit != null && move.damage <= 0
+        ? kit.attackReach
+        : move.startRange;
+    final approach = distance > startRange * .70 || blockedAttack;
     if (!approach && profile.flank < .25) return true;
     final heading = LiteRun._unit(
       (approach ? forward : forward * -.10) + flank * profile.flank,
@@ -598,6 +628,7 @@ extension LiteSecretRoster on LiteRun {
   ) {
     final window = switch (move.action) {
       _SecretRosterAction.sidestep => .24,
+      _SecretRosterAction.pounce when cue.id == 'urn-ram' => 0.0,
       _SecretRosterAction.pounce => .20,
       _SecretRosterAction.grapple when cue.id == 'ferro-presa' => .20,
       _ => 0.0,
@@ -624,7 +655,8 @@ extension LiteSecretRoster on LiteRun {
         difficulty.enemyStrength *
         (1 + .023 * secretDepth) *
         move.damage *
-        _seedEnemyScale;
+        _seedEnemyScale *
+        _secretDamageScale;
     final heading = LiteRun._unit(cue.target - cue.origin);
     final cold = move.element == 'ghiaccio';
     final conditions = cold ? _coldHitConditions : const <LiteCondition>[];
@@ -682,6 +714,32 @@ extension LiteSecretRoster on LiteRun {
       _spawnWovenCover(enemy, cue);
       return;
     }
+    if (move.id == 'urn-ram') {
+      var ground = cue.origin;
+      const stride = .12;
+      final slices = (cue.radius / stride).ceil();
+      for (var i = 1; i <= slices; i++) {
+        final next = cue.origin + heading * (cue.radius * i / slices);
+        if (_blocked(next, enemy.radius)) break;
+        ground = next;
+      }
+      final reached = ground.distanceTo(cue.origin);
+      enemy.position = ground;
+      bool ramHits(Point<double> at) => reached > 0 && cue.covers(at) &&
+          ((at.x - cue.origin.x) * heading.x + (at.y - cue.origin.y) * heading.y) <= reached + enemy.radius &&
+          !_lineBlocked(cue.origin, at);
+      final target = _damageableAllies.where((ally) => ally.hp > 0 && ramHits(ally.position))
+          .fold<LiteClone?>(null, (nearest, ally) => nearest == null ||
+              ally.position.distanceTo(cue.origin) < nearest.position.distanceTo(cue.origin) ? ally : nearest);
+      if (!hostDown && ramHits(position) && (target == null ||
+          position.distanceTo(cue.origin) <= target.position.distanceTo(cue.origin))) {
+        _damagePlayer(strength, hostileSourceId: enemy.id);
+      } else if (target != null) {
+        _hitAlly(target, strength, hostileSourceId: enemy.id);
+      }
+      _recordImpact(LiteImpactTarget.chamberStrike, _nextId++, ground);
+      return;
+    }
     bool hits(Point<double> at) =>
         cue.covers(at) && !_lineBlocked(cue.origin, at);
 
@@ -721,14 +779,23 @@ extension LiteSecretRoster on LiteRun {
     double lifeTaken = 0;
     if (hitsHost) {
       final before = hp;
-      _damagePlayer(strength, hitConditions: conditions);
+      _damagePlayer(
+        strength,
+        hitConditions: conditions,
+        hostileSourceId: enemy.id,
+      );
       lifeTaken += max(0, before - hp);
       if (displacement && hp > 0 && hp < before) position = moved(position);
     }
     for (final ally in candidates) {
       if (move.singleTarget && (hitsHost || ally.id != closest?.id)) continue;
       final before = ally.hp;
-      _hitAlly(ally, strength, hitConditions: conditions);
+      _hitAlly(
+        ally,
+        strength,
+        hitConditions: conditions,
+        hostileSourceId: enemy.id,
+      );
       lifeTaken += max(0, before - ally.hp);
       if (displacement && ally.hp > 0 && ally.hp < before) {
         ally.position = moved(ally.position);

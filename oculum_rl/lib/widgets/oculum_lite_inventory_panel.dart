@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/material.dart';
 
 import '../game/oculum_lite_run.dart';
+import 'oculum_lite_arena.dart';
 
 Future<void> showLiteInventoryGrid(
   BuildContext context, {
@@ -359,7 +360,11 @@ class _InventoryDialogState extends State<_InventoryDialog> {
                                               : spot.turns,
                                           child: _inventoryIllustration(
                                             entry.item,
-                                            extent * (entry.item.artwork == null ? .43 : 1.56),
+                                            extent * (entry.item.weapon != null
+                                                ? .90
+                                                : entry.item.artwork == null
+                                                ? .43
+                                                : 1.56),
                                           ),
                                         ),
                                       ),
@@ -624,6 +629,18 @@ String _itemLabel(LiteInventoryItem item) =>
     item.quantity > 1 ? '${item.label} ×${item.quantity}' : item.label;
 
 Widget _inventoryIllustration(LiteInventoryItem item, double size) {
+  if (item.weapon case final weapon?) {
+    if (item.secondaryWeapon case final secondary?) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OculumLiteWeaponIcon(weapon: weapon, size: size / 2),
+          OculumLiteWeaponIcon(weapon: secondary, size: size / 2),
+        ],
+      );
+    }
+    return OculumLiteWeaponIcon(weapon: weapon, size: size);
+  }
   final icon = Icon(
     _itemIcon(item.kind),
     color: const Color(0xffffe0b0),

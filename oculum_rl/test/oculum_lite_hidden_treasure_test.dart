@@ -41,7 +41,9 @@ LiteRun _withRoute(
 }) {
   for (var seed = 1; seed <= 256; seed++) {
     final run = _start(seed, coop: coop);
-    if (run.hiddenTreasureRoute == route && run.hiddenTreasureCombat == hard) {
+    if (run.hiddenTreasureRoute == route &&
+        run.secretRoomChamber == route.chamber &&
+        run.hiddenTreasureCombat == hard) {
       return run;
     }
   }

@@ -38,12 +38,23 @@ bool _strike(LiteRun run) {
 
 void main() {
   test('tutti i PG hanno un grado e i S/A crescono meno dei B/C', () {
-    expect(LiteHero.values, hasLength(50));
-    expect(
-      LiteHeroTier.values.map((tier) => tier.bellChance(3)),
-      orderedEquals([10, 15, 20, 25]),
-    );
+    const chancesByTier = {
+      LiteHeroTier.s: [4, 7, 10],
+      LiteHeroTier.a: [6, 11, 15],
+      LiteHeroTier.b: [8, 14, 20],
+      LiteHeroTier.c: [10, 17, 25],
+    };
+    expect(LiteHeroTier.values, orderedEquals(chancesByTier.keys));
+    for (final hero in LiteHero.values) {
+      final chances = chancesByTier[hero.balanceTier]!;
+      expect(
+        [for (var rank = 0; rank <= 4; rank++) hero.bellChance(rank)],
+        orderedEquals([0, ...chances, chances.last]),
+        reason: hero.name,
+      );
+    }
     expect(LiteHero.brigantePet.balanceTier, LiteHeroTier.s);
+    expect(LiteHero.hires.balanceTier, LiteHeroTier.a);
     expect(LiteHero.moscaCampana.bellChance(3), 25);
     expect(LitePowerUp.rintocco.shared, isTrue);
     expect(

@@ -87,6 +87,53 @@ LiteRun _duo() {
 void main() {
   const token = LiteRestItem.token;
 
+  test('token prices compound individually and survive the co-op checkpoint', () {
+    var run = _duo()
+      ..restHub = true
+      ..obser = 1000;
+    var guest = run.coopFighter('guest')!..obser = 1000;
+    int guestPrice() => run.restPrice(token, fighter: guest);
+
+    expect(run.restPrice(token), 180);
+    expect(guestPrice(), 180);
+    expect(run.buyRestItem(token), isTrue);
+    expect(run.restPrice(token), 225);
+    expect(guestPrice(), 189);
+    expect(run.buyRestItem(token), isFalse);
+    expect(guestPrice(), 189);
+    expect(run.buyRestItem(token, fighter: guest), isTrue);
+    expect(guest.obser, 811);
+    expect(run.restPrice(token), 237);
+    expect(guestPrice(), 237);
+
+    run = _reload(run);
+    guest = run.coopFighter('guest')!;
+    _keepGuestPresent(run);
+    expect(run.restPrice(token), 237);
+    expect(guestPrice(), 237);
+
+    run.supply.token = false;
+    expect(run.buyRestItem(token), isTrue);
+    expect(run.obser, 583);
+    expect(run.restPrice(token), 296);
+    expect(guestPrice(), 249);
+  });
+
+  test('a refused solo token purchase never changes the quote', () {
+    final run = _run()
+      ..restHub = true
+      ..obser = 179;
+    expect(run.buyRestItem(token), isFalse);
+    expect(run.restPrice(token), 180);
+    run.obser = 1000;
+    expect(run.buyRestItem(token), isTrue);
+    expect(run.restPrice(token), 225);
+
+    run.supply.token = false;
+    expect(run.buyRestItem(token), isTrue);
+    expect(run.restPrice(token), 282);
+  });
+
   test(
     'classic merchant sells the real token and the fatal charge stays spent',
     () {
@@ -171,7 +218,7 @@ void main() {
     addTearDown(hostSession.dispose);
     addTearDown(guestSession.dispose);
 
-    void order(int input) => hostSession.receive(
+    void order(int input, int action, int quote) => hostSession.receive(
       {
         'kind': 'playInput',
         'runId': hostSession.runId,
@@ -181,7 +228,12 @@ void main() {
         'arena': run.inputArena,
         'move': [0, 0],
         'aim': [16, 14],
-        'restAction': {'id': 1, 'kind': 'buy', 'item': token.name},
+        'restAction': {
+          'id': action,
+          'kind': 'buy',
+          'item': token.name,
+          'quotedPrice': quote,
+        },
       },
       account: 'guest',
       sessionId: 'guest-session',
@@ -204,13 +256,20 @@ void main() {
     expect(run.supply.token, isTrue);
     expect(run.obser, 220);
     expect(guest.supply.token, isFalse);
-    order(1);
-    order(2);
-    expect(guest.obser, 220);
+    order(1, 1, 180);
+    expect(guest.supply.token, isFalse);
+    expect(guest.obser, 400);
+    order(2, 2, 189);
+    order(3, 2, 189);
+    expect(guest.obser, 211);
     expect(guest.supply.token, isTrue);
     replicate(1);
     expect(guestSession.run!.supply.token, isTrue);
     expect(guestSession.localFighter!.supply.token, isTrue);
+    expect(
+      guestSession.run!.restPrice(token, fighter: guestSession.localFighter),
+      237,
+    );
 
     run
       ..restHub = false

@@ -10,6 +10,7 @@ bool _paintIdleScene(
   Canvas canvas,
   ui.Image? atlas,
   LiteHero hero,
+  LiteWeapon equipment,
   double? age,
   ui.Image? fauna,
 ) {
@@ -32,14 +33,16 @@ bool _paintIdleScene(
   }
   if (atlas == null) return false;
   final row = switch (hero) {
-    LiteHero.cavaliereLunare => 0,
-    LiteHero.guardiaSolare => 1,
-    LiteHero.eliteSolare => 2,
-    LiteHero.guardianoSolare => 3,
+    LiteHero.cavaliereLunare when equipment == LiteWeapon.spadaScudo => 0,
+    LiteHero.guardiaSolare when equipment == LiteWeapon.piccaOssidiana => 1,
+    LiteHero.eliteSolare when equipment == LiteWeapon.spadaScudo => 2,
+    LiteHero.guardianoSolare when equipment == LiteWeapon.arco => 3,
     LiteHero.scostubandito ||
     LiteHero.scostubanditoErrato ||
-    LiteHero.scostubanditoVeteranoErrato => 4,
-    LiteHero.granScostumato => 5,
+    LiteHero.scostubanditoVeteranoErrato
+        when equipment == LiteWeapon.fucileScostubandito =>
+      4,
+    LiteHero.granScostumato when equipment == LiteWeapon.carabinaImpulsi => 5,
     _ => -1,
   };
   if (row < 0) return false;

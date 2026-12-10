@@ -131,9 +131,10 @@ void main() {
         run.enemies.every((e) => !run.isFloorWingEnemy(e)),
         'spawn sull’atrio',
       );
+      // The attached secret chamber can occupy (105, 5) on seed 200.
       ensure(
-        run.floorSectorAt(const Point(105, 5)) == null,
-        'il vuoto è calpestabile',
+        run.floorSectorAt(const Point(105, 1)) == null,
+        '$biome/$seed: il vuoto è calpestabile',
       );
       if (seed < 190) {
         march(run, [...atriumRoute, ...upperRoute(run)], avoidCombat: true);
@@ -191,9 +192,21 @@ void main() {
     'la visita ospite ha spostato l’host',
   );
   final other = LiteRun.fromJson(pair.toJson(includeEffects: true));
+  final originalGeometry = pair.suspendedPlatforms;
+  final restoredGeometry = other.suspendedPlatforms;
   ensure(
-    identical(other.suspendedPlatforms, pair.suspendedPlatforms),
-    'geometria diversa',
+    originalGeometry.length == restoredGeometry.length &&
+        originalGeometry.indexed.every((entry) {
+          final (index, before) = entry;
+          final after = restoredGeometry[index];
+          return before.sector == after.sector &&
+              before.left == after.left &&
+              before.top == after.top &&
+              before.right == after.right &&
+              before.bottom == after.bottom &&
+              before.bridge == after.bridge;
+        }),
+    'geometria diversa al ripristino',
   );
   ensure(
     other.coopFighter('guest')?.position == guest.position,

@@ -75,7 +75,7 @@ extension LiteLusierSkill on LiteRun {
       _activeLusierAttack = null;
     }
     final kit = fighter?.supply ?? supply;
-    if (kit.lusierCards < 3 || clashDashing && fighter == null) return;
+    if (kit.lusierCards < 3 || (fighter?.clashDashing ?? clashDashing)) return;
     kit.lusierCards -= 3;
     final damage =
         4 +

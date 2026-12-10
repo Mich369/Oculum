@@ -8,6 +8,13 @@ OculumLiteAppearance oculumLiteDefaultAppearance(LiteHero hero) =>
     switch (hero) {
       LiteHero.evasore => OculumLiteAppearance.evasore,
       LiteHero.scostubandito => OculumLiteAppearance.scostubandito,
+      LiteHero.hires => const OculumLiteAppearance(
+        cloth: Color(0xff241e26),
+        hair: Color(0xffe6dcda),
+        eyes: Color(0xff9f3438),
+        hairstyle: OculumLiteHair.shaggy,
+        faceDetail: OculumLiteFaceDetail.scar,
+      ),
       _ => const OculumLiteAppearance(),
     };
 

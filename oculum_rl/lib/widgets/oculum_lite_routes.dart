@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../game/oculum_lite_run.dart';
+import 'oculum_lite_arena.dart';
 
 Future<LiteBiome?> chooseOculumLiteRoute(
   BuildContext context,
@@ -50,9 +51,14 @@ Future<LiteBiome?> chooseOculumLiteRoute(
               for (final power in run.powerOffers)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.auto_awesome),
+                  leading: _powerImage(power),
                   title: Text(power.label),
-                  subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
+                  subtitle: Text(
+                    power.descriptionAt(
+                      run.powerRank(power) + 1,
+                      hero: run.playerCount == 1 ? run.hero : null,
+                    ),
+                  ),
                   trailing: OutlinedButton(
                     onPressed: () => redraw(() => run.choosePowerUp(power)),
                     child: const Text('Scegli'),
@@ -62,6 +68,7 @@ Future<LiteBiome?> chooseOculumLiteRoute(
                 _RouteCard(
                   route: route,
                   solo: solo,
+                  restLifePercent: (run.restLifeFraction * 100).round(),
                   rank: route.featuredPower == null
                       ? null
                       : run.powerRank(route.featuredPower!) + 1,
@@ -96,15 +103,16 @@ Future<LitePowerUp?> chooseOculumLitePower(BuildContext context, LiteRun run) =>
               onPressed: () => Navigator.pop(context, power),
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  run.powerRank(power) == 2
-                      ? Icons.auto_awesome
-                      : Icons.diamond_outlined,
-                ),
+                leading: _powerImage(power),
                 title: Text(
                   '${power.label} · Grado ${run.powerRank(power) + 1}/3',
                 ),
-                subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
+                subtitle: Text(
+                  power.descriptionAt(
+                    run.powerRank(power) + 1,
+                    hero: run.playerCount == 1 ? run.hero : null,
+                  ),
+                ),
               ),
             ),
         ],
@@ -142,11 +150,16 @@ Future<LitePowerUp?> showOculumLiteWell(
           for (final power in offers)
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: const Icon(Icons.diamond_outlined),
+              leading: _powerImage(power),
               title: Text(
                 '${power.label} · Grado ${run.powerRank(power) + 1}/3',
               ),
-              subtitle: Text(power.descriptionAt(run.powerRank(power) + 1, hero: run.playerCount == 1 ? run.hero : null)),
+              subtitle: Text(
+                power.descriptionAt(
+                  run.powerRank(power) + 1,
+                  hero: run.playerCount == 1 ? run.hero : null,
+                ),
+              ),
               trailing: ready
                   ? TextButton(
                       onPressed: () => Navigator.pop(dialog, power),
@@ -160,16 +173,26 @@ Future<LitePowerUp?> showOculumLiteWell(
   );
 }
 
+Widget _powerImage(LitePowerUp power) => Image(
+  image: OculumLiteArena.powerArt(power),
+  width: 38,
+  height: 38,
+  fit: BoxFit.contain,
+  excludeFromSemantics: true,
+);
+
 class _RouteCard extends StatelessWidget {
   const _RouteCard({
     required this.route,
     required this.solo,
+    required this.restLifePercent,
     required this.rank,
     required this.onTap,
   });
 
   final LiteFloorPreview route;
   final bool solo;
+  final int restLifePercent;
   final int? rank;
   final VoidCallback onTap;
 
@@ -195,6 +218,7 @@ class _RouteCard extends StatelessWidget {
     final encounter = switch (route.encounter) {
       LiteEncounter.ordinary => 'Scontro ordinario',
       LiteEncounter.elite => 'Élite · ${special!.label}',
+      LiteEncounter.miniBoss => 'Mini-boss · ${special!.label}',
       LiteEncounter.boss => 'Boss · ${special!.label}',
       LiteEncounter.finalBoss => 'Boss finale · ${special!.label}',
     };
@@ -228,7 +252,8 @@ class _RouteCard extends StatelessWidget {
                 Text('Compagno reclutabile · ${recruit.label}'),
               if (route.openingEnemies > 0)
                 Text(
-                  'Prima ondata · ${route.openingEnemies} nemici · '
+                  'Prima ondata · ${route.openingEnemies} nemici'
+                  '${route.openingReinforcements > 0 ? ' + fino a ${route.openingReinforcements} rinforzi' : ''} · '
                   '${route.enemyKinds.map((kind) => kind.label).join(', ')}',
                 ),
               if (route.biome == LiteBiome.postea &&
@@ -244,11 +269,80 @@ class _RouteCard extends StatelessWidget {
                 ),
               ],
               if (power != null && rank != null)
-                Text('Potenziamento offerto · ${power.label} · Grado $rank'),
+                Row(
+                  children: [
+                    _powerImage(power),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Potenziamento offerto · ${power.label} · Grado $rank',
+                      ),
+                    ),
+                  ],
+                ),
               if (solo && route.rest)
-                const Text('Dopo la vittoria · Ristoro 50% Vita e 25% Oculum'),
+                Text(
+                  'Dopo la vittoria · Ristoro $restLifePercent% Vita e 25% Oculum',
+                ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class OculumLiteThresholdOmen extends StatelessWidget {
+  const OculumLiteThresholdOmen({super.key, required this.room});
+
+  final LiteThirdRoom room;
+
+  @override
+  Widget build(BuildContext context) {
+    final (accent, sigil) = switch (room.region) {
+      LiteThirdRegion.oblio => (const Color(0xffc29bad), Icons.architecture),
+      LiteThirdRegion.sommerso => (
+        const Color(0xfface1de),
+        Icons.water_drop_outlined,
+      ),
+      LiteThirdRegion.nuvole => (const Color(0xffe4c58f), Icons.cloud_outlined),
+    };
+    final detail =
+        '${room.enemies.any((foe) => foe.boss) ? 'Boss' : 'Scontro'}'
+        '${room.well ? ' · Pozzo del potere' : ''}';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xff211923),
+        border: Border(left: BorderSide(color: accent, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(sigil, color: accent, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Oltre il varco · ${room.label}',
+                    style: TextStyle(color: accent, fontSize: 12),
+                  ),
+                  Text(
+                    '${room.region.label} · $detail',
+                    style: const TextStyle(
+                      color: Color(0xffead2bb),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -341,69 +435,104 @@ Future<LiteRealm?> chooseLiteSecondAct(BuildContext context) =>
     );
 
 Future<void> showLiteActRelics(
-  BuildContext context,
-  LiteRun run, {
-  required ValueChanged<LiteActRelic> take,
-  required void Function(int, int) move,
+  BuildContext context, {
+  required ({LiteRun run, bool canEdit})? Function() read,
+  required void Function(LiteActRelic, String) take,
+  required void Function(int, int, LiteActRelicLayout) move,
+  Listenable? refresh,
 }) => showDialog<void>(
   context: context,
   builder: (context) => StatefulBuilder(
-    builder: (context, redraw) => AlertDialog(
-      title: const Text('Reliquie legate'),
-      scrollable: true,
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (run.actRelics.isEmpty && !run.canClaimActRelic)
-              const Text(
-                'Conquista una sala dell’Atto II per trovare una reliquia.',
-              ),
-            for (final (index, relic) in run.actRelics.indexed)
-              ListTile(
-                title: Text(relic.label),
-                subtitle: Text(relic.description),
-                trailing: Wrap(
-                  children: [
-                    IconButton(
-                      tooltip: 'Sposta a sinistra',
-                      onPressed: run.stageClear && index > 0
-                          ? () => redraw(() => move(index, -1))
-                          : null,
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    IconButton(
-                      tooltip: 'Sposta a destra',
-                      onPressed:
-                          run.stageClear && index + 1 < run.actRelics.length
-                          ? () => redraw(() => move(index, 1))
-                          : null,
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                  ],
-                ),
-              ),
-            if (run.canClaimActRelic)
-              for (final relic in LiteActRelic.values)
-                ListTile(
-                  title: Text(relic.label),
-                  subtitle: Text(relic.description),
-                  trailing: FilledButton.tonal(
-                    onPressed: () => redraw(() => take(relic)),
-                    child: const Text('Prendi'),
+    builder: (context, redraw) {
+      Widget dialog(BuildContext context, Widget? child) {
+        final state = read();
+        return AlertDialog(
+          title: const Text('Reliquie legate'),
+          scrollable: true,
+          content: SizedBox(
+            width: 440,
+            child: state == null
+                ? const Text('Partita in attesa di sincronizzazione.')
+                : _actRelicContents(
+                    state.run,
+                    state.canEdit,
+                    (relic, arena) => redraw(() => take(relic, arena)),
+                    (index, direction, layout) =>
+                        redraw(() => move(index, direction, layout)),
                   ),
-                ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Chiudi'),
+            ),
           ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Chiudi'),
-        ),
-      ],
-    ),
+        );
+      }
+
+      return refresh == null
+          ? dialog(context, null)
+          : AnimatedBuilder(animation: refresh, builder: dialog);
+    },
   ),
 );
+
+Widget _actRelicImage(LiteActRelic relic) => Image(
+  image: OculumLiteArena.actRelicArts[relic]!,
+  width: 42,
+  height: 42,
+  fit: BoxFit.contain,
+  excludeFromSemantics: true,
+);
+
+Widget _actRelicContents(
+  LiteRun run,
+  bool canEdit,
+  void Function(LiteActRelic, String) take,
+  void Function(int, int, LiteActRelicLayout) move,
+) {
+  final layout = run.actRelicLayout;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (run.actRelics.isEmpty && !run.canClaimActRelic)
+        const Text('Conquista una sala dell’Atto II per trovare una reliquia.'),
+      for (final (index, relic) in run.actRelics.indexed)
+        ListTile(
+          leading: _actRelicImage(relic),
+          title: Text(relic.label),
+          subtitle: Text(relic.description),
+          trailing: Wrap(
+            children: [
+              IconButton(
+                tooltip: 'Sposta a sinistra',
+                onPressed: canEdit && index > 0
+                    ? () => move(index, -1, layout)
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              IconButton(
+                tooltip: 'Sposta a destra',
+                onPressed: canEdit && index + 1 < run.actRelics.length
+                    ? () => move(index, 1, layout)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+      if (run.canClaimActRelic)
+        for (final relic in LiteActRelic.values)
+          ListTile(
+            leading: _actRelicImage(relic),
+            title: Text(relic.label),
+            subtitle: Text(relic.description),
+            trailing: FilledButton.tonal(
+              onPressed: canEdit ? () => take(relic, layout.arena) : null,
+              child: const Text('Prendi'),
+            ),
+          ),
+    ],
+  );
+}

@@ -127,6 +127,9 @@ Future<ui.Image> _capture(
     await Future.wait([
       precacheImage(_atlas, context),
       precacheImage(OculumLiteArena.posteaGround, context),
+      // The tiled floor takes precedence over the legacy scene. Both frames
+      // in the shadow comparison must use it, not different fallbacks.
+      precacheImage(OculumLiteArena.posteaGroundTile, context),
     ]);
   });
   await tester.pump();
@@ -216,6 +219,35 @@ Future<void> _saveFrame(ui.Image image, String name) async {
 }
 
 void main() {
+  testWidgets('the Scientist heal warning is rendered after a frame restore', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(_surface);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final key = GlobalKey();
+    final run = _scene(0)..position = const Point(22, 11);
+    run.enemies.single
+      ..hp = 200
+      ..cooldown = 0;
+    _advance(run, .35);
+    final resumed = LiteRun.fromJson(run.toJson(includeEffects: true));
+    expect(resumed.enemies.single.scientistHealRemaining, greaterThan(0));
+    final frame = await _capture(tester, key, resumed);
+    final pixels = (await tester.runAsync(() => _rgba(frame)))!;
+    final anchor = _screenAnchor(resumed, height: 0);
+    final scale = _worldScale(resumed);
+    var jade = 0;
+    for (var dy = -1.4 * scale; dy < .85 * scale; dy++) {
+      for (var dx = -1.8 * scale; dx < 1.8 * scale; dx++) {
+        final (r, g, b) = _pixel(pixels, anchor + Offset(dx, dy));
+        if ((r - 117).abs() + (g - 194).abs() + (b - 162).abs() < 17) jade++;
+      }
+    }
+    expect(jade, greaterThan(10));
+    await tester.runAsync(() => _saveFrame(frame, 'SCIENZIATO-RIGENERAZIONE'));
+    frame.dispose();
+  });
+
   testWidgets(
     'the Scientist projects all eight cels after checkpoint restore',
     (tester) async {

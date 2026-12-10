@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../game/oculum_lite_run.dart';
+import 'oculum_lite_arena.dart';
 
 typedef LiteEyeSymbolsPanelState = ({
   LiteRun run,
@@ -53,7 +54,23 @@ Widget _offers(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Disponibili · ${run.eyeSymbolsOf(fighter)}'),
+      Row(children: [
+        const Image(image: OculumLiteArena.eyeSymbolsArt, width: 35, height: 35,
+            excludeFromSemantics: true),
+        const SizedBox(width: 8),
+        Text('Disponibili · ${run.eyeSymbolsOf(fighter)}'),
+      ]),
+      if (run.hasSecretRelic(LiteSecretRelic.pocketWatch, fighter))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Image(
+            image: OculumLiteArena.secretRelicArts[LiteSecretRelic.pocketWatch]!,
+            width: 44,
+            height: 44,
+            excludeFromSemantics: true,
+          ),
+          title: Text(LiteSecretRelic.pocketWatch.label),
+        ),
       for (final upgrade in LiteEyeRelicUpgrade.values)
         _EyeRelicOffer(
           upgrade: upgrade,
@@ -88,10 +105,17 @@ class _EyeRelicOffer extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            upgrade.relic.label,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Row(children: [
+            Image(
+              image: OculumLiteArena.secretRelicArts[upgrade.relic]!,
+              width: 44,
+              height: 44,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(upgrade.relic.label,
+                style: Theme.of(context).textTheme.titleSmall)),
+          ]),
           Text('Attuale · ${upgrade.effectLabel(upgraded: bought)}'),
           if (!bought) Text('Dopo · ${upgrade.effectLabel(upgraded: true)}'),
           if (!owned) const Text('Reliquia da trovare'),

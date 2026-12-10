@@ -93,9 +93,9 @@ void main() {
   }
   var run = victory(LiteDifficulty.difficile);
   expect(run.enterSecretAct(), 'Difficult clear cannot enter');
-  expect(run.position == LiteSecretAct.arrival, 'Incorrect arrival');
+  expect(run.position == run.secretFloorArrival, 'Incorrect arrival');
   expect(
-    run.usesSuspendedFloor && run.width == 84 && run.height == 54,
+    run.usesExpandedSecretFloor && run.width == 84 && run.height == 84,
     'Missing map',
   );
   expect(!run.advance(), 'Room skip before clearing');
@@ -217,8 +217,11 @@ void main() {
     expect(run.obser == reward, 'Reward repeated after resume on $depth');
     if (depth < LiteSecretAct.stageCount) {
       // Traverse actual platform collision from the atrium on every floor.
-      run.position = LiteSecretAct.arrival;
+      run.position = run.secretFloorArrival;
       for (final point in const <Point<double>>[
+        Point(5.2, 54),
+        Point(5.2, 30),
+        LiteSecretAct.arrival,
         Point(26, 27),
         Point(35.25, 22.5),
         Point(55.5, 22.5),

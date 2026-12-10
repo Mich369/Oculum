@@ -54,15 +54,16 @@ bool _paintNamedHeroMotion(
         _ when speed <= .10 => 0,
         _ => null,
       },
-    LiteHero.granScostumato => switch ((fallen, dashing, winding || talent)) {
-      (true, _, _) => 7,
-      (_, true, _) => 4,
-      (_, _, true) => 5,
-      _ when fired => 6,
-      _ when speed <= .10 => 0,
-      _ when walking => 1 + step % 2,
-      _ => step.isEven ? 3 : 2,
-    },
+    LiteHero.granScostumato when weapon == LiteWeapon.carabinaImpulsi =>
+      switch ((fallen, dashing, winding || talent)) {
+        (true, _, _) => 7,
+        (_, true, _) => 4,
+        (_, _, true) => 5,
+        _ when fired => 6,
+        _ when speed <= .10 => 0,
+        _ when walking => 1 + step % 2,
+        _ => step.isEven ? 3 : 2,
+      },
     _ => null,
   };
   if (frame == null) return false;

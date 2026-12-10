@@ -68,6 +68,8 @@ void main() {
   test('both independent tables remain rare and use all seven outcomes', () {
     var chests = 0;
     var mimics = 0;
+    var chestRevives = 0;
+    var mimicRevives = 0;
     final seenChests = <LiteRareFloorBuff>{};
     final seenMimics = <LiteRareFloorBuff>{};
     for (var i = 0; i < 20000; i++) {
@@ -92,10 +94,12 @@ void main() {
       if (opened != null) {
         chests++;
         seenChests.add(opened);
+        if (opened == LiteRareFloorBuff.revive) chestRevives++;
       }
       if (defeated != null) {
         mimics++;
         seenMimics.add(defeated);
+        if (defeated == LiteRareFloorBuff.revive) mimicRevives++;
       }
       expect(
         _roll(seed, chest, mimic: false, floor: floor, biome: biome),
@@ -108,6 +112,8 @@ void main() {
     }
     expect(chests, inInclusiveRange(1230, 1570));
     expect(mimics, inInclusiveRange(2570, 3030));
+    expect(chestRevives, inInclusiveRange(25, 80));
+    expect(mimicRevives, inInclusiveRange(65, 145));
     expect(seenChests, unorderedEquals(LiteRareFloorBuff.values));
     expect(seenMimics, unorderedEquals(LiteRareFloorBuff.values));
   });

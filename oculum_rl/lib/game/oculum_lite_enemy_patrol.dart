@@ -62,6 +62,27 @@ extension LiteEnemyPatrolCrossings on LiteRun {
   bool _patrolGroundSafely(Point<double> at, double radius) =>
       !_patrolTouchesAtrium(at, radius) && !_blocked(at, radius);
 
+  Point<double> _patrolDefeatLootSite(LiteEnemy enemy) {
+    final at = enemy.position;
+    final flight = enemy._patrolFlight;
+    if (flight == null || !usesSuspendedFloor || !_blocked(at, .18)) return at;
+    const radius = LiteRun._playerRadius;
+    final nearStart = at.distanceTo(flight.start) <= at.distanceTo(flight.end);
+    final ledges = nearStart
+        ? [flight.start, flight.end]
+        : [flight.end, flight.start];
+    for (final ledge in ledges) {
+      if (_patrolGroundSafely(ledge, radius)) return ledge;
+    }
+    // Cover can be placed at a landing during flight. Try a nearby part of
+    // either ledge before using the actual point of defeat.
+    for (final ledge in ledges) {
+      final nearby = _safePoint(ledge, radius, ledge);
+      if (_patrolGroundSafely(nearby, radius)) return nearby;
+    }
+    return at;
+  }
+
   bool _patrolAirSafely(Point<double> at, double radius) =>
       !_patrolTouchesAtrium(at, radius) &&
       !obstacles.any((wall) => wall._intersects(at.x, at.y, radius * radius));

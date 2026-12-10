@@ -15,41 +15,97 @@ extension LiteSolarDungeon on LiteRun {
 
   void _placeSolarGate() {
     if (stage != _solarFloor) return;
-    for (final authored in const [
+    const authoredSites = [
       Point<double>(17, 3.1),
       Point<double>(25, 5.2),
       Point<double>(18, 17.8),
       Point<double>(10.5, 3.2),
+    ];
+    // Both sides of the eastern terrace connect to its central entrance.
+    const terraceEntrance = Point<double>(43, 27);
+    const terraceSites = [
+      Point<double>(43, 19.2),
+      Point<double>(43, 34.8),
+      Point<double>(46, 20.4),
+      Point<double>(46, 33.6),
+    ];
+    for (final (point, isTerrace) in [
+      for (final site in authoredSites) (floorPoint(site), false),
+      if (usesSuspendedFloor)
+        for (final site in terraceSites) (site, true),
     ]) {
-      final point = floorPoint(authored);
-      if (_blocked(point, 1.6)) continue;
-      obstacles.add(
-        LiteObstacle(
-          point.x - .75,
-          point.y - .6,
-          1.5,
-          1.2,
-          breakable: true,
-          solarGate: true,
-          hp: 30,
-        ),
+      if (_blocked(point, 1.6) ||
+          suspendedChestSites.any((chest) => chest.distanceTo(point) < 1.6) ||
+          suspendedTrapSites.any((trap) => trap.distanceTo(point) < 1.6) ||
+          isTerrace &&
+              _lineBlocked(
+                terraceEntrance,
+                point,
+                radius: LiteRun._playerRadius,
+                ignoreBreakable: true,
+              )) {
+        continue;
+      }
+      final cover = LiteObstacle(
+        point.x - .75,
+        point.y - .6,
+        1.5,
+        1.2,
+        breakable: true,
+        solarGate: true,
+        hp: 30,
       );
+      if (_attackableCreatures.any(
+        (actor) => cover.visibleAt(actor.position, actor.radius),
+      )) {
+        continue;
+      }
+      obstacles.add(cover);
       return;
     }
   }
 
-  bool get canEnterSolarDungeon =>
-      !inDesertEye &&
-      stageClear &&
-      !restHub &&
-      !inSolarDungeon &&
-      !hostDown &&
-      !finished &&
-      !shopOpen &&
-      (solarStairs?.distanceTo(position) ?? double.infinity) < 1.65;
+  bool get canEnterSolarDungeon => canEnterSolarDungeonFor();
 
-  bool enterSolarDungeon() {
-    if (!canEnterSolarDungeon) return false;
+  bool canEnterSolarDungeonFor([LiteCoopFighter? fighter]) {
+    final stairs = solarStairs;
+    if (stairs == null ||
+        inDesertEye ||
+        !stageClear ||
+        restHub ||
+        inSolarDungeon ||
+        finished ||
+        shopOpen) {
+      return false;
+    }
+    return fighter == null
+        ? !hostDown && stairs.distanceTo(position) < 1.65
+        : _solarGuestNear(fighter, stairs, 1.65);
+  }
+
+  bool canEnterSolarBossFor([LiteCoopFighter? fighter]) =>
+      solarBossWaiting &&
+      (fighter == null
+          ? canHostUsePortal
+          : coopPortalOpen &&
+                !shopOpen &&
+                _solarGuestNear(fighter, portalPosition, 2.2));
+
+  bool _solarGuestNear(
+    LiteCoopFighter fighter,
+    Point<double> gate,
+    double reach,
+  ) =>
+      !fighter.hired &&
+      fighter.connected &&
+      fighter.hp > 0 &&
+      coopFighters.contains(fighter) &&
+      !_dashLandings.containsKey(fighter.id) &&
+      fighter.position.distanceTo(gate) < reach &&
+      !_lineBlocked(fighter.position, gate);
+
+  bool enterSolarDungeon([LiteCoopFighter? fighter]) {
+    if (!canEnterSolarDungeonFor(fighter)) return false;
     _noteFaunaCleared();
     fauna.clear();
     loot.clear();
@@ -62,8 +118,8 @@ extension LiteSolarDungeon on LiteRun {
     return true;
   }
 
-  bool enterSolarBoss() {
-    if (!solarBossWaiting || !canHostUsePortal) return false;
+  bool enterSolarBoss([LiteCoopFighter? fighter]) {
+    if (!canEnterSolarBossFor(fighter)) return false;
     _consumeMealForVisit();
     _solarWave(LiteSolarPhase.boss);
     return true;
@@ -158,7 +214,12 @@ extension LiteSolarDungeon on LiteRun {
     final ignites = enemy.solarRayBurns;
     enemy.combatCycle++;
     if (mode == 2) {
-      _astralImpact(enemy.position + direction * 1.1, 2.9, damage * 1.3);
+      _astralImpact(
+        enemy.position + direction * 1.1,
+        2.9,
+        damage * 1.3,
+        hostileSourceId: enemy.id,
+      );
       return;
     }
     _fireSun(
@@ -209,18 +270,30 @@ extension LiteSolarDungeon on LiteRun {
     double radius,
     double damage, {
     bool paint = true,
+    required int hostileSourceId,
     List<LiteCondition> hitConditions = const [],
     LiteDamageElement? element,
   }) {
     if (paint) _recordImpact(LiteImpactTarget.explosion, _nextId++, at);
     if (at.distanceTo(position) < radius && !_lineBlocked(at, position)) {
-      _damagePlayer(damage, hitConditions: hitConditions, element: element);
+      _damagePlayer(
+        damage,
+        hitConditions: hitConditions,
+        element: element,
+        hostileSourceId: hostileSourceId,
+      );
     }
     for (final ally in _damageableAllies) {
       if (ally.hp > 0 &&
           at.distanceTo(ally.position) < radius &&
           !_lineBlocked(at, ally.position)) {
-        _hitAlly(ally, damage, hitConditions: hitConditions, element: element);
+        _hitAlly(
+          ally,
+          damage,
+          hitConditions: hitConditions,
+          element: element,
+          hostileSourceId: hostileSourceId,
+        );
       }
     }
   }

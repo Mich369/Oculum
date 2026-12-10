@@ -78,7 +78,7 @@ extension LiteHiddenCombat on LiteRun {
       message = '${route.label} · Sconfiggi il Mega Pollo Bionico per aprire il baule.';
       return;
     }
-    final (elite, escort, boss) = switch (biome) {
+    final (elite, escort, boss) = switch (secretEnvironmentBiome ?? biome) {
       LiteBiome.campo => (
         LiteEnemyKind.granScostumato,
         LiteEnemyKind.scostubandito,
@@ -110,8 +110,8 @@ extension LiteHiddenCombat on LiteRun {
         LiteEnemyKind.vesanybel,
       ),
     };
-    final room = route.chamber;
-    final centre = route.chest;
+    final room = _treasureChamber(route);
+    final centre = _treasureChest(route);
     final halfW = (room.right - room.left) * .27;
     final halfH = (room.bottom - room.top) * .24;
     // The encounter forms opposite whichever lip the first visitor crossed.
@@ -142,6 +142,7 @@ extension LiteHiddenCombat on LiteRun {
           (actRoom * 16307) ^
           (thirdRoom * 8191) ^
           ((realm?.index ?? 0) * 2753) ^
+          (secretDepth * 16397) ^
           0x8bdcf,
     )..nextDouble();
     final prize =
@@ -155,15 +156,16 @@ extension LiteHiddenCombat on LiteRun {
     if (route == null || !hiddenTreasureCombat || !_allowHiddenChest) {
       return const [];
     }
-    final middle = route.chest;
-    final w = (route.chamber.right - route.chamber.left) * .395;
-    final h = (route.chamber.bottom - route.chamber.top) * .345;
+    final room = _treasureChamber(route);
+    final middle = _treasureChest(route);
+    final w = (room.right - room.left) * .395;
+    final h = (room.bottom - room.top) * .345;
     final points = [
       middle + Point(-w, -h),
       middle + Point(w, -h),
       middle + Point(-w, h),
     ];
-    final permute = (seed ^ stage ^ (actRoom << 3) ^ thirdRoom) % 6;
+    final permute = (seed ^ stage ^ (actRoom << 3) ^ thirdRoom ^ secretDepth) % 6;
     final start = permute % 3;
     final direction = permute < 3 ? 1 : -1;
     return [
@@ -183,9 +185,9 @@ extension LiteHiddenCombat on LiteRun {
     final plates = hiddenTreasurePlates;
     if (plates.isEmpty) return;
     final actors = [
-      if (!hostDown) (position, null),
+      if (canActAsFighter()) (position, null),
       for (final guest in coopFighters)
-        if (guest.connected && guest.hp > 0) (guest.position, guest),
+        if (guest.connected && canActAsFighter(guest)) (guest.position, guest),
     ];
     final occupied = <int>{};
     for (final (at, guest) in actors) {

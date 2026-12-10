@@ -54,7 +54,7 @@ void main() {
     var run = verification.openRun(196, LiteBiome.dungeon);
     final north = _visit(run, LiteMapSector.alaAlta);
     final court = _visit(run, LiteMapSector.corteEst);
-    expect(north, hasLength(2));
+    expect(north, hasLength(3));
     expect(court, isNotEmpty);
 
     // Both rooms have defenders, including one who moved to the other wing.
@@ -74,6 +74,8 @@ void main() {
     _defeat(run, north.first);
     expect(run.ascensionDustOf(), 0);
     run = LiteRun.fromJson(_wireFrame(run));
+    _defeat(run, north[1]);
+    expect(run.ascensionDustOf(), 0);
     _defeat(run, north.last);
     expect(run.ascensionDustOf(), 1);
     for (final id in court) {

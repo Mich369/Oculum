@@ -255,6 +255,116 @@ void main() {
     expect(copied.hp + copied.shield, damaged);
   });
 
+  for (final players in [1, 2]) {
+    test('a party trigger reveals the raised trap behind the fighter ($players)', () {
+      const away = Point<double>(-1, 0);
+      const toward = Point<double>(1, 0);
+      final run = _stage(251, players: players)
+        ..enemies.clear()
+        ..stageClear = true;
+      final site = run.suspendedTrapSites.first;
+      final start = site - const Point<double>(1, 0);
+      final LiteCoopFighter? guest;
+      run.aim = away;
+      if (players == 1) {
+        guest = null;
+        run.position = start;
+      } else {
+        expect(
+          run.addCoopFighter(
+            'guest',
+            'Ospite',
+            LiteHero.evasore,
+            LiteWeapon.guanti,
+          ),
+          isTrue,
+        );
+        guest = run.coopFighters.single;
+        run.position = site - const Point<double>(2, 0);
+        guest.position = start;
+        guest.aim = away;
+      }
+      Iterable<LiteFloorTrap> trapIn(LiteRun world) =>
+          world.floorTraps.where((trap) => trap.position == site);
+      double health(LiteRun world) {
+        final actor = world.coopFighters.firstOrNull;
+        return (actor?.hp ?? world.hp) + (actor?.shield ?? world.shield);
+      }
+
+      expect(trapIn(run), isEmpty);
+      final before = health(run);
+      for (var i = 0; i < 80 && health(run) == before; i++) {
+        if (guest == null) {
+          run.step(.02, move: toward, walk: true);
+        } else {
+          run.setCoopControls(
+            'guest',
+            toward,
+            guest.position + away,
+            attack: false,
+          );
+          run.step(.02);
+        }
+      }
+      expect(health(run), before - 10);
+      expect(trapIn(run).single.active, isTrue);
+      expect(trapIn(run).single.eruption, greaterThan(0));
+
+      final checkpoint = run.toJson();
+      final legacy = run.toJson()..['floorContactTraps'] = [
+        for (final record in checkpoint['floorContactTraps'] as List)
+          (record as List).take(4).toList(),
+      ];
+      for (final frame in [checkpoint, legacy]) {
+        final restored = LiteRun.fromJson(frame);
+        expect(trapIn(restored).single.active, isTrue);
+        if (guest != null) {
+          final actor = restored.coopFighters.single;
+          restored.setCoopControls(
+            'guest',
+            const Point(0, 0),
+            actor.position + away,
+            attack: false,
+          );
+        }
+        restored.step(.20);
+        restored.step(.20);
+        restored.step(.20);
+        expect(trapIn(restored), isEmpty);
+        expect(health(restored), before - 10);
+      }
+    });
+  }
+
+  test('an enemy-only eruption stays hidden behind the party', () {
+    final run = _stage(251);
+    final site = run.suspendedTrapSites.last;
+    run.position = site + const Point<double>(2.25, 0);
+    run.aim = const Point(1, 0);
+    final enemy = LiteEnemy(
+      902,
+      LiteEnemyKind.slime,
+      site - const Point<double>(.79, 0),
+      100,
+    )..cooldown = 20;
+    run.enemies
+      ..clear()
+      ..add(enemy);
+
+    for (var i = 0; i < 50 && enemy.hp == 100; i++) {
+      run.step(.02);
+    }
+    expect(enemy.hp, 90);
+    for (final world in [run, LiteRun.fromJson(run.toJson())]) {
+      expect(visible(world, site), isFalse);
+      world.aim = const Point(-1, 0);
+      expect(
+        world.floorTraps.singleWhere((trap) => trap.position == site).active,
+        isTrue,
+      );
+    }
+  });
+
   test(
     'enemy movement can trigger the fight trap with a stable one-in-five roll',
     () {
@@ -334,6 +444,50 @@ void main() {
       expect(restored.floorChests[index].state, LiteFloorChestState.defeated);
     },
   );
+
+  test('Mimic retreats in a melee clash, including after reload', () {
+    final run = LiteRun(
+      seed: 251,
+      explorationRoutes: true,
+      suspendedRoutes: true,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.spadaScudo,
+    );
+    final at = run.floorChests[1].position;
+    run.position = at + const Point<double>(0, 1.08);
+    run.step(.02);
+    final mimic = run.enemies.singleWhere(run.isFloorMimic);
+    run.enemies.retainWhere((enemy) => enemy == mimic);
+    for (
+      var frame = 0;
+      frame < 250 && (mimic.windup > .095 || mimic.windup == 0);
+      frame++
+    ) {
+      run.step(.008);
+    }
+    expect(mimic.windup, inExclusiveRange(0, .096));
+    final retreatStart = mimic.position;
+    final health = mimic.hp;
+    expect(run.attack(mimic.position), isTrue);
+    expect(mimic.clashRemaining, LiteRun.clashDashDuration);
+    final resumed = LiteRun.fromJson(run.toJson(includeEffects: true));
+    final restored = resumed.enemies.singleWhere(resumed.isFloorMimic);
+
+    for (var frame = 0; frame < 25; frame++) {
+      run.step(.01);
+      resumed.step(.01);
+    }
+    expect(mimic.position.distanceTo(retreatStart), greaterThan(2));
+    expect(restored.position, mimic.position);
+    expect(mimic.hp, health);
+    expect(restored.hp, health);
+    for (var frame = 0; frame < 2; frame++) {
+      run.step(.01);
+      resumed.step(.01);
+    }
+    expect(mimic.clashRemaining, 0);
+    expect(restored.clashRemaining, 0);
+  });
 
   test('an awakened Mimic does not lock the main exit', () {
     final (seed, index) = _mimicSeed();

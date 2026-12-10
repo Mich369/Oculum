@@ -1,5 +1,21 @@
 part of 'oculum_lite_arena.dart';
 
+const _fayrekIdleInkArt = AssetImage(
+  'assets/oculum/lite/fayrek-riposo-otto-direzioni-ink.webp',
+);
+const _fayrekGuardInkArt = AssetImage(
+  'assets/oculum/lite/fayrek-guardia-ferina-otto-direzioni-ink.webp',
+);
+
+const _fayrekReleaseInkArt = {
+  LiteFayrekAttack.trunk: AssetImage(
+    'assets/oculum/lite/fayrek-schianto-impatto-otto-direzioni-ink.webp',
+  ),
+  LiteFayrekAttack.bite: AssetImage(
+    'assets/oculum/lite/fayrek-morso-impatto-otto-direzioni-ink.webp',
+  ),
+};
+
 void _paintBestiaryBody(
   Canvas canvas,
   ui.Image atlas,
@@ -109,6 +125,19 @@ ui.Image? _canonicalPoseAtlas(ui.Image? atlas) =>
     ? atlas
     : null;
 
+void _settleSunkenBody(
+  Canvas canvas, {
+  required double center,
+  required double rest,
+  required double tilt,
+  required double thickness,
+}) {
+  canvas.translate(0, -rest);
+  canvas.rotate(tilt);
+  canvas.scale(1, thickness);
+  canvas.translate(0, center);
+}
+
 void _paintCanonicalCreature(
   Canvas canvas,
   ui.Image? atlas,
@@ -131,7 +160,7 @@ void _paintCanonicalCreature(
   final travel = (stride?.distance ?? 0) + speed * lead;
   final moving = speed > .08 && !fallen;
   final winding = windup > lead && !fallen;
-  final strike = math.max(0.0, release - lead);
+  final strike = fallen ? 0.0 : math.max(0.0, release - lead);
   final pace = golem
       ? 2.3
       : fish
@@ -213,9 +242,17 @@ void _paintCanonicalCreature(
     side,
   );
   canvas.save();
-  if (fallen) {
-    canvas.translate(0, fish ? .43 : .09);
-    canvas.rotate(fish ? -.17 : -.11);
+  if (fallen && fish) {
+    _settleSunkenBody(
+      canvas,
+      center: size * .34,
+      rest: size * .09,
+      tilt: .24,
+      thickness: .47,
+    );
+  } else if (fallen) {
+    canvas.translate(0, .09);
+    canvas.rotate(-.11);
   } else if (fish && !winding) {
     const bodyCenter = -.96;
     canvas.translate(0, bodyCenter);
@@ -372,6 +409,7 @@ void _paintGolemImpact(
     LiteBestiaryCue.golemRoots => const Color(0xffa8b365),
     LiteBestiaryCue.fayrekTrunk => const Color(0xffdea476),
     LiteBestiaryCue.fayrekBite => const Color(0xfff29380),
+    LiteBestiaryCue.fayrekCrash => const Color(0xffddaa75),
     LiteBestiaryCue.boarMud => const Color(0xffb67961),
     LiteBestiaryCue.boarEarth => const Color(0xffdba16f),
     LiteBestiaryCue.boarStone => const Color(0xffd6b9a2),
@@ -527,11 +565,22 @@ void _paintBestiaryCue(Canvas canvas, LiteCombatImpact impact, double age) {
             const Color(0xfff0cc9d).withValues(alpha: 1 - age / .22), .052);
       }
       return;
+    case LiteBestiaryCue.fayrekSweep:
+      final forward = facing.distance > .01 ? facing / facing.distance : const Offset(1, 0);
+      final flank = Offset(-forward.dy, forward.dx);
+      for (final band in [-1, 0, 1]) {
+        final center = at + flank * (band * .15) + forward * t * .45;
+        _inkSlash(canvas, center - flank * (.2 + t * .65),
+            center + flank * (.35 + t * .60) + forward * .22,
+            const Color(0xfff0ac70).withValues(alpha: fade * .88), .07);
+      }
+      return;
     case LiteBestiaryCue.golemImpact ||
         LiteBestiaryCue.golemMarble ||
         LiteBestiaryCue.golemRoots ||
         LiteBestiaryCue.fayrekTrunk ||
         LiteBestiaryCue.fayrekBite ||
+        LiteBestiaryCue.fayrekCrash ||
         LiteBestiaryCue.boarMud ||
         LiteBestiaryCue.boarEarth ||
         LiteBestiaryCue.boarStone:

@@ -3,7 +3,7 @@ part of 'oculum_lite_arena.dart';
 enum _CoreHeroMotion {
   evasore(
     LiteHero.evasore,
-    'evasore-arco-pose-ink.webp',
+    'evasore-arco-pose-v2-ink.webp',
     LiteWeapon.arco,
     2.11,
     227,
@@ -116,8 +116,9 @@ enum _CoreHeroMotion {
       },
       _ => null,
     };
+    // These atlases permanently include the illustrated weapon.
     if (motion == null ||
-        motion.weapon != null && motion.weapon != equipment.moveset ||
+        motion.weapon != null && motion.weapon != equipment ||
         (hero == LiteHero.evasore || hero == LiteHero.duplicatore) &&
             !_hasDefaultAppearance(appearance, hero)) {
       return null;
@@ -140,6 +141,7 @@ void _paintCoreHeroMotion(
   required bool opening,
   required bool phantom,
   required bool clone,
+  double releaseAge = 0,
   bool hovering = false,
   double time = 0,
 }) {
@@ -147,12 +149,22 @@ void _paintCoreHeroMotion(
   final walking = stride?.walking ?? speed < 3.55;
   final metres = (stride?.distance ?? 0) + speed * animationLead;
   final otherFoot = (metres / (walking ? .48 : .78)).floor().isOdd;
+  final drawnBow =
+      motion == _CoreHeroMotion.evasore &&
+      winding &&
+      !fallen &&
+      !opening &&
+      !dashing &&
+      !striking &&
+      !hurt;
   final pose = switch (speed) {
     _ when fallen => 7,
     _ when opening => 8,
     _ when dashing => 5,
-    _ when striking => 6,
+    _ when striking =>
+      motion == _CoreHeroMotion.evasore && releaseAge >= .095 ? 8 : 6,
     _ when hurt => 7,
+    _ when drawnBow => 6,
     _ when winding => 8,
     < .10 when hovering => (time * 9.5).floor().isOdd ? 2 : 1,
     < .10 => 0,
@@ -187,10 +199,73 @@ void _paintCoreHeroMotion(
           ..filterQuality = FilterQuality.medium
           ..color = const Color(0xc0ffffff))
       : _monsterSampler;
+  final source = Rect.fromLTWH(
+    (pose % 3) * side,
+    (pose ~/ 3) * side,
+    side,
+    side,
+  );
+  final bounds = Rect.fromLTWH(
+    -width / 2,
+    -height * anchor / side,
+    width,
+    height,
+  );
+  if (drawnBow) {
+    _paintEvasoreDrawnBow(canvas, atlas, source, bounds, pigment);
+  } else {
+    canvas.drawImageRect(atlas, source, bounds, pigment);
+  }
+  canvas.restore();
+}
+
+// Cel six contains the released string. Mask its two exposed spans to reuse
+// the connected hand and bow pose for the draw, with the cord behind the hand.
+final _evasoreDrawnCelClip = Path()
+  ..fillType = PathFillType.evenOdd
+  ..addRect(const Rect.fromLTWH(0, 0, 288, 288))
+  ..addPolygon(const [
+    Offset(182.9, 47.8),
+    Offset(186.9, 47.8),
+    Offset(206.1, 94.0),
+    Offset(201.8, 94.0),
+  ], true)
+  ..addPolygon(const [
+    Offset(205.2, 109.0),
+    Offset(208.6, 109.0),
+    Offset(197.4, 158.4),
+    Offset(194.1, 158.4),
+  ], true);
+
+void _paintEvasoreDrawnBow(
+  Canvas canvas,
+  ui.Image atlas,
+  Rect source,
+  Rect bounds,
+  Paint pigment,
+) {
+  const cel = 288.0;
+  const cord = [Offset(184.5, 46.5), Offset(124, 94), Offset(195.5, 158)];
+  canvas.save();
+  canvas.translate(bounds.left, bounds.top);
+  canvas.scale(bounds.width / cel, bounds.height / cel);
+  _lines(canvas, cord, const Color(0xff352220), 2.25);
+  _lines(canvas, cord, const Color(0xffbc9b72), 1.22);
+  const shaft = [Offset(124, 94), Offset(240, 101)];
+  _lines(canvas, shaft, const Color(0xff352220), 2.65);
+  _lines(canvas, shaft, const Color(0xffc49b71), 1.35);
+  _poly(
+    canvas,
+    const [Offset(236, 97), Offset(246, 101.5), Offset(235.5, 104.5)],
+    const Color(0xffdfd1af),
+    stroke: const Color(0xff352220),
+    width: 1.15,
+  );
+  canvas.clipPath(_evasoreDrawnCelClip);
   canvas.drawImageRect(
     atlas,
-    Rect.fromLTWH((pose % 3) * side, (pose ~/ 3) * side, side, side),
-    Rect.fromLTWH(-width / 2, -height * anchor / side, width, height),
+    source,
+    const Rect.fromLTWH(0, 0, cel, cel),
     pigment,
   );
   canvas.restore();

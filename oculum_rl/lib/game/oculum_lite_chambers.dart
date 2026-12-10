@@ -95,6 +95,46 @@ extension LiteChambers on LiteRun {
     LiteEnemyKind.eliteLunare,
   ];
 
+  static const _floorCycleElites = [
+    LiteEnemyKind.granScostumato,
+    LiteEnemyKind.forestDemon,
+    LiteEnemyKind.costrutto,
+    LiteEnemyKind.miruscyrus,
+    LiteEnemyKind.vegliante,
+    LiteEnemyKind.nymboryth,
+    LiteEnemyKind.eliteSolare,
+    LiteEnemyKind.eliteLunare,
+  ];
+
+  static const _floorCycleMinis = [
+    LiteEnemyKind.divoramitu,
+    LiteEnemyKind.golemCarne,
+    LiteEnemyKind.pustryth,
+    LiteEnemyKind.aberrazioneSolare,
+    LiteEnemyKind.guardiaElitePostea,
+    LiteEnemyKind.gelycryn,
+    LiteEnemyKind.sacrycrab,
+  ];
+
+  LiteEnemyKind _floorCycleKind(int floor) {
+    final cycle = (floor - 1) ~/ 3;
+    return switch (floor % 3) {
+      1 => _floorCycleElites[
+        (cycle + _startingBiome.index + 1) % _floorCycleElites.length
+      ],
+      2 => _floorCycleMinis[cycle % _floorCycleMinis.length],
+      _ => switch (floor) {
+        3 => LiteEnemyKind.luce,
+        6 => LiteEnemyKind.guardianoSolare,
+        9 => LiteEnemyKind.ombra,
+        12 => LiteEnemyKind.custodeLunare,
+        15 => LiteEnemyKind.divoramituBoss,
+        18 => LiteEnemyKind.fayrek,
+        _ => LiteEnemyKind.diavolo,
+      },
+    };
+  }
+
   static const _titles = [
     'Porta del comando',
     'Taglio nella cenere',
@@ -147,6 +187,7 @@ extension LiteChambers on LiteRun {
       LiteEncounter.finalBoss => 'Boss finale',
       LiteEncounter.boss => 'Boss',
       LiteEncounter.elite => 'Élite',
+      LiteEncounter.miniBoss => 'Mini-boss',
       LiteEncounter.ordinary => stage % 3 == 2 ? 'Mini-boss' : 'Élite',
     };
   }
@@ -184,7 +225,12 @@ extension LiteChambers on LiteRun {
     return roster[(slot + _startingBiome.index * 2) % roster.length];
   }
 
-  void _seatChampion(LiteEnemy enemy, {bool boost = true, int? originalSeat}) {
+  void _seatChampion(
+    LiteEnemy enemy, {
+    bool boost = true,
+    int? originalSeat,
+    LiteThreatRank? floorPrincipalRank,
+  }) {
     final kind = enemy.kind;
     if (enemy.chamberSeat == null && !kind.boss && !kind.elite && !kind.echo) {
       const promotion =
@@ -202,6 +248,7 @@ extension LiteChambers on LiteRun {
     enemy
       ..guard = null
       ..chamberSeat = room
+      .._floorPrincipalRank = floorPrincipalRank
       ..chamberWait = 3.3
       ..chamberCycle = 0;
     final major = enemy.kind.boss;
@@ -225,6 +272,7 @@ extension LiteChambers on LiteRun {
   bool _tickChamber(LiteEnemy enemy, double elapsed) {
     final seat = enemy.chamberSeat;
     if (seat == null) return false;
+    final pressure = _floorCyclePressure(enemy);
     if (enemy.chamberWarning case final cue?) {
       cue.remaining -= elapsed;
       if (cue.remaining > 1e-9) return true;
@@ -246,6 +294,7 @@ extension LiteChambers on LiteRun {
               remaining: 10,
               damage: damage,
               fromEnemy: true,
+              hostileSourceId: enemy.id,
               magic: true,
               kind: enemy.kind == LiteEnemyKind.ombra
                   ? LiteProjectileKind.veyrthSphere
@@ -275,6 +324,7 @@ extension LiteChambers on LiteRun {
             LiteChamberWarning.hitRadius,
             damage,
             paint: false,
+            hostileSourceId: enemy.id,
           );
         }
       }
@@ -282,7 +332,10 @@ extension LiteChambers on LiteRun {
         seat,
         originFloor: _rushOriginalFloor(enemy),
       );
-      enemy.chamberWait = max(2.6, (enemy.exalted ? 3.25 : 4.7) - danger);
+      enemy.chamberWait = max(
+        2.6,
+        (enemy.exalted ? 3.25 : 4.7) - danger - pressure,
+      );
       enemy.cooldown = max(.72, enemy.cooldown);
       enemy._strikePose = .22;
       return true;
@@ -310,11 +363,18 @@ extension LiteChambers on LiteRun {
     final other = choices.where(
       (entry) => entry.index != first && entry.index != second,
     );
-    final pattern = switch (cycle % (enemy.exalted ? 4 : 3)) {
+    final patternCount = switch (enemy._floorPrincipalRank) {
+      LiteThreatRank.elite => pressure >= .65 ? 4 : 3,
+      LiteThreatRank.miniBoss => pressure >= .80 ? 5 : 4,
+      LiteThreatRank.boss => 5,
+      _ => enemy.exalted ? 4 : 3,
+    };
+    final pattern = switch (cycle % patternCount) {
       0 => choices[first],
       1 => choices[second],
       2 => other.elementAt((seat ~/ 20) % 3),
-      _ => other.elementAt((seat ~/ 20 + 1) % 3),
+      3 => other.elementAt((seat ~/ 20 + 1) % 3),
+      _ => other.elementAt((seat ~/ 20 + 2) % 3),
     };
     final axis = LiteRun._unit(aim - enemy.position);
     final target = distance < .18 ? enemy.position + const Point(1, 0) : aim;
@@ -325,7 +385,8 @@ extension LiteChambers on LiteRun {
     final charge = max(
       .66,
       (enemy.exalted ? .96 : 1.01) -
-          _chamberDanger(seat, originFloor: _rushOriginalFloor(enemy)) * .17,
+          _chamberDanger(seat, originFloor: _rushOriginalFloor(enemy)) * .17 -
+          pressure * .12,
     );
     enemy.chamberWarning = LiteChamberWarning(
       pattern,
@@ -334,6 +395,14 @@ extension LiteChambers on LiteRun {
       charge,
     );
     return true;
+  }
+
+  double _floorCyclePressure(LiteEnemy enemy) {
+    final rank = enemy._floorPrincipalRank;
+    final seat = enemy.chamberSeat;
+    if (rank == null || seat == null) return 0;
+    final cycle = (seat - 1) ~/ 3;
+    return .15 * rank.index + .11 * cycle;
   }
 
   double _chamberDanger(int seat, {int? originFloor}) =>

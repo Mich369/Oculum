@@ -23,7 +23,10 @@ extension LiteMirrorSkills on LiteRun {
       final at = _deepChamber
           ? _bossHallPoint(arrivals[index])
           : floorPoint(arrivals[index]);
-      _seatChampion(_spawnEnemy(kind, at, mirrorOf: copy));
+      _seatChampion(
+        _spawnEnemy(kind, at, mirrorOf: copy),
+        floorPrincipalRank: _floorPrincipalRank,
+      );
     }
   }
 
@@ -323,13 +326,13 @@ extension LiteMirrorOpen on LiteRun {
       if (!hostDown &&
           position.distanceTo(boss.position) <= radius &&
           !_lineBlocked(boss.position, position)) {
-        _damagePlayer(power * strength);
+        _damagePlayer(power * strength, hostileSourceId: boss.id);
       }
       for (final ally in _damageableAllies) {
         if (ally.hp > 0 &&
             ally.position.distanceTo(boss.position) <= radius &&
             !_lineBlocked(boss.position, ally.position))
-          _hitAlly(ally, power * strength);
+          _hitAlly(ally, power * strength, hostileSourceId: boss.id);
       }
       _recordImpact(LiteImpactTarget.explosion, boss.id, boss.position);
     }
@@ -404,9 +407,20 @@ extension LiteMirrorOpen on LiteRun {
             center.distanceTo(target) <= radius &&
             !_lineBlocked(center, target) &&
             !_lineBlocked(at, target);
-        if (!hostDown && inShroud(position)) _damagePlayer(damage);
+        if (!hostDown && inShroud(position)) {
+          _damagePlayer(
+            damage,
+            hostileSourceId: boss.id,
+          );
+        }
         for (final ally in _damageableAllies) {
-          if (ally.hp > 0 && inShroud(ally.position)) _hitAlly(ally, damage);
+          if (ally.hp > 0 && inShroud(ally.position)) {
+            _hitAlly(
+              ally,
+              damage,
+              hostileSourceId: boss.id,
+            );
+          }
         }
         _frontierCue(
           LiteFrontierEffect.shroud,
@@ -446,6 +460,10 @@ extension LiteMirrorOpen on LiteRun {
         }
       case LiteHero.lusierTre:
         burst(3.35, 23 + grade * 4);
+      case LiteHero.hires:
+        final radius = 3.6 + grade * .45;
+        if (distance > radius) return false;
+        burst(radius, 22 + 6 * grade + build.sourceLevel.toDouble());
       case LiteHero.brigantePet:
         if (distance > 8) return false;
         burst(5.4, 27 + grade * 6);

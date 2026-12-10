@@ -126,9 +126,9 @@ extension LiteBountyHunter on LiteRun {
     final distance = at.distanceTo(from);
     if (distance > 2.1 || !distance.isFinite) return false;
 
-    // Both pages check the hunter before the other counters. When their reach
-    // overlaps in a Secret market, let R open the closer available counter.
-    final station = inSecretAct ? restStationNearby(buyer) : null;
+    // Both pages check the hunter before other counters. When their reach
+    // overlaps, let R open the closer available counter.
+    final station = restStationNearby(buyer);
     return station == null ||
         distance <= from.distanceTo(restStationPoint(station));
   }

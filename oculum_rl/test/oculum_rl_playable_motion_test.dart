@@ -24,6 +24,63 @@ void _advance(LiteRun run, int frames) {
 }
 
 void main() {
+  for (final guest in [false, true]) {
+    test(
+      'custom Duplicator retains all octants after a co-op frame (guest=$guest)',
+      () {
+        for (final direction in LiteActorFacing.values) {
+          final run = _fixture(LiteWeapon.arco, players: guest ? 2 : 1);
+          if (guest) {
+            expect(
+              run.addCoopFighter(
+                'custom',
+                'Duplicatore',
+                LiteHero.duplicatore,
+                LiteWeapon.arco,
+                customAttributes: true,
+              ),
+              isTrue,
+            );
+            run.coopFighter('custom')!.position = const Point(18, 12);
+            final guestActor = run.coopFighter('custom')!;
+            expect(
+              run.setCoopControls(
+                'custom',
+                direction.direction,
+                guestActor.position - direction.direction * 4,
+                attack: false,
+              ),
+              isTrue,
+            );
+            run.step(.035);
+            expect(guestActor.playableFacing, direction);
+            final replica = LiteRun.fromJson(run.toJson(includeEffects: true));
+            expect(replica.coopFighter('custom')!.playableFacing, direction);
+          } else {
+            run.lookAt(run.position + direction.direction * 4);
+            expect(run.playableFacing, direction);
+            run.lookAt(run.position - direction.direction * 4);
+            run.step(.035, move: direction.direction);
+            expect(run.playableFacing, direction);
+            final replica = LiteRun.fromJson(run.toJson(includeEffects: true));
+            expect(replica.playableFacing, direction);
+          }
+        }
+      },
+    );
+  }
+
+  test(
+    'a custom hero facing stays on the committed attack when aim changes',
+    () {
+      final run = _fixture(LiteWeapon.carabinaImpulsi);
+      final mark = run.position + const Point<double>(4, -4);
+      expect(run.attack(mark), isTrue);
+      run.lookAt(run.position + const Point<double>(0, 4));
+      expect(run.playableFacing, LiteActorFacing.northEast);
+    },
+  );
+
   for (final weapon in [
     LiteWeapon.carabinaImpulsi,
     LiteWeapon.balestraRunica,

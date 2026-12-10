@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_coop.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
@@ -57,6 +59,48 @@ void _clear(LiteRun run) {
 }
 
 void main() {
+  test('secret campaign merchants sell the private Radar after the fight', () {
+    final world = _secretAt(32, coop: true, clear: false);
+    final guest = world.coopFighter('guest')!..obser = 200;
+    const radar = LiteRestItem.radarSegreto;
+    void connectGuest() {
+      expect(
+        world.setCoopControls(
+          guest.account,
+          const Point(0, 0),
+          guest.position,
+          attack: false,
+        ),
+        isTrue,
+      );
+    }
+
+    guest.position = world.restStationPoint(LiteRestStation.merchant);
+    connectGuest();
+    expect(world.buyRestItem(radar, fighter: guest), isFalse);
+    _clear(world);
+    guest.position = world.restStationPoint(LiteRestStation.merchant);
+    connectGuest();
+    expect(world.canUseRestStation(LiteRestStation.merchant, guest), isTrue);
+    final beforePurchase = guest.obser;
+    expect(world.buyRestItem(radar, fighter: guest), isTrue);
+    expect(guest.obser, beforePurchase - 200);
+    expect(world.secretRadarChamber(), isNull);
+    final chamber = world.secretRoomChamber!;
+    final signal = world.secretRadarChamber(fighter: guest)!;
+    expect(signal.left, chamber.left);
+    expect(signal.top, chamber.top);
+    expect(signal.right, chamber.right);
+    expect(signal.bottom, chamber.bottom);
+    final restored = LiteRun.fromJson(world.toJson());
+    final restoredSignal = restored.secretRadarChamber(
+      fighter: restored.coopFighter('guest'),
+    );
+    expect(restoredSignal?.left, signal.left);
+    expect(restoredSignal?.bottom, signal.bottom);
+    expect(restored.secretRoomRevealed, isFalse);
+  });
+
   test(
     'paid boosts unlock in order and have a rising price within the same run',
     () {
@@ -121,61 +165,62 @@ void main() {
     },
   );
 
-  test(
-    'before Iridefice both counters exist and a guest can pay once for the party',
-    () {
-      final world = _secretAt(32, coop: true);
-      final fighter = world.coopFighter('guest')!;
-      fighter.position = world.restStationPoint(LiteRestStation.forge);
-      expect(
-        world.restStations,
-        containsAll([LiteRestStation.forge, LiteRestStation.merchant]),
+  test('before Iridefice both counters exist and a guest can pay once for the party', () {
+    final world = _secretAt(32, coop: true);
+    final fighter = world.coopFighter('guest')!;
+    fighter.position = world.restStationPoint(LiteRestStation.forge);
+    expect(
+      world.setCoopControls('guest', const Point(0, 0), fighter.position, attack: false),
+      isTrue,
+    );
+    expect(
+      world.restStations,
+      containsAll([LiteRestStation.forge, LiteRestStation.merchant]),
+    );
+    expect(world.restStationNearby(fighter), LiteRestStation.forge);
+    expect(world.restStations, isNotEmpty);
+    const item = LiteRestItem.sigilloDelloScudo;
+    world.obser = 55;
+    fighter.obser = 550;
+    final fee = world.restPrice(item, fighter: fighter);
+    final hostShield = world.shield, guestShield = fighter.shield;
+    final hostWorld = OculumLiteCoop(
+      runId: 'rest-test',
+      localAccount: 'master',
+      authority: world,
+      send: (_) async => true,
+    );
+    addTearDown(hostWorld.dispose);
+    for (var input = 1; input < 3; input++) {
+      hostWorld.receive(
+        {
+          'runId': 'rest-test',
+          'kind': 'playInput',
+          'stage': world.stage,
+          'arena': world.inputArena,
+          'input': input,
+          'move': [0, 0],
+          'aim': [62.6, 21.1],
+          'restAction': {'id': 1, 'kind': 'buy', 'item': item.name},
+        },
+        account: 'guest',
+        sessionId: 'guest-seat',
+        verifiedMaster: false,
       );
-      expect(world.restStationNearby(fighter), LiteRestStation.forge);
-      expect(world.restStations, isNotEmpty);
-      const item = LiteRestItem.sigilloDelloScudo;
-      world.obser = 55;
-      fighter.obser = 550;
-      final fee = world.restPrice(item, fighter: fighter);
-      final hostShield = world.shield, guestShield = fighter.shield;
-      final hostWorld = OculumLiteCoop(
-        runId: 'rest-test',
-        localAccount: 'master',
-        authority: world,
-        send: (_) async => true,
-      );
-      addTearDown(hostWorld.dispose);
-      for (var input = 1; input < 3; input++) {
-        hostWorld.receive(
-          {
-            'runId': 'rest-test',
-            'kind': 'playInput',
-            'stage': world.stage,
-            'arena': world.inputArena,
-            'input': input,
-            'move': [0, 0],
-            'aim': [62.6, 21.1],
-            'restAction': {'id': 1, 'kind': 'buy', 'item': item.name},
-          },
-          account: 'guest',
-          sessionId: 'guest-seat',
-          verifiedMaster: false,
-        );
-      }
-      expect(world.paidMarketRank(item), 1);
-      expect(world.obser, 55);
-      expect(fighter.obser, 550 - fee);
-      expect(world.shield, hostShield + 5);
-      expect(fighter.shield, guestShield + 5);
-      final restored = LiteRun.fromJson(world.toJson(includeEffects: true));
-      expect(restored.paidMarketRank(item), 1);
-      expect(restored.coopFighter('guest')!.obser, 550 - fee);
-      restored.position = LiteSecretAct.exit;
-      expect(restored.advanceSecretAct(remote: true), isTrue);
-      expect(restored.secretDepth, 33);
-      expect(restored.secretMarketOpen, isFalse);
-      expect(restored.paidMarketRank(item), 1);
-      expect(restored.restStations, isEmpty);
-    },
-  );
+    }
+    expect(world.paidMarketRank(item), 1);
+    expect(world.obser, 55);
+    expect(fighter.obser, 550 - fee);
+    expect(world.shield, hostShield + 5);
+    expect(fighter.shield, guestShield + 5);
+    final restored = LiteRun.fromJson(world.toJson(includeEffects: true));
+    expect(restored.paidMarketRank(item), 1);
+    expect(restored.coopFighter('guest')!.obser, 550 - fee);
+    restored.position = LiteSecretAct.exit;
+    expect(restored.advanceSecretAct(remote: true), isTrue);
+    expect(restored.secretDepth, 33);
+    expect(restored.secretMarketOpen, isFalse);
+    expect(restored.paidMarketRank(item), 1);
+    expect(restored.restStations, isEmpty);
+  });
 }

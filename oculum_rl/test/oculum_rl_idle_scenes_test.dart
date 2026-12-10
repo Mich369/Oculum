@@ -82,6 +82,65 @@ void main() {
     expect(run.idleSceneAge(0), isNotNull);
   });
 
+  for (final coop in [false, true]) {
+    test('Rasvyr cannot target idle Assassin camouflage (co-op: $coop)', () {
+      const camouflagedAt = Point<double>(22, 8);
+      const rasvyrAt = Point<double>(24, 8);
+      final run = coop
+          ? runOf(LiteHero.cavaliereLunare, players: 2)
+          : runOf(LiteHero.assassino);
+      if (!coop) run.position = camouflagedAt;
+      if (coop) {
+        expect(
+          run.addCoopFighter(
+            'assassin',
+            'Ospite',
+            LiteHero.assassino,
+            LiteWeapon.doppieLame,
+          ),
+          isTrue,
+        );
+        run.coopFighter('assassin')!.position = camouflagedAt;
+      }
+      final guest = run.coopFighter('assassin');
+      void tick([Point<double> move = const Point(0, 0)]) {
+        if (coop) {
+          expect(
+            run.setCoopControls('assassin', move, rasvyrAt, attack: false),
+            isTrue,
+          );
+        }
+        run.advanceFrame(1 / 120, move: coop ? const Point(0, 0) : move);
+      }
+
+      for (var frame = 0; frame < 760; frame++) {
+        tick();
+      }
+      final actor = guest?.id ?? 0;
+      expect(run.idleAssassinInvisible(actor), isTrue);
+      final enemy = LiteEnemy(6100, LiteEnemyKind.rasvyr, rasvyrAt, 120)
+        ..cooldown = 0;
+      run.enemies
+        ..clear()
+        ..add(enemy);
+      final health = guest?.hp ?? run.hp;
+      for (var frame = 0; frame < 100; frame++) {
+        tick();
+        expect(enemy.attackTarget, isNot(camouflagedAt));
+      }
+      expect(guest?.hp ?? run.hp, health);
+      expect(run.idleAssassinInvisible(actor), isTrue);
+
+      enemy
+        ..position = rasvyrAt
+        ..cooldown = 0;
+      tick(right);
+      expect(run.idleAssassinInvisible(actor), isFalse);
+      expect(enemy.attackTarget, guest?.position ?? run.position);
+      expect(enemy.windup, greaterThan(0));
+    });
+  }
+
   test(
     'forged pistol spends exactly 12 shots, preserves ammunition and reloads',
     () {

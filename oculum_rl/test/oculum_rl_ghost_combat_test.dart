@@ -136,12 +136,15 @@ void main() {
   });
 
   test('every hero has a spectral talent that damages intangible enemies', () {
+    const hiresTalent = 'Esplosione del trapasso';
     final names = <String>{};
     for (final hero in LiteHero.values) {
       final run = _hostGhost(hero);
       final foe = _intangible(800, 16, 15);
       run.enemies.add(foe);
-      names.add(run.ghostTalentName());
+      final name = run.ghostTalentName();
+      expect(name == hiresTalent, hero == LiteHero.hires, reason: hero.name);
+      names.add(name);
       expect(run.ghostTalent(foe.position), isTrue, reason: hero.name);
       expect(foe.hp, lessThan(100), reason: hero.name);
       expect(
@@ -150,9 +153,23 @@ void main() {
         reason: hero.name,
       );
     }
-    expect(names, hasLength(22));
+    expect(names, hasLength(23));
     expect(names, contains('Taglio dietro il velo'));
     expect(names, contains('Tela del sepolcro'));
+  });
+
+  test('Hires detonates the spectral talent at the marked point', () {
+    final run = _hostGhost(LiteHero.hires);
+    final alongsideMark = _intangible(800, 21, 16);
+    final nextToCaster = _intangible(801, 16, 15);
+    final outsideMark = _intangible(802, 21, 19);
+    run.enemies.addAll([alongsideMark, nextToCaster, outsideMark]);
+
+    expect(run.ghostTalent(const Point(21, 15)), isTrue);
+    expect(alongsideMark.hp, 61);
+    expect(nextToCaster.hp, 100);
+    expect(outsideMark.hp, 100);
+    expect(run.ghostStatus()!.talentRemaining, 21);
   });
 
   test(

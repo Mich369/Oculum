@@ -355,6 +355,7 @@ void _paintCreatureGait(
   required bool winding,
   required bool dashing,
   bool dashFrame = false,
+  bool sunkenCrab = false,
   double height = 2.72,
 }) {
   final speed = stride?.speed ?? 0;
@@ -373,7 +374,15 @@ void _paintCreatureGait(
       : dashing || speed > .1 && step
       ? 1
       : 0;
-  if (fallen) {
+  if (fallen && sunkenCrab) {
+    _settleSunkenBody(
+      canvas,
+      center: height * .27,
+      rest: height * .16,
+      tilt: .13,
+      thickness: .62,
+    );
+  } else if (fallen) {
     canvas.rotate(1.16);
     canvas.scale(.73);
   } else if (dashing) {
@@ -387,20 +396,17 @@ void _paintCreatureGait(
   );
 }
 
-void _paintAuthoredGait(
-  Canvas canvas,
-  ui.Image atlas,
+int _authoredGaitFrame(
   LiteStride? stride,
   double lead, {
   required bool fallen,
   required bool dashing,
   required bool windup,
   required bool striking,
-  double height = 2.70,
 }) {
   final speed = stride?.speed ?? 0;
   final step = (((stride?.distance ?? 0) + speed * lead) * 2.65).floor().isOdd;
-  final frame = fallen
+  return fallen
       ? 0
       : striking
       ? 7
@@ -413,6 +419,27 @@ void _paintAuthoredGait(
       : speed > .1
       ? (step ? 1 : 2)
       : 0;
+}
+
+void _paintAuthoredGait(
+  Canvas canvas,
+  ui.Image atlas,
+  LiteStride? stride,
+  double lead, {
+  required bool fallen,
+  required bool dashing,
+  required bool windup,
+  required bool striking,
+  double height = 2.70,
+}) {
+  final frame = _authoredGaitFrame(
+    stride,
+    lead,
+    fallen: fallen,
+    dashing: dashing,
+    windup: windup,
+    striking: striking,
+  );
   if (fallen) {
     canvas.rotate(1.20);
     canvas.scale(.76);
@@ -422,6 +449,104 @@ void _paintAuthoredGait(
     atlas,
     frame,
     Rect.fromLTWH(-height * .49, -height * .944, height, height),
+  );
+}
+
+// Positions of the leading closed glove in the five locomotion cells.
+const _smithBowGrips = [
+  Offset(183, 136),
+  Offset(182, 128),
+  Offset(198, 108),
+  Offset(187, 108),
+  Offset(212, 145),
+];
+
+void _paintSmithBow(
+  Canvas canvas,
+  ui.Image poses,
+  ui.Image? motion,
+  ui.Image? bow,
+  LiteStride? stride,
+  double lead, {
+  required bool fallen,
+  required bool dashing,
+  required bool drawing,
+  required bool releasing,
+}) {
+  const edge = 256.0;
+  const height = 2.70;
+  const target = Rect.fromLTWH(-height * .49, -height * .944, height, height);
+  final frame = _authoredGaitFrame(
+    stride,
+    lead,
+    fallen: fallen,
+    dashing: dashing,
+    windup: drawing,
+    striking: releasing,
+  );
+  if (frame >= 1 && frame <= 5 && motion != null && bow != null) {
+    final grip = target.topLeft + _smithBowGrips[frame - 1] * (height / edge);
+    final bowPart = _inkWeapons[LiteWeapon.arco]!;
+    _drawInkPart(canvas, bow, bowPart, at: grip, angle: -bowPart.rotation);
+    _forgeCell(canvas, motion, frame, target);
+    return;
+  }
+  final pose = switch (frame) { 6 => 1, 7 => 2, _ => 0 };
+  if (fallen) {
+    canvas.rotate(1.20);
+    canvas.scale(.76);
+  }
+  canvas.drawImageRect(
+    poses,
+    Rect.fromLTWH(pose * edge, 0, edge, edge),
+    target,
+    _monsterSampler,
+  );
+}
+
+void _paintDevilBow(
+  Canvas canvas,
+  ui.Image poses,
+  ui.Image? motion,
+  LiteStride? stride,
+  double lead, {
+  required bool fallen,
+  required bool dashing,
+  required double dashRemaining,
+  required bool drawing,
+  required bool releasing,
+}) {
+  const target = Rect.fromLTWH(-1.477, -2.801, 3, 3);
+  final frame = _authoredGaitFrame(
+    stride,
+    lead,
+    fallen: fallen,
+    dashing: dashing,
+    windup: drawing,
+    striking: releasing,
+  );
+  if (frame >= 1 && frame <= 5 && motion != null) {
+    final gait = frame != 5
+        ? frame
+        : dashRemaining >= .13
+        ? 5
+        : dashRemaining > .055
+        ? 6
+        : 7;
+    _forgeCell(canvas, motion, gait, target);
+    return;
+  }
+  final pose = switch (frame) { 6 => 1, 7 => 2, _ => 0 };
+  if (fallen) {
+    canvas.rotate(1.20);
+    canvas.scale(.76);
+  }
+  final edge = poses.height.toDouble();
+  canvas.drawImageRect(
+    poses,
+    Rect.fromLTWH(pose * edge, 0, edge, edge),
+    target,
+    _monsterSampler,
   );
 }
 
@@ -589,36 +714,47 @@ void _paintForgedWeapon(
 /// The atlas has one baseline and horizontal foot anchor in each of its cells.
 void _paintStandingMerchant(
   Canvas canvas,
-  ui.Image atlas,
+  ui.Image? atlas,
   Offset feet,
   Offset visitor,
   double time, {
   required double height,
   bool swatsFlies = false,
+  ui.Image? directional,
 }) {
-  final nearby = (visitor - feet).distanceSquared < 10.24;
-  final beat = (time + feet.dx * .12) % 5.4;
-  final frame = !nearby
-      ? 0
-      : switch (beat) {
-          >= .18 && < .36 => 1,
-          >= .36 && < .80 => 2,
-          >= .80 && < 1.05 => 3,
-          _ => 0,
-        };
-  final cell = atlas.width / 2;
+  final towardVisitor = visitor - feet;
   _shadow(canvas, feet, height * .25, .19);
-  canvas.drawImageRect(
-    atlas,
-    Rect.fromLTWH(frame % 2 * cell, frame ~/ 2 * cell, cell, cell),
-    Rect.fromLTWH(
-      feet.dx - height / 2,
-      feet.dy - height * .975,
-      height,
-      height,
-    ),
-    Paint()..filterQuality = FilterQuality.medium,
-  );
+  if (directional != null) {
+    final facing = LiteActorFacing.fromDirection(
+      math.Point(towardVisitor.dx, towardVisitor.dy),
+    ) ?? LiteActorFacing.south;
+    _actor(canvas, feet, 1, 1, () {
+      _paintEightCelInk(canvas, directional, facing.index, height);
+    });
+  } else if (atlas != null) {
+    final nearby = towardVisitor.distanceSquared < 10.24;
+    final beat = (time + feet.dx * .12) % 5.4;
+    final frame = !nearby
+        ? 0
+        : switch (beat) {
+            >= .18 && < .36 => 1,
+            >= .36 && < .80 => 2,
+            >= .80 && < 1.05 => 3,
+            _ => 0,
+          };
+    final cell = atlas.width / 2;
+    canvas.drawImageRect(
+      atlas,
+      Rect.fromLTWH(frame % 2 * cell, frame ~/ 2 * cell, cell, cell),
+      Rect.fromLTWH(
+        feet.dx - height / 2,
+        feet.dy - height * .975,
+        height,
+        height,
+      ),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
   if (swatsFlies) {
     for (var i = 0; i < 3; i++) {
       final phase = time * (3.6 + i * .42) + i * 2.12;

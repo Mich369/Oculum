@@ -577,6 +577,11 @@ class _OculumLiteTctLocalPageState extends State<OculumLiteTctLocalPage>
               ListTile(
                 dense: true,
                 selected: index == cursor.offer,
+                leading: switch (OculumLiteArena.tctOfferArt(offer)) {
+                        final icon? => Image(image: icon, width: 34, height: 34,
+                            excludeFromSemantics: true),
+                        null => null,
+                      },
                 title: Text(offer.label),
                 subtitle: offer.description == null
                     ? null

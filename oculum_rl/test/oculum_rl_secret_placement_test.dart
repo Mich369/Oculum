@@ -66,6 +66,8 @@ void _walk(LiteRun run, Point<double> target) {
   expect(run.position.distanceTo(target), lessThanOrEqualTo(.08));
 }
 
+const _secretApproach = [Point<double>(5.2, 54), Point<double>(5.2, 30)];
+
 void main() {
   test('33 piani, 4 seed: piazzole integre in ogni ondata e al ripristino', () {
     for (final seed in [251, 252, 72241, 41119]) {
@@ -73,7 +75,7 @@ void main() {
       for (var depth = 1; depth <= LiteSecretAct.stageCount; depth++) {
         expect(run.secretDepth, depth);
         final detail = 'seed $seed, piano $depth';
-        expect(run.position, LiteSecretAct.arrival);
+        expect(run.position, run.secretFloorArrival);
         expect(_supported(run, run.position, .42), isTrue, reason: detail);
         for (final fighter in run.coopFighters) {
           expect(
@@ -117,6 +119,8 @@ void main() {
           final guest = run.coopFighters.single;
           final lastGuest = guest.position;
           run.position = guest.position = site + const Point(.75, 0);
+          expect(run.setCoopControls(guest.account, const Point(0, 0), site,
+              attack: false), isTrue, reason: detail);
           expect(run.restStationNearby(), station, reason: detail);
           expect(run.restStationNearby(guest), station, reason: detail);
           run.position = host;
@@ -144,6 +148,8 @@ void main() {
         _clearWave(run);
       }
       for (final at in [
+        ..._secretApproach,
+        LiteSecretAct.arrival,
         const Point<double>(35, 27),
         const Point<double>(35, 22.5),
         const Point<double>(55, 22.5),
@@ -190,6 +196,8 @@ void main() {
         expect(run.buyRestItem(lesson), isFalse);
 
         for (final at in [
+          ..._secretApproach,
+          LiteSecretAct.arrival,
           const Point<double>(35, 27),
           const Point<double>(35, 22.5),
           const Point<double>(55, 22.5),
@@ -223,6 +231,8 @@ void main() {
       _clearWave(run);
     }
     for (final at in const [
+      ..._secretApproach,
+      LiteSecretAct.arrival,
       Point<double>(35, 27),
       Point<double>(35, 22.5),
       Point<double>(55, 22.5),
@@ -272,19 +282,27 @@ void main() {
     expect(run.dashPads, isEmpty);
     final guest = run.coopFighters.single;
     const edge = Point<double>(36.4, 26.4);
-    for (var i = 0; i < 800 && guest.position.distanceTo(edge) > .08; i++) {
-      run.setCoopControls(
-        guest.account,
-        edge - guest.position,
-        edge,
-        attack: false,
-        slow: true,
-      );
-      run.step(.023);
+    for (final at in const [..._secretApproach, LiteSecretAct.arrival, edge]) {
+      for (var i = 0; i < 800 && guest.position.distanceTo(at) > .08; i++) {
+        run.setCoopControls(
+          guest.account,
+          at - guest.position,
+          at,
+          attack: false,
+          slow: true,
+        );
+        run.step(.023);
+      }
+      expect(guest.position.distanceTo(at), lessThanOrEqualTo(.08));
     }
-    expect(guest.position.distanceTo(edge), lessThanOrEqualTo(.08));
     run.setCoopControls(guest.account, const Point(0, 0), edge, attack: false);
-    _walk(run, const Point(36.4, 27));
+    for (final at in const [
+      ..._secretApproach,
+      LiteSecretAct.arrival,
+      Point<double>(36.4, 27),
+    ]) {
+      _walk(run, at);
+    }
     final hostObser = run.obser;
     final guestObser = guest.obser;
     final achievements = run.achievements.toSet();

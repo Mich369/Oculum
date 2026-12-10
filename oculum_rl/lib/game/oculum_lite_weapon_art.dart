@@ -19,6 +19,7 @@ extension LiteWeaponTechniques on LiteWeapon {
           LiteWeapon.scettro => 'Corona folgorante',
           LiteWeapon.falceRunica => 'Richiamo di falce',
           LiteWeapon.spadoneBrigante => 'Fendente d’indaco',
+          LiteWeapon.spadoneHires => 'Richiamo della lama',
           LiteWeapon.doppieLame => 'Taglio di passaggio',
           LiteWeapon.carabinaImpulsi => 'Doppio impulso',
           LiteWeapon.piccaOssidiana => 'Stoccata lunga',

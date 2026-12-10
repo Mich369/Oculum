@@ -1,8 +1,16 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
+import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
+
+class _PosteaRecordingCanvas extends TestRecordingCanvas {
+  @override
+  Float64List getTransform() => Matrix4.identity().storage;
+}
 
 const _start = [
   Point<double>(31.25, 21.9),
@@ -17,13 +25,14 @@ LiteRun _scene({
   bool coop = false,
   bool unlocked = true,
   LiteBiome biome = LiteBiome.postea,
+  LiteWeapon weapon = LiteWeapon.arco,
 }) {
   final run =
       LiteRun(
           seed: seed,
           biome: biome,
           hero: LiteHero.evasore,
-          weapon: LiteWeapon.arco,
+          weapon: weapon,
           explorationRoutes: true,
           suspendedRoutes: true,
           playerCount: coop ? 2 : 1,
@@ -157,6 +166,105 @@ bool _supported(LiteRun run, Point<double> at) =>
     );
 
 void main() {
+  testWidgets('Postea props draw a hatch and distinguish all terminal states', (
+    tester,
+  ) async {
+    final run = _scene();
+    run.position = run.posteaOrganizationEntrance!;
+    expect(run.interactPosteaOrganization(), isTrue);
+    final archive = run.posteaOrganizationTerminals.first;
+    expect(run.posteaOrganizationDoorMarkers, isNotEmpty);
+
+    Future<Set<int>> colors() async {
+      await tester.pumpWidget(MaterialApp(home: OculumLiteArena(run: run, wholeArena: true)));
+      await tester.runAsync(() => precacheImage(
+        OculumLiteArena.posteaMonsters,
+        tester.element(find.byType(OculumLiteArena)),
+      ));
+      await tester.pump();
+      final painter = tester
+          .widget<CustomPaint>(
+            find.descendant(
+              of: find.byType(OculumLiteArena),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .painter!;
+      final canvas = _PosteaRecordingCanvas();
+      painter.paint(canvas, const Size(1280, 720));
+      return {
+        for (final call in canvas.invocations)
+            if (call.invocation.memberName == #drawPath ||
+                call.invocation.memberName == #drawRRect)
+              (call.invocation.positionalArguments[1] as Paint).color.toARGB32(),
+      };
+    }
+
+    run.position = archive.position;
+    expect(archive.guarded, isTrue);
+    expect(
+      await colors(),
+      containsAll([0xffa7856d, 0xffcb7b83]),
+    );
+    _retireGuardFixture(run, LiteEnemyKind.guardiaMinorePostea);
+    expect(await colors(), contains(0xffbe91b7));
+    expect(run.interactPosteaOrganization(), isTrue);
+    expect(await colors(), contains(0xff83cbb5));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final (kind, gap, cue, shotsExpected) in [
+    (LiteEnemyKind.guardiaMinorePostea, 1.6, 'Raffica', 6),
+    (LiteEnemyKind.guardiaElitePostea, 1.6, 'Calcio del fucile', 0),
+    (LiteEnemyKind.guardiaElitePostea, 2.3, 'Ventaglio', 5),
+  ]) {
+    test('Postea Clash only cancels matching melee attacks ($cue)', () {
+      final run = _scene(weapon: LiteWeapon.spadaScudo);
+      run.position = run.posteaOrganizationEntrance!;
+      expect(run.interactPosteaOrganization(), isTrue);
+      final elite = kind == LiteEnemyKind.guardiaElitePostea;
+      final guard = run.enemies.firstWhere((foe) => foe.kind == kind);
+      run.enemies.retainWhere((foe) => foe == guard);
+      guard
+        ..position = elite ? const Point(170, 38.2) : const Point(157.85, 15.45)
+        ..cooldown = 0;
+      run.position = guard.position - Point(gap, 0);
+      for (
+        var frame = 0;
+        frame < 200 && (guard.windup > .095 || guard.windup == 0);
+        frame++
+      ) {
+        run.advanceFrame(1 / 120);
+      }
+      expect(guard.windup, inExclusiveRange(0, .096));
+      expect(run.posteaGuardWarning(guard)?.label, cue);
+      expect(run.attack(guard.position), isTrue);
+      expect(
+        guard.clashRemaining,
+        shotsExpected == 0 ? LiteRun.clashDashDuration : 0,
+      );
+
+      final resumed = _reload(run);
+      final restored = resumed.enemies.singleWhere((foe) => foe.id == guard.id);
+      for (final (world, enemy) in [(run, guard), (resumed, restored)]) {
+        var shots = 0;
+        var kicks = 0;
+        for (var frame = 0; frame < 80; frame++) {
+          world.advanceFrame(1 / 120);
+          shots += world.projectiles
+              .where((shot) => shot.fromEnemy && shot.sourceCloneId == enemy.id)
+              .length;
+          world.projectiles.clear();
+          if (world.posteaGuardKicking(enemy) && enemy.strikePose > 0) kicks++;
+        }
+        expect(enemy.clashRemaining, 0);
+        expect(kicks, 0);
+        expect(shots, shotsExpected);
+      }
+    });
+  }
+
   const archive = LitePosteaOrganizationAction.archive;
   const pressure = LitePosteaOrganizationAction.pressure;
 

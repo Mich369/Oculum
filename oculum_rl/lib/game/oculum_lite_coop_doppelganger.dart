@@ -223,9 +223,9 @@ extension LiteCoopDoppelganger on LiteRun {
         final damage =
             (enemy.mirror?.damage ?? enemy.kind.damage.toDouble()) * 6;
         if (victim.id == 0) {
-          _damagePlayer(damage);
+          _damagePlayer(damage, hostileSourceId: enemy.id);
         } else if (_coopFighterById(victim.id) case final fighter?) {
-          _hitAlly(fighter, damage);
+          _hitAlly(fighter, damage, hostileSourceId: enemy.id);
         }
       }
       return true;

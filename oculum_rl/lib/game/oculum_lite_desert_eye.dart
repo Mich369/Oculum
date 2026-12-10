@@ -124,7 +124,8 @@ extension LiteDesertEye on LiteRun {
     } else {
       _hitAlly(falling, cut.toDouble());
     }
-    if (finished || hostDown && coopFighters.every((guest) => guest.hp <= 0)) {
+    if (finished ||
+        !canActAsFighter() && !coopFighters.any(canActAsFighter)) {
       dead = true;
       message = 'Il gruppo è caduto nella fenditura · Taglio 1d12: $cut.';
       return;
@@ -134,9 +135,12 @@ extension LiteDesertEye on LiteRun {
     final natural = _LiteRandom(seed ^ ((stage + 1) * 58331) ^ 0x5981)
       ..nextDouble()
       ..nextDouble();
+    final exploration = _floorExplorationFrame;
     _desertEye = _LiteDesertEye(natural.nextInt(20) + 1, cut, time, {
-      'position': _savePoint(position),
+      if (exploration.isNotEmpty) 'floorExploration': exploration,
+      'position': _savePoint(_desertEyeOrigin(position, 0)),
       'enemy': enemies.map((enemy) => enemy._json()).toList(),
+      if (hasFloorWings) 'floorWings': _floorWingsFrame,
       'fauna': fauna.map((animal) => animal._json()).toList(),
       'obstacles': obstacles.map((wall) => wall._json()).toList(),
       'loot': loot.map((drop) => drop._json()).toList(),
@@ -155,7 +159,7 @@ extension LiteDesertEye on LiteRun {
       'powers': _powerOffers.map((power) => power.name).toList(),
       'allies': {
         for (final ally in [...clones, ...coopFighters])
-          '${ally.id}': _savePoint(ally.position),
+          '${ally.id}': _savePoint(_desertEyeOrigin(ally.position, ally.id)),
       },
     });
 
@@ -261,6 +265,7 @@ extension LiteDesertEye on LiteRun {
     final eye = _desertEye;
     if (eye == null || !stageClear || finished) return false;
     final source = eye.origin;
+    _leaveInventoryDropRoom();
     _clearDesertEyeSpace();
     _desertEye = null;
     void restore<T>(
@@ -276,8 +281,13 @@ extension LiteDesertEye on LiteRun {
     }
 
     restore(enemies, 'enemy', LiteEnemy._read);
+    if (source['floorWings'] case final Map wings) _restoreFloorWings(wings);
     restore(fauna, 'fauna', LiteEnemy._read);
     restore(obstacles, 'obstacles', LiteObstacle._read);
+    if (source['floorExploration'] case final Map<String, Object?> frame) {
+      _restoreFloorExploration(frame);
+    }
+    _placeSecretRoom();
     _repairInventoryDropsUnderAmphorae();
     restore(loot, 'loot', LiteLoot._read);
     restore(quests, 'quests', LiteQuest._read);
@@ -316,11 +326,31 @@ extension LiteDesertEye on LiteRun {
     return true;
   }
 
+  Point<double> _desertEyeOrigin(Point<double> at, int actor) {
+    final landing = _dashLandings[actor];
+    if (!usesSuspendedFloor || landing == null) return at;
+    // Entering the Eye clears the dash, so remember its launch side.
+    if (_freeDashOrigins[actor] case final launch?) return launch;
+    for (final (start, end) in _dashConnections) {
+      if (landing == end) return start;
+      if (landing == start) return end;
+    }
+    return at;
+  }
+
   Point<double> _desertEyeReturn(Point<double> at) {
+    const radius = LiteRun._playerRadius;
     final entrance = floorPoint(_entrance);
     final preferred = at.distanceTo(entrance) > _returnRadius
         ? at
         : entrance + const Point(_returnRadius, 0);
-    return _safePoint(preferred, LiteRun._playerRadius, preferred);
+    if (!usesSuspendedFloor) return _safePoint(preferred, radius, preferred);
+
+    final entry = _safePoint(_floorSpawn, radius, _floorSpawn);
+    // Older Eye snapshots could record an airborne actor without its dash.
+    if (!_supportedBySuspendedFloor(preferred.x, preferred.y, radius)) {
+      return entry;
+    }
+    return _safePoint(preferred, radius, entry);
   }
 }

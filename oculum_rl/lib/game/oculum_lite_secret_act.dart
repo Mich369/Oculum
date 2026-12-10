@@ -2,42 +2,49 @@ part of 'oculum_lite_run.dart';
 
 /// This channel is post-victory and uses its own depth for save and co-op scope.
 class LiteSecretFloor {
-  LiteSecretFloor._(Map<String, dynamic> row)
-    : depth = row['depth'] as int,
-      label = row['label'] as String,
-      plane = row['plane'] as String,
-      hazardHint = row['hazardHint'] as String,
-      waves = ((row['waves'] as List).cast<List>())
-          .map((wave) => wave.cast<String>().toList(growable: false))
-          .toList(growable: false),
-      encounter = row['boss'] as String?,
-      reward = row['reward'] as int,
-      platforms = (row['platforms'] as List)
-          .cast<List>()
-          .map((rect) {
-            final sector = switch (rect[0]) {
-              'arrival' || 'threshold' => LiteMapSector.ingresso,
-              'north' || 'north-niche' => LiteMapSector.fianco,
-              'south' || 'south-niche' => LiteMapSector.retro,
-              'west-join' || 'gate' || 'boss-floor' => LiteMapSector.uscita,
-              'pocket' || 'island' => LiteMapSector.deviazione,
-              _ => LiteMapSector.cuore,
-            };
-            return LiteFloorPlatform(
-              sector,
-              (rect[1] as num).toDouble(),
-              (rect[2] as num).toDouble(),
-              (rect[3] as num).toDouble(),
-              (rect[4] as num).toDouble(),
-              bridge: rect[0] == 'threshold',
-            );
-          })
-          .toList(growable: false);
+  LiteSecretFloor._(
+    Map<String, dynamic> row, {
+    List<LiteFloorPlatform> approach = const [],
+  }) : depth = row['depth'] as int,
+       label = row['label'] as String,
+       plane = row['plane'] as String,
+       hazardHint = row['hazardHint'] as String,
+       waves = ((row['waves'] as List).cast<List>())
+           .map((wave) => wave.cast<String>().toList(growable: false))
+           .toList(growable: false),
+       encounter = row['boss'] as String?,
+       reward = row['reward'] as int,
+       arrival = approach.isEmpty
+           ? LiteSecretAct.arrival
+           : LiteSecretAct._expandedArrival,
+       _entryApproach = approach,
+       platforms = List.unmodifiable([
+         ...(row['platforms'] as List).cast<List>().map((rect) {
+           final sector = switch (rect[0]) {
+             'arrival' || 'threshold' => LiteMapSector.ingresso,
+             'north' || 'north-niche' => LiteMapSector.fianco,
+             'south' || 'south-niche' => LiteMapSector.retro,
+             'west-join' || 'gate' || 'boss-floor' => LiteMapSector.uscita,
+             'pocket' || 'island' => LiteMapSector.deviazione,
+             _ => LiteMapSector.cuore,
+           };
+           return LiteFloorPlatform(
+             sector,
+             (rect[1] as num).toDouble(),
+             (rect[2] as num).toDouble(),
+             (rect[3] as num).toDouble(),
+             (rect[4] as num).toDouble(),
+             bridge: rect[0] == 'threshold',
+           );
+         }),
+         ...approach,
+       ]);
 
   final int depth, reward;
   final String label, plane, hazardHint;
   final String? encounter;
-  final List<LiteFloorPlatform> platforms;
+  final Point<double> arrival;
+  final List<LiteFloorPlatform> platforms, _entryApproach;
   final List<List<String>> waves;
 
   late final List<LiteFloorPlatform> _walkablePlatforms = _fromArrival();
@@ -47,7 +54,7 @@ class LiteSecretFloor {
   List<LiteFloorPlatform> _fromArrival() {
     const width = LiteRun._playerRadius * 2;
     final reachable = <LiteFloorPlatform>{
-      ...platforms.where((platform) => platform.contains(LiteSecretAct.arrival)),
+      ...platforms.where((platform) => platform.contains(arrival)),
     };
     final frontier = reachable.toList();
     for (var head = 0; head < frontier.length; head++) {
@@ -183,10 +190,108 @@ extension LiteSecretAct on LiteRun {
   static const arrival = Point<double>(7, 27);
   static const exit = Point<double>(79, 27);
   static const _bossAnchor = Point<double>(69, 27);
+  static const _expandedMapRevision = 1;
+  static const _authoredHeight = 54.0;
+  static const _expandedHeight = 84.0;
+  static const _expandedArrival = Point<double>(7, 56);
+  static const _expandedAtrium = LiteFloorPlatform(
+    LiteMapSector.ingresso,
+    2,
+    51,
+    19,
+    69,
+  );
+  static const _mazeSocket = LiteFloorPlatform(
+    LiteMapSector.deviazione,
+    24,
+    56,
+    80,
+    82,
+  );
+  static const _mazeSpur = LiteFloorPlatform(
+    LiteMapSector.deviazione,
+    17,
+    61,
+    25,
+    65,
+    bridge: true,
+  );
 
   static final List<LiteSecretFloor> floors = _liteSecretFloorData
       .map(LiteSecretFloor._)
       .toList(growable: false);
+
+  static final _approaches = List.generate(8, _buildApproach);
+  static final _expandedLayouts = <(int, int), LiteSecretFloor>{};
+
+  static List<LiteFloorPlatform> _buildApproach(int variant) {
+    final westBend = 43.5 + (variant & 1) * 2.8;
+    final westArrival = 5.2 + ((variant & 3) - 1) * .32;
+    final eastStart = 15.8 + ((variant >> 1) - 1) * .32;
+    final eastBend = 36.2 + (variant >> 1) * 1.25;
+    final eastArrival = 12.8 - (variant & 3) * .44;
+
+    LiteFloorPlatform lane(
+      LiteMapSector sector,
+      Point<double> start,
+      Point<double> end,
+    ) {
+      const margin = 1.40;
+      return LiteFloorPlatform(
+        sector,
+        min(start.x, end.x) - margin,
+        min(start.y, end.y) - margin,
+        max(start.x, end.x) + margin,
+        max(start.y, end.y) + margin,
+        bridge: true,
+      );
+    }
+
+    // Both branches stay outside the authored map until they independently
+    // enter its old atrium. The anchors, arena and exit keep their coordinates.
+    return List.unmodifiable([
+      _expandedAtrium,
+      lane(LiteMapSector.fianco, const Point(5.2, 52), Point(5.2, westBend)),
+      lane(
+        LiteMapSector.fianco,
+        Point(5.2, westBend),
+        Point(westArrival, westBend),
+      ),
+      lane(
+        LiteMapSector.fianco,
+        Point(westArrival, westBend),
+        Point(westArrival, 33),
+      ),
+      lane(
+        LiteMapSector.retro,
+        Point(eastStart, 52),
+        Point(eastStart, eastBend),
+      ),
+      lane(
+        LiteMapSector.retro,
+        Point(eastStart, eastBend),
+        Point(eastArrival, eastBend),
+      ),
+      lane(
+        LiteMapSector.retro,
+        Point(eastArrival, eastBend),
+        Point(eastArrival, 33),
+      ),
+      _mazeSpur,
+      _mazeSocket,
+    ]);
+  }
+
+  LiteSecretFloor _expandedLayoutFor(int depth) {
+    final variant = (seed ^ (seed >> 5) ^ depth * 53) & 7;
+    return _expandedLayouts.putIfAbsent(
+      (depth, variant),
+      () => LiteSecretFloor._(
+        _liteSecretFloorData[depth - 1],
+        approach: _approaches[variant],
+      ),
+    );
+  }
 
   static int get publicFloorCount => LiteRun.campaignRooms + LiteThirdAct.rooms.length;
 
@@ -200,8 +305,16 @@ extension LiteSecretAct on LiteRun {
 
   bool get inSecretAct => _secretDepth != 0;
   int get secretDepth => _secretDepth;
+  bool get usesExpandedSecretFloor => _expandedSecretLayout != null;
   LiteSecretFloor? get secretFloor =>
-      inSecretAct ? floors[_secretDepth - 1] : null;
+      inSecretAct ? _expandedSecretLayout ?? floors[_secretDepth - 1] : null;
+  Point<double> get secretFloorArrival => secretFloor?.arrival ?? arrival;
+  LiteFloorPlatform? get secretMazeSocket =>
+      usesExpandedSecretFloor ? _mazeSocket : null;
+
+  bool _inSecretAtrium(Point<double> at) =>
+      (usesExpandedSecretFloor && _expandedAtrium.contains(at)) ||
+      (at.x >= 2 && at.x <= 16 && at.y >= 21 && at.y <= 34);
   LiteBiome? get secretEnvironmentBiome => switch (secretFloor?.plane) {
     null => null,
     'foresta_elementale' => LiteBiome.foresta,
@@ -233,7 +346,7 @@ extension LiteSecretAct on LiteRun {
         _secretDepth >= stageCount ||
         finished ||
         !stageClear ||
-        (remote ? playerCount < 2 : hostDown || !hasPortalNearby)) {
+        (remote ? playerCount < 2 : !canActAsFighter() || !hasPortalNearby)) {
       return false;
     }
     _leaveInventoryDropRoom();
@@ -243,7 +356,7 @@ extension LiteSecretAct on LiteRun {
   }
 
   void _openSecretFloor() {
-    final floor = secretFloor!;
+    final floor = _expandedSecretLayout = _expandedLayoutFor(_secretDepth);
     _consumeMealForVisit();
     _clearArenaActions();
     stageClear = eliteDefeated = shopOpen = restHub = restUsed = false;
@@ -277,7 +390,7 @@ extension LiteSecretAct on LiteRun {
         LiteQuest('$questPrefix:bottino', 'Raccogli il bottino', 2, 0),
         LiteQuest('$questPrefix:conquista', 'Conquista il piano', 1, 0),
       ]);
-    position = arrival;
+    position = floor.arrival;
     stride._reset();
     for (var index = 0; index < coopFighters.length; index++) {
       final fighter = coopFighters[index];
@@ -291,9 +404,22 @@ extension LiteSecretAct on LiteRun {
       clone.stride._reset();
     }
     _openFloorMap();
+    _placeSecretRoom();
+    _placeSecretMazeReward();
     _spawnSecretWave();
     message = 'Piano $visibleCampaignFloor/$visibleCampaignFloors · ${floor.label}';
   }
+
+  double get _secretDepthProgress => (secretDepth - 1) / (stageCount - 1);
+
+  double get _secretLifeScale =>
+      usesExpandedSecretFloor ? 1.15 + .30 * _secretDepthProgress : 1;
+
+  double get _secretDamageScale =>
+      usesExpandedSecretFloor ? 1.10 + .26 * _secretDepthProgress : 1;
+
+  double get _secretRecoveryScale =>
+      usesExpandedSecretFloor ? .90 - .14 * _secretDepthProgress : 1;
 
   static const _waveSpawns = <Point<double>>[
     Point(46, 20),
@@ -357,7 +483,7 @@ extension LiteSecretAct on LiteRun {
       final actor = _spawnEnemy(
         kind,
         spawn,
-        maxHealth: health,
+        maxHealth: health * _secretLifeScale,
         originFloor: 36 + floor.depth,
       );
       _secretActors[actor.id] = species;
@@ -375,6 +501,10 @@ extension LiteSecretAct on LiteRun {
   }
 
   String? secretEnemyId(LiteEnemy enemy) =>
+      controlledGhostBodySecretId(enemy) ??
+      _nativeSecretEnemyId(enemy);
+
+  String? _nativeSecretEnemyId(LiteEnemy enemy) =>
       _secretActors[enemy.id] ?? _floorWings.species[enemy.id];
 
   String get secretBossStatus {
@@ -629,14 +759,19 @@ extension LiteSecretAct on LiteRun {
     }
     _secretHazardPulse = pulse;
     final cue = _secretTerrainMark(pulse, 0);
-    final damage = difficulty.enemyStrength * (15 + .44 * secretDepth);
+    final damage =
+        difficulty.enemyStrength * (15 + .44 * secretDepth) * _secretDamageScale;
     final platforms = secretFloor!.platforms;
     bool hits(Point<double> at) =>
         platforms.any((platform) => platform.contains(at)) &&
         cue.covers(at);
-    if (!hostDown && hits(position)) _damagePlayer(damage);
+    if (canActAsFighter() && hits(position)) _damagePlayer(damage);
     for (final ally in _damageableAllies) {
-      if (ally.hp > 0 && hits(ally.position)) _hitAlly(ally, damage);
+      if ((ally.hp > 0 ||
+              ally is LiteCoopFighter && hasControlledGhostBody(ally)) &&
+          hits(ally.position)) {
+        _hitAlly(ally, damage);
+      }
     }
   }
 
@@ -646,8 +781,18 @@ extension LiteSecretAct on LiteRun {
     final data = _liteSecretBossData[_secretActors[enemy.id]];
     final move = (data?['moves'] as Map?)?[fields] as Map?;
     if (move == null) return null;
+    return _secretBossCueFor(enemy, fields!, move, enemy.attackTarget!,
+      _secretMoveRound[enemy.id] ?? 0);
+  }
+
+  LiteSecretCue _secretBossCueFor(
+    LiteEnemy enemy,
+    String fields,
+    Map move,
+    Point<double> target,
+    int round,
+  ) {
     final pattern = move['pattern'] as String;
-    final round = _secretMoveRound[enemy.id] ?? 0;
     final shape = switch (pattern) {
       'annularHazard' => 'ring',
       'invertingSectors' || 'rotatingBars' => 'sectors',
@@ -673,11 +818,11 @@ extension LiteSecretAct on LiteRun {
       _ => 0.0,
     };
     return LiteSecretCue._(
-      fields!,
+      fields,
       move['name'] as String,
       shape,
       enemy.position,
-      enemy.attackTarget!,
+      target,
       radius,
       width,
       shape == 'cone' ? cos(halfAngle * pi / 180) : .28,
@@ -728,7 +873,7 @@ extension LiteSecretAct on LiteRun {
       enemy.combatCycle++;
       enemy.cooldown = max(
         enemy.cooldown,
-        (move['recoverySeconds'] as num).toDouble(),
+        (move['recoverySeconds'] as num) * _secretRecoveryScale,
       );
       return true;
     }
@@ -796,6 +941,7 @@ extension LiteSecretAct on LiteRun {
         difficulty.enemyStrength *
         (34 + 1.12 * secretDepth) *
         _seedEnemyScale *
+        _secretDamageScale *
         (cue.id == 'chiusura' ? 1.12 : 1);
     if (move['pattern'] == 'stationaryShield') {
       enemy.erratoWard = enemy.maxHp * (move['shieldFraction'] as num);
@@ -824,16 +970,17 @@ extension LiteSecretAct on LiteRun {
       enemy.erratoWard = 0;
       return;
     }
-    if (!hostDown &&
+    if (canActAsFighter() &&
         cue.covers(position) &&
         !_lineBlocked(cue.origin, position)) {
-      _damagePlayer(strength);
+      _damagePlayer(strength, hostileSourceId: enemy.id);
     }
     for (final ally in _damageableAllies) {
-      if (ally.hp > 0 &&
+      if ((ally.hp > 0 ||
+              ally is LiteCoopFighter && hasControlledGhostBody(ally)) &&
           cue.covers(ally.position) &&
           !_lineBlocked(cue.origin, ally.position)) {
-        _hitAlly(ally, strength);
+        _hitAlly(ally, strength, hostileSourceId: enemy.id);
       }
     }
     if (move['pattern'] == 'chargeRail') {
@@ -857,6 +1004,7 @@ extension LiteSecretAct on LiteRun {
     'wave': _secretWave,
     'version': planVersion,
     'placementVersion': 1,
+    if (usesExpandedSecretFloor) 'mapRevision': _expandedMapRevision,
     'hazardSince': _secretHazardSince,
     'hazardPulse': _secretHazardPulse,
     'actors': {
@@ -908,6 +1056,9 @@ extension LiteSecretAct on LiteRun {
     final wave = _int(value['wave']);
     if (wave < 0 || wave >= floor.waves.length) return;
     _secretDepth = depth;
+    if (value['mapRevision'] == _expandedMapRevision) {
+      _expandedSecretLayout = _expandedLayoutFor(depth);
+    }
     _secretWave = wave;
     _secretHazardSince = _num(value['hazardSince'], time).clamp(0.0, time);
     _secretHazardPulse = _int(
@@ -940,11 +1091,9 @@ extension LiteSecretAct on LiteRun {
       final move = moveData['${enemy.id}'];
       final profile = _liteSecretBossData[species];
       final bossMoves = profile?['moves'] as Map?;
-      final creatureMoves = _secretRosterProfiles[species]?.moves;
       if (move is String &&
           (bossMoves?.containsKey(move) == true ||
-              creatureMoves?.any((technique) => technique.id == move) ==
-                  true)) {
+              _canRestoreRosterMove(species, move))) {
         _secretMoves[enemy.id] = move;
         if (rounds is Map) {
           final round = _int(rounds['${enemy.id}']).clamp(0, 2);

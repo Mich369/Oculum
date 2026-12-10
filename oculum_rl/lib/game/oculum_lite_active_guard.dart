@@ -156,16 +156,26 @@ extension _LiteActiveGuard on LiteRun {
           _guardNoticesHuman(enemy, fighter);
     }
 
+    final incomingShot = _guardSpotsShot(
+      enemy.position,
+      enemy.hitboxRadius + .14,
+      horizon,
+      defender: enemy,
+    );
     final threatened =
-        swingThreat(null) ||
-        coopFighters.any(swingThreat) ||
-        _guardSpotsShot(
-          enemy.position,
-          enemy.hitboxRadius + .14,
-          horizon,
-          defender: enemy,
-        );
-    block.chooseAiGuard(enemy._guardWeapon, elapsed, training, threatened);
+        incomingShot || swingThreat(null) || coopFighters.any(swingThreat);
+    block.chooseAiGuard(
+      enemy._guardWeapon,
+      elapsed,
+      training,
+      threatened,
+      reactionScale:
+          incomingShot &&
+              difficulty.index >= LiteDifficulty.difficile.index &&
+              isFloorWingEnemy(enemy)
+          ? .80
+          : 1,
+    );
     // Let existing swings resolve while guarding, with the same added wear
     // players incur after attacking. A fresh defensive stance delays the next attack.
     return enemy.blocking && !enemy.attacking;

@@ -80,6 +80,7 @@ extension LiteArtExecution on LiteRun {
     LiteCoopFighter? fighter,
     bool extra = false,
   ]) {
+    if (isGhost(fighter)) return !extra && stabilizeGhostBody(fighter);
     final art = extra ? extraArt(fighter) : activeArt(fighter);
     return art != null && _castLearnedArt(art, target, fighter, extra: extra);
   }

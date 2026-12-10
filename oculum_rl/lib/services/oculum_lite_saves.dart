@@ -23,6 +23,14 @@ typedef OculumLiteSlotRead = ({
   bool unreadable,
 });
 
+typedef _ScopedRead<T> = ({
+  T? value,
+  String? valid,
+  Object? primary,
+  Object? backup,
+  bool unreadable,
+});
+
 OculumLiteSlotRead _readCopies(Object? primary, Object? backup) {
   if (primary == _deletedSlot) {
     return (save: null, encoded: null, recovered: false, unreadable: false);
@@ -154,7 +162,7 @@ class OculumLiteSaveStore {
     return oculumProfiledStorageKey('oculum_rl_slot_${slot + 1}_$type');
   }
 
-  Future<({T? value, String? valid, bool unreadable})> _readScoped<T>(
+  Future<_ScopedRead<T>> _readScoped<T>(
     String key,
     T Function(String) decode,
   ) async {
@@ -163,7 +171,13 @@ class OculumLiteSaveStore {
     for (final copy in [primary, backup]) {
       if (copy is! String) continue;
       try {
-        return (value: decode(copy), valid: copy, unreadable: false);
+        return (
+          value: decode(copy),
+          valid: copy,
+          primary: primary,
+          backup: backup,
+          unreadable: false,
+        );
       } on Object {
         // An unreadable primary cannot replace a good copy.
       }
@@ -171,8 +185,32 @@ class OculumLiteSaveStore {
     return (
       value: null,
       valid: null,
+      primary: primary,
+      backup: backup,
       unreadable: primary != null || backup != null,
     );
+  }
+
+  Future<void> _repairScopedCopies<T>(
+    String key,
+    _ScopedRead<T> current,
+    T Function(String) decode,
+  ) async {
+    final encoded = current.valid;
+    if (encoded == null) return;
+    if (current.backup != encoded) {
+      var hasReadableBackup = false;
+      if (current.backup case final String copy) {
+        try {
+          decode(copy);
+          hasReadableBackup = true;
+        } on Object {
+          // Replace only a missing or unreadable copy.
+        }
+      }
+      if (!hasReadableBackup) await _replace('$key.backup', encoded);
+    }
+    if (current.primary != encoded) await _replace(key, encoded);
   }
 
   Future<void> _writeScoped(String key, String value, String? previous) async {
@@ -191,8 +229,9 @@ class OculumLiteSaveStore {
     LiteHero hero,
     bool custom,
     LiteDifficulty difficulty,
-  ) => '${_enemyArchivesKey(index)}:${hero.name}:${custom ? 'custom' : 'hero'}'
-       ':${difficulty.name}';
+  ) =>
+      '${_enemyArchivesKey(index)}:${hero.name}:${custom ? 'custom' : 'hero'}'
+      ':${difficulty.name}';
 
   Future<LiteEnemyMemoryCheckpoint?> prepareEnemyMemory(
     int index,
@@ -218,8 +257,10 @@ class OculumLiteSaveStore {
         _decodeEnemyArchives,
       );
       if (archives.unreadable) throw StateError('Archivio IA illeggibile');
-      return LiteEnemyMemoryArchive.read(scope, archives.value?[scope])
-          .start(runId, difficulty);
+      return LiteEnemyMemoryArchive.read(
+        scope,
+        archives.value?[scope],
+      ).start(runId, difficulty);
     });
   }
 
@@ -238,7 +279,9 @@ class OculumLiteSaveStore {
   ) {
     final checkpoint = LiteEnemyMemoryCheckpoint.read(frame);
     if (checkpoint == null) return Future.value();
-    return _serializeSlotWrite(() => _recordEnemyMemory(index, run, checkpoint));
+    return _serializeSlotWrite(
+      () => _recordEnemyMemory(index, run, checkpoint),
+    );
   }
 
   Future<void> _recordEnemyMemory(
@@ -247,7 +290,10 @@ class OculumLiteSaveStore {
     LiteEnemyMemoryCheckpoint checkpoint,
   ) async {
     final scope = _enemyArchiveScope(
-      index, run.hero, run.customAttributes, run.difficulty,
+      index,
+      run.hero,
+      run.customAttributes,
+      run.difficulty,
     );
     if (run.playerCount != 1 ||
         checkpoint.scope != scope ||
@@ -280,6 +326,38 @@ class OculumLiteSaveStore {
     return run == null ? progress : progress.recordRun(run);
   }
 
+  /// Called only once the primary snapshot has been committed. A secondary
+  /// failure must not make the caller discard that already durable run.
+  Future<bool> writeRunProgress(
+    int index,
+    LiteRun run, {
+    required OculumLiteProgress progress,
+    required OculumLiteProgress observed,
+    required String? carried,
+    required LiteRestMemory? promised,
+    required Map<String, Object?>? enemyMemory,
+  }) async {
+    try {
+      if (carried != null) await spendRestMemory(carried, slot: index);
+      if (promised != null) await saveRestMemory(promised, slot: index);
+      if (progress.earned > 0 ||
+          progress.unlockedHeroes.isNotEmpty ||
+          progress.discoveredPets.isNotEmpty ||
+          progress.slimeKills > 0 ||
+          progress.milestoneFloors.isNotEmpty ||
+          progress.raysertchScientistVictory ||
+          progress.ghostVictories.isNotEmpty ||
+          !progress.grimoire.isEmpty) {
+        await recordSlotRunReceipt(index, run.slimeCreditId, observed);
+        await writeSlotProgress(index, progress);
+      }
+      await recordEnemyMemory(index, run, enemyMemory);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> writeSlotProgress(
     int index,
     OculumLiteProgress progress, {
@@ -291,7 +369,9 @@ class OculumLiteSaveStore {
     if (current.unreadable)
       throw StateError('Progressi dello slot illeggibili');
     final encoded = progress.encode();
-    if (current.valid != encoded || await _read(key) != encoded) {
+    if (current.valid == encoded) {
+      await _repairScopedCopies(key, current, OculumLiteProgress.decode);
+    } else {
       await _writeScoped(key, encoded, current.valid);
     }
   });
@@ -304,8 +384,7 @@ class OculumLiteSaveStore {
     return decoded;
   }
 
-  Future<({Map<String, String>? value, String? valid, bool unreadable})>
-  _slotReceipts(int index) =>
+  Future<_ScopedRead<Map<String, String>>> _slotReceipts(int index) =>
       _readScoped(_slotKey(index, 'receipts'), _decodeReceipts);
 
   static OculumLiteProgress _addObserved(
@@ -319,6 +398,7 @@ class OculumLiteSaveStore {
     milestones: observed.milestoneFloors,
     megaPolloDefeated: observed.megaPolloDefeated,
     raysertchScientistVictory: observed.raysertchScientistVictory,
+    ghostVictories: observed.ghostVictories,
   );
 
   Future<void> recordSlotRunReceipt(
@@ -336,13 +416,13 @@ class OculumLiteSaveStore {
         ? const OculumLiteProgress()
         : OculumLiteProgress.decode(source);
     final merged = _addObserved(previous, observed).encode();
-    if (merged == source) return;
+    final key = _slotKey(index, 'receipts');
+    if (merged == source) {
+      await _repairScopedCopies(key, state, _decodeReceipts);
+      return;
+    }
     receipts[runId] = merged;
-    await _writeScoped(
-      _slotKey(index, 'receipts'),
-      jsonEncode(receipts),
-      state.valid,
-    );
+    await _writeScoped(key, jsonEncode(receipts), state.valid);
   });
 
   Future<({OculumLiteProgress before, OculumLiteProgress after, int runs})>
@@ -376,12 +456,18 @@ class OculumLiteSaveStore {
             : confirmed.bestClearedFloor,
         unlockedHeroes: confirmed.unlockedHeroes,
         scostubanditoUnlocked: confirmed.scostubanditoUnlocked,
-        megaPolloDefeated: before.megaPolloDefeated || confirmed.megaPolloDefeated,
+        megaPolloDefeated:
+            before.megaPolloDefeated || confirmed.megaPolloDefeated,
         raysertchScientistVictory:
-            before.raysertchScientistVictory || confirmed.raysertchScientistVictory,
+            before.raysertchScientistVictory ||
+            confirmed.raysertchScientistVictory,
         slimeCounters: confirmed.slimeCounters,
         milestoneFloors: confirmed.milestoneFloors,
         discoveredPets: confirmed.discoveredPets,
+        ghostVictories: Set.unmodifiable({
+          ...before.ghostVictories,
+          ...confirmed.ghostVictories,
+        }),
         upgrades: before.upgrades,
         grimoire: before.grimoire,
       ),
@@ -412,8 +498,10 @@ class OculumLiteSaveStore {
         if (state.unreadable)
           throw StateError('Associazioni dei salvataggi illeggibili');
         final bindings = state.value ?? <String, int?>{};
-        if (bindings.containsKey(participantRunId))
+        if (bindings.containsKey(participantRunId)) {
+          await _repairScopedCopies(_coopSlotKey, state, _decodeBindings);
           return bindings[participantRunId];
+        }
         bindings[participantRunId] = preferredIndex;
         // A binding is immutable. A recovery may use the other verified copy
         // without moving a known run to a new slot.
@@ -454,7 +542,9 @@ class OculumLiteSaveStore {
     );
     return slots.fold<OculumLiteProgress>(progress, (current, slot) {
       final run = slot.save?.run;
-      return run == null ? current : current.recordRun(run);
+      return run == null
+          ? current
+          : current.recordRun(run, includeGhostVictories: false);
     });
   }
 
@@ -521,7 +611,7 @@ class OculumLiteSaveStore {
     for (final slot in slots) {
       if (slot.save?.run case final run?) {
         ids.add(run.slimeCreditId);
-        confirmed = confirmed.recordRun(run);
+        confirmed = confirmed.recordRun(run, includeGhostVictories: false);
       }
     }
     if (ids.isEmpty) throw StateError('Nessuna run verificabile');
@@ -534,9 +624,11 @@ class OculumLiteSaveStore {
             : confirmed.bestClearedFloor,
         unlockedHeroes: confirmed.unlockedHeroes,
         scostubanditoUnlocked: confirmed.scostubanditoUnlocked,
-        megaPolloDefeated: before.megaPolloDefeated || confirmed.megaPolloDefeated,
+        megaPolloDefeated:
+            before.megaPolloDefeated || confirmed.megaPolloDefeated,
         raysertchScientistVictory:
-            before.raysertchScientistVictory || confirmed.raysertchScientistVictory,
+            before.raysertchScientistVictory ||
+            confirmed.raysertchScientistVictory,
         slimeCounters: confirmed.slimeCounters,
         milestoneFloors: confirmed.milestoneFloors,
         discoveredPets: before.discoveredPets,
@@ -628,17 +720,29 @@ class OculumLiteSaveStore {
 
   Future<Map<String, Object?>> _readOracle(int? slot) async {
     final raw = await _read(_oracleKey(slot));
-    if (raw is! String || raw.isEmpty) return {};
-    try {
-      final value = jsonDecode(raw);
-      return value is Map ? Map<String, Object?>.from(value) : {};
-    } on FormatException {
-      return {};
+    if (raw == null) return {};
+    if (raw is! String)
+      throw const FormatException('Memoria del ristoro illeggibile');
+    final value = jsonDecode(raw);
+    if (value is! Map<String, Object?> ||
+        (value['memory'] != null &&
+            LiteRestMemory.read(value['memory']) == null) ||
+        (value['used'] != null &&
+            (value['used'] is! List ||
+                (value['used'] as List).any((id) => id is! String)))) {
+      throw const FormatException('Memoria del ristoro illeggibile');
     }
+    return value;
   }
 
   Future<LiteRestMemory?> readRestMemory({int? slot}) async {
-    final state = await _readOracle(slot);
+    final Map<String, Object?> state;
+    try {
+      state = await _readOracle(slot);
+    } on FormatException {
+      // Keep runs playable without replacing unreadable memory on disk.
+      return null;
+    }
     final memory = LiteRestMemory.read(state['memory']);
     if (memory == null) return null;
     final slots = slot == null
@@ -698,11 +802,19 @@ class OculumLiteSaveStore {
 
   /// Commit the new snapshot only after keeping the previous readable copy.
   /// Legacy preferences remain a read-only migration source on native builds.
-  Future<void> write(int index, String value) async {
+  Future<void> write(int index, String value) => _serializeSlotWrite(() async {
     final key = oculumLiteSaveSlotKey(index);
+    if (_readCopies(value, null).save == null) {
+      throw const FormatException('Salvataggio non valido');
+    }
     final primary = await _read(key);
-    if (primary == value) return;
     final backup = await _read('$key.backup');
+    if (primary == value) {
+      if (backup != value && _readCopies(backup, null).save == null) {
+        await _replace('$key.backup', value);
+      }
+      return;
+    }
     final local = _readCopies(primary, backup);
     final deleted = primary == _deletedSlot || backup == _deletedSlot;
     final previous =
@@ -713,11 +825,15 @@ class OculumLiteSaveStore {
             (!deleted && _files != null && _legacy(key).unreadable))) {
       throw StateError('Le copie dello slot sono illeggibili');
     }
-    if (previous != null && previous != backup) {
+    if (previous == null) {
+      // Keep the slot empty until its first snapshot has two verified copies.
+      if (primary != _deletedSlot) await _replace(key, _deletedSlot);
+      if (backup != value) await _replace('$key.backup', value);
+    } else if (previous != backup) {
       await _replace('$key.backup', previous);
     }
     await _replace(key, value);
-  }
+  });
 }
 
 class OculumLiteSaveSlot {

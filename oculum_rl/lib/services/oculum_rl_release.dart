@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 const oculumRlVersion = String.fromEnvironment('OculumRlVersion');
+const oculumRlBuild = String.fromEnvironment('OculumRlBuild');
 const oculumRlRepository = 'Mich369/Oculum';
 const oculumRlReleaseApi =
     'https://api.github.com/repos/$oculumRlRepository/releases?per_page=100';

@@ -7,143 +7,198 @@ void _paintVampireCoffin(
   required bool opened,
   required bool ready,
 }) {
-  const ink = Color(0xff1b111a);
-  const iron = Color(0xff624649);
-  const gilt = Color(0xffc28958);
-  const outline = [
-    Offset(-.40, -1.07),
-    Offset(.40, -1.07),
-    Offset(.68, -.72),
-    Offset(.32, .61),
-    Offset(-.32, .61),
-    Offset(-.68, -.72),
+  final sealed = !opened;
+  const ink = Color(0xff1a111a);
+  const oak = Color(0xff573543);
+  const iron = Color(0xff634e55);
+  const rimLight = Color(0xff9b7a79);
+  final copper = sealed ? const Color(0xffbe885d) : const Color(0xff8c6a5a);
+  const shell = [
+    Offset(-.34, -1.15),
+    Offset(.34, -1.15),
+    Offset(.66, -.70),
+    Offset(.33, .71),
+    Offset(-.33, .71),
+    Offset(-.66, -.70),
   ];
-  _shadow(canvas, at + const Offset(.14, .12), .95, .61, alpha: .64);
+  const cavity = [
+    Offset(-.24, -1.02),
+    Offset(.24, -1.02),
+    Offset(.50, -.67),
+    Offset(.23, .56),
+    Offset(-.23, .56),
+    Offset(-.50, -.67),
+  ];
+
+  _shadow(canvas, at + const Offset(.08, .18), .99, .66, alpha: .68);
   canvas.save();
   canvas.translate(at.dx, at.dy);
   canvas.rotate(-.27);
-  if (ready) {
-    final glow = .23 + .08 * math.sin(time * 4.2);
-    canvas.drawOval(
-      const Rect.fromLTWH(-.86, -.88, 1.72, 1.71),
-      Paint()
-        ..color = const Color(0xffd46259).withValues(alpha: glow)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .19),
-    );
-  }
-
-  for (final layer in const [Offset(0, .21), Offset(0, .10)]) {
-    _poly(
-      canvas,
-      [for (final vertex in outline) vertex + layer],
-      const Color(0xff392531),
-      stroke: ink,
-      width: .081,
-    );
-  }
-  _poly(canvas, outline, iron, stroke: ink, width: .078);
-  canvas.save();
-  canvas.scale(.81, .88);
-  _poly(canvas, outline, const Color(0xff261827), stroke: ink, width: .058);
-  _poly(canvas, const [
-    Offset(-.51, -.65),
-    Offset(-.30, -.94),
-    Offset(.31, -.94),
-    Offset(.51, -.66),
-    Offset(.26, .43),
-    Offset(-.23, .43),
-  ], const Color(0xff552438));
-  _poly(canvas, const [
-    Offset(-.25, -.85),
-    Offset(.36, -.72),
-    Offset(.18, .35),
-    Offset(.08, -.25),
-    Offset(-.18, -.61),
-  ], const Color(0xff763648));
-  canvas.restore();
-
-  // Lift the lid sideways after the release so the empty lining stays visible.
-  canvas.save();
-  if (opened) {
-    canvas.translate(1.03, .15);
-    canvas.rotate(.20);
-  }
-  canvas.scale(.95, .96);
-  _poly(canvas, outline, const Color(0xff53303c), stroke: ink, width: .092);
-  _poly(canvas, const [
-    Offset(-.40, -1.00),
-    Offset(.35, -1.00),
-    Offset(.52, -.77),
-    Offset(-.10, -.80),
-    Offset(-.47, -.59),
-    Offset(-.56, -.70),
-  ], const Color(0xff855058));
-  _lines(
-    canvas,
-    const [
-      Offset(.36, -.97),
-      Offset(.58, -.70),
-      Offset(.29, .54),
-      Offset(-.29, .54),
-    ],
-    const Color(0xff2c1b2a),
-    .075,
-  );
-  _dryBrush(
-    canvas,
-    const Offset(-.28, -.94),
-    const Offset(.10, .018),
-    const Offset(.13, .27),
-    const Color(0x888a6260),
-    5,
-    width: .033,
-  );
-  _lines(
-    canvas,
-    const [
-      Offset(-.49, -.56),
-      Offset(-.37, -.60),
-      Offset(.29, -.58),
-      Offset(.46, -.53),
-    ],
-    ink,
-    .145,
-  );
-  _lines(
-    canvas,
-    const [
-      Offset(-.49, -.56),
-      Offset(-.37, -.60),
-      Offset(.29, -.58),
-      Offset(.46, -.53),
-    ],
-    iron,
-    .091,
-  );
-  _lines(
-    canvas,
-    const [Offset(-.30, .31), Offset(-.07, .28), Offset(.29, .31)],
-    iron,
-    .085,
-  );
   _poly(
     canvas,
-    const [
-      Offset(0, -.49),
-      Offset(.23, -.24),
-      Offset(0, .10),
-      Offset(-.23, -.24),
-    ],
-    opened ? iron : gilt,
+    [for (final corner in shell) corner + const Offset(.038, .24)],
+    const Color(0xff2e202a),
     stroke: ink,
-    width: .055,
+    width: .093,
   );
+  _poly(canvas, shell, iron, stroke: ink, width: .092);
+  _lines(
+    canvas,
+    const [
+      Offset(-.58, -.72),
+      Offset(-.30, -1.10),
+      Offset(.30, -1.10),
+      Offset(.57, -.72),
+    ],
+    rimLight,
+    .040,
+  );
+  _poly(canvas, cavity, const Color(0xff261823), stroke: ink, width: .067);
   _poly(canvas, const [
-    Offset(0, -.40),
-    Offset(.13, -.23),
-    Offset(0, -.04),
-    Offset(-.13, -.23),
-  ], ready ? const Color(0xffffa488) : const Color(0xff7e3248));
-  canvas.restore();
+    Offset(-.18, -.82),
+    Offset(.26, -.86),
+    Offset(.43, -.60),
+    Offset(.21, .53),
+    Offset(-.21, .53),
+    Offset(-.41, -.59),
+  ], const Color(0xff552338));
+  _poly(canvas, const [
+    Offset(-.11, -.85),
+    Offset(.22, -.82),
+    Offset(.325, -.65),
+    Offset(.18, .40),
+    Offset(.135, -.19),
+    Offset(-.073, -.37),
+    Offset(-.20, -.19),
+    Offset(-.32, -.53),
+  ], const Color(0xff75364c));
+  _lines(
+    canvas,
+    const [Offset(-.39, -.48), Offset(-.24, -.31), Offset(-.235, -.03)],
+    const Color(0xff9b5365),
+    .031,
+  );
+  _lines(
+    canvas,
+    const [
+      Offset(.35, -.48),
+      Offset(.26, -.30),
+      Offset(.22, .10),
+      Offset(.16, .37),
+    ],
+    const Color(0xff3d1a2c),
+    .053,
+  );
+
+  if (opened) {
+    // The hinges remain on the casket. The detached lid rests alongside it.
+    for (final anchor in const [Offset(.49, -.48), Offset(.34, .18)]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: anchor, width: .19, height: .095),
+          const Radius.circular(.022),
+        ),
+        Paint()..color = ink,
+      );
+      canvas.drawCircle(anchor, .027, Paint()..color = copper);
+    }
+    _shadow(canvas, const Offset(1.28, .34), .72, .46, alpha: .65);
+    canvas.translate(1.29, .26);
+    canvas.rotate(.16);
+    canvas.scale(.93, .91);
+  }
+
+  _poly(
+    canvas,
+    [for (final corner in shell) corner + const Offset(.025, .08)],
+    const Color(0xff372431),
+    stroke: ink,
+    width: .072,
+  );
+  _poly(canvas, shell, oak, stroke: ink, width: .081);
+  _poly(canvas, const [
+    Offset(-.31, -1.096),
+    Offset(.28, -1.096),
+    Offset(.59, -.69),
+    Offset(.37, -.75),
+    Offset(.13, -.985),
+    Offset(-.30, -.977),
+    Offset(-.50, -.67),
+  ], const Color(0xff8a5960));
+  _lines(
+    canvas,
+    const [Offset(.60, -.62), Offset(.29, .64), Offset(-.28, .64)],
+    const Color(0xff34232f),
+    .062,
+  );
+  _lines(
+    canvas,
+    const [Offset(-.38, -.91), Offset(-.53, -.68), Offset(-.29, .54)],
+    rimLight,
+    .037,
+  );
+  _lines(
+    canvas,
+    const [
+      Offset(-.26, -.92),
+      Offset(-.32, -.63),
+      Offset(-.20, -.43),
+      Offset(-.19, -.13),
+      Offset(-.13, .34),
+    ],
+    const Color(0xff432837),
+    .033,
+  );
+  _lines(
+    canvas,
+    const [
+      Offset(.23, -.91),
+      Offset(.27, -.74),
+      Offset(.34, -.60),
+      Offset(.24, -.24),
+      Offset(.17, .08),
+      Offset(.12, .46),
+    ],
+    const Color(0xff754b55),
+    .039,
+  );
+
+  for (final (y, span) in [(-.60, .51), (.36, .35)]) {
+    final anchors = [Offset(-span, y + .02), Offset(span, y)];
+    _lines(canvas, anchors, ink, .14);
+    _lines(canvas, anchors, iron, .086);
+    for (final anchor in anchors) {
+      canvas.drawCircle(anchor, .051, Paint()..color = ink);
+      canvas.drawCircle(
+        anchor + const Offset(-.009, -.012),
+        .028,
+        Paint()..color = copper,
+      );
+    }
+  }
+
+  const badge = [
+    Offset(0, -.50),
+    Offset(.20, -.25),
+    Offset(.12, -.11),
+    Offset(0, .12),
+    Offset(-.12, -.11),
+    Offset(-.20, -.25),
+  ];
+  _poly(canvas, badge, copper, stroke: ink, width: .057);
+  final glint = sealed && ready ? .72 + .24 * math.sin(time * 4.2) : .0;
+  _poly(canvas, const [
+    Offset(0, -.403),
+    Offset(.109, -.24),
+    Offset(0, -.045),
+    Offset(-.109, -.24),
+  ], Color.lerp(const Color(0xff662c43), const Color(0xffef9c87), glint)!);
+  _lines(
+    canvas,
+    const [Offset(-.06, -.22), Offset(0, -.34), Offset(.045, -.25)],
+    sealed ? const Color(0xffaf6a63) : const Color(0xff71505b),
+    .024,
+  );
+
   canvas.restore();
 }

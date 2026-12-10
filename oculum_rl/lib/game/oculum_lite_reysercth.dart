@@ -1,5 +1,8 @@
 part of 'oculum_lite_run.dart';
 
+const liteResertchName = 'Resertch';
+const liteResertchWorkshopLabel = 'Officina $liteResertchName';
+
 enum LiteReysercthMod {
   // The old names remain readable in existing checkpoints. They are never sold.
   rinforzo('Rinforzo'),
@@ -78,7 +81,7 @@ extension LiteReysercthEncounter on LiteRun {
       fighter.obser -= cost;
     }
     (fighter?.supply ?? supply).reysercthMod = choice;
-    message = 'Raysertch · ${choice.label} installato per $cost Obser.';
+    message = '$liteResertchName · ${choice.label} installato per $cost Obser.';
     return true;
   }
 

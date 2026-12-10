@@ -14,7 +14,7 @@ Future<LiteReysercthMod?> showLiteReysercth(
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: const Text('Officina Raysertch'),
+      title: const Text(liteResertchWorkshopLabel),
       content: SizedBox(
         width: 440,
         child: Column(

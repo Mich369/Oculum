@@ -5,6 +5,47 @@ import 'package:oculum_rl/game/oculum_lite_coop.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 
 void main() {
+  test('Postea guards prioritize the visible guest around the lab corner', () {
+    final run = LiteRun(
+      seed: 72241,
+      biome: LiteBiome.postea,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.spadaScudo,
+      explorationRoutes: true,
+      suspendedRoutes: true,
+      playerCount: 2,
+    )..stageClear = true;
+    run.achievements.add(LitePosteaOrganization.megaPolloDefeatKey);
+    expect(
+      run.addCoopFighter('guest', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    run.position = run.posteaOrganizationEntrance!;
+    expect(run.interactPosteaOrganization(), isTrue);
+    final elite =
+        run.enemies.singleWhere(
+            (foe) => foe.kind == LiteEnemyKind.guardiaElitePostea,
+          )
+          ..position = const Point(173.5, 34.3)
+          ..cooldown = 0;
+    run.enemies.retainWhere((foe) => foe == elite);
+
+    run.position = const Point(171.5, 32.75);
+    final guest = run.coopFighters.single..position = const Point(168.6, 38);
+    expect(
+      run.setCoopControls(
+        'guest',
+        const Point(0, 0),
+        elite.position,
+        attack: false,
+      ),
+      isTrue,
+    );
+    run.advanceFrame(1 / 120);
+    expect(elite.attackTarget, guest.position);
+    expect(run.posteaGuardWarning(elite)?.label, 'Ventaglio');
+  });
+
   test('Postea interaction uses only sender position and current action', () {
     var run = LiteRun(
       seed: 72241,

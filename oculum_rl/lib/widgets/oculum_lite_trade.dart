@@ -28,6 +28,17 @@ class _OculumLiteTradeDialogState extends State<OculumLiteTradeDialog> {
   LiteTradeItem? _item(String? key, TextEditingController amount) =>
       LiteTradeItem.read(key == 'obser' ? 'obser:${amount.text.trim()}' : key);
 
+  String? _availableSelection(
+    String? selection,
+    List<LiteTradeItem> options, {
+    bool optional = false,
+  }) =>
+      (optional && selection == '') ||
+          selection == 'obser' ||
+          options.any((item) => item.key == selection)
+      ? selection
+      : null;
+
   Widget _itemField(
     String label,
     String? selection,
@@ -36,18 +47,12 @@ class _OculumLiteTradeDialogState extends State<OculumLiteTradeDialog> {
     TextEditingController amount,
     ValueChanged<String?> changed,
   ) {
-    final displayed =
-        (optional && selection == '') ||
-            selection == 'obser' ||
-            options.any((item) => item.key == selection)
-        ? selection
-        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
-          key: ValueKey((label, displayed)),
-          initialValue: displayed,
+          key: ValueKey((label, selection)),
+          initialValue: selection,
           decoration: InputDecoration(labelText: label),
           isExpanded: true,
           items: [
@@ -59,7 +64,7 @@ class _OculumLiteTradeDialogState extends State<OculumLiteTradeDialog> {
           ],
           onChanged: changed,
         ),
-        if (displayed == 'obser')
+        if (selection == 'obser')
           TextField(
             controller: amount,
             keyboardType: TextInputType.number,
@@ -90,13 +95,25 @@ class _OculumLiteTradeDialogState extends State<OculumLiteTradeDialog> {
             if (world.canTradeBetween(mine, guest.id)) guest.id,
         ];
         final recipient = recipients.contains(_recipient) ? _recipient : null;
-        final offered = _item(_giving, _giftAmount);
-        final wanted = _item(_requesting, _requestAmount);
+        final offeredOptions = recipient == null
+            ? const <LiteTradeItem>[]
+            : world.allyTradeInventory(mine);
+        final requestedOptions = recipient == null
+            ? const <LiteTradeItem>[]
+            : world.allyTradeInventory(recipient);
+        final giving = _availableSelection(_giving, offeredOptions);
+        final requesting = _availableSelection(
+          _requesting,
+          requestedOptions,
+          optional: true,
+        );
+        final offered = _item(giving, _giftAmount);
+        final wanted = _item(requesting, _requestAmount);
         final valid =
             session.canAct &&
             recipient != null &&
             offered != null &&
-            ((_requesting == null || _requesting!.isEmpty) || wanted != null);
+            (_requesting == null || requesting == '' || wanted != null);
         return AlertDialog(
           title: const Text('Scambio tra alleati'),
           content: SizedBox(
@@ -185,16 +202,16 @@ class _OculumLiteTradeDialogState extends State<OculumLiteTradeDialog> {
                     if (recipient != null) ...[
                       _itemField(
                         'Offri',
-                        _giving,
-                        world.allyTradeInventory(mine),
+                        giving,
+                        offeredOptions,
                         false,
                         _giftAmount,
                         (key) => setState(() => _giving = key),
                       ),
                       _itemField(
                         'Chiedi in cambio',
-                        _requesting,
-                        world.allyTradeInventory(recipient),
+                        requesting,
+                        requestedOptions,
                         true,
                         _requestAmount,
                         (key) => setState(() => _requesting = key),

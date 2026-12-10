@@ -55,7 +55,7 @@ extension LiteArenaEvents on LiteRun {
     }
     if (stage < 3 ||
         stage >= LiteRun.lateStage ||
-        encounter != LiteEncounter.ordinary)
+        _encounterBeforeCycle(stage) != LiteEncounter.ordinary)
       return null;
     return switch (biome) {
       LiteBiome.postea => LiteArenaEventKind.pressa,

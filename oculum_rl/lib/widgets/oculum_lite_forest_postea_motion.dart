@@ -63,3 +63,61 @@ void _paintForestPosteaMotion(
   );
   canvas.restore();
 }
+
+const _adultForestGaitArt = AssetImage(
+  'assets/oculum/lite/forest-demon-adulto-est-camminata-corsa-v1.webp',
+);
+
+const _forestGaitColumns = 6;
+const _forestGaitCellWidth = 320.0;
+const _forestGaitCellHeight = 256.0;
+
+int? _adultForestGaitFrame(LiteEnemy enemy, double lead) {
+  final stride = enemy.stride;
+  final speed = stride.speed;
+  if (speed <= .10 ||
+      stride.movingFacing != LiteActorFacing.east ||
+      enemy.hp <= 0 ||
+      enemy.attacking ||
+      enemy.chamberWarning != null ||
+      enemy.strikePose > 0 ||
+      enemy.hitFlash > 0 ||
+      enemy.blocking ||
+      enemy.stunned > 0 ||
+      enemy.conditions.frozen ||
+      enemy.crossingOnPatrol ||
+      enemy.tacticallyDashing ||
+      _enemyIsDashing(enemy)) {
+    return null;
+  }
+
+  // The adult moves at .73-.74 of base speed while patrolling or searching.
+  final running = !(stride.walking ?? (speed < enemy.kind.speed * .90));
+  final cycleLength = running ? 1.14 : .96;
+  final travel = stride.distance + speed * lead;
+  final column =
+      (travel / cycleLength * _forestGaitColumns).floor() % _forestGaitColumns;
+  return running ? _forestGaitColumns + column : column;
+}
+
+void _paintAdultForestGait(Canvas canvas, ui.Image atlas, int frame) {
+  const height = 2.72;
+  const width = height * _forestGaitCellWidth / _forestGaitCellHeight;
+  const ground = 240.0;
+  canvas.drawImageRect(
+    atlas,
+    Rect.fromLTWH(
+      (frame % _forestGaitColumns) * _forestGaitCellWidth,
+      (frame ~/ _forestGaitColumns) * _forestGaitCellHeight,
+      _forestGaitCellWidth,
+      _forestGaitCellHeight,
+    ),
+    const Rect.fromLTWH(
+      -width / 2,
+      -height * ground / _forestGaitCellHeight,
+      width,
+      height,
+    ),
+    _monsterSampler,
+  );
+}

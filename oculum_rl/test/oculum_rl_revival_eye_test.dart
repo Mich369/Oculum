@@ -112,6 +112,25 @@ void _walkSecret(LiteRun run, Point<double> target, {String? guest}) {
   expect(position().distanceTo(target), lessThanOrEqualTo(.08));
 }
 
+void _walkToSecretRevivalSite(
+  LiteRun run,
+  Point<double> site, {
+  String? guest,
+}) {
+  for (final waypoint in [
+    // The west causeway joins the expanded entrance to the original atrium.
+    if (run.usesExpandedSecretFloor) ...const [
+      Point<double>(5.2, 52),
+      Point<double>(5.2, 33),
+      LiteSecretAct.arrival,
+    ],
+    const Point<double>(27, 27),
+    site,
+  ]) {
+    _walkSecret(run, waypoint, guest: guest);
+  }
+}
+
 void main() {
   test('secret coffin is reachable on foot and does not reopen', () {
     final run = _enterSecretAct(1);
@@ -120,8 +139,7 @@ void main() {
     expect(run.floorSectorAt(coffin!), LiteMapSector.cuore);
     expect(run.canOpenVampireCoffin(), isFalse);
 
-    _walkSecret(run, const Point(27, 27));
-    _walkSecret(run, coffin);
+    _walkToSecretRevivalSite(run, coffin);
     expect(run.useRest(), isTrue);
     expect(run.vampireCoffinOpened, isTrue);
     expect(run.revivalEyeCharges, 11);
@@ -141,8 +159,7 @@ void main() {
     expect(run.hostDown, isTrue);
     expect(run.revivalEyePosition, eye);
 
-    _walkSecret(run, const Point(27, 27), guest: 'reviver');
-    _walkSecret(run, eye, guest: 'reviver');
+    _walkToSecretRevivalSite(run, eye, guest: 'reviver');
     expect(run.hp, closeTo(run.maxHp * .35, 1e-8));
     expect(run.revivalEyeCharges, 11);
     expect(_restore(run).revivalEyeSpent, isTrue);
@@ -268,6 +285,32 @@ void main() {
     expect(run.unlockedHeroesFor(run.hero), isNot(contains(LiteHero.vampiro)));
   });
 
+  test('the coffin skips the active ghost and raises the spectator', () {
+    final source = _roomWithCoffin(players: 3)..hp = 0;
+    for (final account in ['opener', 'fallen']) {
+      source.addCoopFighter(account, account, LiteHero.ashley, LiteWeapon.arco);
+    }
+    final fallen = source.coopFighter('fallen')!..hp = 0;
+    final run = LiteRun.fromJson({
+      ...source.toJson(),
+      'ghosts': [
+        [0, 5, 0, 0, 0, 0, 0, false, 9],
+        [fallen.id, 500, 0, 0, 0, 0, 0, true, 9],
+      ],
+    });
+    final opener = run.coopFighter('opener')!
+      ..position = run.vampireCoffinPosition!;
+    final spectator = run.coopFighter('fallen')!;
+    expect(run.isSpectating(spectator), isTrue);
+    expect(run.isGhost(), isTrue);
+
+    expect(run.openVampireCoffin(opener), isTrue);
+    expect(spectator.hp, closeTo(spectator.maxHp * .35, 1e-8));
+    expect(run.hp, 0);
+    expect(run.isGhost(), isTrue);
+    expect(run.revivalEyeCharges, 11);
+  });
+
   test('walking over an unspent plate raises only eligible fallen NPCs', () {
     var run = _roomWithEye();
     final eye = run.revivalEyePosition!;
@@ -320,69 +363,80 @@ void main() {
     expect(run.revivalEyeCanAct, isFalse);
   });
 
-  test(
-    'one co-op footstep restores a ghost, a pending token and a fallen NPC',
-    () {
-      final run = _roomWithEye(players: 3);
-      final eye = run.revivalEyePosition!;
-      expect(
-        run.addCoopFighter(
-          'first',
-          'Ospite 1',
-          LiteHero.ashley,
-          LiteWeapon.arco,
-        ),
-        isTrue,
-      );
-      expect(
-        run.addCoopFighter(
-          'second',
-          'Ospite 2',
-          LiteHero.duplicatore,
-          LiteWeapon.arco,
-        ),
-        isTrue,
-      );
-      final first = run.coopFighter('first')!
-        ..position = const Point(9, 15)
-        ..shield = 0
-        ..supply.token = true;
-      final second = run.coopFighter('second')!
-        ..position = const Point(10, 3)
-        ..shield = 0;
-      run.position = const Point(9, 6);
-      run.clones.add(_companion(96));
+  test('one co-op footstep raises a pending token and an NPC while a ghost remains', () {
+    final run = _roomWithEye(players: 3);
+    final eye = run.revivalEyePosition!;
+    expect(
+      run.addCoopFighter('first', 'Ospite 1', LiteHero.ashley, LiteWeapon.arco),
+      isTrue,
+    );
+    expect(
+      run.addCoopFighter(
+        'second',
+        'Ospite 2',
+        LiteHero.duplicatore,
+        LiteWeapon.arco,
+      ),
+      isTrue,
+    );
+    final first = run.coopFighter('first')!
+      ..position = const Point(9, 15)
+      ..shield = 0
+      ..supply.token = true;
+    final second = run.coopFighter('second')!
+      ..position = const Point(10, 3)
+      ..shield = 0;
+    run.position = const Point(9, 6);
+    run.clones.add(_companion(96));
+    _keepPresent(run, 'first');
+    _keepPresent(run, 'second');
+    _shoot(run, run.position);
+
+    for (var tick = 0; tick < 62; tick++) {
       _keepPresent(run, 'first');
       _keepPresent(run, 'second');
-      _shoot(run, run.position);
+      run.step(.2);
+    }
+    expect(run.isGhost(), isTrue);
+    _shoot(run, first.position);
+    expect(first.hp, 0);
+    expect(run.revivalTokenRemaining(first), greaterThan(0));
+    run.position = eye;
+    run.step(.02);
+    expect(run.isGhost(), isTrue);
+    expect(run.revivalEyeCharges, 12);
 
-      for (var tick = 0; tick < 62; tick++) {
-        _keepPresent(run, 'first');
-        _keepPresent(run, 'second');
-        run.step(.2);
-      }
-      expect(run.isGhost(), isTrue);
-      _shoot(run, first.position);
-      expect(first.hp, 0);
-      expect(run.revivalTokenRemaining(first), greaterThan(0));
-      run.position = eye;
-      run.step(.02);
-      expect(run.isGhost(), isTrue);
-      expect(run.revivalEyeCharges, 12);
+    second.position = eye + const Point<double>(-1.24, 0);
+    run.setCoopControls('second', const Point(1, 0), eye, attack: false);
+    run.step(.18);
+    expect(run.isGhost(), isTrue);
+    expect(run.hp, 0);
+    expect(first.hp, closeTo(first.maxHp * .35, 1e-8));
+    expect(first.supply.token, isTrue);
+    expect(run.revivalTokenRemaining(first), 0);
+    expect(second.hp, second.maxHp);
+    expect(run.clones.singleWhere((ally) => ally.id == 96).hp, 28);
+    expect(run.revivalEyeCharges, 11);
+  });
 
-      second.position = eye + const Point<double>(-1.24, 0);
-      run.setCoopControls('second', const Point(1, 0), eye, attack: false);
-      run.step(.18);
-      expect(run.isGhost(), isFalse);
-      expect(run.hp, closeTo(run.maxHp * .35, 1e-8));
-      expect(first.hp, closeTo(first.maxHp * .35, 1e-8));
-      expect(first.supply.token, isTrue);
-      expect(run.revivalTokenRemaining(first), 0);
-      expect(second.hp, second.maxHp);
-      expect(run.clones.singleWhere((ally) => ally.id == 96).hp, 28);
-      expect(run.revivalEyeCharges, 11);
-    },
-  );
+  test('an active ghost alone does not consume an Eye charge', () {
+    final source = _roomWithEye(players: 2)..hp = 0;
+    source.addCoopFighter('guest', 'Ospite', LiteHero.ashley, LiteWeapon.arco);
+    final run = LiteRun.fromJson({
+      ...source.toJson(),
+      'ghosts': [
+        [0, 5, 0, 0, 0, 0, 0, false, 9],
+      ],
+    });
+    final guest = run.coopFighter('guest')!..position = run.revivalEyePosition!;
+    expect(run.revivalEyeCanAct, isFalse);
+    _keepPresent(run, guest.account);
+    run.step(.02);
+    expect(run.isGhost(), isTrue);
+    expect(run.hp, 0);
+    expect(run.revivalEyeCharges, 12);
+    expect(run.revivalEyeSpent, isFalse);
+  });
 
   test('an unspent plate also brings a defeated spectator back', () {
     final original = _roomWithEye(players: 2);

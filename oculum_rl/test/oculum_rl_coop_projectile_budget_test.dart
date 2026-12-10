@@ -243,6 +243,73 @@ void main() {
     },
   );
 
+  test('six-player reinforced waves fit both negotiated frame formats', () async {
+    final world = LiteRun(
+      seed: 251,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      difficulty: LiteDifficulty.medio,
+      playerCount: 6,
+      biome: LiteBiome.campo,
+      explorationRoutes: true,
+      suspendedRoutes: true,
+      compassChambers: true,
+      canonicalEncounters: true,
+      cyclicFloorEncounters: true,
+      coopOpeningLifeBalance: true,
+      coopOpeningQuantityBalance: true,
+      coopOpeningDamageBalance: true,
+    );
+    for (var seat = 1; seat <= 5; seat++) {
+      expect(
+        world.addCoopFighter(
+          _account(seat),
+          'Giocatore $seat',
+          LiteHero.evasore,
+          LiteWeapon.values[seat],
+        ),
+        isTrue,
+      );
+    }
+    world
+      ..stage = 8
+      ..stageClear = true
+      ..position = world.portalPosition;
+    expect(world.advanceCoop(LiteBiome.campo), isTrue);
+    expect(world.arenaTrial, isNull);
+    expect(world.quests.first.target, 16);
+    _seedPossessions(world);
+    _populate(world, 96);
+    _dropInventory(world);
+
+    for (final shortOrigins in [false, true]) {
+      final packet = await _capture(world, shortOrigins: shortOrigins);
+      final key = shortOrigins ? 'worldWithShortOrigins' : 'world';
+      final wireWorld = packet[key] as Map<String, dynamic>;
+      final replica = LiteRun.fromJson(
+        jsonDecode(jsonEncode(wireWorld)) as Map<String, dynamic>,
+        fromCoopFrame: true,
+      );
+      expect(replica.quests.first.target, 16);
+      expect(replica.inventoryDrops, hasLength(16));
+      expect(replica.projectiles, hasLength(96));
+      expect(replica.coopFighters, hasLength(5));
+      expect(
+        replica.enemies.map((foe) => (foe.id, foe.position, foe.hp)),
+        world.enemies.map((foe) => (foe.id, foe.position, foe.hp)),
+      );
+      final bytes = utf8
+          .encode(const JsonEncoder.withIndent('').convert(packet))
+          .length;
+      expect(
+        bytes,
+        lessThan(48 * 1024 - 1024),
+        reason:
+            'Opening wave packet of $bytes bytes with shortOrigins=$shortOrigins',
+      );
+    }
+  });
+
   test('wire compaction preserves defaults, values and legacy save format', () {
     final world = LiteRun(
       seed: 251,
@@ -319,6 +386,7 @@ void main() {
       'returning': false,
       'ownerCanHeal': true,
       'nonLethal': false,
+      'banditCapture': false,
       'hit': <int>[],
     };
     for (final field in defaults.entries) {
@@ -329,7 +397,14 @@ void main() {
         reason: field.key,
       );
     }
-    expect(wireShots[1], regularShots[1]);
+    // Capture is false for this non-lethal rock. A full checkpoint writes
+    // the explicit value; both realtime formats omit this default.
+    final compactRock = Map<String, dynamic>.of(
+      regularShots[1] as Map<String, dynamic>,
+    );
+    expect(compactRock.remove('banditCapture'), isFalse);
+    expect(wireShots[1], compactRock);
+    expect(shortShots[1].containsKey('banditCapture'), isFalse);
     expect(wireShots[2]['age'].isNegative, isTrue);
     for (final frame in [saved, wire, shortWire]) {
       final restored = LiteRun.fromJson(

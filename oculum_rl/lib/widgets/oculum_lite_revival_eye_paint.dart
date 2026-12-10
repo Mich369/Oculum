@@ -7,178 +7,181 @@ void _paintRevivalEye(
   required bool spent,
   required bool ready,
 }) {
-  _shadow(canvas, at + const Offset(.10, .12), 1.24, .62, alpha: .55);
+  final active = ready && !spent;
+  final pulse = active ? .72 + .28 * math.sin(time * 4.5) : 0.0;
+  const ink = Color(0xff171319);
+  const slate = Color(0xff514655);
+  const edgeLight = Color(0xff86737d);
+  final copper = spent ? const Color(0xff725e5a) : const Color(0xffae8051);
+  final gold = active ? const Color(0xffffd6a0) : const Color(0xffd5a56c);
+  const outline = [
+    Offset(-1.19, -.10),
+    Offset(-.77, -.47),
+    Offset(-.25, -.59),
+    Offset(.68, -.52),
+    Offset(1.15, -.23),
+    Offset(1.14, .22),
+    Offset(.66, .52),
+    Offset(-.64, .50),
+    Offset(-1.12, .23),
+  ];
+  const bezel = [
+    Offset(-1.01, -.09),
+    Offset(-.64, -.35),
+    Offset(-.20, -.46),
+    Offset(.59, -.41),
+    Offset(.98, -.17),
+    Offset(.97, .15),
+    Offset(.59, .38),
+    Offset(-.59, .38),
+    Offset(-.95, .15),
+  ];
+
+  _shadow(canvas, at + const Offset(.07, .23), 1.28, .53, alpha: .68);
   canvas.save();
   canvas.translate(at.dx, at.dy);
-  const ink = Color(0xff1a1318);
-  final metal = spent ? const Color(0xff655651) : const Color(0xff99754b);
-  final light = spent
-      ? const Color(0xff9b8272)
-      : ready
-      ? const Color(0xffffd896)
-      : const Color(0xffc69a60);
-  final pulse = ready ? (.74 + .26 * math.sin(time * 4.5)) : 0.0;
-  const base = [
-    Offset(-1.20, -.09),
-    Offset(-.78, -.49),
-    Offset(-.25, -.57),
-    Offset(.67, -.51),
-    Offset(1.15, -.21),
-    Offset(1.16, .19),
-    Offset(.70, .52),
-    Offset(.09, .56),
-    Offset(-.75, .47),
-  ];
   _poly(
     canvas,
-    [for (final stone in base) stone + const Offset(.045, .16)],
-    const Color(0xff302427),
+    [for (final corner in outline) corner + const Offset(.045, .15)],
+    const Color(0xff251d26),
     stroke: ink,
-    width: .065,
+    width: .094,
   );
-  _poly(canvas, base, const Color(0xff554248), stroke: ink, width: .078);
+  _poly(canvas, outline, slate, stroke: ink, width: .077);
   _poly(canvas, const [
-    Offset(-1.14, -.09),
-    Offset(-.73, -.44),
-    Offset(-.25, -.52),
-    Offset(.64, -.47),
-    Offset(.96, -.26),
-    Offset(.50, -.33),
-    Offset(-.18, -.36),
-    Offset(-.71, -.30),
-  ], const Color(0xff74605b));
+    Offset(-1.13, -.09),
+    Offset(-.75, -.44),
+    Offset(-.24, -.55),
+    Offset(.68, -.48),
+    Offset(1.08, -.22),
+    Offset(.59, -.42),
+    Offset(-.20, -.45),
+    Offset(-.63, -.32),
+  ], const Color(0xff736473));
   _poly(canvas, const [
-    Offset(-1.10, -.07),
-    Offset(-.71, .38),
-    Offset(.09, .49),
-    Offset(.70, .44),
-    Offset(1.11, .17),
-    Offset(.68, .30),
-    Offset(.10, .33),
-    Offset(-.62, .27),
-  ], const Color(0xff3a2e36));
+    Offset(-1.08, .20),
+    Offset(-.62, .46),
+    Offset(.64, .48),
+    Offset(1.10, .20),
+    Offset(.60, .33),
+    Offset(-.58, .34),
+  ], const Color(0xff362937));
+  _lines(
+    canvas,
+    const [Offset(-.69, -.444), Offset(-.24, -.552), Offset(.32, -.51)],
+    edgeLight,
+    .038,
+  );
+  _poly(canvas, bezel, const Color(0xff302732), stroke: ink, width: .075);
   _lines(
     canvas,
     const [
-      Offset(-.77, -.43),
-      Offset(-.25, -.52),
-      Offset(.66, -.47),
-      Offset(1.08, -.23),
+      Offset(-.97, -.11),
+      Offset(-.62, -.343),
+      Offset(-.20, -.438),
+      Offset(.56, -.391),
+      Offset(.90, -.202),
     ],
-    const Color(0xffa18b76),
-    .035,
-  );
-  _dryBrush(
-    canvas,
-    const Offset(-.88, .27),
-    const Offset(.08, .029),
-    const Offset(.18, -.07),
-    const Color(0x668e7973),
-    5,
-    width: .025,
+    copper,
+    .037,
   );
 
-  final eye = Path()
-    ..moveTo(-.87, -.027)
-    ..cubicTo(-.43, -.37, .48, -.37, .88, -.027)
-    ..cubicTo(.43, .28, -.44, .32, -.87, -.027)
-    ..close();
-  if (!spent && ready) {
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, -.02), width: 1.98, height: .83),
-      Paint()
-        ..color = light.withValues(alpha: .48 * pulse)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .22),
+  for (final (x, y, angle) in [
+    (-.79, .19, -.32),
+    (.78, .18, .32),
+    (-.54, -.40, -.18),
+    (.56, -.42, .16),
+  ]) {
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.rotate(angle);
+    const stamp = [Offset(-.12, .02), Offset(0, -.048), Offset(.11, .018)];
+    _lines(canvas, stamp, ink, .065);
+    _lines(
+      canvas,
+      [for (final point in stamp) point + const Offset(0, -.014)],
+      edgeLight,
+      .025,
     );
+    canvas.restore();
   }
+
+  final socket = Path()
+    ..moveTo(-.78, -.009)
+    ..cubicTo(-.42, -.35, .39, -.36, .80, -.02)
+    ..cubicTo(.43, .29, -.39, .29, -.78, -.009)
+    ..close();
   canvas.drawPath(
-    eye.shift(const Offset(0, .060)),
+    socket.shift(const Offset(.015, .048)),
     Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = .14,
+      ..strokeWidth = .12,
   );
+  canvas.drawPath(socket, Paint()..color = const Color(0xff1e1724));
   canvas.drawPath(
-    eye,
-    Paint()..color = ready ? const Color(0xff734a31) : const Color(0xff372a32),
-  );
-  canvas.drawPath(
-    eye,
+    socket,
     Paint()
+      ..color = copper
       ..style = PaintingStyle.stroke
-      ..strokeWidth = .066
-      ..color = metal,
+      ..strokeWidth = .064,
   );
-  final upperLid = Path()
-    ..moveTo(-.83, -.054)
-    ..cubicTo(-.43, -.33, .46, -.33, .84, -.054);
-  canvas.drawPath(
-    upperLid,
-    Paint()
-      ..color = light
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = ready ? .071 : .035
-      ..strokeCap = StrokeCap.round,
-  );
+
   if (spent) {
-    _lines(
-      canvas,
-      const [
-        Offset(-.81, -.02),
-        Offset(-.43, .055),
-        Offset(.06, .083),
-        Offset(.41, .035),
-        Offset(.81, -.027),
-      ],
-      metal,
-      .064,
+    final shutLid = Path()
+      ..moveTo(-.75, -.002)
+      ..quadraticBezierTo(0, .145, .77, -.012);
+    canvas.drawPath(
+      shutLid,
+      Paint()
+        ..color = copper
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .060,
     );
+    const fissure = [
+      Offset(.16, -.56),
+      Offset(.08, -.28),
+      Offset(.19, -.09),
+      Offset(-.035, .12),
+      Offset(.018, .34),
+      Offset(-.12, .50),
+    ];
+    _lines(canvas, fissure, ink, .082);
     _lines(
       canvas,
-      const [
-        Offset(-.12, -.47),
-        Offset(-.16, -.23),
-        Offset(.025, -.08),
-        Offset(-.04, .18),
-        Offset(.09, .43),
-      ],
-      ink,
-      .045,
+      [for (final point in fissure) point + const Offset(.042, -.006)],
+      const Color(0xff725d67),
+      .026,
     );
   } else {
-    final iris = Rect.fromCenter(
-      center: const Offset(0, -.036),
-      width: .48,
-      height: .34,
-    );
-    canvas.drawOval(iris, Paint()..color = metal);
+    const center = Offset(0, -.027);
+    if (active) {
+      canvas.save();
+      canvas.clipPath(socket);
+      canvas.drawOval(
+        Rect.fromCenter(center: center, width: 1.17, height: .46),
+        Paint()
+          ..color = gold.withValues(alpha: .39 * pulse)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .12),
+      );
+      canvas.restore();
+    }
+    final iris = Rect.fromCenter(center: center, width: .47, height: .35);
+    canvas.drawOval(iris, Paint()..color = copper);
     canvas.drawOval(
-      iris.deflate(.038),
-      Paint()..color = Color.lerp(metal, light, ready ? pulse : .25)!,
+      iris.deflate(.037),
+      Paint()..color = Color.lerp(copper, gold, active ? pulse : .49)!,
     );
     canvas.drawOval(
-      Rect.fromCenter(center: iris.center, width: .133, height: .248),
+      Rect.fromCenter(center: center, width: .102, height: .25),
       Paint()..color = ink,
     );
-    canvas.drawCircle(const Offset(-.066, -.105), .025, Paint()..color = light);
-  }
-  if (ready) {
-    for (final side in const [-1.0, 1.0]) {
-      canvas.drawLine(
-        Offset(side * .23, -.40),
-        Offset(side * .34, -.54 - .05 * pulse),
-        Paint()
-          ..color = light.withValues(alpha: .4 + pulse * .4)
-          ..strokeWidth = .040
-          ..strokeCap = StrokeCap.round,
-      );
-      _poly(canvas, [
-        Offset(side * 1.04, -.064),
-        Offset(side * 1.10, -.18),
-        Offset(side * 1.16, -.061),
-        Offset(side * 1.10, .03),
-      ], light.withValues(alpha: .45 + pulse * .50));
-    }
+    _lines(
+      canvas,
+      const [Offset(-.11, -.129), Offset(-.16, -.096), Offset(-.164, -.044)],
+      gold,
+      .031,
+    );
   }
   canvas.restore();
 }

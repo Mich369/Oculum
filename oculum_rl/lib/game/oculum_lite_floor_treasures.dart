@@ -33,7 +33,11 @@ enum LiteRareFloorBuff {
           ..nextDouble()
           ..nextDouble();
     if (rng.nextInt(100) >= (mimic ? 14 : 7)) return null;
-    return values[rng.nextInt(values.length)];
+    final drop = values[rng.nextInt(values.length)];
+    if (drop != revive || rng.nextInt(4) == 0) return drop;
+    // Keep the rare reward and distribute the remaining revival rolls among
+    // the other buffs, which all precede revive in the table.
+    return values[rng.nextInt(revive.index)];
   }
 }
 
@@ -79,6 +83,7 @@ class LiteFloorTrap {
 class _LiteFloorEruption {
   _LiteFloorEruption(this.at);
   final double at;
+  bool partyContact = false;
   final fighters = <int>{};
 }
 
@@ -87,6 +92,14 @@ extension LiteFloorTreasures on LiteRun {
   static const _mimicReach = 1.35;
   // Bits 0–1 mark ordinary chests and 2–3 mark defeated mimics.
   static const _hiddenChestIndex = 4;
+  static const _thirdSideChestSlot = 2;
+  static const _thirdSideChestBit = 5;
+
+  bool _isThirdSideChest(int index) =>
+      index == _thirdSideChestSlot && hasThirdSideRoute;
+
+  int _chestStateIndex(int index) =>
+      _isThirdSideChest(index) ? _thirdSideChestBit : index;
 
   List<LiteFloorChest> get floorChests {
     if (!usesSuspendedFloor) return const [];
@@ -114,12 +127,19 @@ extension LiteFloorTreasures on LiteRun {
     ];
   }
 
-  List<LiteFloorTrap> get floorTraps => !usesSuspendedFloor
-      ? const []
-      : [
-          for (final (index, site) in suspendedTrapSites.indexed)
-            if (_partyCanSeeFloorTrap(site)) _floorTrap(index, site),
-        ];
+  List<LiteFloorTrap> get floorTraps {
+    if (!usesSuspendedFloor) return const [];
+    final visible = <LiteFloorTrap>[];
+    for (final (index, site) in suspendedTrapSites.indexed) {
+      final trap = _floorTrap(index, site);
+      final eruptedUnderAlly =
+          trap.active &&
+          (_floorTrapEruptions[index]?.partyContact == true ||
+              briganteTrapRescues.any((rescue) => rescue.trap == index));
+      if (eruptedUnderAlly || _partyCanSeeFloorTrap(site)) visible.add(trap);
+    }
+    return visible;
+  }
 
   LiteFloorTrap _floorTrap(int index, Point<double> site) {
     final risenAt = _floorTrapArena == inputArena
@@ -184,12 +204,12 @@ extension LiteFloorTreasures on LiteRun {
   bool isFloorMimic(LiteEnemy enemy) => enemy._floorChestIndex != null;
 
   bool _chestOpened(int index) =>
-      (_openedFloorChests[inputArena] ?? 0) & (1 << index) != 0;
+      (_openedFloorChests[inputArena] ?? 0) & (1 << _chestStateIndex(index)) != 0;
 
   void _markChestOpened(int index) => _openedFloorChests.update(
     inputArena,
-    (opened) => opened | (1 << index),
-    ifAbsent: () => 1 << index,
+    (opened) => opened | (1 << _chestStateIndex(index)),
+    ifAbsent: () => 1 << _chestStateIndex(index),
   );
 
   bool _claimMimicReward(int index) {
@@ -219,13 +239,18 @@ extension LiteFloorTreasures on LiteRun {
   }
 
   bool _isMimicChest(int index) {
+    if (_isThirdSideChest(index)) return false;
     final rng = _LiteRandom(seed ^ ((stage + 1) * 71429) ^ (biome.index * 571));
     final roll = rng.nextInt(100);
-    return roll < 72 && index == roll % suspendedChestSites.length;
+    final ordinarySites = hasThirdSideRoute
+        ? _thirdSideChestSlot
+        : suspendedChestSites.length;
+    return ordinarySites > 0 && roll < 72 && index == roll % ordinarySites;
   }
 
   bool _canReachFloorChest(LiteCoopFighter? fighter) =>
-      (fighter == null ? hp > 0 : fighter.connected && fighter.hp > 0) &&
+      fighter?.connected != false &&
+      canActAsFighter(fighter) &&
       !_dashLandings.containsKey(fighter?.id ?? 0);
 
   bool _withinFloorChestReach(Point<double> from, Point<double> chest) =>
@@ -247,6 +272,7 @@ extension LiteFloorTreasures on LiteRun {
     }
     for (final (index, site) in suspendedChestSites.indexed) {
       if (!_chestOpened(index) &&
+          (!_isThirdSideChest(index) || _thirdSideChestUnlocked) &&
           !_isMimicChest(index) &&
           _withinFloorChestReach(at, site)) {
         return index;
@@ -347,14 +373,21 @@ extension LiteFloorTreasures on LiteRun {
       bool reached(Point<double> at) =>
           enemy.position.distanceTo(at) <= _mimicReach &&
           !_lineBlocked(enemy.position, at);
-      if (!hostDown && reached(position)) _damagePlayer(damage);
-      for (final ally in _damageableAllies) {
-        if (reached(ally.position)) _hitAlly(ally, damage);
+      if (!hostDown && reached(position)) {
+        _damagePlayer(
+          damage,
+          hostileSourceId: enemy.id,
+        );
       }
-      return;
-    }
-    if (enemy.clashRemaining > 0) {
-      enemy.clashRemaining = max(0.0, enemy.clashRemaining - elapsed);
+      for (final ally in _damageableAllies) {
+        if (reached(ally.position)) {
+          _hitAlly(
+            ally,
+            damage,
+            hostileSourceId: enemy.id,
+          );
+        }
+      }
       return;
     }
     enemy.cooldown = max(0.0, enemy.cooldown - elapsed);
@@ -433,12 +466,13 @@ extension LiteFloorTreasures on LiteRun {
       if (onTrap.isEmpty) continue;
       final eruption =
           previous ?? (_floorTrapEruptions[index] = _LiteFloorEruption(time));
+      eruption.partyContact = true;
       final damage = _floorTrapDamage(index);
       for (final (id, ally) in onTrap) {
         if (briganteTrapMoving(id) || eruption.fighters.contains(id)) continue;
         final fighter = ally is LiteCoopFighter ? ally : null;
         if ((id == 0 || fighter != null) &&
-            _briganteAvoidsTrap(trap.position, fighter)) {
+            _briganteAvoidsTrap(index, traps, fighter)) {
           eruption.fighters.add(id);
           continue;
         }
@@ -467,18 +501,38 @@ extension LiteFloorTreasures on LiteRun {
     }
   }
 
-  bool _briganteAvoidsTrap(Point<double> site, LiteCoopFighter? fighter) {
+  bool _briganteAvoidsTrap(
+    int index,
+    List<LiteFloorTrap> traps,
+    LiteCoopFighter? fighter,
+  ) {
+    final id = fighter?.id ?? 0;
     if ((fighter?.hero ?? hero) != LiteHero.brigantePet ||
-        (fighter == null ? invulnerable : fighter.protected || openProtects(fighter.id))) {
+        _floorTrapProtected(id, fighter) ||
+        !_trapActorCanMove(id, fighter)) {
       return false;
     }
-    final room = floorSectorAt(site);
-    if (room == null) return false;
-    if (!_briganteTrapRooms.add((fighter?.id ?? 0, room))) return false;
+    final trap = traps[index];
+    final room = floorSectorAt(trap.position);
+    if (room == null || _briganteTrapRooms.contains((id, room))) return false;
+    final start = fighter?.position ?? position;
     final facing = LiteRun._unit(fighter?.aim ?? aim);
     final back = facing.magnitude > 0 ? facing * -1.0 : const Point<double>(-1, 0);
-    _beginTravel(back, 2.65, .28, fighter, protection: 2);
-    return true;
+    final clearance = trap.radius + LiteRun._playerRadius + .14;
+    for (final turn in const [0, 1, -1, 2, -2]) {
+      final direction = _rotate(back, turn * pi / 6);
+      for (final distance in const [2.65, 2.15, 1.65, 1.3]) {
+        final landing = start + direction * distance;
+        if (landing.distanceTo(trap.position) < clearance ||
+            !_briganteSafeTrapStrip(start, landing, traps, index)) {
+          continue;
+        }
+        _briganteTrapRooms.add((id, room));
+        _beginTravel(direction, distance, .28, fighter, protection: 2);
+        return true;
+      }
+    }
+    return false;
   }
 
   double _floorTrapDamage(int index) => index.isOdd ? 14 : 10;
@@ -551,8 +605,27 @@ extension LiteFloorTreasures on LiteRun {
         _floorTrapEruptions[index]?.at,
         _floorTrapEnemyHits[index]?.toList() ?? const <int>[],
         _floorTrapEruptions[index]?.fighters.toList() ?? const <int>[],
+        if (_floorTrapEruptions[index]?.partyContact == true) true,
       ],
   ];
+
+  void _restoreBriganteTrapRooms(Map<String, Object?> frame) {
+    _briganteTrapRooms.clear();
+    for (final record in _list(frame['briganteTrapRooms']).take(84)) {
+      if (record case [final int actor, final String sector]) {
+        final room = LiteMapSector.values
+            .where((room) => room.name == sector)
+            .firstOrNull;
+        if (room != null) _briganteTrapRooms.add((actor, room));
+      }
+    }
+    final savedArena = frame['briganteTrapArena'];
+    _briganteTrapArena = _briganteTrapRooms.isEmpty
+        ? null
+        : savedArena is String
+        ? savedArena
+        : inputArena;
+  }
 
   void _restoreFloorTreasures(Map<String, dynamic> json) {
     if (json['openedFloorChests'] case final Map opened) {
@@ -562,7 +635,7 @@ extension LiteFloorTreasures on LiteRun {
           final state = entry.value as int;
           if (arena.length <= 48 &&
               state > 0 &&
-              state < 1 << (_hiddenChestIndex + 1)) {
+              state < 1 << (_thirdSideChestBit + 1)) {
             _openedFloorChests[arena] = state;
           }
         }
@@ -594,6 +667,8 @@ extension LiteFloorTreasures on LiteRun {
               eruption.fighters.add(fighter.id);
           }
         }
+        eruption.partyContact =
+            eruption.fighters.isNotEmpty || (raw.length >= 5 && raw[4] == true);
       }
       final hit = _list(raw[2])
           .whereType<int>()

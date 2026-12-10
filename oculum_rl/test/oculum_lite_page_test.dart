@@ -735,8 +735,21 @@ void main() {
     final seed = find.widgetWithText(TextField, 'Seed');
     await tester.scrollUntilVisible(seed, 120, scrollable: scroll);
     await tester.ensureVisible(seed);
+    final startRun = find.byKey(const ValueKey('oculum-lite-start-run'));
+    for (final invalid in ['2147483648', '']) {
+      await tester.enterText(seed, invalid);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(startRun).onPressed, isNull);
+      expect(
+        find.text('Inserisci un seed da 0 a 2.147.483.647.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Primo piano ·'), findsNothing);
+    }
     await tester.enterText(seed, '251');
     await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(startRun).onPressed, isNotNull);
+    expect(find.text('Primo piano · Campo Scostubanditi'), findsOneWidget);
     final firstFloor = find.byWidgetPredicate(
       (widget) => widget is DropdownButtonFormField<LiteBiome>,
     );
@@ -761,6 +774,66 @@ void main() {
     expect(find.text('Mappa del piano'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'the portal shows the co-op reinforcement estimate at three sizes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final run = LiteRun(
+        seed: 251,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.arco,
+        playerCount: 6,
+        difficulty: LiteDifficulty.medio,
+        explorationRoutes: true,
+        suspendedRoutes: true,
+        coopOpeningLifeBalance: true,
+        coopOpeningQuantityBalance: true,
+      );
+      for (final size in const [
+        Size(1280, 720),
+        Size(820, 1024),
+        Size(390, 700),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => chooseOculumLiteRoute(
+                    context,
+                    run,
+                    fixedDestination: true,
+                  ),
+                  child: const Text('Portale co-op'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Portale co-op'));
+        await tester.pumpAndSettle();
+        final preview = run.previewNextFloor(run.routeBiomes.first)!;
+        expect(preview.openingReinforcements, isPositive);
+        final estimate = find.textContaining(
+          'Prima ondata · ${preview.openingEnemies} nemici'
+          ' + fino a ${preview.openingReinforcements} rinforzi',
+        );
+        expect(estimate, findsOneWidget);
+        await tester.ensureVisible(estimate);
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(estimate);
+        expect((Offset.zero & size).contains(bounds.topLeft), isTrue);
+        expect(bounds.right, lessThanOrEqualTo(size.width));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets('the portal shows rival, reward and rest on a narrow screen', (
     tester,
@@ -802,7 +875,7 @@ void main() {
     expect(find.text('Prima del portale · Piano 3'), findsOneWidget);
     expect(find.text('Nemici · +15% Vita, +12% Danni'), findsOneWidget);
     expect(find.text('Boss · La tua Luce'), findsNWidgets(3));
-    expect(find.textContaining('Ristoro 50% Vita'), findsWidgets);
+    expect(find.textContaining('Ristoro 38% Vita'), findsWidgets);
     expect(find.text('Risultati del piano 2'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Scegli'), findsNWidgets(3));
     await tester.tap(find.text('Resta qui'));

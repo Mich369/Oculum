@@ -201,9 +201,20 @@ extension _LiteShadowArts on LiteRun {
       if (ray.hostile) {
         bool reached(Point<double> at) =>
             onRay(at).distanceTo(at) <= ray.width + .36;
-        if (reached(position)) _damagePlayer(damage);
+        if (reached(position)) {
+          _damagePlayer(
+            damage,
+            hostileSourceId: ray.casterId,
+          );
+        }
         for (final ally in _damageableAllies) {
-          if (ally.hp > 0 && reached(ally.position)) _hitAlly(ally, damage);
+          if (ally.hp > 0 && reached(ally.position)) {
+            _hitAlly(
+              ally,
+              damage,
+              hostileSourceId: ray.casterId,
+            );
+          }
         }
       } else {
         for (final enemy in enemies.toList(growable: false)) {

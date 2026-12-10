@@ -79,9 +79,20 @@ extension LiteMiasmaAttack on LiteRun {
     }
 
     if (fromEnemy) {
-      if (!hostDown && connects(position)) _damagePlayer(damage);
+      if (!hostDown && connects(position)) {
+        _damagePlayer(
+          damage,
+          hostileSourceId: caster?.id,
+        );
+      }
       for (final ally in _damageableAllies) {
-        if (ally.hp > 0 && connects(ally.position)) _hitAlly(ally, damage);
+        if (ally.hp > 0 && connects(ally.position)) {
+          _hitAlly(
+            ally,
+            damage,
+            hostileSourceId: caster?.id,
+          );
+        }
       }
       return;
     }

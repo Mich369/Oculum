@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,93 @@ LiteRun _tradeRoom() {
 }
 
 void main() {
+  test('split Stareyes transfers its rank and charge through a checkpoint', () {
+    final world = _tradeRoom()..restHub = true;
+    final guest = world.coopFighters.single;
+    const sword = LiteWeapon.stareyes;
+    const offer = LiteTradeItem.weapon(sword);
+    world.position = world.restStationPoint(LiteRestStation.forge);
+    guest.position = world.position;
+    world
+      ..obser = 200
+      ..ownedWeapons.add(sword);
+    world.supply.restore({
+      'forge': {'stareyes': 7},
+    });
+    expect(world.fuseWeapons(LiteWeapon.arco, sword), isTrue);
+    expect(world.fusedWeapon(), sword);
+
+    const target = Point<double>(15, 11);
+    world
+      ..restHub = false
+      ..stageClear = false
+      ..position = const Point<double>(10, 11)
+      ..enemies.add(
+        LiteEnemy(1001, LiteEnemyKind.slime, target, 2000)..stunned = 60,
+      );
+    for (var swing = 0; swing < 2; swing++) {
+      expect(world.attack(target), isTrue);
+      for (var tick = 0; tick < 25; tick++) {
+        world.step(.05);
+      }
+    }
+    expect(world.stareyesWaves, isEmpty);
+    expect(world.toJson()['supplies']['stareyesSwings'], 2);
+
+    world
+      ..restHub = true
+      ..stageClear = true
+      ..enemies.clear()
+      ..position = world.restStationPoint(LiteRestStation.forge);
+    guest.position = world.position;
+    expect(
+      world.setCoopControls('guest', const Point(0, 0), target, attack: false),
+      isTrue,
+    );
+    expect(world.proposeAllyTrade(0, guest.id, offer), isFalse);
+    expect(world.splitWeapons(), isTrue);
+    expect(world.proposeAllyTrade(0, guest.id, offer), isTrue);
+    final id = world.allyTrades.single.id;
+    expect(world.respondAllyTrade(guest.id, id, accept: true), isTrue);
+    expect(world.respondAllyTrade(guest.id, id, accept: true), isFalse);
+
+    final copy = LiteRun.fromJson(
+      jsonDecode(jsonEncode(world.toJson())) as Map<String, dynamic>,
+    );
+    final restored = copy.coopFighters.single;
+    expect(copy.weaponFusion(), isNull);
+    expect(copy.ownedWeapons, isNot(contains(sword)));
+    expect(copy.supply.forgeRank(sword), 0);
+    expect(restored.ownedWeapons, contains(sword));
+    expect(restored.supply.forgeRank(sword), 7);
+    expect(copy.toJson()['supplies']['stareyesSwings'], isNull);
+    expect(copy.toJson()['fighters'].single['supplies']['stareyesSwings'], 2);
+
+    expect(copy.equipFromForge(sword, restored), isTrue);
+    restored.position = const Point<double>(10, 11);
+    copy
+      ..restHub = false
+      ..stageClear = false
+      ..enemies.add(
+        LiteEnemy(1001, LiteEnemyKind.slime, target, 2000)..stunned = 60,
+      );
+    expect(
+      copy.setCoopControls('guest', const Point(0, 0), target, attack: true),
+      isTrue,
+    );
+    copy.step(.02);
+    expect(
+      copy.stareyesWaves.map((wave) => (wave.caster, wave.rank)),
+      hasLength(3),
+    );
+    expect(
+      copy.stareyesWaves.every(
+        (wave) => wave.caster == restored.id && wave.rank == 7,
+      ),
+      isTrue,
+    );
+  });
+
   test('an offer requires acceptance and the host applies it exactly once', () {
     final world = _tradeRoom();
     final master = OculumLiteCoop(

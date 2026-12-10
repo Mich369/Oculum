@@ -9,23 +9,31 @@ extension LiteRedCorruption on LiteRun {
 
   bool get showsBaghestAltar =>
       !finished &&
-      !usesSubArena &&
-      stage >= 6 &&
-      biome == LiteBiome.dungeon &&
+      _canonicalBaghestSecret &&
       secretRoomRevealed &&
       !achievements.contains('baghest-sfidato');
 
-  bool get canChallengeBaghest =>
-      showsBaghestAltar &&
-      stageClear &&
-      !hostDown &&
-      position.distanceTo(secretCachePosition) < 1.6;
+  bool get canChallengeBaghest => canChallengeBaghestFor();
+
+  bool canChallengeBaghestFor([LiteCoopFighter? fighter]) {
+    if (!showsBaghestAltar || !stageClear || shopOpen) return false;
+    if (fighter != null &&
+        (fighter.hired || !fighter.connected || !coopFighters.contains(fighter))) {
+      return false;
+    }
+    final at = fighter?.position ?? position;
+    return (fighter?.hp ?? hp) > 0 &&
+        !_dashLandings.containsKey(fighter?.id ?? 0) &&
+        at.distanceTo(secretCachePosition) < 1.6 &&
+        !_lineBlocked(at, secretCachePosition);
+  }
 
   bool get baghestFight => _baghestEncounter == inputArena;
 
-  bool challengeBaghest() {
-    if (!canChallengeBaghest || !achievements.add('baghest-sfidato'))
+  bool challengeBaghest([LiteCoopFighter? fighter]) {
+    if (!canChallengeBaghestFor(fighter) || !achievements.add('baghest-sfidato')) {
       return false;
+    }
     _baghestEncounter = inputArena;
     stageClear = false;
     _spawnEnemy(LiteEnemyKind.baghest, floorPoint(const Point(20, 10.5))).cooldown = 1.6;
@@ -75,6 +83,7 @@ extension LiteRedCorruption on LiteRun {
         _redGrips.remove(id);
         continue;
       }
+      if (held?.connected == false) continue;
       final at = held?.position ?? position;
       final nearby = coopFighters
           .where(
@@ -161,6 +170,7 @@ extension LiteRedCorruption on LiteRun {
               remaining: 11,
               damage: damage,
               fromEnemy: true,
+              hostileSourceId: boss.id,
               magic: true,
             ),
           );

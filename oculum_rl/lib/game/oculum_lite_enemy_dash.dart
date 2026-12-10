@@ -125,6 +125,87 @@ extension LiteEnemyDashes on LiteRun {
     return covered;
   }
 
+  (Point<double>, double) _saferEnemyDodge(
+    LiteEnemy enemy,
+    (Point<double>, double) preferred,
+    (Point<double>, double) alternate,
+  ) {
+    final experienced =
+        difficulty == LiteDifficulty.oculum ||
+        difficulty == LiteDifficulty.difficile && visibleCampaignFloor >= 6;
+    if (!experienced || alternate.$2 < 1.25) return preferred;
+
+    final position = enemy.position;
+    final reaction = _dashDuration + min(.10, visibleCampaignFloor * .004);
+    final sightRange = _dashSpeed * _dashDuration + 4.5;
+    final clearance = enemy.hitboxRadius + .18;
+    var preferredRisk = 0.0, alternateRisk = 0.0;
+    for (final shot in projectiles) {
+      if (shot.fromEnemy ||
+          shot.remaining <= 0 ||
+          shot.speed <= 0 ||
+          shot.kind == LiteProjectileKind.bomb ||
+          shot.hit.contains(enemy.id) ||
+          shot.position.distanceTo(position) > sightRange) {
+        continue;
+      }
+
+      final velocity = shot.direction * shot.speed;
+      final horizon = min(reaction, shot.remaining / shot.speed);
+      double riskOf((Point<double>, double) lane) {
+        final dashTime = min(horizon, lane.$2 / _dashSpeed);
+        final motion = lane.$1 * _dashSpeed;
+        double phaseRisk(
+          Point<double> offset,
+          Point<double> relativeVelocity,
+          double start,
+          double duration,
+        ) {
+          final speedSquared =
+              relativeVelocity.x * relativeVelocity.x +
+              relativeVelocity.y * relativeVelocity.y;
+          final projection =
+              offset.x * relativeVelocity.x + offset.y * relativeVelocity.y;
+          final nearest = speedSquared <= 1e-9
+              ? 0.0
+              : (-projection / speedSquared).clamp(0.0, duration);
+          final distance = (offset + relativeVelocity * nearest).magnitude;
+          if (distance >= clearance ||
+              _lineBlocked(
+                shot.position,
+                shot.position + velocity * (start + nearest),
+              )) {
+            return 0;
+          }
+          return clearance - distance;
+        }
+
+        // Check the approach during the dash and at the point where it ends.
+        final offset = shot.position - position;
+        return max(
+          phaseRisk(offset, velocity - motion, 0, dashTime),
+          phaseRisk(
+            offset + (velocity - motion) * dashTime,
+            velocity,
+            dashTime,
+            horizon - dashTime,
+          ),
+        );
+      }
+
+      final riskOnPreferred = riskOf(preferred);
+      final riskOnAlternate = riskOf(alternate);
+      if ((riskOnPreferred - riskOnAlternate).abs() <= 1e-9 ||
+          bushBlocksSight(position, shot.position) ||
+          _lineBlocked(shot.position, position)) {
+        continue;
+      }
+      preferredRisk += riskOnPreferred;
+      alternateRisk += riskOnAlternate;
+    }
+    return alternateRisk + .01 < preferredRisk ? alternate : preferred;
+  }
+
   bool _tryEnemyTacticalDash(
     LiteEnemy enemy,
     Point<double> target,
@@ -133,7 +214,7 @@ extension LiteEnemyDashes on LiteRun {
     if (time < enemy._tacticalDashAvailableAt ||
         enemy.attacking ||
         !_hasEnemyTacticalDash(enemy) ||
-        stageClear) {
+        (stageClear && !isFloorWingEnemy(enemy))) {
       return false;
     }
     final distance = target.distanceTo(enemy.position);
@@ -150,7 +231,7 @@ extension LiteEnemyDashes on LiteRun {
     if (advance && (enemy.cooldown > .18 || ranged || !closeEnough)) {
       return false;
     }
-    enemy._tacticalDashAvailableAt = time + .46;
+    enemy._tacticalDashAvailableAt = time + .34;
     if (!enemies.contains(enemy) ||
         !_enemyCanSeeOpenTarget(enemy, 13, aimedAt: target)) {
       return false;
@@ -170,9 +251,10 @@ extension LiteEnemyDashes on LiteRun {
       for (final heading in headings)
         (heading, _freeEnemyDashLength(enemy, heading, targetLength)),
     ];
-    final chosen = lanes.reduce(
-      (first, next) => next.$2 > first.$2 + .01 ? next : first,
-    );
+    final longest = lanes.length > 1 && lanes[1].$2 > lanes[0].$2 + .01 ? 1 : 0;
+    final chosen = lanes.length == 1
+        ? lanes[longest]
+        : _saferEnemyDodge(enemy, lanes[longest], lanes[1 - longest]);
     if (chosen.$2 < 1.25) return false;
     _beginTacticalDash(enemy, chosen.$1, chosen.$2, advance: advance);
     return true;

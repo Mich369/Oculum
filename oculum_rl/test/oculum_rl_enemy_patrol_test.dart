@@ -38,6 +38,108 @@ LiteRun _world({int seed = 12, int players = 1}) => LiteRun(
 }
 
 void main() {
+  for (final (players, blocked, label) in [
+    (1, false, 'solo'),
+    (2, false, 'co-op'),
+    (1, true, 'near ledge obstructed'),
+  ]) {
+    test('a patrol killed over the gap leaves recoverable loot ($label)', () {
+      var run = _world(seed: 13, players: players);
+      if (players == 2) {
+        expect(
+          run.addCoopFighter(
+            'guest',
+            'Ospite',
+            LiteHero.ashley,
+            LiteWeapon.guanti,
+          ),
+          isTrue,
+        );
+      }
+      LiteEnemy? airborne;
+      for (var frame = 0; frame < 1450 && airborne == null; frame++) {
+        run.step(.012);
+        airborne = run.enemies
+            .where(
+              (enemy) =>
+                  enemy.crossingOnPatrol &&
+                  !run.canChamberStrike(enemy.position),
+            )
+            .firstOrNull;
+      }
+      expect(airborne, isNotNull);
+      final enemy = airborne!;
+      expect(enemy.kind, LiteEnemyKind.scostubandito);
+      final death = enemy.position;
+      const near = Point<double>(31.25, 37.8);
+      const far = Point<double>(31.25, 41.75);
+      expect(death.x, near.x);
+      expect(death.y, greaterThan(near.y));
+      expect(run.suspendedCrossings, contains((near, far)));
+      if (blocked) {
+        run.obstacles.add(LiteObstacle(near.x - .2, near.y - .2, .4, .4));
+      }
+      final ledge = blocked ? far : near;
+      final saved = run.toJson();
+      final row = (saved['enemies'] as List).cast<Map>().singleWhere(
+        (enemyFrame) => enemyFrame['id'] == enemy.id,
+      );
+      // Reproduce a pending burn pulse in an authentic airborne checkpoint.
+      row['hp'] = 1.0;
+      row['conditions'] = [
+        ['ustione', 1, .6, .001],
+      ];
+      run = LiteRun.fromJson(saved);
+      run.step(.012);
+      expect(run.enemies.any((other) => other.id == enemy.id), isFalse);
+      expect(
+        run.combatImpacts.any(
+          (impact) =>
+              impact.subjectId == enemy.id &&
+              impact.position == death &&
+              impact.life > 0,
+        ),
+        isTrue,
+      );
+      final coins = run.loot.singleWhere(
+        (item) => item.kind == LiteLootKind.obser && item.amount == 3,
+      );
+      final scroll = run.loot.singleWhere(
+        (item) => item.kind == LiteLootKind.scroll,
+      );
+      expect(coins.position, ledge);
+      expect(scroll.position, ledge);
+
+      run = LiteRun.fromJson(run.toJson(includeEffects: players == 2));
+      final guest = run.coopFighter('guest');
+      if (guest == null) {
+        run.position = ledge;
+      } else {
+        guest.position = ledge;
+        expect(
+          run.setCoopControls('guest', const Point(0, 0), ledge, attack: false),
+          isTrue,
+        );
+      }
+      final startingCoins = run.obser;
+      final startingGuestCoins = guest?.obser;
+      final scrollKind = scroll.scroll!;
+      int scrollCount() => guest == null
+          ? run.scrolls[scrollKind.index]
+          : guest.supply.scrolls[scrollKind] ?? 0;
+      final startingScrolls = scrollCount();
+      run.step(.04);
+      expect(run.obser, startingCoins + 3);
+      if (guest != null) expect(guest.obser, startingGuestCoins! + 3);
+      expect(scrollCount(), startingScrolls + 1);
+      for (var tick = 0; tick < 10; tick++) {
+        run.step(.012);
+      }
+      expect(run.obser, startingCoins + 3);
+      expect(scrollCount(), startingScrolls + 1);
+    });
+  }
+
   test('stock map creates a roaming patroller while the player stays in the atrium', () {
     final run = _world(seed: 13);
     expect(run.inExplorationAtrium(run.position), isTrue);

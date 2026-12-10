@@ -64,12 +64,21 @@ extension LiteCampaignQuickSlots on LiteRun {
   ];
 
   List<LiteWeapon?> combatWeaponSlots([LiteCoopFighter? fighter]) {
-    final active = fighter?.weapon ?? weapon;
-    final owned = _quickWeaponChoices(fighter);
     if (!campaignQuickSlots) {
       return (fighter?.ownedWeapons ?? ownedWeapons).toList();
     }
 
+    final active = fighter?.weapon ?? weapon;
+    final slots = _campaignWeaponBindings(fighter);
+    if (!slots.contains(active)) {
+      final empty = slots.indexOf(null);
+      slots[empty < 0 ? slots.length - 1 : empty] = active;
+    }
+    return slots;
+  }
+
+  List<LiteWeapon?> _campaignWeaponBindings(LiteCoopFighter? fighter) {
+    final owned = _quickWeaponChoices(fighter);
     final Iterable<LiteWeapon?> first =
         _quickFor(fighter).weapons ?? owned.take(weaponSlotCount);
     final slots = List<LiteWeapon?>.filled(weaponSlotCount, null);
@@ -79,10 +88,6 @@ extension LiteCampaignQuickSlots on LiteRun {
       if (item != null && owned.contains(item) && seen.add(item))
         slots[i] = item;
       i++;
-    }
-    if (!seen.contains(active)) {
-      final empty = slots.indexOf(null);
-      slots[empty < 0 ? slots.length - 1 : empty] = active;
     }
     return slots;
   }
@@ -250,7 +255,14 @@ extension LiteCampaignQuickSlots on LiteRun {
     final loadoutSlots = combatWeaponSlots(fighter);
     final slots = loadoutSlots.whereType<LiteWeapon>().toList();
     if (campaignQuickSlots) {
-      _quickFor(fighter).weapons = loadoutSlots;
+      final loadout = _quickFor(fighter);
+      final bindings = loadout.weapons == null
+          ? null
+          : _campaignWeaponBindings(fighter);
+      // The forge can equip an unslotted primary without replacing a binding.
+      loadout.weapons = bindings != null && !bindings.contains(null)
+          ? bindings
+          : loadoutSlots;
     }
     final index = slots.indexOf(fighter?.weapon ?? weapon);
     _applyQuickWeapon(

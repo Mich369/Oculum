@@ -58,6 +58,56 @@ void main() {
     });
   }
 
+  test('a guest timeout discards held guard and an attack not yet started', () {
+    final fighter = world.coopFighters.single
+      ..position = const Point(8, 11)
+      ..cooldown = 7;
+    world
+      ..enemies.clear()
+      ..obstacles.clear()
+      ..fauna.clear()
+      ..stageClear = true;
+    const target = Point<double>(22, 11);
+    expect(
+      world.setCoopControls(
+        'ospite',
+        const Point(0, 0),
+        target,
+        attack: true,
+        holdAttack: true,
+        block: true,
+      ),
+      isTrue,
+    );
+    expect(fighter.blocking, isTrue);
+    expect(fighter.firing, isTrue);
+    for (var i = 0; i < 6; i++) {
+      world.step(.2);
+    }
+    expect(fighter.connected, isFalse);
+    expect(fighter.blocking, isFalse);
+    expect(fighter.firing, isFalse);
+
+    fighter.cooldown = 0;
+    final arrows = fighter.arrows;
+    expect(
+      world.setCoopControls('ospite', const Point(0, 0), target, attack: false),
+      isTrue,
+    );
+    world.step(.1);
+    expect(
+      fighter.arrows,
+      arrows,
+      reason: 'neutral input does not replay the old tap',
+    );
+    expect(
+      world.setCoopControls('ospite', const Point(0, 0), target, attack: true),
+      isTrue,
+    );
+    world.step(.1);
+    expect(fighter.arrows, arrows - 1);
+  });
+
   test('a tap and its release travel while earlier RPCs still wait', () async {
     final fighter = world.coopFighters.single;
     fighter.supply.scrolls[LiteScroll.velo] = 2;
@@ -223,6 +273,70 @@ void main() {
       expect(fighter.supply.scrolls[LiteScroll.velo], 1);
     },
   );
+
+  test('a quick guest turn is delivered before a release or old reply', () {
+    final fighter = world.coopFighters.single;
+    fighter.supply.scrolls[LiteScroll.velo] = 2;
+    fighter.oculum = 50;
+    final packets = <Map<String, dynamic>>[];
+    final replies = <Completer<bool>>[];
+    final guest = OculumLiteCoop(
+      runId: master.runId,
+      localAccount: 'ospite',
+      localSessionId: 'seat',
+      send: (packet) {
+        if (packet['kind'] != 'playInput') return Future.value(true);
+        packets.add(packet);
+        final reply = Completer<bool>();
+        replies.add(reply);
+        return reply.future;
+      },
+    );
+    addTearDown(() {
+      guest.dispose();
+      for (final reply in replies) {
+        reply.complete(true);
+      }
+    });
+    guest.receive(
+      {
+        'kind': 'playState',
+        'runId': master.runId,
+        'frame': 1,
+        'world': world.toJson(includeEffects: true),
+        'acks': <String, Object>{},
+      },
+      account: 'master',
+      sessionId: 'host',
+      verifiedMaster: true,
+    );
+    guest.start();
+    guest.useRestScroll(LiteScroll.velo);
+    guest.move = const Point(1, 0);
+    guest.move = const Point(-1, 0);
+    guest.move = const Point(0, -1);
+    guest.move = const Point(0, 0);
+
+    expect(packets.map((packet) => packet['move']), [
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+      [0, 0],
+    ]);
+    expect(replies.every((reply) => !reply.isCompleted), isTrue);
+    expect(packets.map((packet) => packet['input']).toSet(), hasLength(1));
+
+    receive('seat', packets[1]);
+    expect(fighter.movement, const Point<double>(-1, 0));
+    receive('seat', packets.first);
+    expect(fighter.movement, const Point<double>(-1, 0));
+    receive('seat', packets[2]);
+    expect(fighter.movement, const Point<double>(0, -1));
+    receive('seat', packets[3]);
+    expect(fighter.movement, const Point<double>(0, 0));
+    expect(fighter.supply.scrolls[LiteScroll.velo], 1);
+    expect(fighter.oculum, 50 - LiteScroll.velo.cost);
+  });
 
   test('the living player keeps the fight and can rescue the authority', () {
     world
@@ -466,6 +580,139 @@ void main() {
       expect(world.coopFighters.single.movement, const Point<double>(-1, 0));
       input('old', 38, [1, 0]);
       expect(world.coopFighters.single.movement, const Point<double>(-1, 0));
+    },
+  );
+
+  test(
+    'an old input cannot return from the Desert Eye with six players',
+    () async {
+      final world = LiteRun(
+        seed: 130,
+        biome: LiteBiome.deserto,
+        hero: LiteHero.evasore,
+        weapon: LiteWeapon.arco,
+        playerCount: LiteRun.maxCoopPlayers,
+        explorationRoutes: true,
+      );
+      final accounts = List.generate(world.playerCount - 1, (i) => 'guest-$i');
+      final ready = Completer<void>();
+      final inside = Completer<void>();
+      final returned = Completer<void>();
+      final delayedInput = Completer<Map<String, dynamic>>();
+      late final List<OculumLiteCoop> guests;
+      final host = OculumLiteCoop(
+        runId: 'desert-eye-return',
+        localAccount: 'master',
+        authority: world,
+        send: (packet) async {
+          for (final guest in guests) {
+            if (world.inDesertEye && guest == guests.first) continue;
+            guest.receive(
+              packet,
+              account: 'master',
+              sessionId: 'master',
+              verifiedMaster: true,
+            );
+          }
+          if (world.inDesertEye && !inside.isCompleted) inside.complete();
+          if (!world.inDesertEye &&
+              inside.isCompleted &&
+              !returned.isCompleted) {
+            returned.complete();
+          }
+          return true;
+        },
+      );
+      guests = [
+        for (final account in accounts)
+          OculumLiteCoop(
+            runId: host.runId,
+            localAccount: account,
+            localSessionId: account,
+            send: (packet) async {
+              if (account == accounts.first && packet['restAction'] != null) {
+                if (!delayedInput.isCompleted) delayedInput.complete(packet);
+                return false;
+              }
+              host.receive(
+                packet,
+                account: account,
+                sessionId: account,
+                verifiedMaster: false,
+              );
+              if (!ready.isCompleted &&
+                  world.coopFighters.length == accounts.length &&
+                  world.coopFighters.every((fighter) => fighter.connected)) {
+                ready.complete();
+              }
+              return true;
+            },
+          ),
+      ];
+      for (final account in accounts) {
+        expect(
+          world.addCoopFighter(
+            account,
+            account,
+            LiteHero.evasore,
+            LiteWeapon.arco,
+          ),
+          isTrue,
+        );
+      }
+      addTearDown(() {
+        for (final guest in guests) {
+          guest.dispose();
+        }
+        host.dispose();
+      });
+      final first = guests.first;
+      final fighter = world.coopFighter(accounts.first)!..oculum = 50;
+      fighter.supply.scrolls[LiteScroll.velo] = 2;
+      final arena = world.inputArena;
+      const deadline = Duration(seconds: 5);
+      host.start();
+      for (final guest in guests) {
+        guest.start();
+      }
+      await ready.future.timeout(deadline);
+      first.useRestScroll(LiteScroll.velo);
+      first.setMovement(const Point(1, 0), walk: true);
+      final stale = await delayedInput.future.timeout(deadline);
+
+      world.position = world.desertEyePosition!;
+      await inside.future.timeout(deadline);
+      expect(first.run!.inputArena, arena);
+      expect(guests.last.run!.inDesertEye, isTrue);
+      world
+        ..enemies.clear()
+        ..stageClear = true
+        ..position = world.portalPosition;
+      expect(world.advanceCoop(LiteBiome.deserto), isTrue);
+      await returned.future.timeout(deadline);
+      expect(guests.every((guest) => guest.run!.inputArena == arena), isTrue);
+
+      host.receive(
+        stale,
+        account: accounts.first,
+        sessionId: accounts.first,
+        verifiedMaster: false,
+      );
+      expect(fighter.supply.scrolls[LiteScroll.velo], 2);
+      expect(fighter.movement, const Point<double>(0, 0));
+      expect(first.move, const Point<double>(0, 0));
+      expect(first.slowed, isFalse);
+
+      for (final guest in guests) {
+        guest.setMovement(const Point(-1, 0), walk: true);
+      }
+      expect(
+        world.coopFighters.every(
+          (member) => member.movement == const Point<double>(-1, 0),
+        ),
+        isTrue,
+      );
+      expect(fighter.supply.scrolls[LiteScroll.velo], 2);
     },
   );
 }

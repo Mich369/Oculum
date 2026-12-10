@@ -106,6 +106,7 @@ extension LitePatalpaCombat on LiteRun {
           !_lineBlocked(cone.origin, at),
       damage,
       shovelStun,
+      enemy.id,
     );
   }
 
@@ -223,6 +224,8 @@ extension LitePatalpaCombat on LiteRun {
       !_lineBlocked(predator.position, prey.at);
 
   bool _tickPatalpa(LiteEnemy enemy, double elapsed) {
+    // Let the shared enemy tick finish the Clash retreat before hunting.
+    if (enemy.clashRemaining > 0) return false;
     final state = enemy._patalpa ??= _LitePatalpaState();
     if (enemy.stunned > 0 || enemy.muddied > 0) {
       _interruptPatalpaMeal(enemy);

@@ -1,5 +1,61 @@
 part of 'oculum_lite_arena.dart';
 
+_GroundFinish _secretPlaneFinish(String plane) => switch (plane) {
+  'foresta_elementale' => (grain: _GroundGrain.bark,
+    shade: const Color(0xff102320), pigment: const Color(0xffa4af75)),
+  'sotterraneo_maggiore' => (grain: _GroundGrain.slate,
+    shade: const Color(0xff241c28), pigment: const Color(0xffaa83a0)),
+  'affogato' => (grain: _GroundGrain.silt,
+    shade: const Color(0xff0e3135), pigment: const Color(0xff75c6b6)),
+  'isole' => (grain: _GroundGrain.dust,
+    shade: const Color(0xff25233b), pigment: const Color(0xffc8bddb)),
+  'postea' => (grain: _GroundGrain.brass,
+    shade: const Color(0xff14212c), pigment: const Color(0xffdca473)),
+  'ghiaccio' => (grain: _GroundGrain.crystal,
+    shade: const Color(0xff162b4c), pigment: const Color(0xffb7e7ef)),
+  'morti' => (grain: _GroundGrain.dust,
+    shade: const Color(0xff241c22), pigment: const Color(0xffd6c0a3)),
+  'oblio' => (grain: _GroundGrain.slate,
+    shade: const Color(0xff201a33), pigment: const Color(0xff9187b7)),
+  'sacro' => (grain: _GroundGrain.brass,
+    shade: const Color(0xff4a2d20), pigment: const Color(0xffe6c578)),
+  'shadow_hell' => (grain: _GroundGrain.crystal,
+    shade: const Color(0xff1a1428), pigment: const Color(0xffd587bd)),
+  _ => (grain: _GroundGrain.slate,
+    shade: const Color(0xff411a20), pigment: const Color(0xffe28357)),
+};
+
+void _paintSecretPlaneWash(Canvas canvas, LiteRun run) {
+  final floor = run.secretFloor!;
+  final finish = _secretPlaneFinish(floor.plane);
+  final world = Rect.fromLTWH(0, 0, run.width, run.height);
+  final arrival = floor.arrival;
+  final entrance = Offset(arrival.x, arrival.y);
+  canvas.drawRect(world, Paint()
+    ..shader = ui.Gradient.linear(
+      entrance, world.topRight,
+      [
+        finish.shade.withValues(alpha: .44),
+        finish.pigment.withValues(alpha: .13),
+        finish.shade.withValues(alpha: .39),
+      ],
+      [0.0, .48, 1.0],
+    ));
+
+  // Local pools of pigment are clipped to the actual land by the caller.
+  final light = finish.pigment.withValues(alpha: .17);
+  final clear = finish.pigment.withValues(alpha: 0);
+  for (final slab in run.visibleSuspendedPlatforms) {
+    if (slab.bridge) continue;
+    final bounds = _platformRect(slab);
+    if (bounds.width < 5 || bounds.height < 4) continue;
+    final lightAt = bounds.center + Offset(bounds.width * .14, -bounds.height * .18);
+    final radius = math.max(bounds.width, bounds.height) * .62;
+    canvas.drawCircle(lightAt, radius, Paint()
+      ..shader = ui.Gradient.radial(lightAt, radius, [light, clear], [0.0, 1.0]));
+  }
+}
+
 class _SecretBossAtlas {
   const _SecretBossAtlas(
     this.asset,

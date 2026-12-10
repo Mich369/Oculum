@@ -4,9 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum_rl/game/oculum_lite_audio.dart';
 import 'package:oculum_rl/game/oculum_lite_coop.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 import 'package:oculum_rl/pages/oculum_lite_coop_page.dart';
+import 'package:oculum_rl/widgets/oculum_lite_ally_hud.dart';
 import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,7 +16,9 @@ void main() {
   testWidgets('a ghost has touch controls and the actual right mouse talent', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      OculumLiteAudio.preferenceKey('muto'): true,
+    });
     tester.view
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
@@ -60,12 +64,13 @@ void main() {
     expect(find.textContaining('Destro o V'), findsOneWidget);
     expect(find.textContaining('Sei a terra'), findsNothing);
     expect(find.textContaining('Molla dell’aldilà'), findsWidgets);
-    await tester.tap(find.text('Pugno spettrale'));
+    final aim =
+        tester.getCenter(find.byType(OculumLiteArena)) + const Offset(80, 0);
+    expect(tester.getRect(find.byType(OculumLiteAllyHud)).contains(aim), isTrue);
+    await tester.tapAt(aim, kind: PointerDeviceKind.touch);
     await tester.pump();
     expect(run.ghostStatus()!.punchRemaining, greaterThan(0));
 
-    final aim =
-        tester.getCenter(find.byType(OculumLiteArena)) + const Offset(80, 0);
     final right = await tester.startGesture(
       aim,
       kind: PointerDeviceKind.mouse,
@@ -165,54 +170,115 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-    'R picks up an arena prop and the left mouse button launches it',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final run = LiteRun(
-        seed: 104,
-        hero: LiteHero.ashley,
-        weapon: LiteWeapon.guanti,
-        difficulty: LiteDifficulty.difficile,
-        biome: LiteBiome.campo,
-        explorationRoutes: true,
-        suspendedRoutes: true,
-        playerCount: 2,
-      );
-      run.addCoopFighter('peer', 'Ospite', LiteHero.evasore, LiteWeapon.arco);
-      run.position = run.looseProps.first.position;
-      final session = OculumLiteCoop(
-        authority: run,
-        runId: 'prop-controls',
-        localAccount: 'host',
-        send: (_) async => true,
-      );
-      addTearDown(session.dispose);
-      await tester.pumpWidget(
-        MaterialApp(home: OculumLiteCoopPage(session: session)),
-      );
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(run.nearLooseRock(), isTrue);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(run.hasLooseRock(), isTrue);
-      final aim =
-          tester.getCenter(find.byType(OculumLiteArena)) + const Offset(77, 0);
-      final left = await tester.startGesture(
-        aim,
-        kind: PointerDeviceKind.mouse,
-        buttons: kPrimaryMouseButton,
-      );
-      await left.up();
-      expect(run.hasLooseRock(), isFalse);
-      expect(
-        run.projectiles.any(
-          (shot) => shot.kind == LiteProjectileKind.looseRock,
-        ),
-        isTrue,
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+  for (final disconnected in [false, true]) {
+    testWidgets(
+      'R and mouse throw respect arena and HUD (offline peer: $disconnected)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          OculumLiteAudio.preferenceKey('muto'): true,
+        });
+        final run = LiteRun(
+          seed: 104,
+          hero: LiteHero.ashley,
+          weapon: LiteWeapon.guanti,
+          difficulty: LiteDifficulty.difficile,
+          biome: LiteBiome.campo,
+          explorationRoutes: true,
+          suspendedRoutes: true,
+          playerCount: 2,
+        );
+        run.addCoopFighter('peer', 'Ospite', LiteHero.evasore, LiteWeapon.arco);
+        run.position = run.looseProps.first.position;
+        run.setCoopControls(
+          'peer',
+          const Point(0, 0),
+          run.position,
+          attack: false,
+        );
+        if (disconnected) run.suspendCoopControls();
+        final session = OculumLiteCoop(
+          authority: run,
+          runId: 'prop-controls',
+          localAccount: 'host',
+          send: (_) async => true,
+        );
+        addTearDown(session.dispose);
+        await tester.pumpWidget(
+          MaterialApp(home: OculumLiteCoopPage(session: session)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(
+          find.text('Ospite · collegamento interrotto'),
+          disconnected ? findsOneWidget : findsNothing,
+        );
+        expect(run.nearLooseRock(), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(run.hasLooseRock(), isTrue);
+
+        final arena = find.byType(OculumLiteArena);
+        final listener = tester.renderObject(
+          find
+              .descendant(
+                of: arena,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Listener && widget.onPointerDown != null,
+                ),
+              )
+              .first,
+        );
+        bool reachesArena(Offset point) => tester
+            .hitTestOnBinding(point)
+            .path
+            .any((hit) => hit.target == listener);
+        Future<void> click(Offset target) async {
+          final gesture = await tester.startGesture(
+            target,
+            kind: PointerDeviceKind.mouse,
+            buttons: kPrimaryMouseButton,
+          );
+          await gesture.up();
+        }
+
+        final carried = run.heldProp()!;
+        final badge = find.text(
+          '${carried.label} · ${run.heldPropCharges()} lanci',
+        );
+        final hudPoint = tester.getCenter(badge);
+        expect(reachesArena(hudPoint), isFalse);
+        await click(hudPoint);
+        expect(run.hasLooseRock(), isTrue);
+        expect(session.aim, isNull);
+
+        final bounds = tester.getRect(arena);
+        final targets = [
+          for (final offset in const [
+            Offset(.65, .68),
+            Offset(.62, .60),
+            Offset(.70, .56),
+            Offset(.40, .65),
+          ])
+            bounds.topLeft +
+                Offset(bounds.width * offset.dx, bounds.height * offset.dy),
+        ].where(reachesArena);
+        expect(
+          targets,
+          isNotEmpty,
+          reason: 'Un punto libero deve raggiungere l’arena.',
+        );
+        await click(targets.first);
+        expect(session.aim, isNotNull);
+        expect(run.hasLooseRock(), isFalse);
+        expect(
+          run.projectiles.where(
+            (shot) => shot.kind == LiteProjectileKind.looseRock,
+          ),
+          hasLength(1),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 }

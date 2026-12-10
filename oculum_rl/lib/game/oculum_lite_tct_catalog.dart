@@ -107,6 +107,7 @@ class LiteTctCatalog {
       // These offers only work in the campaign.
       if (item != LiteRestItem.perdonoMadreNatura &&
           item != LiteRestItem.radarSegreto &&
+          item != LiteRestItem.occhioAnima &&
           item.station != LiteRestStation.relics)
         for (final rank
             in LitePaidMarket.containsBoost(item)
@@ -312,6 +313,12 @@ class LiteTctCatalog {
                 (!scene.hasWeaponArt(guest) || kit.forgeRank(weapon) >= 12) ||
             blade != null && (!canEquip || inventory.contains(blade))) {
           return null;
+        }
+        if (supply == LiteRestItem.token) {
+          final priorTokens = purchases
+              .where((prior) => prior.shop == shop.name && prior.item == item)
+              .length;
+          return LiteRestItem.revivalTokenPrice(priorTokens);
         }
         return scene.restPrice(supply, fighter: guest);
       case LiteTctOfferKind.paidMarketRank:

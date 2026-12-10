@@ -36,11 +36,8 @@ extension LiteGoblinCombat on LiteRun {
   int get goblinWave => _goblinWave;
   bool get goblinCampEntrance =>
       !goblinCamp &&
-      !inActTwo &&
-      !inThirdAct &&
+      _canonicalGoblinSecret &&
       secretRoomRevealed &&
-      stage >= 6 &&
-      stage < 12 &&
       !achievements.contains('campo-goblin:$stage');
 
   void _checkGoblinEntrance() {
@@ -133,7 +130,11 @@ extension LiteGoblinCombat on LiteRun {
           .where((enemy) => enemy.kind == kind && enemy.hp > 0)
           .length;
       for (var i = active; i < cap; i++) {
-        _spawnEnemy(kind, king.position + Point(-1.5, i.isEven ? 1.4 : -1.4));
+        _spawnEnemy(
+          kind,
+          king.position + Point(-1.5, i.isEven ? 1.4 : -1.4),
+          summonedBy: king,
+        );
       }
     }
   }
@@ -215,6 +216,7 @@ extension LiteGoblinCombat on LiteRun {
     if (_tctMatch == null &&
         caller != null &&
         hostDown &&
+        !isGhost() &&
         LiteRun._distanceSquared(origin, position) <= 100) {
       hp = maxHp * .5;
       _clearCoopDownState(0);
@@ -228,6 +230,7 @@ extension LiteGoblinCombat on LiteRun {
       if (ally.hp > 0 ||
           !ally.canBeRevived ||
           ally.expiresAfter != null ||
+          ally is LiteCoopFighter && isGhost(ally) ||
           LiteRun._distanceSquared(origin, ally.position) > 100)
         continue;
       ally

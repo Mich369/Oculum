@@ -158,6 +158,8 @@ void main() {
     expect(run.supply.hasGrimoire, isTrue);
     final guest = run.coopFighters.single..obser = 200;
     guest.position = run.portalPosition;
+    expect(run.setCoopControls(guest.account, const Point(0, 0), guest.position,
+        attack: false), isTrue);
     expect(run.buyRestItem(LiteRestItem.artPlasma, fighter: guest), isFalse);
     guest.position = run.restStationPoint(LiteRestStation.art);
     expect(run.buyRestItem(LiteRestItem.artPlasma, fighter: guest), isTrue);

@@ -121,7 +121,7 @@ extension LiteFieldEvents on LiteRun {
     _fieldEvent = null;
     if (!usesExplorableFloor ||
         usesSubArena ||
-        hasSecretRoom ||
+        _legacyHasSecretRoom ||
         bossRushActive ||
         isFinalFloor) {
       return;
@@ -158,7 +158,8 @@ extension LiteFieldEvents on LiteRun {
   bool _validFieldParticipant(LiteCoopFighter? actor) =>
       !finished &&
       !shopOpen &&
-      (actor == null ? hp > 0 : actor.connected && actor.hp > 0) &&
+      actor?.connected != false &&
+      canActAsFighter(actor) &&
       !_dashLandings.containsKey(actor?.id ?? 0);
 
   LiteFieldEcho? _reachableFieldEcho(LiteFieldEvent event, Point<double> from) {
@@ -266,9 +267,9 @@ extension LiteFieldEvents on LiteRun {
       _scatterFieldEchoes(event);
     }
     final living = [
-      if (hp > 0) position,
+      if (canActAsFighter()) position,
       for (final fighter in coopFighters)
-        if (fighter.connected && fighter.hp > 0) fighter.position,
+        if (fighter.connected && canActAsFighter(fighter)) fighter.position,
     ];
     for (final echo in event._echoes) {
       final offset = echo.position - event.position;

@@ -38,6 +38,8 @@ enum LiteBestiaryCue {
   turrisSpark,
   furcaSwift,
   gambioShove,
+  fayrekSweep,
+  fayrekCrash,
 }
 
 extension _LiteBestiaryCombat on LiteRun {
@@ -252,17 +254,18 @@ extension _LiteBestiaryCombat on LiteRun {
         (target == at ||
             LiteRun._inArc(at, direction, target, reach, minDot: minDot)) &&
         !_lineBlocked(at, target);
-    _hitAndStunCombatants(connects, damage, stun);
+    _hitAndStunCombatants(connects, damage, stun, caster.id);
   }
 
   void _hitAndStunCombatants(
     bool Function(Point<double>) connects,
     double damage,
     double stun,
+    int hostileSourceId,
   ) {
     if (!hostDown && connects(position)) {
       final prior = hp;
-      _damagePlayer(damage);
+      _damagePlayer(damage, hostileSourceId: hostileSourceId);
       if (hp > 0 && hp < prior) {
         _night.stun = max(_night.stun, stun);
         _windup = 0;
@@ -271,7 +274,7 @@ extension _LiteBestiaryCombat on LiteRun {
     for (final ally in _damageableAllies) {
       if (ally.hp <= 0 || !connects(ally.position)) continue;
       final prior = ally.hp;
-      _hitAlly(ally, damage);
+      _hitAlly(ally, damage, hostileSourceId: hostileSourceId);
       if (ally is LiteCoopFighter && ally.hp > 0 && ally.hp < prior) {
         ally._night.stun = max(ally._night.stun, stun);
         ally._windup = 0;

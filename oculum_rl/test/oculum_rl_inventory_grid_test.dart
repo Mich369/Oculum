@@ -31,7 +31,144 @@ LiteRun _restore(LiteRun run, {bool wire = false}) => LiteRun.fromJson(
 LiteInventoryEntry _entry(LiteInventoryGrid grid, String id) =>
     grid.entries.singleWhere((entry) => entry.item.id == id);
 
+(LiteRun, LiteCoopFighter) _fullGuestGrid() {
+  final world = _run(players: 2)
+    ..enemies.clear()
+    ..obstacles.clear()
+    ..stageClear = true
+    ..position = const Point(3, 11);
+  world.addCoopFighter(
+    'guest',
+    'Ospite',
+    LiteHero.evasore,
+    LiteWeapon.spadaScudo,
+  );
+  final guest = world.coopFighters.single..position = const Point(10, 11);
+  world.setCoopControls(
+    'guest',
+    const Point(0, 0),
+    guest.position,
+    attack: false,
+  );
+  final grid = world.inventoryGrid(guest);
+  final free = grid.side * grid.side - grid.occupied.length;
+  for (final scroll in LiteScroll.values.take(free)) {
+    guest.supply.scrolls[scroll] = 1;
+  }
+  return (world, guest);
+}
+
 void main() {
+  test(
+    'Moon loot waits, uses a nearby eligible grid and then a freed cell',
+    () {
+      final (world, guest) = _fullGuestGrid();
+      final grid = world.inventoryGrid(guest);
+      expect(grid.occupied, hasLength(9));
+      expect(grid.overflow, isEmpty);
+      final location = guest.position;
+      final symbol = LiteLoot(location, LiteLootKind.lunarSymbol, 3);
+
+      world.loot.add(symbol);
+      world.step(.10);
+      expect(world.loot, [symbol]);
+      expect(symbol.position, location);
+      expect(guest.supply.lunarPieces, 0);
+      expect(world.inventoryGrid(guest).occupied, grid.occupied);
+      expect(world.inventoryGrid(guest).overflow, isEmpty);
+
+      world.position = location - const Point(.65, 0);
+      world.step(.10);
+      expect(world.loot, isEmpty);
+      expect(world.supply.lunarPieces, 3);
+      expect(guest.supply.lunarPieces, 0);
+
+      world.position = const Point(3, 11);
+      final later = LiteLoot(location, LiteLootKind.lunarSymbol, 3);
+      world.loot.add(later);
+      world.step(.10);
+      expect(world.loot, [later]);
+
+      final scroll = guest.supply.scrolls.keys.first;
+      final droppedId = 'scroll:${scroll.name}';
+      expect(world.dropInventoryItem(droppedId, guest), isTrue);
+      final droppedScroll = world.inventoryDrops.single;
+      final placed = Map.of(world.inventoryGrid(guest).occupied);
+      world.step(.10);
+      expect(world.loot, isEmpty);
+      expect(guest.supply.lunarPieces, 3);
+      expect(world.supply.lunarPieces, 3);
+      expect(world.inventoryGrid(guest).overflow, isEmpty);
+      expect(world.inventoryDrops, [droppedScroll]);
+      expect(droppedScroll.position, location);
+      for (final entry in placed.entries) {
+        expect(world.inventoryGrid(guest).occupied[entry.key], entry.value);
+      }
+    },
+  );
+
+  test(
+    'Moon pickup preserves saved overflow and never exceeds 255 fragments',
+    () {
+      final (seed, guest) = _fullGuestGrid();
+      guest.supply.lunarPieces = 250;
+      final world = _restore(seed);
+      final loaded = world.coopFighters.single;
+      world.setCoopControls(
+        'guest',
+        const Point(0, 0),
+        loaded.position,
+        attack: false,
+      );
+      expect(
+        world.inventoryGrid(loaded).overflow.single.item.id,
+        'lunarFragments',
+      );
+      expect(loaded.supply.lunarPieces, 250);
+
+      final symbol = LiteLoot(loaded.position, LiteLootKind.lunarSymbol, 3);
+      world.loot.add(symbol);
+      world.step(.10);
+      expect(world.loot, [symbol]);
+      expect(loaded.supply.lunarPieces, 250);
+      expect(
+        world.inventoryGrid(loaded).overflow.single.item.id,
+        'lunarFragments',
+      );
+
+      final scroll = loaded.supply.scrolls.keys.first;
+      expect(world.dropInventoryItem('scroll:${scroll.name}', loaded), isTrue);
+      world.step(.10);
+      expect(world.loot, isEmpty);
+      expect(loaded.supply.lunarPieces, 253);
+      expect(world.inventoryGrid(loaded).overflow, isEmpty);
+
+      final later = LiteLoot(loaded.position, LiteLootKind.lunarSymbol, 3);
+      world.loot.add(later);
+      world.step(.10);
+      expect(world.loot, [later]);
+      expect(loaded.supply.lunarPieces, 253);
+
+      world.restHub = true;
+      expect(world.exchangeLunarPiece(fighter: loaded), isTrue);
+      world.step(.10);
+      expect(world.loot, isEmpty);
+      expect(loaded.supply.lunarPieces, 255);
+      final restored = _restore(world);
+      final collector = restored.coopFighters.single;
+      expect(collector.supply.lunarPieces, 255);
+
+      collector.supply.lunarPieces = 1;
+      expect(restored.exchangeLunarPiece(fighter: collector), isTrue);
+      final afterSale = restored.inventoryGrid(collector);
+      expect(collector.supply.lunarPieces, 0);
+      expect(afterSale.occupied, hasLength(8));
+      expect(
+        afterSale.entries.where((entry) => entry.item.id == 'lunarFragments'),
+        isEmpty,
+      );
+    },
+  );
   test('capacity increments per ten and dimension ranks set base 6, 9, 12', () {
     expect([0, 9, 10, 19, 20, 30, 50, 60].map(LiteInventoryGrid.sideForWill), [
       3,

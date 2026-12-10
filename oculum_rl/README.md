@@ -1,6 +1,6 @@
 # Oculum RL
 
-La versione Windows autonoma si avvia da `Gioca/Oculum RL.exe` nella cartella della versione attiva. Su questa installazione, `C:/Oculum App/Oculum RL/VERSIONE-ATTIVA.json` indica il percorso. Mantieni `data` e le DLL accanto all’eseguibile. Windows Test ha una cartella, uno ZIP e un profilo di salvataggio propri.
+Per avviare il ponte locale verificato, apri Oculum RL.exe nella cartella Windows della versione indicata in build/distribution/VERSIONE-ATTIVA-LOCALE.json. Mantieni data e le DLL accanto all’eseguibile. Windows Test ha eseguibile, archivio e profilo propri. VERSIONE-ATTIVA.json conserva il riferimento della consegna pubblica storica.
 
 ## Oculum RL 0.6 — Mappa sospesa
 

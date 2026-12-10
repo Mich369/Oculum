@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, FontFeature;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -26,6 +26,7 @@ import '../widgets/oculum_lite_arena.dart';
 import '../widgets/oculum_lite_command_guide.dart';
 import '../widgets/oculum_lite_attributes_panel.dart';
 import '../widgets/oculum_lite_floor_map.dart';
+import '../widgets/oculum_lite_ghost_possession.dart';
 import '../widgets/oculum_lite_creator.dart';
 import '../widgets/oculum_lite_ink_finishes.dart';
 import '../widgets/oculum_lite_inventory_panel.dart';
@@ -37,6 +38,7 @@ import '../widgets/oculum_lite_rest_panel.dart';
 import '../widgets/oculum_lite_reward_notice.dart';
 import '../widgets/oculum_lunar_prologue.dart';
 import '../widgets/oculum_rl_merchant.dart';
+import '../widgets/oculum_rl_run_report.dart';
 
 import 'oculum_lite_tct_local_page.dart';
 
@@ -91,6 +93,7 @@ const liteHeroLabels = {
   LiteHero.lusierTre: 'Lusier III',
   LiteHero.fabbro: 'Fabbro',
   LiteHero.brigantePet: 'Brigante dei pet',
+  LiteHero.hires: 'Hires',
 };
 const liteWeaponLabels = {
   LiteWeapon.boomerang: 'Boomerang in legno',
@@ -142,6 +145,95 @@ const _difficultyLabels = {
   LiteDifficulty.difficile: 'Difficile',
   LiteDifficulty.oculum: 'Oculum',
 };
+
+class _SetupHeroRoster extends StatefulWidget {
+  const _SetupHeroRoster({
+    required this.available,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<LiteHero> available;
+  final LiteHero selected;
+  final ValueChanged<LiteHero> onSelected;
+
+  @override
+  State<_SetupHeroRoster> createState() => _SetupHeroRosterState();
+}
+
+class _SetupHeroRosterState extends State<_SetupHeroRoster> {
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final searchable = widget.available.length > 8;
+    final matches = widget.available.where(
+      (hero) =>
+          !searchable ||
+          liteHeroLabels[hero]!.toLowerCase().contains(_query) ||
+          hero.name.toLowerCase().contains(_query),
+    );
+    final choices = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final hero in matches)
+          ChoiceChip(
+            label: Text(liteHeroLabels[hero]!),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            visualDensity: const VisualDensity(horizontal: -1),
+            selected: widget.selected == hero,
+            onSelected: (_) => widget.onSelected(hero),
+          ),
+      ],
+    );
+    if (!searchable) return choices;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _search,
+          onChanged: (text) =>
+              setState(() => _query = text.trim().toLowerCase()),
+          decoration: InputDecoration(
+            labelText: 'Cerca un personaggio',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Azzera la ricerca',
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    },
+                    icon: const Icon(Icons.close),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        if (matches.isEmpty)
+          const Text('Nessun personaggio sbloccato corrisponde alla ricerca.')
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 128),
+            child: Scrollbar(
+              controller: _scroll,
+              child: SingleChildScrollView(controller: _scroll, child: choices),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class OculumLitePage extends StatefulWidget {
   const OculumLitePage({
@@ -213,13 +305,23 @@ class _OculumLitePageState extends State<OculumLitePage>
     assassinTactical: _setupFinish == LiteInkFinish.tattica,
   );
   LiteDifficulty _difficulty = LiteDifficulty.medio;
-  LiteBiome _biome = LiteBiome.campo;
+  static const _seedRangeHint = 'Inserisci un seed da 0 a 2.147.483.647.';
+  int? get _setupSeed {
+    final seed = int.tryParse(_seed.text.trim());
+    return seed != null && seed >= 0 && seed <= 0x7fffffff ? seed : null;
+  }
+
   LiteCompanion? _starterPet;
-  List<LiteCompanion> get _starterPets => LitePets.starterOffers(
-    _progress.discoveredPets,
-    _biome,
-    int.tryParse(_seed.text) ?? 0,
-  );
+  List<LiteCompanion> get _starterPets {
+    final seed = _setupSeed;
+    if (seed == null) return const [];
+    return LitePets.starterOffers(
+      _progress.discoveredPets,
+      LiteBiome.startingZone(seed),
+      seed,
+    );
+  }
+
   OculumLiteAppearance _look = const OculumLiteAppearance();
   bool _usesCustomAttributes = false;
   LiteInkFinish _inkFinish = LiteInkFinish.canonica;
@@ -395,6 +497,7 @@ class _OculumLitePageState extends State<OculumLitePage>
               milestones: observed.milestoneFloors,
               megaPolloDefeated: observed.megaPolloDefeated,
               raysertchScientistVictory: observed.raysertchScientistVictory,
+              ghostVictories: observed.ghostVictories,
             )
             .recordGrimoire(
               observed.grimoire.learnedArts,
@@ -402,27 +505,16 @@ class _OculumLitePageState extends State<OculumLitePage>
               hero: run.hero,
               slots: layout,
             );
-        var progressSaveFailed = false;
-        try {
-          if (carried != null) await store.spendRestMemory(carried, slot: slot);
-          if (promised != null)
-            await store.saveRestMemory(promised, slot: slot);
-          if (progress.earned > 0 ||
-              progress.unlockedHeroes.isNotEmpty ||
-              progress.discoveredPets.isNotEmpty ||
-              progress.slimeKills > 0 ||
-              progress.milestoneFloors.isNotEmpty ||
-              progress.raysertchScientistVictory ||
-              !progress.grimoire.isEmpty) {
-            await store.recordSlotRunReceipt(slot, run.slimeCreditId, observed);
-            await store.writeSlotProgress(slot, progress);
-          }
-          await store.recordEnemyMemory(slot, run, enemyMemory);
-        } on Object {
-          // The slot has already been verified. Report the separate failure
-          // without rolling back a new attempt that is now on disk.
-          progressSaveFailed = true;
-        }
+        final progressSaved = await store.writeRunProgress(
+          slot,
+          run,
+          progress: progress,
+          observed: observed,
+          carried: carried,
+          promised: promised,
+          enemyMemory: enemyMemory,
+        );
+        final progressSaveFailed = !progressSaved;
         if (mounted &&
             (!identical(progress, previousProgress) ||
                 _progressSaveFailed != progressSaveFailed)) {
@@ -598,7 +690,6 @@ class _OculumLitePageState extends State<OculumLitePage>
       _weapon = _progress.startingWeapons.contains(previous?.startingWeapon)
           ? previous!.startingWeapon
           : LiteWeapon.arco;
-      _biome = LiteBiome.startingZone(int.parse(_seed.text));
       _starterPet = null;
       _difficulty = previous?.run.difficulty ?? LiteDifficulty.medio;
       final wasDuplicator = previous?.run.hero == LiteHero.duplicatore;
@@ -628,13 +719,11 @@ class _OculumLitePageState extends State<OculumLitePage>
     final previous = _slots[index];
     if (previous != null && !previous.run.finished && !_replaceActiveSetup)
       return;
-    final seed = int.tryParse(_seed.text.trim());
-    if (seed == null || seed < 0 || seed > 0x7fffffff) {
-      setState(
-        () => _storageMessage = 'Inserisci un seed da 0 a 2.147.483.647.',
-      );
-      return;
-    }
+    final seed = _setupSeed;
+    if (seed == null) return;
+    final biome = LiteBiome.startingZone(seed);
+    final pet = _starterPet;
+    final starterPet = _starterPets.contains(pet) ? pet : null;
     setState(() {
       _busy = true;
       _storageMessage = null;
@@ -649,6 +738,26 @@ class _OculumLitePageState extends State<OculumLitePage>
         _storageMessage = 'Impossibile leggere il ricordo della Veggente.';
       });
       return;
+    }
+    if (!mounted) return;
+    if (previous?.run case final previousRun?
+        when previousRun.ghostVictories.isNotEmpty) {
+      try {
+        await _saveStore?.recordSlotRunReceipt(
+          index,
+          previousRun.slimeCreditId,
+          const OculumLiteProgress().recordRun(previousRun),
+        );
+        _slotProgress[index] = _slotProgress[index].recordRun(previousRun);
+      } on Object {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _storageMessage =
+              'Impossibile salvare le vittorie del tentativo precedente.';
+        });
+        return;
+      }
     }
     if (!mounted) return;
     if (_hero == LiteHero.cavaliereLunare) {
@@ -679,6 +788,10 @@ class _OculumLitePageState extends State<OculumLitePage>
               explorationRoutes: true,
               suspendedRoutes: true,
               compassChambers: true,
+              canonicalEncounters: true,
+              cyclicFloorEncounters: true,
+              bossShieldRules: true,
+              rareRevivalSites: true,
               progressId: runId,
               hero: _hero,
               customAttributes: _usesCustomAttributes,
@@ -689,10 +802,11 @@ class _OculumLitePageState extends State<OculumLitePage>
               allowMechanicalChicken: _progress.canPlay(LiteHero.pollo),
               weapon: _startingWeapon,
               difficulty: _difficulty,
-              biome: _biome,
+              biome: biome,
               upgrades: _progress.upgrades,
             )
             ..startEnemyMemory(enemyMemory)
+            ..restoreProfileGhostVictories(_slotProgress[index].ghostVictories)
             ..restoreProfileGrimoire(
               grimoire.learnedArts,
               grimoire.hasLoadout(characterId, _hero) ||
@@ -706,14 +820,12 @@ class _OculumLitePageState extends State<OculumLitePage>
       appearance: _selectedLook,
       attempt: (previous?.attempt ?? 0) + 1,
       startingWeapon: _startingWeapon,
-      startingBiome: _biome,
+      startingBiome: biome,
     );
     _slots[index]!.run.carryRaysertchVictory(
       _progress.raysertchScientistVictory,
     );
-    if (_starterPet case final pet? when _starterPets.contains(pet)) {
-      _slots[index]!.run.bringStarterPet(pet);
-    }
+    if (starterPet != null) _slots[index]!.run.bringStarterPet(starterPet);
     if (memory != null) _slots[index]!.run.carryRestMemory(memory);
     final saved = await _save(index);
     if (!mounted) return;
@@ -731,9 +843,9 @@ class _OculumLitePageState extends State<OculumLitePage>
   }
 
   void _enter(int index) {
-    _slots[index]!.run.allowMechanicalChicken = _slotProgress[index].canPlay(
-      LiteHero.pollo,
-    );
+    _slots[index]!.run
+      ..allowMechanicalChicken = _slotProgress[index].canPlay(LiteHero.pollo)
+      ..restoreProfileGhostVictories(_slotProgress[index].ghostVictories);
     setState(() {
       _selectedProgressSlot = index;
       _activeSlot = index;
@@ -888,6 +1000,7 @@ class _OculumLitePageState extends State<OculumLitePage>
     run.provokedFaunaRooms,
     run.stage,
     run.stageClear,
+    run.ghostVictories.length,
     run.level,
     run.ownedWeapons.length,
     run.heldPropCharges(),
@@ -920,8 +1033,11 @@ class _OculumLitePageState extends State<OculumLitePage>
       run.quietSteps,
       run.powerOffers.length,
       run.stageClear && run.hasPortalNearby,
+      run.thirdThresholdFor(),
       run.canOpenShop,
       run.restStationNearby(),
+      run.ghostBodyAttackName(),
+      run.canUseGhostBodyOpen(),
       run.canEnterBossRush,
       run.arrows,
       run.reloading,
@@ -1025,6 +1141,12 @@ class _OculumLitePageState extends State<OculumLitePage>
     _gameFocus.requestFocus();
   }
 
+  bool _ghostBodyInteraction(LiteRun run) =>
+      run.canUseGhostBodyRest() ||
+      run.restStationNearby() != null ||
+      run.canOpenShop ||
+      run.hasPortalNearby;
+
   KeyEventResult _keyEvent(FocusNode _, KeyEvent event) {
     final run = _active?.run;
     if (run == null) return KeyEventResult.ignored;
@@ -1034,6 +1156,16 @@ class _OculumLitePageState extends State<OculumLitePage>
       if (event is KeyUpEvent || event is KeyDownEvent) {
         if (event is KeyUpEvent || !run.soloOpenFrozen) {
           setState(() => run.setBlocking(event is KeyDownEvent && !_paused));
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyR && run.isGhost()) {
+      if (event is KeyDownEvent && !_paused && !run.shopOpen) {
+        if (run.hasControlledGhostBody() && _ghostBodyInteraction(run)) {
+          unawaited(_interact(run));
+        } else {
+          setState(run.tapGhostPossession);
         }
       }
       return KeyEventResult.handled;
@@ -1135,7 +1267,13 @@ class _OculumLitePageState extends State<OculumLitePage>
 
   void _useGrimoireOrDefault(LiteRun run, int slot, Point<double> target) {
     run.wakeIdleScene();
-    if (slot == 0 && run.hasLooseRock()) {
+    if (run.isGhost()) {
+      if (slot == 0) {
+        run.ghostPunch(target);
+      } else {
+        run.ghostTalent(target);
+      }
+    } else if (slot == 0 && run.hasLooseRock()) {
       run.attack(target);
     } else if (run.grimoireConfigured()) {
       run.useGrimoire(slot, target);
@@ -1437,9 +1575,9 @@ class _OculumLitePageState extends State<OculumLitePage>
     _togglePause();
     await showLiteActRelics(
       context,
-      run,
-      take: (relic) => _saveInventoryChange(() => run.takeActRelic(relic)),
-      move: (index, direction) =>
+      read: () => (run: run, canEdit: run.stageClear),
+      take: (relic, _) => _saveInventoryChange(() => run.takeActRelic(relic)),
+      move: (index, direction, _) =>
           _saveInventoryChange(() => run.moveActRelic(index, direction)),
     );
     if (!mounted) return;
@@ -1544,7 +1682,7 @@ class _OculumLitePageState extends State<OculumLitePage>
     } else if (run.canSpeakToVampire()) {
       label = 'R · Parla col Vampiro';
     } else if (run.canSpeakToReysercth()) {
-      label = 'R · Officina Raysertch';
+      label = 'R · $liteResertchWorkshopLabel';
     } else if (run.canEnterBossRush) {
       label = 'R · Entra nella Boss Rush';
     } else if (run.canSpeakToBountyHunter()) {
@@ -1657,6 +1795,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                         context: context,
                         builder: (_) => StatefulBuilder(
                           builder: (context, refresh) => AlertDialog(
+                            scrollable: true,
                             title: const Text('Audio'),
                             content: _audioSettings(refresh: refresh),
                             actions: [
@@ -1835,173 +1974,326 @@ class _OculumLitePageState extends State<OculumLitePage>
       _slots.length,
       (i) => i,
     ).where((i) => _slots[i] == null && !_unreadable.contains(i)).firstOrNull;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 850),
-        child: ListView(
-          padding: const EdgeInsets.all(24),
+    final primaryStyle = FilledButton.styleFrom(
+      foregroundColor: const Color(0xff21151d),
+      backgroundColor: const Color(0xffe6be83),
+      minimumSize: const Size(0, 52),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    );
+    final modeStyle = OutlinedButton.styleFrom(
+      foregroundColor: const Color(0xfff0e2ee),
+      backgroundColor: const Color(0xff251d32),
+      side: const BorderSide(color: Color(0xff63516c)),
+      minimumSize: const Size(0, 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    );
+    final toolStyle = TextButton.styleFrom(
+      foregroundColor: const Color(0xffe5cda9),
+      alignment: AlignmentDirectional.centerStart,
+      minimumSize: const Size(0, 48),
+    );
+    final play = FilledButton.icon(
+      key: const ValueKey('oculum-lite-play'),
+      style: primaryStyle,
+      onPressed: _saveStore == null || firstFree == null
+          ? null
+          : () => _showSetup(firstFree),
+      icon: const Icon(Icons.play_arrow),
+      label: const Text('Gioca subito'),
+    );
+    final modes = [
+      if (widget.openRoom != null)
+        OutlinedButton.icon(
+          style: modeStyle,
+          onPressed: _openingRoom || _saveStore == null
+              ? null
+              : () async {
+                  setState(() => _openingRoom = true);
+                  try {
+                    await widget.openRoom!(_selectedProgressSlot);
+                    if (mounted) await _load();
+                  } finally {
+                    if (mounted) {
+                      setState(() => _openingRoom = false);
+                      _maybeRestartForUpdate();
+                    }
+                  }
+                },
+          icon: const Icon(Icons.groups_outlined),
+          label: const Text('Online'),
+        ),
+      OutlinedButton.icon(
+        key: const ValueKey('oculum-lite-tct'),
+        style: modeStyle.copyWith(
+          backgroundColor: const WidgetStatePropertyAll(Color(0xff302030)),
+          side: const WidgetStatePropertyAll(
+            BorderSide(color: Color(0xff735163)),
+          ),
+        ),
+        onPressed: _saveStore == null ? null : _openTctModes,
+        icon: const Icon(Icons.sports_martial_arts),
+        label: const Text('Tutti contro tutti'),
+      ),
+    ];
+    final saves = DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xff1a1521),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xff4a3b4e)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        child: Column(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                height: 208,
-                width: double.infinity,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      _heroArtwork,
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(.25, -.2),
-                      cacheWidth: 1100,
-                      excludeFromSemantics: true,
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Color(0xf1120d16),
-                            Color(0x7114111a),
-                            Color(0x1514111a),
-                          ],
-                        ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Salvataggi',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontFamily: 'Garamond',
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xffebd2ad),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(22),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Oculum RL',
-                            style: Theme.of(context).textTheme.displayMedium
-                                ?.copyWith(color: const Color(0xffffe3bb)),
+                  ),
+                  Expanded(
+                    child: DropdownButton<int>(
+                      value: _selectedProgressSlot,
+                      isDense: true,
+                      isExpanded: true,
+                      items: [
+                        for (var i = 0; i < _slots.length; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text(
+                              'Sblocchi · Slot ${i + 1}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          const Text('Campagna · 36 piani'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                FilledButton.icon(
-                  key: const ValueKey('oculum-lite-play'),
-                  onPressed: _saveStore == null || firstFree == null
-                      ? null
-                      : () => _showSetup(firstFree),
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Gioca subito'),
-                ),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('oculum-lite-tct'),
-                  onPressed: _saveStore == null ? null : _openTctModes,
-                  icon: const Icon(Icons.sports_martial_arts),
-                  label: const Text('Tutti contro tutti'),
-                ),
-                OutlinedButton(
-                  onPressed:
-                      _saveStore == null ||
-                          _unreadable.contains(_selectedProgressSlot)
-                      ? null
-                      : _showProgress,
-                  child: const Text('Potenziamenti permanenti'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _saveStore == null ? null : _showPets,
-                  icon: const Icon(Icons.pets),
-                  label: const Text('Compagni'),
-                ),
-                if (widget.openRoom != null)
-                  OutlinedButton.icon(
-                    onPressed: _openingRoom || _saveStore == null
-                        ? null
-                        : () async {
-                            setState(() => _openingRoom = true);
-                            try {
-                              await widget.openRoom!(_selectedProgressSlot);
-                              if (mounted) await _load();
-                            } finally {
-                              if (mounted) {
-                                setState(() => _openingRoom = false);
-                                _maybeRestartForUpdate();
+                      ],
+                      onChanged: _busy || _saveStore == null
+                          ? null
+                          : (index) {
+                              if (index != null) {
+                                setState(() => _selectedProgressSlot = index);
                               }
-                            }
-                          },
-                    icon: const Icon(Icons.groups),
-                    label: const Text('Online'),
+                            },
+                    ),
                   ),
-                if (_saveStore == null && _storageMessage != null)
-                  TextButton(onPressed: _load, child: const Text('Riprova')),
-              ],
-            ),
-            if (_storageMessage case final String message)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(message),
+                ],
               ),
-            if (_progressSaveFailed) const Text(_progressSaveWarning),
-            const SizedBox(height: 20),
-            if (_saveStore == null && _storageMessage == null)
-              const LinearProgressIndicator(),
-            Row(
+            ),
+            for (var i = 0; i < _slots.length; i++) ...[
+              const Divider(height: 1, color: Color(0xff3d3040)),
+              _slotTile(i),
+            ],
+          ],
+        ),
+      ),
+    );
+    final tools = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextButton.icon(
+          style: toolStyle,
+          onPressed:
+              _saveStore == null || _unreadable.contains(_selectedProgressSlot)
+              ? null
+              : _showProgress,
+          icon: const Icon(Icons.auto_awesome_outlined),
+          label: const Text('Potenziamenti permanenti'),
+        ),
+        TextButton.icon(
+          style: toolStyle,
+          onPressed: _saveStore == null ? null : _showPets,
+          icon: const Icon(Icons.pets),
+          label: const Text('Compagni'),
+        ),
+        const Divider(height: 14, color: Color(0xff3d3040)),
+        if (_saveStore != null)
+          TextButton.icon(
+            style: toolStyle,
+            onPressed: _busy ? null : _reviewRunUnlocks,
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Verifica gli sblocchi'),
+          ),
+        TextButton.icon(
+          style: toolStyle.copyWith(
+            foregroundColor: const WidgetStatePropertyAll(Color(0xffe7a5a9)),
+          ),
+          onPressed: _saveStore == null || _busy ? null : _deleteRuns,
+          icon: const Icon(Icons.delete_sweep_outlined),
+          label: const Text('Cancella tutti i salvataggi'),
+        ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(.65, -.88),
+          radius: 1.12,
+          colors: [Color(0xff231b30), Color(0xff100e18)],
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1056),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 740;
+              final padding = wide ? 28.0 : 14.0;
+              return ListView(
+                padding: EdgeInsets.fromLTRB(padding, padding, padding, 28),
+                children: [
+                  _lobbyCover(wide: wide),
+                  SizedBox(height: wide ? 16 : 12),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 4, child: play),
+                        for (final mode in modes) ...[
+                          const SizedBox(width: 12),
+                          Expanded(flex: 3, child: mode),
+                        ],
+                      ],
+                    )
+                  else ...[
+                    play,
+                    for (final mode in modes) ...[
+                      const SizedBox(height: 8),
+                      mode,
+                    ],
+                  ],
+                  if (_saveStore == null && _storageMessage == null)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: LinearProgressIndicator(),
+                    ),
+                  if (_storageMessage case final String message)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(message),
+                    ),
+                  if (_saveStore == null && _storageMessage != null)
+                    TextButton(onPressed: _load, child: const Text('Riprova')),
+                  if (_progressSaveFailed) const Text(_progressSaveWarning),
+                  SizedBox(height: wide ? 24 : 18),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 7, child: saves),
+                        const SizedBox(width: 24),
+                        Expanded(flex: 4, child: tools),
+                      ],
+                    )
+                  else ...[
+                    saves,
+                    const SizedBox(height: 18),
+                    tools,
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _lobbyCover({required bool wide}) {
+    final border = BorderRadius.circular(11);
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: border,
+        border: Border.all(color: const Color(0xff836345)),
+      ),
+      child: ClipRRect(
+        borderRadius: border,
+        child: SizedBox(
+          height: wide ? 212 : 164,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
-                  child: Text(
-                    'Salvataggi',
-                    style: Theme.of(context).textTheme.titleLarge,
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xff161223),
+                        Color(0xff362641),
+                        Color(0xff432b37),
+                      ],
+                    ),
                   ),
                 ),
-                Expanded(
-                  child: DropdownButton<int>(
-                    value: _selectedProgressSlot,
-                    isDense: true,
-                    isExpanded: true,
-                    items: [
-                      for (var i = 0; i < _slots.length; i++)
-                        DropdownMenuItem(
-                          value: i,
-                          child: Text(
-                            'Sblocchi · Slot ${i + 1}',
-                            overflow: TextOverflow.ellipsis,
+                Positioned.fill(
+                  left: constraints.maxWidth * (wide ? .43 : .15),
+                  child: Image.asset(
+                    _heroArtwork,
+                    fit: BoxFit.cover,
+                    alignment: Alignment(.2, wide ? -.68 : -.53),
+                    cacheWidth: wide ? 1000 : 640,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      stops: wide ? const [0, .45, .8] : const [0, .27, .73],
+                      colors: const [
+                        Color(0xfa160f1d),
+                        Color(0xc61a1526),
+                        Color(0x00161124),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 31 : 17,
+                    0,
+                    wide ? 31 : 17,
+                    wide ? 25 : 16,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(
+                        width: 52,
+                        child: Divider(height: 1, color: Color(0xffc49766)),
+                      ),
+                      const SizedBox(height: 9),
+                      FittedBox(
+                        alignment: AlignmentDirectional.centerStart,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Oculum RL',
+                          style: TextStyle(
+                            fontFamily: 'Garamond',
+                            fontSize: wide ? 70 : 43,
+                            height: .98,
+                            color: const Color(0xfff5dfb9),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Campagna · 36 piani',
+                        style: TextStyle(color: Color(0xffeadac6)),
+                      ),
                     ],
-                    onChanged: _busy || _saveStore == null
-                        ? null
-                        : (index) {
-                            if (index != null) {
-                              setState(() => _selectedProgressSlot = index);
-                            }
-                          },
                   ),
                 ),
               ],
             ),
-            Wrap(
-              spacing: 9,
-              children: [
-                TextButton.icon(
-                  onPressed: _saveStore == null || _busy ? null : _deleteRuns,
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                  label: const Text('Cancella tutti i salvataggi'),
-                ),
-                if (_saveStore != null)
-                  TextButton.icon(
-                    onPressed: _busy ? null : _reviewRunUnlocks,
-                    icon: const Icon(Icons.fact_check_outlined),
-                    label: const Text('Verifica gli sblocchi'),
-                  ),
-              ],
-            ),
-            for (var i = 0; i < _slots.length; i++) _slotTile(i),
-          ],
+          ),
         ),
       ),
     );
@@ -2145,343 +2437,612 @@ class _OculumLitePageState extends State<OculumLitePage>
         progress.discoveredPets.isNotEmpty ||
         progress.slimeKills > 0 ||
         !progress.grimoire.isEmpty;
-    return ListTile(
-      leading: Icon(slot == null ? Icons.bookmark_border : Icons.bookmark),
-      title: Text(slot == null ? 'Salvataggio ${index + 1}' : slot.name),
-      subtitle: Text(
-        protected
-            ? 'Dati illeggibili. Slot preservato.'
-            : slot == null
-            ? hasUnlocks
-                  ? 'Progressi online · Nessuna run locale'
-                  : 'Libero'
-            : slot.run.victorious
-            ? 'Campagna completata · Tentativo ${slot.attempt}'
-            : '${liteBiomeLabels[slot.run.biome]} · Piano ${slot.run.visibleCampaignFloor}/${slot.run.visibleCampaignFloors} · Tentativo ${slot.attempt}'
-                  '${_recovered.contains(index) ? ' · Copia di sicurezza' : ''}',
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (slot == null)
-            OutlinedButton(
-              onPressed: protected || _saveStore == null || _busy
-                  ? null
-                  : () => _showSetup(index),
-              child: const Text('Nuova run'),
-            )
-          else
-            FilledButton.tonal(
-              onPressed: _busy ? null : () => _enter(index),
-              child: const Text('Continua'),
-            ),
-          if (slot != null || protected || hasUnlocks)
-            IconButton(
-              tooltip: 'Elimina salvataggio',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _busy ? null : () => _deleteRuns(index),
-            ),
-        ],
-      ),
+    final icon = Icon(
+      slot == null ? Icons.bookmark_border : Icons.bookmark,
+      color: const Color(0xffbb9571),
+    );
+    final title = Text(slot == null ? 'Salvataggio ${index + 1}' : slot.name);
+    final subtitle = Text(
+      protected
+          ? 'Dati illeggibili. Slot preservato.'
+          : slot == null
+          ? hasUnlocks
+                ? 'Progressi online · Nessuna run locale'
+                : 'Libero'
+          : slot.run.victorious
+          ? 'Campagna completata · Tentativo ${slot.attempt}'
+          : '${liteBiomeLabels[slot.run.biome]} · Piano ${slot.run.visibleCampaignFloor}/${slot.run.visibleCampaignFloors} · Tentativo ${slot.attempt}'
+                '${_recovered.contains(index) ? ' · Copia di sicurezza' : ''}',
+    );
+    final actions = [
+      if (slot == null)
+        OutlinedButton(
+          onPressed: protected || _saveStore == null || _busy
+              ? null
+              : () => _showSetup(index),
+          child: const Text('Nuova run'),
+        )
+      else
+        FilledButton.tonal(
+          onPressed: _busy ? null : () => _enter(index),
+          child: const Text('Continua'),
+        ),
+      if (slot != null || protected || hasUnlocks)
+        IconButton(
+          tooltip: 'Elimina salvataggio',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: _busy ? null : () => _deleteRuns(index),
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 430;
+        if (!compact || (slot == null && !protected && !hasUnlocks)) {
+          return ListTile(
+            contentPadding: compact
+                ? const EdgeInsets.symmetric(horizontal: 6)
+                : null,
+            leading: icon,
+            title: title,
+            subtitle: subtitle,
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+          );
+        }
+        final text = Theme.of(context).textTheme;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  icon,
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DefaultTextStyle.merge(
+                          style: text.bodyLarge,
+                          child: title,
+                        ),
+                        const SizedBox(height: 3),
+                        DefaultTextStyle.merge(
+                          style: text.bodySmall?.copyWith(
+                            color: const Color(0xffcfbfd0),
+                          ),
+                          child: subtitle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  spacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _setup() {
     final index = _setupSlot!;
+    final seed = _setupSeed;
+    final biome = seed == null ? null : LiteBiome.startingZone(seed);
+    final firstFloorLabel = biome == null
+        ? _seedRangeHint
+        : 'Primo piano · ${biome.label}';
     final previous = _slots[index];
     final heading = previous == null
         ? 'Nuova run'
         : 'Tentativo ${previous.attempt + 1}';
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 850),
-        child: Column(
+    final theme = _gameTheme;
+    const gold = Color(0xffe6bc89);
+    const pale = Color(0xfff4e3cd);
+    const muted = Color(0xffceacaa);
+    const edge = Color(0xff634047);
+    final heroName = _hero == LiteHero.evasore
+        ? 'Evasore'
+        : liteHeroLabels[_hero]!;
+    final roster = Theme(
+      data: theme.copyWith(
+        chipTheme: theme.chipTheme.copyWith(
+          backgroundColor: const Color(0xff211824),
+          selectedColor: const Color(0xff603044),
+          checkmarkColor: gold,
+          side: const BorderSide(color: edge),
+          labelStyle: const TextStyle(
+            color: pale,
+            fontFamily: 'Poppins',
+            fontSize: 13,
+          ),
+        ),
+      ),
+      child: _SetupHeroRoster(
+        available: LiteHero.values.where(_progress.canPlay).toList(),
+        selected: _hero,
+        onSelected: (hero) => setState(() => _hero = hero),
+      ),
+    );
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          heroName,
+          style: theme.textTheme.displaySmall?.copyWith(
+            color: pale,
+            fontFamily: 'Garamond',
+            fontSize: 36,
+            fontWeight: FontWeight.w600,
+            height: 1.03,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _hero.talentName,
+          style: theme.textTheme.titleSmall?.copyWith(color: gold),
+        ),
+        if (_hero == LiteHero.duplicatore) ...[
+          const SizedBox(height: 8),
+          Tooltip(
+            message: 'Prova aspetto, movimento e attacchi',
+            child: OutlinedButton.icon(
+              onPressed: _editAppearance,
+              icon: const Icon(Icons.palette_outlined),
+              label: const Text('Personalizza in 2D'),
+            ),
+          ),
+        ],
+      ],
+    );
+    const field = InputDecoration(
+      filled: true,
+      fillColor: Color(0xff211824),
+      enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: edge)),
+      focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: gold)),
+      contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    );
+    final difficulty = DropdownButtonFormField<LiteDifficulty>(
+      initialValue: _difficulty,
+      decoration: field.copyWith(labelText: 'Difficoltà'),
+      items: [
+        for (final level in LiteDifficulty.values)
+          DropdownMenuItem(
+            value: level,
+            child: Text(_difficultyLabels[level]!),
+          ),
+      ],
+      onChanged: (level) {
+        if (level != null) setState(() => _difficulty = level);
+      },
+    );
+    Widget controls(bool compact) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_hero.fixedWeapon == null)
+          DropdownButtonFormField<LiteWeapon>(
+            isExpanded: true,
+            initialValue: _weapon,
+            decoration: field.copyWith(labelText: 'Equipaggiamento iniziale'),
+            items: [
+              for (final weapon in _progress.startingWeapons)
+                DropdownMenuItem(
+                  value: weapon,
+                  child: Text(liteWeaponLabels[weapon] ?? weapon.label),
+                ),
+            ],
+            onChanged: (weapon) {
+              if (weapon != null) setState(() => _weapon = weapon);
+            },
+          ),
+        if (compact) ...[
+          if (_hero.fixedWeapon == null) const SizedBox(height: 8),
+          difficulty,
+        ],
+        if (_hero == LiteHero.doppelganger)
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.back_hand_outlined),
+            title: Text('A mani nude'),
+            subtitle: Text(
+              'Clic sinistro per attaccare. Cambia mosse quando copi una creatura.',
+            ),
+          )
+        else if (_hero.bodyOnly)
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.pets_outlined),
+            title: Text('Armamento naturale'),
+            subtitle: Text('Attacca con il corpo, senza equipaggiare un’arma.'),
+          )
+        else
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: _weaponIcon(_startingWeapon),
+            title: Text(_gearDetail(_startingWeapon)),
+            subtitle: _hero.fixedWeapon != null
+                ? Text('${_startingWeapon.label} · Arma iniziale')
+                : null,
+          ),
+        if (!compact) difficulty,
+      ],
+    );
+    final abilityDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Abilità',
+          style: theme.textTheme.titleMedium?.copyWith(color: gold),
+        ),
+        const SizedBox(height: 6),
+        Text(switch (_hero) {
+          LiteHero.evasore => 'Destro: schivata intangibile. A ogni uccisione, 50% di recuperare il 6% della Vita massima. Trova più pergamene.',
+          LiteHero.duplicatore => 'Destro: crea un clone. Costa il 2% della Vita massima e puoi tenere due cloni contemporaneamente.',
+          LiteHero.ashley => 'Destro: allunga il braccio a molla e colpisce a 4,2 m. Il pugno infligge 14 Danni base e si ricarica in 3,4 secondi.',
+          LiteHero.scostubandito => 'Clic destro · Pugno con 25% di critico. G · Fucile schivata. B · Lancia una bomba (2 Oculum). Lo Scudo respinge i nemici vicini se resiste e si rigenera alla prima rottura del piano.',
+          LiteHero.pyrel =>
+            'Destro · Palla di fuoco che rimbalza su pareti e nemici.',
+          LiteHero.lithra =>
+            'Destro · Spezza il terreno in linea e colpisce chi ci sta sopra.',
+          LiteHero.luce =>
+            'Destro · Affondo a lunga portata. L’Open rinforza lo Scudo.',
+          LiteHero.ombra => 'Destro · Scatto intangibile. L’Open mantiene il velo per 3 secondi.',
+          LiteHero.veyrth =>
+            'Destro · Sfera cava. Con Spazio lanci un anello di sfere.',
+          LiteHero.lusierTre => 'Lancia tre carte per attacco. Riserva di 12, recupera 3 carte al secondo. Premi B per evocare due Guardie e un’Elité (5 Oculum). Fino al piano 6, i colpi a segno battono mostri comuni in 1 attacco, Elité in 2 e boss in 3.',
+          LiteHero.cavaliereLunare => 'Destro o V evoca due Guardie Lunari. Spada e scudo raddoppiati, Blocco a 300.',
+          LiteHero.slimeBlu => 'Q rende invisibile durante lo scatto. Mira da vicino e ripeti il clic destro per mantenere l’assorbimento e recuperare Vita e Oculum.',
+          LiteHero.polloMeccanico => 'Tre raggi inseguono i nemici. Clic destro/V spara tre uova meccaniche alle spalle. Spazio ne potenzia le esplosioni.',
+          LiteHero.pollo =>
+            'Click · Beccata. Destro o V · Tre uova alle spalle.',
+          LiteHero.raganella => 'Click · Linguata. Destro o V · Colpo a 4,1 m.',
+          LiteHero.pipistrello =>
+            'Click · Artigli. Destro o V · Ultrasuono respingente.',
+          LiteHero.reGoblin => 'Destro o V · Stordisci con un colpo, recupero 1,8 s. Q · Rialza gli alleati entro 10 m al 50% Vita.',
+          LiteHero.vampiro => 'Ogni colpo respinge. Destro per diventare un pipistrello intangibile per 3 s. Spazio scatena la forma di sangue.',
+          LiteHero.doppelganger => 'A mani nude. Destro · Mira a un nemico a 7 m per copiarlo. Boss ed eco sono esclusi. Se perdi la forma torni con il 65% della Vita che avevi prima.',
+          LiteHero.curatorePeste => 'Destro · Evoca uno scheletro con la falce e uno con l’arco. Le tue uccisioni e quelle degli scheletri recuperano l’8% della Vita massima e 10 Resistenza del blocco.',
+          _ => 'Clic destro · ${_hero.talentName}',
+        }),
+        const SizedBox(height: 8),
+        Text(
+          'Destro o V per la skill. Spazio · ${_hero.openName} · 5 Oculum. ${_hero.openDescription} '
+          'Effetto principale triplicato. Dopo l’uso, si ricarica per due stanze di combattimento.',
+        ),
+      ],
+    );
+    final extra = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OculumLiteStarterPetPicker(
+          offers: _starterPets,
+          selected: _starterPet,
+          onChanged: (pet) => setState(() => _starterPet = pet),
+        ),
+        if (biome == LiteBiome.postea)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                _posteaArtwork,
+                height: 132,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, .16),
+                cacheWidth: 720,
+                semanticLabel: 'Officine di Postea con motori runici',
+              ),
+            ),
+          ),
+        TextField(
+          controller: _seed,
+          enabled: !_busy,
+          onChanged: (_) => setState(() {
+            if (_setupSeed != null && !_starterPets.contains(_starterPet)) {
+              _starterPet = null;
+            }
+          }),
+          decoration: const InputDecoration(labelText: 'Seed'),
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Premi ogni cinque piani'),
           children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(22),
+            for (final floor in [5, 10, 15, 20, 25, 30, 35])
+              ExpansionTile(
+                title: Text('$floor piani superati'),
                 children: [
-                  Text(
-                    '$heading · Salvataggio ${_setupSlot! + 1}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  if (_replaceActiveSetup)
-                    const Text(
-                      'Iniziando una nuova run sostituisci questo salvataggio.',
+                  for (final reward in liteMilestoneRewards.where(
+                    (entry) => entry.floors == floor,
+                  ))
+                    OculumLiteRewardTile(
+                      name:
+                          reward.weapon?.label ?? liteHeroLabels[reward.hero]!,
+                      detail: reward.difficulty.label,
+                      unlocked: _progress.unlocked(reward),
                     ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Scegli il personaggio',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final hero in LiteHero.values.where(
-                        _progress.canPlay,
-                      ))
-                        ChoiceChip(
-                          label: Text(liteHeroLabels[hero]!),
-                          selected: _hero == hero,
-                          onSelected: (_) => setState(() => _hero = hero),
-                        ),
+                ],
+              ),
+          ],
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Achievement personaggi'),
+          children: [
+            for (final hero in LiteHero.values.where(
+              (hero) => hero.unlockHint != null,
+            ))
+              ListTile(
+                leading: Icon(
+                  _progress.canPlay(hero)
+                      ? Icons.check_circle_outline
+                      : Icons.lock_outline,
+                ),
+                title: Text(liteHeroLabels[hero]!),
+                subtitle: Text(
+                  hero == LiteHero.slimeBlu
+                      ? '${hero.unlockHint!} ${_progress.slimeKills}/10'
+                      : hero.unlockHint!,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+    final start = FilledButton.icon(
+      key: const ValueKey('oculum-lite-start-run'),
+      onPressed: _busy || seed == null ? null : _newRun,
+      style: FilledButton.styleFrom(
+        backgroundColor: gold,
+        foregroundColor: const Color(0xff221418),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
+      ),
+      icon: const Icon(Icons.play_arrow),
+      label: const Text('Inizia la run'),
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff23141e), Color(0xff120e18), Color(0xff0f0c14)],
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1056),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final compact = bounds.maxWidth < 710;
+              final inset = compact ? 16.0 : 28.0;
+              final look = OculumLiteInkFinishPicker(
+                selected: _setupFinish,
+                assassinTacticalAvailable: _hero == LiteHero.assassino,
+                onChanged: (finish) => setState(() => _inkFinish = finish),
+              );
+              final portraitHeight = compact
+                  ? (bounds.maxHeight * .34).clamp(190.0, 260.0).toDouble()
+                  : (bounds.maxHeight * .53).clamp(310.0, 420.0).toDouble();
+              final closerEvasore =
+                  _hero == LiteHero.evasore &&
+                  LiteWeapon.starters.contains(_startingWeapon);
+              final preview = OculumLiteHeroPreview(
+                hero: _hero,
+                weapon: _startingWeapon,
+                appearance: _selectedLook,
+                showClone: _hero == LiteHero.duplicatore,
+              );
+              final portrait = Container(
+                key: const ValueKey('oculum-lite-character-portrait'),
+                height: portraitHeight,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  border: Border.all(color: edge),
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const RadialGradient(
+                    center: Alignment(0, -.18),
+                    radius: .9,
+                    colors: [
+                      Color(0xff6a3545),
+                      Color(0xff281722),
+                      Color(0xff130f18),
                     ],
+                    stops: [0, .56, 1],
                   ),
-                  if (_hero == LiteHero.duplicatore) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _editAppearance,
-                      icon: const Icon(Icons.palette_outlined),
-                      label: const Text('Personalizza in 2D'),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0x2dffffff)],
+                        stops: [.48, 1],
+                      ).createShader(bounds),
+                      child: Image.asset(
+                        'assets/oculum/lite/terreno-campo-tile-ink.webp',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.bottomCenter,
+                        cacheWidth: 640,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                    Semantics(
+                      image: true,
+                      label: 'Anteprima di $heroName',
+                      child: closerEvasore
+                          ? Transform.translate(
+                              offset: Offset(0, -portraitHeight * .045),
+                              child: Transform.scale(
+                                scale: 1.18,
+                                alignment: Alignment.bottomCenter,
+                                child: preview,
+                              ),
+                            )
+                          : preview,
                     ),
                   ],
-                  Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: SizedBox(
-                      height: 202,
-                      child: Stack(
-                        fit: StackFit.expand,
+                ),
+              );
+              final settings = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  identity,
+                  SizedBox(height: compact ? 8 : 20),
+                  controls(compact),
+                ],
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        inset,
+                        compact ? 12 : 22,
+                        inset,
+                        18,
+                      ),
+                      children: [
+                        Text(
+                          '$heading · Salvataggio ${index + 1}',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Scegli il personaggio',
+                          style:
+                              (compact
+                                      ? theme.textTheme.headlineMedium
+                                      : theme.textTheme.displaySmall)
+                                  ?.copyWith(
+                                    color: pale,
+                                    fontFamily: 'Garamond',
+                                    fontSize: compact ? 31 : 44,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.06,
+                                  ),
+                        ),
+                        if (_replaceActiveSetup)
+                          const Text(
+                            'Iniziando una nuova run sostituisci questo salvataggio.',
+                          ),
+                        const SizedBox(height: 10),
+                        if (compact) ...[
+                          portrait,
+                          const SizedBox(height: 12),
+                          roster,
+                          const SizedBox(height: 10),
+                          settings,
+                          const SizedBox(height: 16),
+                          look,
+                          const SizedBox(height: 16),
+                          abilityDetails,
+                        ] else ...[
+                          roster,
+                          const SizedBox(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    portrait,
+                                    const SizedBox(height: 12),
+                                    look,
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    settings,
+                                    const SizedBox(height: 16),
+                                    abilityDetails,
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        const Divider(color: edge, height: 1),
+                        const SizedBox(height: 6),
+                        extra,
+                      ],
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Color(0xff1a111c),
+                      border: Border(top: BorderSide(color: edge)),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      minimum: EdgeInsets.fromLTRB(inset, 8, inset, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                center: Alignment(.40, -.2),
-                                radius: .95,
-                                colors: [
-                                  Color(0xff4b343c),
-                                  Color(0xff211925),
-                                  Color(0xff17131e),
-                                ],
+                          if (_storageMessage case final String message)
+                            Text(message),
+                          if (_progressSaveFailed)
+                            const Text(_progressSaveWarning),
+                          if (compact) ...[
+                            Text(
+                              firstFloorLabel,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: muted,
                               ),
                             ),
-                          ),
-                          Positioned.fill(
-                            left: 74,
-                            child: OculumLiteHeroPreview(
-                              hero: _hero,
-                              weapon: _startingWeapon,
-                              appearance: _selectedLook,
-                              showClone: _hero == LiteHero.duplicatore,
+                            const SizedBox(height: 4),
+                            start,
+                          ] else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    firstFloorLabel,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: muted,
+                                    ),
+                                  ),
+                                ),
+                                start,
+                              ],
                             ),
-                          ),
-                          Positioned(
-                            left: 13,
-                            top: 13,
-                            right: 13,
-                            child: Text(
-                              _hero.talentName,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(color: const Color(0xfff6dfbe)),
-                            ),
-                          ),
                         ],
                       ),
                     ),
                   ),
-                  OculumLiteInkFinishPicker(
-                    selected: _setupFinish,
-                    assassinTacticalAvailable: _hero == LiteHero.assassino,
-                    onChanged: (finish) => setState(() => _inkFinish = finish),
-                  ),
-                  Text(switch (_hero) {
-                    LiteHero.evasore => 'Destro: schivata intangibile. A ogni uccisione, 50% di recuperare il 6% della Vita massima. Trova più pergamene.',
-                    LiteHero.duplicatore => 'Destro: crea un clone. Costa il 2% della Vita massima e puoi tenere due cloni contemporaneamente.',
-                    LiteHero.ashley => 'Destro: allunga il braccio a molla e colpisce a 4,2 m. Il pugno infligge 14 Danni base e si ricarica in 3,4 secondi.',
-                    LiteHero.scostubandito => 'Clic destro · Pugno con 25% di critico. G · Fucile schivata. B · Lancia una bomba (2 Oculum). Lo Scudo respinge i nemici vicini se resiste e si rigenera alla prima rottura del piano.',
-                    LiteHero.pyrel => 'Destro · Palla di fuoco che rimbalza su pareti e nemici.',
-                    LiteHero.lithra => 'Destro · Spezza il terreno in linea e colpisce chi ci sta sopra.',
-                    LiteHero.luce => 'Destro · Affondo a lunga portata. L’Open rinforza lo Scudo.',
-                    LiteHero.ombra => 'Destro · Scatto intangibile. L’Open mantiene il velo per 3 secondi.',
-                    LiteHero.veyrth => 'Destro · Sfera cava. Con Spazio lanci un anello di sfere.',
-                    LiteHero.lusierTre => 'Lancia tre carte per attacco. Riserva di 12, recupera 3 carte al secondo. Premi B per evocare due Guardie e un’Elité (5 Oculum). Fino al piano 6, i colpi a segno battono mostri comuni in 1 attacco, Elité in 2 e boss in 3.',
-                    LiteHero.cavaliereLunare => 'Destro o V evoca due Guardie Lunari. Spada e scudo raddoppiati, Blocco a 300.',
-                    LiteHero.slimeBlu => 'Q rende invisibile durante lo scatto. Mira da vicino e ripeti il clic destro per mantenere l’assorbimento e recuperare Vita e Oculum.',
-                    LiteHero.polloMeccanico => 'Tre raggi inseguono i nemici. Clic destro/V spara tre uova meccaniche alle spalle. Spazio ne potenzia le esplosioni.',
-                    LiteHero.pollo =>
-                      'Click · Beccata. Destro o V · Tre uova alle spalle.',
-                    LiteHero.raganella =>
-                      'Click · Linguata. Destro o V · Colpo a 4,1 m.',
-                    LiteHero.pipistrello =>
-                      'Click · Artigli. Destro o V · Ultrasuono respingente.',
-                    LiteHero.reGoblin => 'Destro o V · Stordisci con un colpo, recupero 1,8 s. Q · Rialza gli alleati entro 10 m al 50% Vita.',
-                    LiteHero.vampiro => 'Ogni colpo respinge. Destro per diventare un pipistrello intangibile per 3 s. Spazio scatena la forma di sangue.',
-                    LiteHero.doppelganger => 'A mani nude. Destro · Mira a un nemico a 7 m per copiarlo. Boss ed eco sono esclusi. Se perdi la forma torni con il 65% della Vita che avevi prima.',
-                    LiteHero.curatorePeste => 'Destro · Evoca uno scheletro con la falce e uno con l’arco. Le tue uccisioni e quelle degli scheletri recuperano l’8% della Vita massima e 10 Resistenza del blocco.',
-                    _ => 'Clic destro · ${_hero.talentName}',
-                  }),
-                  Text(
-                    'Destro o V per la skill. Spazio · ${_hero.openName} · 5 Oculum. ${_hero.openDescription} '
-                    'Effetto principale triplicato. Dopo l’uso, si ricarica per due stanze di combattimento.',
-                  ),
-                  const SizedBox(height: 14),
-                  if (_hero.fixedWeapon == null)
-                    DropdownButtonFormField<LiteWeapon>(
-                      isExpanded: true,
-                      initialValue: _weapon,
-                      decoration: const InputDecoration(
-                        labelText: 'Equipaggiamento iniziale',
-                      ),
-                      items: [
-                        for (final weapon in _progress.startingWeapons)
-                          DropdownMenuItem(
-                            value: weapon,
-                            child: Text(
-                              liteWeaponLabels[weapon] ?? weapon.label,
-                            ),
-                          ),
-                      ],
-                      onChanged: (weapon) {
-                        if (weapon != null) setState(() => _weapon = weapon);
-                      },
-                    ),
-                  if (_hero == LiteHero.doppelganger)
-                    const ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.back_hand_outlined),
-                      title: Text('A mani nude'),
-                      subtitle: Text(
-                        'Clic sinistro per attaccare. Cambia mosse quando copi una creatura.',
-                      ),
-                    )
-                  else if (_hero.bodyOnly)
-                    const ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.pets_outlined),
-                      title: Text('Armamento naturale'),
-                      subtitle: Text(
-                        'Attacca con il corpo, senza equipaggiare un’arma.',
-                      ),
-                    )
-                  else
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: _weaponIcon(_startingWeapon),
-                      title: Text(_gearDetail(_startingWeapon)),
-                      subtitle: _hero.fixedWeapon != null
-                          ? Text('${_startingWeapon.label} · Arma iniziale')
-                          : null,
-                    ),
-                  DropdownButtonFormField<LiteDifficulty>(
-                    initialValue: _difficulty,
-                    decoration: const InputDecoration(labelText: 'Difficoltà'),
-                    items: [
-                      for (final level in LiteDifficulty.values)
-                        DropdownMenuItem(
-                          value: level,
-                          child: Text(_difficultyLabels[level]!),
-                        ),
-                    ],
-                    onChanged: (level) {
-                      if (level != null) setState(() => _difficulty = level);
-                    },
-                  ),
-                  OculumLiteStarterPetPicker(
-                    offers: _starterPets,
-                    selected: _starterPet,
-                    onChanged: (pet) => setState(() => _starterPet = pet),
-                  ),
-                  Text('Primo piano · ${_biome.label}'),
-                  if (_biome == LiteBiome.postea)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.asset(
-                          _posteaArtwork,
-                          height: 132,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          alignment: const Alignment(0, .16),
-                          cacheWidth: 720,
-                          semanticLabel: 'Officine di Postea con motori runici',
-                        ),
-                      ),
-                    ),
-                  TextField(
-                    controller: _seed,
-                    onChanged: (value) {
-                      final seed = int.tryParse(value);
-                      if (seed == null) return;
-                      setState(() {
-                        _biome = LiteBiome.startingZone(seed);
-                        if (!_starterPets.contains(_starterPet))
-                          _starterPet = null;
-                      });
-                    },
-                    decoration: const InputDecoration(labelText: 'Seed'),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(10),
-                    ],
-                  ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('Premi ogni cinque piani'),
-                    children: [
-                      for (final floor in [5, 10, 15, 20, 25, 30, 35])
-                        ExpansionTile(
-                          title: Text('$floor piani superati'),
-                          children: [
-                            for (final reward in liteMilestoneRewards.where(
-                              (entry) => entry.floors == floor,
-                            ))
-                              OculumLiteRewardTile(
-                                name:
-                                    reward.weapon?.label ??
-                                    liteHeroLabels[reward.hero]!,
-                                detail: reward.difficulty.label,
-                                unlocked: _progress.unlocked(reward),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text('Achievement personaggi'),
-                    children: [
-                      for (final hero in LiteHero.values.where(
-                        (hero) => hero.unlockHint != null,
-                      ))
-                        ListTile(
-                          leading: Icon(
-                            _progress.canPlay(hero)
-                                ? Icons.check_circle_outline
-                                : Icons.lock_outline,
-                          ),
-                          title: Text(liteHeroLabels[hero]!),
-                          subtitle: Text(
-                            hero == LiteHero.slimeBlu
-                                ? '${hero.unlockHint!} ${_progress.slimeKills}/10'
-                                : hero.unlockHint!,
-                          ),
-                        ),
-                    ],
-                  ),
                 ],
-              ),
-            ),
-            SafeArea(
-              top: false,
-              minimum: const EdgeInsets.fromLTRB(22, 6, 22, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_storageMessage case final String message) Text(message),
-                  if (_progressSaveFailed) const Text(_progressSaveWarning),
-                  FilledButton.icon(
-                    key: const ValueKey('oculum-lite-start-run'),
-                    onPressed: _busy ? null : _newRun,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Inizia la run'),
-                  ),
-                ],
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -2527,6 +3088,43 @@ class _OculumLitePageState extends State<OculumLitePage>
     ],
   );
 
+  Widget _ghostPossessionOverlay(LiteRun run) => ValueListenableBuilder<int>(
+    valueListenable: _arenaFrame,
+    builder: (context, _, _) {
+      if (!run.isGhost()) return const SizedBox.shrink();
+      final possession = run.ghostPossessionStatus();
+      final canPossess = possession != null || run.canTapGhostPossession();
+      final blockedReason = canPossess
+          ? null
+          : run.ghostPossessionBlockedReason();
+      if (!canPossess && blockedReason == null) return const SizedBox.shrink();
+      return Align(
+        alignment: const Alignment(0, .28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: OculumLiteGhostPossession(
+            status: possession,
+            blockedReason: blockedReason,
+            releaseShortcutTaken:
+                possession?.controlling == true && _ghostBodyInteraction(run),
+            onStabilize: run.canStabilizeGhostBody()
+                ? () {
+                    _saveInventoryChange(
+                      () => run.useLearnedArt(_targetFor(run)),
+                    );
+                    _gameFocus.requestFocus();
+                  }
+                : null,
+            onTap: () {
+              setState(run.tapGhostPossession);
+              _gameFocus.requestFocus();
+            },
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _fightArena(OculumLiteSaveSlot active) {
     final run = active.run;
     final terrain = run.floorWingTerrainAt(run.position);
@@ -2536,10 +3134,18 @@ class _OculumLitePageState extends State<OculumLitePage>
     final modalOpen = _paused || run.shopOpen || run.finished;
     final blocked = modalOpen || run.soloOpenFrozen;
     final contextualAction = blocked ? null : _contextAction(run);
+    final threshold = blocked ? null : run.thirdThresholdFor();
+    final isGhost = run.isGhost();
+    final possession = isGhost ? run.ghostPossessionStatus() : null;
+    final body = possession?.controlling == true ? possession : null;
+    final life = body?.bodyLife ?? run.hp;
+    final maxLife = body?.bodyMaxLife ?? run.maxHp;
+    final bodyOpen = run.ghostBodyOpenName();
     final campaignLength = run.visibleCampaignFloors;
     final encounter = switch (run.encounter) {
       LiteEncounter.ordinary => '',
       LiteEncounter.elite => ' · Élite',
+      LiteEncounter.miniBoss => ' · Mini-boss',
       LiteEncounter.boss => ' · Boss',
       LiteEncounter.finalBoss => ' · Finale',
     };
@@ -2612,6 +3218,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                   tiny: compact,
                   view: _arenaFrame,
                   onOpen: (open) {
+                    if (!mounted) return;
                     _mapOpen = open;
                     _clearMovement();
                     _syncTicker();
@@ -2638,7 +3245,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${active.name} · $place',
+                              '${body?.targetName ?? active.name} · $place',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -2649,7 +3256,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              'Vita ${run.hp.ceil()}/${run.maxHp.ceil()} · Oculum ${run.oculum.floor()}/${run.maxOculum.ceil()} · Scudo ${run.shield.ceil()} · Obser ${run.obser}'
+                              'Vita ${life.ceil()}/${maxLife.ceil()} · Oculum ${run.oculum.floor()}/${run.maxOculum.ceil()} · Scudo ${run.shield.ceil()} · Obser ${run.obser}'
                               '${run.rareFloorBuffRank(LiteRareFloorBuff.scudoOculum) == 0 ? '' : ' · Scudo Oculum ${run.floorOculumWard().ceil()}'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -2712,7 +3319,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                     : 'Pistola ${run.pistolRounds()}/${run.pistolCapacity()}',
                                 style: const TextStyle(fontSize: 11),
                               ),
-                            OculumLitePlayerLifeBar(value: run.hp / run.maxHp),
+                            OculumLitePlayerLifeBar(value: life / maxLife),
                           ],
                         ),
                       ),
@@ -2831,7 +3438,10 @@ class _OculumLitePageState extends State<OculumLitePage>
                             children: [
                               if (compact)
                                 _action(
-                                  run.grimoireConfigured()
+                                  isGhost
+                                      ? run.ghostBodyAttackName() ??
+                                            'Pugno spettrale'
+                                      : run.grimoireConfigured()
                                       ? liteGrimoireActionName(
                                           run.grimoireSlots()[0],
                                           run.hero,
@@ -2851,7 +3461,9 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 ),
                               if (compact)
                                 _action(
-                                  run.grimoireConfigured()
+                                  isGhost
+                                      ? run.ghostTalentName()
+                                      : run.grimoireConfigured()
                                       ? liteGrimoireActionName(
                                           run.grimoireSlots()[1],
                                           run.hero,
@@ -2863,16 +3475,22 @@ class _OculumLitePageState extends State<OculumLitePage>
                                     _targetFor(run),
                                   ),
                                 ),
-                              _action(
-                                run.openRoomsRemaining() > 0
-                                    ? 'Open · ${run.openRoomsRemaining()} ${run.openRoomsRemaining() == 1 ? 'stanza' : 'stanze'}'
-                                    : 'Open ${run.openGrade} · ${run.hero.openName}',
-                                run.restHub || run.openRoomsRemaining() > 0
-                                    ? null
-                                    : () => _saveInventoryChange(
-                                        () => run.useOpen(_targetFor(run)),
-                                      ),
-                              ),
+                              if (!isGhost || bodyOpen != null)
+                                _action(
+                                  run.openRoomsRemaining() > 0
+                                      ? 'Open · ${run.openRoomsRemaining()} ${run.openRoomsRemaining() == 1 ? 'stanza' : 'stanze'}'
+                                      : isGhost
+                                      ? 'Spazio · $bodyOpen · ${LiteRun.granSummonCost} Oculum'
+                                      : 'Open ${run.openGrade} · ${run.hero.openName}',
+                                  (isGhost
+                                          ? !run.canUseGhostBodyOpen()
+                                          : run.restHub ||
+                                                run.openRoomsRemaining() > 0)
+                                      ? null
+                                      : () => _saveInventoryChange(
+                                          () => run.useOpen(_targetFor(run)),
+                                        ),
+                                ),
                               if (run.hero == LiteHero.lusierTre)
                                 _action(
                                   'B · Scorta · ${run.supply.lusierCards}/12 carte',
@@ -3006,6 +3624,8 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   'Shift · Aggancia la pedana',
                                   () => run.dash(_dashTargetFor(run)),
                                 ),
+                              if (threshold != null)
+                                OculumLiteThresholdOmen(room: threshold),
                               ?contextualAction,
                               if (compact && run.canSwitchCombatWeapon())
                                 _action(
@@ -3042,6 +3662,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                   ],
                 ),
               ),
+            if (!blocked) _ghostPossessionOverlay(run),
             if (modalOpen)
               Positioned.fill(
                 child: ColoredBox(
@@ -3187,32 +3808,50 @@ class _OculumLitePageState extends State<OculumLitePage>
                                   icon: const Icon(Icons.inventory_2_outlined),
                                   label: const Text('Griglia inventario'),
                                 ),
-                                OutlinedButton(
+                                OutlinedButton.icon(
+                                  icon: const Image(
+                                    image: OculumLiteArena.potionArt,
+                                    width: 29,
+                                    height: 29,
+                                    excludeFromSemantics: true,
+                                  ),
                                   onPressed:
                                       run.obser < LiteRun.potionPrice ||
                                           run.hp >= run.maxHp
                                       ? null
                                       : () =>
                                             _saveInventoryChange(run.buyPotion),
-                                  child: const Text(
+                                  label: const Text(
                                     'Foglia di Linfa Viva · ${LiteRun.potionPrice} Obser',
                                   ),
                                 ),
                                 if (run.hero == LiteHero.evasore)
-                                  OutlinedButton(
+                                  OutlinedButton.icon(
+                                    icon: const Image(
+                                      image: OculumLiteArena.dodgeArt,
+                                      width: 29,
+                                      height: 29,
+                                      excludeFromSemantics: true,
+                                    ),
                                     onPressed:
                                         run.obser < LiteRun.dodgeUpgradePrice
                                         ? null
                                         : () => _saveInventoryChange(
                                             run.buyDodgeUpgrade,
                                           ),
-                                    child: const Text(
+                                    label: const Text(
                                       'Potenzia la schivata · ${LiteRun.dodgeUpgradePrice} Obser',
                                     ),
                                   ),
                                 Tooltip(
                                   message: LiteRestItem.token.effect,
-                                  child: OutlinedButton(
+                                  child: OutlinedButton.icon(
+                                    icon: const Image(
+                                      image: OculumLiteArena.revivalTokenArt,
+                                      width: 29,
+                                      height: 29,
+                                      excludeFromSemantics: true,
+                                    ),
                                     onPressed:
                                         run.canBuyRestItem(
                                               LiteRestItem.token,
@@ -3226,7 +3865,7 @@ class _OculumLitePageState extends State<OculumLitePage>
                                             ),
                                           )
                                         : null,
-                                    child: Text(
+                                    label: Text(
                                       run.supply.token
                                           ? 'Gettone di Rinascita · pronto'
                                           : run.canBuyRestItem(
@@ -3242,23 +3881,64 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 ),
                                 Tooltip(
                                   message: LiteRestItem.radarSegreto.effect,
-                                  child: OutlinedButton(
-                                    onPressed: run.canBuyRestItem(
-                                      LiteRestItem.radarSegreto,
-                                    )
+                                  child: OutlinedButton.icon(
+                                    icon: const Image(
+                                      image: OculumLiteArena.radarArt,
+                                      width: 29,
+                                      height: 29,
+                                      excludeFromSemantics: true,
+                                    ),
+                                    onPressed:
+                                        run.canBuyRestItem(
+                                          LiteRestItem.radarSegreto,
+                                        )
                                         ? () => _saveInventoryChange(
                                             () => run.buyRestItem(
                                               LiteRestItem.radarSegreto,
                                             ),
                                           )
                                         : null,
-                                    child: Text(
+                                    label: Text(
                                       run.supply.hasSecretRadar
-                                          ? 'Radar Segreto · attivo'
+                                          ? 'Radar Segreto · ${run.supply.secretRadarRemaining} rimaste'
                                           : 'Radar Segreto · ${LiteRestItem.radarSegreto.basePrice} Obser',
                                     ),
                                   ),
                                 ),
+                                if (run.restItemInStock(
+                                  LiteRestItem.occhioAnima,
+                                ))
+                                  Tooltip(
+                                    message: LiteRestItem.occhioAnima.effect,
+                                    child: OutlinedButton.icon(
+                                      icon: Image(
+                                        image: OculumLiteArena.restItemArt(
+                                          LiteRestItem.occhioAnima,
+                                        ),
+                                        width: 29,
+                                        height: 29,
+                                        excludeFromSemantics: true,
+                                      ),
+                                      onPressed:
+                                          run.canBuyRestItem(
+                                            LiteRestItem.occhioAnima,
+                                          )
+                                          ? () => _saveInventoryChange(
+                                              () => run.buyRestItem(
+                                                LiteRestItem.occhioAnima,
+                                              ),
+                                            )
+                                          : null,
+                                      label: Text(
+                                        '${LiteRestItem.occhioAnima.label} · '
+                                        '${switch (run.supply) {
+                                          LiteRestLoadout(soulEyeSpent: true) => 'consumato',
+                                          LiteRestLoadout(hasSoulEye: true) => 'acquistato',
+                                          _ => '${run.restPrice(LiteRestItem.occhioAnima)} Obser',
+                                        }}',
+                                      ),
+                                    ),
+                                  ),
                                 if (run.faunaAggressive)
                                   Tooltip(
                                     message:
@@ -3438,6 +4118,10 @@ class _OculumLitePageState extends State<OculumLitePage>
                                 onPressed: _busy ? null : _saveNow,
                                 child: const Text('Salva ora'),
                               ),
+                              OculumRlCopyRunReport(
+                                run: run,
+                                role: OculumRlReportRole.solo,
+                              ),
                               TextButton(
                                 onPressed: _busy ? null : _leaveRun,
                                 child: const Text(
@@ -3490,59 +4174,117 @@ class _OculumLitePageState extends State<OculumLitePage>
       refresh?.call(() {});
     }
 
-    Widget volume(String label, double current, ValueChanged<double> change) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$label ${(100 * current).round()}%'),
-            Slider(
+    const ink = Color(0xff19141e);
+    const edge = Color(0xff58443b);
+    const bronze = Color(0xffd5aa76);
+
+    Widget volume(
+      IconData icon,
+      String label,
+      double current,
+      ValueChanged<double> change,
+    ) => Padding(
+      padding: const EdgeInsets.fromLTRB(13, 9, 13, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: bronze),
+              const SizedBox(width: 8),
+              Expanded(child: Text(label)),
+              Text(
+                '${(100 * current).round()}%',
+                style: const TextStyle(
+                  color: bronze,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          Semantics(
+            label: label,
+            child: Slider(
               value: current,
+              activeColor: bronze,
               onChanged: _audio.muted ? null : change,
               onChangeEnd: (_) => _saveAudio(),
               semanticFormatterCallback: (value) => '${(100 * value).round()}%',
             ),
-          ],
-        );
+          ),
+        ],
+      ),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Silenzia tutto'),
-          value: _audio.muted,
-          onChanged: (value) {
-            update(() => _audio.muted = value);
-            _saveAudio();
-          },
+        Material(
+          color: ink,
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: edge),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+                secondary: Icon(
+                  _audio.muted ? Icons.volume_off_outlined : Icons.headphones,
+                  color: bronze,
+                ),
+                title: const Text('Silenzia tutto'),
+                value: _audio.muted,
+                onChanged: (value) {
+                  update(() => _audio.muted = value);
+                  _saveAudio();
+                },
+              ),
+              const Divider(height: 1, color: edge),
+              volume(
+                Icons.music_note_outlined,
+                'Musica',
+                _audio.musicVolume,
+                (value) => update(() => _audio.musicVolume = value),
+              ),
+              const Divider(height: 1, indent: 13, endIndent: 13, color: edge),
+              volume(
+                Icons.graphic_eq,
+                'Effetti sonori',
+                _audio.effectsVolume,
+                (value) => update(() => _audio.effectsVolume = value),
+              ),
+            ],
+          ),
         ),
-        volume(
-          'Musica',
-          _audio.musicVolume,
-          (value) => update(() => _audio.musicVolume = value),
-        ),
-        volume(
-          'Effetti sonori',
-          _audio.effectsVolume,
-          (value) => update(() => _audio.effectsVolume = value),
-        ),
-        TextButton.icon(
-          onPressed: _audio.muted || _audio.effectsVolume == 0
-              ? null
-              : () => _audio.playEffect('clash'),
-          icon: const Icon(Icons.volume_up_outlined),
-          label: const Text('Prova effetti'),
-        ),
-        TextButton(
-          onPressed: () {
-            update(() {
-              _audio.musicVolume = OculumLiteAudio.defaultMusicVolume;
-              _audio.effectsVolume = OculumLiteAudio.defaultEffectsVolume;
-            });
-            _saveAudio();
-          },
-          child: const Text('Ripristina volumi predefiniti'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 5,
+          runSpacing: 4,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed: _audio.muted || _audio.effectsVolume == 0
+                  ? null
+                  : () => _audio.playEffect('clash'),
+              icon: const Icon(Icons.volume_up_outlined),
+              label: const Text('Prova effetti'),
+            ),
+            TextButton(
+              onPressed: () {
+                update(() {
+                  _audio.musicVolume = OculumLiteAudio.defaultMusicVolume;
+                  _audio.effectsVolume = OculumLiteAudio.defaultEffectsVolume;
+                });
+                _saveAudio();
+              },
+              child: const Text('Ripristina volumi predefiniti'),
+            ),
+          ],
         ),
       ],
     );
@@ -3589,12 +4331,7 @@ class _OculumLitePageState extends State<OculumLitePage>
   Widget _weaponIcon(LiteWeapon weapon, {double size = 46}) {
     if (weapon == LiteWeapon.armamentoNaturale)
       return Icon(Icons.pets_outlined, size: size);
-    final icon =
-        OculumLiteArena.weaponIcons[weapon] ??
-        OculumLiteArena.weaponIcons[weapon.moveset];
-    return icon == null
-        ? OculumLiteWeaponIcon(weapon: weapon, size: size)
-        : Image(image: icon, width: size, height: size, fit: BoxFit.contain);
+    return OculumLiteWeaponIcon(weapon: weapon, size: size);
   }
 
   Widget _movementPad() => Semantics(

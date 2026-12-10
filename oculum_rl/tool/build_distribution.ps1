@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('Windows', 'Android', 'Web', 'All')]
+  [ValidateSet('Windows', 'WindowsTest', 'Android', 'Web', 'All')]
   [string]$Target = 'All',
   [string]$FlutterRoot = 'C:\Users\michy\flutter',
   [string]$Distribution = (Join-Path (Split-Path -Parent $PSScriptRoot) 'build/distribution'),
@@ -8,9 +8,13 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$versionLine = Select-String -LiteralPath (Join-Path $project 'pubspec.yaml') -Pattern '^version:\s+(\d+\.\d+\.\d+)\+\d+$'
+$versionLine = Select-String -LiteralPath (Join-Path $project 'pubspec.yaml') -Pattern '^version:\s+(\d+\.\d+\.\d+)\+(\d+)$'
 if (!$versionLine) { throw 'Missing release version in pubspec.yaml.' }
 $version = $versionLine.Matches[0].Groups[1].Value
+$buildNumber = $versionLine.Matches[0].Groups[2].Value
+if (([version]$version).Major -ne 0) {
+  throw 'Oculum RL local distribution is restricted to pre-1.0 versions.'
+}
 $dart = Join-Path $FlutterRoot 'bin/cache/dart-sdk/bin/dart.exe'
 $tool = Join-Path $FlutterRoot 'bin/cache/flutter_tools.snapshot'
 $packages = Join-Path $FlutterRoot 'packages/flutter_tools/.dart_tool/package_config.json'
@@ -35,11 +39,12 @@ if ((Get-Item -LiteralPath $stagePath -Force).Attributes -band [IO.FileAttribute
   throw "Stage must be a normal directory: $stagePath"
 }
 . (Join-Path $PSScriptRoot 'build_process.ps1')
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Build([string]$Label, [string[]]$Options) {
   $argsForTool = @("--packages=$packages", $tool, '--no-version-check', '--suppress-analytics') +
-    $Options + @("--dart-define=OculumRlVersion=$version")
+    $Options + @("--dart-define=OculumRlVersion=$version", "--dart-define=OculumRlBuild=$buildNumber")
   $environment = @{FLUTTER_ROOT=$FlutterRoot; FLUTTER_ALREADY_LOCKED='true'}
   Invoke-OculumBuildProcess -FilePath $dart -Arguments $argsForTool -WorkingDirectory $project -LogPath (Join-Path $stagePath "build-$Label.log") -Description $Label -TimeoutSeconds 2700 -Environment $environment
 }
@@ -91,11 +96,24 @@ function ExportEdition([string]$Folder, [string]$Executable, [string]$Archive, [
     }
   }
   $zip = Join-Path $stagePath $Archive
-  [IO.Compression.ZipFile]::CreateFromDirectory($runtime, $zip, [IO.Compression.CompressionLevel]::Fastest, $false)
+  # Windows PowerShell's .NET Framework writes backslashes with
+  # CreateFromDirectory. Use explicit portable entry names for the updater.
+  $files = @(Get-ChildItem -LiteralPath $runtime -Recurse -File)
+  $writer = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+  try {
+    foreach ($file in $files) {
+      $relative = $file.FullName.Substring($runtime.Length + 1).Replace('\','/')
+      [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $writer, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Fastest
+      ) | Out-Null
+    }
+  } finally { $writer.Dispose() }
   $reader = [IO.Compression.ZipFile]::OpenRead($zip)
   try {
-    foreach ($file in (Get-ChildItem -LiteralPath $runtime -Recurse -File)) {
-      $relative = [IO.Path]::GetRelativePath($runtime, $file.FullName).Replace('\','/')
+    foreach ($file in $files) {
+      # GetRelativePath is unavailable in Windows PowerShell 5.1. These files
+      # are enumerated under the newly exported runtime directory.
+      $relative = $file.FullName.Substring($runtime.Length + 1).Replace('\','/')
       $item = $reader.GetEntry($relative)
       if ($null -eq $item -or $item.Length -ne $file.Length) { throw "Invalid ZIP member: $relative" }
       $stream = $item.Open()
@@ -115,9 +133,13 @@ switch ($Target) {
   { $_ -in 'All','Windows' } {
     Build 'windows' @('build','windows','--release','--no-pub')
     ExportEdition 'Windows' 'Oculum RL.exe' 'Oculum-RL-Windows.zip' 'normal'
+  }
+  { $_ -in 'All','Windows','WindowsTest' } {
     Build 'windows-test' @('build','windows','--release','--no-pub','--dart-define=OculumSaveProfile=test')
     ExportEdition 'Windows Test' 'Oculum RL Test.exe' 'Oculum-RL-Windows-Test.zip' 'test'
-    if ((Get-FileHash -LiteralPath (Join-Path $stagePath 'Windows/data/app.so')).Hash -eq
+    $normal = Join-Path $stagePath 'Windows/data/app.so'
+    if ((Test-Path -LiteralPath $normal -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $normal).Hash -eq
         (Get-FileHash -LiteralPath (Join-Path $stagePath 'Windows Test/data/app.so')).Hash) {
       throw 'Both releases use the same save profile.'
     }

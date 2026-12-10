@@ -6,6 +6,21 @@ extension LiteBrigante on LiteRun {
   static const damageBonus = 1.25;
   static const moveScale = .95;
   static const swordOrbitSeconds = 1.8;
+  static const pistolRange = 18.0;
+
+  void _fireBrigantePistol(Point<double> at, Point<double> heading,
+      double reach, double damage, bool host, int? sourceId) {
+    projectiles.add(LiteProjectile(
+      position: at,
+      direction: heading,
+      speed: 26,
+      remaining: reach,
+      damage: damage,
+      kind: LiteProjectileKind.rifleBullet,
+      ownerCanHeal: host,
+      sourceCloneId: sourceId,
+    ));
+  }
 
   double briganteOpenRemaining([LiteCoopFighter? fighter]) =>
       (fighter?.supply ?? supply)._briganteOpen;

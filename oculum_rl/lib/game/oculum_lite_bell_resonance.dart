@@ -37,7 +37,8 @@ extension LiteHeroBalance on LiteHero {
     LiteHero.aerovyr ||
     LiteHero.veyrth ||
     LiteHero.demoneMaggiore ||
-    LiteHero.solrel => LiteHeroTier.a,
+    LiteHero.solrel ||
+    LiteHero.hires => LiteHeroTier.a,
     LiteHero.scostubandito ||
     LiteHero.scostubanditoVeteranoErrato ||
     LiteHero.eliteSolare ||

@@ -3,6 +3,12 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum_rl/game/oculum_lite_run.dart';
 
+Iterable<(LiteMapSector, double, double, double, double, bool)> _geometry(
+  List<LiteFloorPlatform> platforms,
+) => platforms.map(
+  (p) => (p.sector, p.left, p.top, p.right, p.bottom, p.bridge),
+);
+
 LiteRun _run(int seed, {bool suspended = true, int players = 1}) => LiteRun(
   seed: seed,
   hero: LiteHero.evasore,
@@ -99,8 +105,9 @@ void main() {
         expect(location.distanceTo(run.position), greaterThan(9));
         expect(run.floorSectorAt(location), isNotNull);
       }
+      expect(run.suspendedPlatforms, same(platforms));
       final reloaded = LiteRun.fromJson(run.toJson());
-      expect(reloaded.suspendedPlatforms, same(platforms));
+      expect(_geometry(reloaded.suspendedPlatforms), _geometry(platforms));
       expect(
         reloaded.restStationPoint(LiteRestStation.art),
         run.restStationPoint(LiteRestStation.art),
@@ -265,6 +272,13 @@ void main() {
     run.obstacles.clear();
     run.position = const Point(51.8, 27);
     expect(run.attack(defender.position), isTrue);
+    LiteCombatImpact? denial;
+    for (var frame = 0; frame < 120 && denial == null; frame++) {
+      run.step(1 / 120);
+      denial = run.combatImpacts.where((hit) => hit.intangible).firstOrNull;
+    }
+    expect(denial?.subjectId, defender.id);
+    expect(denial?.intangibility, LiteEnemyIntangibility.closedChamber);
     _wait(run, 1);
     expect(defender.hp, life);
     expect(run.toJson()['reachedChamber'], isNull);
@@ -325,42 +339,52 @@ void main() {
     expect(sides, {false, true});
   });
 
-  test('il Fabbro del Campo si raggiunge a piedi oltre la seconda passerella', () {
-    final run = _run(251);
-    final forge = run.restStationPoint(LiteRestStation.forge);
-    expect(forge.distanceTo(run.position), greaterThan(25));
-    final path = <Point<double>>[
-      const Point(31.25, 27),
-      const Point(31.25, 21.9),
-      const Point(17.8, 21.9),
-      const Point(17.8, 26.14),
-      const Point(11.65, 26.14),
-      const Point(11.65, 29.4),
-      forge,
-    ];
-    final health = run.hp;
-    _walk(run, path);
-    expect(run.hp, health);
-    expect(run.restStationNearby(), LiteRestStation.forge);
-    expect(run.canUseRestStation(LiteRestStation.forge), isTrue);
-    expect(run.canUseRestStation(LiteRestStation.art), isFalse);
+  test(
+    'il Fabbro del Campo si raggiunge a piedi oltre la seconda passerella',
+    () {
+      final run = _run(251);
+      final forge = run.restStationPoint(LiteRestStation.forge);
+      expect(forge.distanceTo(run.position), greaterThan(25));
+      final path = <Point<double>>[
+        const Point(31.25, 27),
+        const Point(31.25, 21.9),
+        const Point(17.8, 21.9),
+        const Point(17.8, 26.14),
+        const Point(11.65, 26.14),
+        const Point(11.65, 29.4),
+        forge,
+      ];
+      final health = run.hp;
+      _walk(run, path);
+      expect(run.hp, health);
+      expect(run.restStationNearby(), LiteRestStation.forge);
+      expect(run.canUseRestStation(LiteRestStation.forge), isTrue);
+      expect(run.canUseRestStation(LiteRestStation.art), isFalse);
 
-    final frame = run.toJson();
-    final restored = LiteRun.fromJson(frame);
-    expect(restored.restStationPoint(LiteRestStation.forge), forge);
-    expect(restored.canUseRestStation(LiteRestStation.forge), isTrue);
-    _walk(restored, path.reversed);
-    expect(restored.inExplorationAtrium(restored.position), isTrue);
+      final frame = run.toJson();
+      final restored = LiteRun.fromJson(frame);
+      expect(restored.restStationPoint(LiteRestStation.forge), forge);
+      expect(restored.canUseRestStation(LiteRestStation.forge), isTrue);
+      _walk(restored, path.reversed);
+      expect(restored.inExplorationAtrium(restored.position), isTrue);
 
-    final legacy = LiteRun.fromJson({...frame}..remove('explorationMerchantSite'));
-    expect(legacy.restStationPoint(LiteRestStation.forge).x, greaterThan(17));
-    final badSite = LiteRun.fromJson({
-      ...frame,
-      'explorationMerchantSite': [run.inputArena, [-2, -2]],
-    });
-    expect(badSite.restStationPoint(LiteRestStation.forge),
-      legacy.restStationPoint(LiteRestStation.forge));
-  });
+      final legacy = LiteRun.fromJson(
+        {...frame}..remove('explorationMerchantSite'),
+      );
+      expect(legacy.restStationPoint(LiteRestStation.forge).x, greaterThan(17));
+      final badSite = LiteRun.fromJson({
+        ...frame,
+        'explorationMerchantSite': [
+          run.inputArena,
+          [-2, -2],
+        ],
+      });
+      expect(
+        badSite.restStationPoint(LiteRestStation.forge),
+        legacy.restStationPoint(LiteRestStation.forge),
+      );
+    },
+  );
 
   test(
     'il piano di un boss inizia lontano dallo scontro e resta tale al reload',

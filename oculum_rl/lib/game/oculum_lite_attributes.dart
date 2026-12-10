@@ -152,6 +152,7 @@ class _LiteAttributeGrowth {
       LiteHero.pysciwarden ||
       LiteHero.lusierTre ||
       LiteHero.funerys ||
+      LiteHero.hires ||
       LiteHero.moscaCampana || LiteHero.solrel || LiteHero.pustryth => LiteAttribute.oculum,
     };
     final secondaries = [

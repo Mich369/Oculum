@@ -211,9 +211,20 @@ extension LiteAerovyr on LiteRun {
       );
     }
 
-    if (!hostDown && inStorm(position)) _damagePlayer(power);
+    if (!hostDown && inStorm(position)) {
+      _damagePlayer(
+        power,
+        hostileSourceId: enemy.id,
+      );
+    }
     for (final ally in _damageableAllies) {
-      if (ally.hp > 0 && inStorm(ally.position)) _hitAlly(ally, power);
+      if (ally.hp > 0 && inStorm(ally.position)) {
+        _hitAlly(
+          ally,
+          power,
+          hostileSourceId: enemy.id,
+        );
+      }
     }
     _recordStormEffect(
       LiteCombatImpact(

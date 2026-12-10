@@ -21,15 +21,11 @@ void _paintFloorWingMaterial(
       : const Color(0xff225350);
   final paint = Paint()..color = pigment;
   if (tile != null) {
-    const metres = 9.0;
-    final matrix = Float64List.fromList([
-      metres / tile.width, 0, 0, 0,
-      0, metres / tile.height, 0, 0,
-      0, 0, 1, 0,
-      at.left, at.top, 0, 1,
-    ]);
     paint.shader = ui.ImageShader(
-      tile, ui.TileMode.mirror, ui.TileMode.mirror, matrix,
+      tile,
+      ui.TileMode.mirror,
+      ui.TileMode.mirror,
+      _floorTextureMatrix(tile, 9.0),
       filterQuality: FilterQuality.medium,
     );
   }
@@ -157,6 +153,164 @@ void _paintWingAtmosphere(
     }
     canvas.restore();
   }
+}
+
+const _cloudCyan = Color(0xff79d3d9);
+
+void _paintCloudWeatherTerrain(Canvas canvas, LiteRun run, Rect visible) {
+  if (run.cloudWeatherPhase == LiteCloudWeatherPhase.storm &&
+      run.usesSuspendedFloor) {
+    _paintDistantCloudStorm(canvas, run, visible);
+  }
+}
+
+void _paintCloudShelterSignal(Canvas canvas, LiteBush bush) {
+  final at = _offset(bush.center);
+  final footprint = Rect.fromCenter(
+    center: at,
+    width: bush.radiusX * 2,
+    height: bush.radiusY * 2,
+  );
+  canvas.drawOval(
+    footprint,
+    Paint()
+      ..color = _cloudCyan.withValues(alpha: .79)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .061,
+  );
+  final sign = at + Offset(0, bush.radiusY * .55);
+  canvas.drawCircle(sign, .25, Paint()..color = const Color(0xe521343d));
+  _lines(
+    canvas,
+    [
+      sign + const Offset(-.13, .02),
+      sign + const Offset(0, -.12),
+      sign + const Offset(.13, .02),
+    ],
+    const Color(0xffc7eded),
+    .049,
+  );
+  _lines(
+    canvas,
+    [
+      sign + const Offset(-.080, .008),
+      sign + const Offset(-.080, .108),
+      sign + const Offset(.080, .108),
+      sign + const Offset(.080, .008),
+    ],
+    const Color(0xffc7eded),
+    .031,
+  );
+}
+
+void _paintDistantCloudStorm(Canvas canvas, LiteRun run, Rect visible) {
+  const horizontal = 10.0, vertical = 8.0;
+  final world = Rect.fromLTWH(0, 0, run.width, run.height).deflate(1.0);
+  final view = visible.intersect(world);
+  if (view.isEmpty) return;
+  final ledges = [
+    for (final platform in run.visibleSuspendedPlatforms)
+      _platformRect(platform).inflate(1.2),
+  ];
+  final flash = (run.cloudWeatherFlash * 3.8).clamp(0.0, 1.0);
+  final shade = _cloudCyan.withValues(alpha: .16 + .10 * flash);
+  for (var y = ((view.top - 4.5) / vertical).ceil() * vertical + 4.5;
+      y < view.bottom;
+      y += vertical) {
+    for (var x = ((view.left - 3.2) / horizontal).ceil() * horizontal + 3.2;
+        x < view.right;
+        x += horizontal) {
+      final at = Offset(x, y);
+      final area = Rect.fromCenter(center: at, width: 1.5, height: 1.7);
+      if (ledges.any((ledge) => ledge.overlaps(area))) continue;
+      final hand = ((x / horizontal).floor() + (y / vertical).floor()).isEven
+          ? 1.0
+          : -1.0;
+      final upper = at + Offset(-.34 * hand, -.68);
+      final fork = at + Offset(.19 * hand, -.14);
+      final step = at + Offset(-.04 * hand, .05);
+      final tip = at + Offset(.39 * hand, .67);
+      _lines(canvas, [upper, fork, step, tip], shade, .047);
+      _lines(
+        canvas,
+        [fork, at + Offset(.45 * hand, .12), at + Offset(.62 * hand, .36)],
+        shade.withValues(alpha: .12),
+        .031,
+      );
+    }
+  }
+}
+
+void _paintCloudWeatherStrikes(
+  Canvas canvas,
+  LiteRun run,
+  Rect visible, {
+  required bool reducedMotion,
+}) {
+  final flash = run.cloudWeatherFlash;
+  if (flash <= 0) return;
+  final opacity = reducedMotion ? .72 : (flash * 4.2).clamp(0.0, 1.0);
+  final ink = _cloudCyan.withValues(alpha: opacity);
+  final rim = Paint()
+    ..color = ink
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = .065;
+  final core = const Color(0xffe6f4ff).withValues(alpha: opacity);
+  for (final strike in run.cloudWeatherStrikes) {
+    final at = _offset(strike);
+    if (!visible.inflate(2.4).contains(at)) continue;
+    canvas.drawOval(Rect.fromCenter(center: at, width: .86, height: .50), rim);
+    if (reducedMotion) continue;
+    final path = [
+      at + const Offset(-.68, -2.55),
+      at + const Offset(.21, -1.86),
+      at + const Offset(-.05, -1.30),
+      at + const Offset(.44, -.72),
+      at,
+    ];
+    _lines(canvas, path, ink.withValues(alpha: opacity * .44), .22);
+    _lines(canvas, path, core, .064);
+  }
+}
+
+void _paintCloudWeatherBanner(
+  Canvas canvas,
+  Size size,
+  LiteRun run,
+  math.Point<double> local,
+) {
+  final phase = run.cloudWeatherPhase;
+  if (phase == LiteCloudWeatherPhase.quiet || size.width < 120) return;
+  final copy = run.isCloudWeatherSheltered(local)
+      ? 'Al riparo'
+      : phase == LiteCloudWeatherPhase.warning
+      ? 'Tempesta in arrivo. Cerca un riparo.'
+      : 'Tempesta. Entra in un riparo.';
+  final color = const Color(0xffb7e9ed);
+  final label = TextPainter(
+    text: TextSpan(
+      text: copy,
+      style: TextStyle(
+        color: color,
+        fontFamily: 'Poppins',
+        fontSize: size.width < 400 ? 12 : 14,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: size.width - 44);
+  final plate = Rect.fromCenter(
+    center: Offset(size.width / 2, 28 + label.height / 2),
+    width: label.width + 22,
+    height: label.height + 13,
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(plate, const Radius.circular(6)),
+    Paint()..color = const Color(0xeb17292f),
+  );
+  label.paint(canvas, plate.center - Offset(label.width / 2, label.height / 2));
+  label.dispose();
 }
 
 Rect _platformRect(LiteFloorPlatform platform) =>
@@ -527,14 +681,140 @@ void _paintSuspendedChest(
   Canvas canvas,
   Offset at,
   LiteFloorChest chest,
-  ui.Image? art,
-) {
+  ui.Image? art, {
+  required bool stone,
+}) {
   final spent = chest.state != LiteFloorChestState.closed;
   _shadow(canvas, at, .78, .28, alpha: .73);
   canvas.save();
   canvas.translate(at.dx, at.dy);
-  _drawChestCell(canvas, art, spent ? 1 : 0, alpha: spent ? .74 : 1);
+  if (stone) {
+    _paintCloudStoneChest(canvas, spent);
+  } else {
+    _drawChestCell(canvas, art, spent ? 1 : 0, alpha: spent ? .74 : 1);
+  }
   canvas.restore();
+}
+
+void _paintCloudStoneChest(Canvas canvas, bool open) {
+  const edge = Color(0xff211d28);
+  const front = Color(0xff575262);
+  const light = Color(0xffaca0b0);
+  const slate = Color(0xff837b8d);
+
+  if (open) {
+    _poly(
+      canvas,
+      const [
+        Offset(-.60, -.59),
+        Offset(-.51, -1.11),
+        Offset(-.38, -1.24),
+        Offset(.39, -1.20),
+        Offset(.59, -1.06),
+        Offset(.62, -.60),
+      ],
+      front,
+      stroke: edge,
+      width: .067,
+    );
+    _lines(
+      canvas,
+      const [Offset(-.43, -1.11), Offset(.32, -1.10), Offset(.48, -1.01)],
+      slate,
+      .052,
+    );
+  }
+  _poly(
+    canvas,
+    const [
+      Offset(-.74, -.51),
+      Offset(-.55, -.77),
+      Offset(.49, -.77),
+      Offset(.75, -.52),
+      Offset(.67, -.17),
+      Offset(.48, -.04),
+      Offset(-.58, -.05),
+      Offset(-.71, -.16),
+    ],
+    front,
+    stroke: edge,
+    width: .062,
+  );
+  _poly(
+    canvas,
+    const [Offset(.45, -.48), Offset(.75, -.52), Offset(.67, -.17),
+      Offset(.48, -.04)],
+    const Color(0xff3d3847),
+  );
+  _poly(
+    canvas,
+    const [
+      Offset(-.64, -.52),
+      Offset(-.48, -.69),
+      Offset(.46, -.69),
+      Offset(.64, -.51),
+      Offset(.43, -.41),
+      Offset(-.50, -.41),
+    ],
+    open ? const Color(0xff262330) : slate,
+    stroke: open ? slate : edge,
+    width: .052,
+  );
+  if (!open) {
+    _poly(
+      canvas,
+      const [
+        Offset(-.74, -.50),
+        Offset(-.65, -.68),
+        Offset(-.48, -.91),
+        Offset(-.12, -.98),
+        Offset(.45, -.93),
+        Offset(.63, -.81),
+        Offset(.74, -.52),
+        Offset(.47, -.46),
+        Offset(-.53, -.46),
+      ],
+      slate,
+      stroke: edge,
+      width: .061,
+    );
+    _lines(
+      canvas,
+      const [Offset(-.62, -.65), Offset(-.44, -.87), Offset(-.12, -.94),
+        Offset(.39, -.90)],
+      light,
+      .035,
+    );
+  }
+  // Tool marks and the staggered face suggest heavy, layered slate.
+  _lines(
+    canvas,
+    const [
+      Offset(-.61, -.24),
+      Offset(-.43, -.29),
+      Offset(-.11, -.26),
+      Offset(.13, -.31),
+      Offset(.42, -.27),
+    ],
+    edge,
+    .034,
+  );
+  _lines(
+    canvas,
+    const [Offset(-.54, -.17), Offset(-.29, -.14), Offset(.04, -.17)],
+    light.withValues(alpha: .44),
+    .022,
+  );
+  if (!open) {
+    _poly(
+      canvas,
+      const [Offset(0, -.54), Offset(.105, -.44), Offset(0, -.335),
+        Offset(-.105, -.44)],
+      const Color(0xffaaa4b9),
+      stroke: edge,
+      width: .035,
+    );
+  }
 }
 
 void _paintSuspendedMimic(

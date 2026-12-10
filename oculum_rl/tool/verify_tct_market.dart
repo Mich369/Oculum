@@ -112,6 +112,11 @@ void main() {
     'Could not buy the guest’s native revival token',
   );
   check(
+    run.tctOfferPrice(guestSlot, 'merchant', 'token') == null &&
+        run.tctOfferPrice(master, 'merchant', 'token') == 180,
+    'A held token must block a second copy, and a rival keeps the base price',
+  );
+  check(
     buy('forge', 'tempra', 'forge-1')?.price == 17 &&
         guest().supply.forgeRank(LiteWeapon.arco) == 1,
     'Tempra did not improve the equipped bow',
@@ -246,6 +251,30 @@ void main() {
         run.weaponReach(LiteWeapon.arco, guest()) == guestReach,
     'Reload lost isolated paid rank',
   );
+  check(
+    run.tctOfferPrice(guestSlot, 'merchant', 'token') == 225 &&
+        run.tctOfferPrice(master, 'merchant', 'token') == 180,
+    'Reopened market must restore the buyer’s own price and leave rivals at base price',
+  );
+  final guestBalance = match().balanceOf(guestSlot);
+  final masterBalance = match().balanceOf(master);
+  check(
+    buy('merchant', 'token', 'token-1') == null &&
+        buy('merchant', 'token', 'token-2')?.price == 225 &&
+        run.tctOfferPrice(master, 'merchant', 'token') == 180 &&
+        buy('merchant', 'token', 'first-master-token', slot: master)?.price ==
+            180,
+    'A new order must settle at the owner’s quote while a replay is rejected',
+  );
+  reload();
+  check(
+    buy('merchant', 'token', 'token-2') == null &&
+        match().balanceOf(guestSlot) == guestBalance - 225 &&
+        match().balanceOf(master) == masterBalance - 180 &&
+        guest().supply.token &&
+        run.supply.token,
+    'Repeat orders must leave both wallets and token ownership consistent',
+  );
   now = now.add(const Duration(minutes: 10));
   step(1 / 60);
   final beforeOpen = run.shield;
@@ -270,7 +299,13 @@ void main() {
         'healingFraction': .25,
         'restoredAfterUse': true,
       },
-      'token': {'healthOnRevive': .35, 'beforeElimination': true},
+      'token': {
+        'healthOnRevive': .35,
+        'beforeElimination': true,
+        'sameBuyerSecondPrice': 225,
+        'rivalFirstPrice': 180,
+        'replayRejectedAfterRestore': true,
+      },
       'forging': {'weapon': 'arco', 'rank': 1},
       'art': {'learned': 'linfa', 'activeOnBuyer': true},
       'privatePaidBonuses': {'lens': .04, 'riflusso': 3},

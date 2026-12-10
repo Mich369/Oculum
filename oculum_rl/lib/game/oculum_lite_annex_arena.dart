@@ -187,6 +187,13 @@ extension LiteAnnexArena on LiteRun {
           if (time >= start) _startAnnexWave(arena, state, state.wave + 1);
           return;
         }
+        for (final (fighter: fighter, at: _) in _annexActors(arena, guard: false)) {
+          achievements.add(
+            fighter == null
+                ? LiteRun.heroUnlockKey(LiteHero.hires)
+                : _hiresUnlockFor(fighter.account),
+          );
+        }
         state.phase = LiteAnnexArenaPhase.cleared;
         _awardCombatZoneDust('annex/${arena.id}');
         leaveExpansionArena(arena.id);

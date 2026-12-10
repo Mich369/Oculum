@@ -59,6 +59,15 @@ class _LiteGhostTalent {
       LiteLearnedArt.brace,
       width: .88,
     ),
+    LiteHero.hires => const _LiteGhostTalent(
+      'Esplosione del trapasso',
+      _LiteGhostStrike.marked,
+      7.5,
+      39,
+      21,
+      LiteLearnedArt.basalto,
+      width: 1.65,
+    ),
     LiteHero.granScostumato => const _LiteGhostTalent(
       'Cannonata del trapasso',
       _LiteGhostStrike.marked,
@@ -255,18 +264,22 @@ class _LiteGhostTalent {
 
 extension LiteGhostCombat on LiteRun {
   String ghostTalentName([LiteCoopFighter? fighter]) =>
+      ghostBodyTalentName(fighter) ??
       _LiteGhostTalent.forHero(fighter?.hero ?? hero).name;
 
   bool ghostPunch(Point<double> target, [LiteCoopFighter? fighter]) {
     final state = _readyGhost(target, fighter);
-    if (state == null || state.punchRemaining > 0) return false;
+    if (state == null) return false;
+    final bodyStrike = _tryGhostBodyStrike(target, fighter, special: false);
+    if (bodyStrike != null) return bodyStrike;
+    if (state.punchRemaining > 0) return false;
 
     final from = fighter?.position ?? position;
     final axis = _ghostAxis(from, target, fighter);
     LiteEnemy? nearest;
     var nearestDistance = double.infinity;
     for (final enemy in enemies) {
-      if (enemy.hp <= 0) continue;
+      if (enemy.hp <= 0 || isGhostPossessedBody(enemy)) continue;
       final point = enemy.closestHitboxPoint(from);
       final offset = point - from;
       final distance = offset.magnitude;
@@ -298,7 +311,10 @@ extension LiteGhostCombat on LiteRun {
 
   bool ghostTalent(Point<double> target, [LiteCoopFighter? fighter]) {
     final state = _readyGhost(target, fighter);
-    if (state == null || state.talentRemaining > 0) return false;
+    if (state == null) return false;
+    final bodyStrike = _tryGhostBodyStrike(target, fighter, special: true);
+    if (bodyStrike != null) return bodyStrike;
+    if (state.talentRemaining > 0) return false;
 
     final talent = _LiteGhostTalent.forHero(fighter?.hero ?? hero);
     final damage = talent.damage * state.outgoingMultiplier;
@@ -310,7 +326,7 @@ extension LiteGhostCombat on LiteRun {
         : from;
     final originBlocked = center != from && !_floorTrapSightClear(from, center);
     for (final enemy in enemies.toList(growable: false)) {
-      if (originBlocked || enemy.hp <= 0) continue;
+      if (originBlocked || enemy.hp <= 0 || isGhostPossessedBody(enemy)) continue;
       final point = enemy.closestHitboxPoint(center);
       final offset = point - center;
       final along = _ghostDot(offset, axis);

@@ -49,6 +49,23 @@ class LitePosteaScientistCue {
 
 extension LitePosteaScientistEnemy on LiteEnemy {
   LitePosteaScientistCue? get scientistCue => attacking ? _scientistCue : null;
+  int get scientistHealsUsed => _scientistHealsUsed;
+  double get scientistHealRemaining => hp > 0 ? _scientistHealRemaining : 0;
+
+  void _readScientistHeal(Object? frame) {
+    if (kind != LiteEnemyKind.scienziatoPazzo ||
+        frame is! List ||
+        frame.length != 2)
+      return;
+    _scientistHealsUsed = _int(frame[0])
+        .clamp(0, LitePosteaScientist.healCharges);
+    if (_scientistHealsUsed < LitePosteaScientist.healCharges &&
+        hp > 0 &&
+        !attacking) {
+      _scientistHealRemaining = _num(frame[1])
+          .clamp(0.0, LitePosteaScientist.healWindup);
+    }
+  }
 
   double get scientistLeapHeight {
     final cue = scientistCue;
@@ -71,6 +88,11 @@ extension LitePosteaScientist on LiteRun {
   static const punchPush = 1.0;
   static const slamRadius = 2.1;
   static const rubbleRadius = 1.12;
+  static const healCharges = 2;
+  static const healFraction = .25;
+  static const healWindup = 1.05;
+  static const movementScale = 1.30;
+  static const _recoveryScale = .76;
   static const _jumpSeconds = .49;
   static final _laboratory = LitePosteaOrganization._facility.firstWhere(
     (platform) => platform.contains(LitePosteaOrganization._boss),
@@ -146,10 +168,28 @@ extension LitePosteaScientist on LiteRun {
       if (!rubbleReleased) {
         boss.windup = 0;
         boss._scientistCue = null;
+        if (boss._scientistHealRemaining > 0) {
+          boss._scientistHealRemaining = 0;
+          boss.cooldown = max(boss.cooldown, .52);
+        }
         return;
       }
     }
     if (!rubbleReleased && _shadowRays.containsKey((true, boss.id))) return;
+    if (boss._scientistHealRemaining > 0) {
+      boss._scientistHealRemaining = max(
+        0.0,
+        boss._scientistHealRemaining - reaction,
+      );
+      if (boss._scientistHealRemaining > 1e-9) return;
+      boss._scientistHealRemaining = 0;
+      boss._scientistHealsUsed++;
+      boss.hp = min(boss.maxHp, boss.hp + boss.maxHp * healFraction);
+      boss.cooldown = .72;
+      message =
+          'Scienziato Pazzo · Rigenerazione (${boss._scientistHealsUsed}/$healCharges).';
+      return;
+    }
     if (cue != null) {
       boss.windup = max(0, boss.windup - (rubbleReleased ? reaction : elapsed));
       if (boss.windup <= 1e-9) boss.windup = 0;
@@ -160,7 +200,12 @@ extension LitePosteaScientist on LiteRun {
       if (boss.windup > 0) return;
       boss._scientistCue = null;
       _resolvePosteaScientist(boss, cue);
-      boss.cooldown = rubbleReleased ? 1.25 : .92;
+      boss.cooldown =
+          difficulty._attackRecovery(
+            rubbleReleased ? 1.25 : .92,
+            cue.attack.windup,
+          ) *
+          _recoveryScale;
       return;
     }
     boss.cooldown = max(0, boss.cooldown - elapsed);
@@ -175,6 +220,15 @@ extension LitePosteaScientist on LiteRun {
     final occluded = _lineBlocked(boss.position, target);
     final direction = LiteRun._unit(target - boss.position);
     if (boss.strikePose <= 0) boss._faceBossAlong(direction);
+    final healThreshold = boss._scientistHealsUsed == 0 ? .65 : .40;
+    if (boss.cooldown == 0 &&
+        boss._scientistHealsUsed < healCharges &&
+        boss.hp <= boss.maxHp * healThreshold &&
+        (reach >= 3.4 || occluded)) {
+      boss._scientistHealRemaining = healWindup;
+      message = 'Scienziato Pazzo · Inizia a rigenerarsi.';
+      return;
+    }
     if (boss.cooldown == 0 && reach <= attack.reach && !occluded) {
       boss.combatCycle++;
       if (attack == LitePosteaScientistAttack.macerie &&
@@ -202,7 +256,7 @@ extension LitePosteaScientist on LiteRun {
       boss.position = _chooseLane(
         boss.position,
         direction,
-        elapsed * boss.kind.speed,
+        elapsed * boss.kind.speed * movementScale,
         boss.radius,
         rightFirst: boss.id.isEven,
       );
@@ -213,6 +267,7 @@ extension LitePosteaScientist on LiteRun {
     final damage =
         cue.attack.damage *
         difficulty.enemyStrength *
+        difficulty._enemyAttackPower *
         _challengeDamageScale(boss.kind, source: boss);
     boss._strikePose = .24;
     final punch = cue.attack == LitePosteaScientistAttack.pugno;
@@ -250,7 +305,7 @@ extension LitePosteaScientist on LiteRun {
       final at = position;
       final lifeBefore = hp;
       final shieldBefore = shield;
-      _damagePlayer(damage);
+      _damagePlayer(damage, hostileSourceId: boss.id);
       if (punch &&
           !hostDown &&
           position == at &&
@@ -268,7 +323,7 @@ extension LitePosteaScientist on LiteRun {
       if (ally.hp <= 0 || !hits(at, .42)) continue;
       final before = ally.hp;
       final shield = ally is LiteCoopFighter ? ally.shield : 0.0;
-      _hitAlly(ally, damage);
+      _hitAlly(ally, damage, hostileSourceId: boss.id);
       if (punch &&
           ally.hp > 0 &&
           ally.position == at &&

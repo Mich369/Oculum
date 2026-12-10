@@ -35,7 +35,12 @@ LiteRun _arena(LiteDifficulty difficulty, int floor, {bool guest = false}) {
       ..position = _player
       ..shield = _initialShield;
     expect(
-      run.setCoopControls('ospite', const Point(0, 0), _attacker, attack: false),
+      run.setCoopControls(
+        'ospite',
+        const Point(0, 0),
+        _attacker,
+        attack: false,
+      ),
       isTrue,
     );
   }
@@ -124,6 +129,156 @@ void main() {
     _until(run, () => run.shield < _initialShield);
     expect(_initialShield - run.shield, closeTo(7, 1e-8));
   });
+
+  for (final (difficulty, damageBonus, frequency) in const [
+    (LiteDifficulty.facile, 1.15, 1.10),
+    (LiteDifficulty.oculum, 1.75, 1.50),
+  ]) {
+    test(
+      '${difficulty.name} applies boss damage and recovery to Postea specials',
+      () {
+        const floor = 8;
+        final chickenRun = _arena(difficulty, floor);
+        final chicken = _spawn(chickenRun, LiteEnemyKind.megaPolloBionico);
+        const opening = LiteMegaPolloAttack.raffica;
+        chickenRun.step(_slice);
+        expect(chicken.megaPolloCue?.attack, opening);
+        expect(chicken.windup, opening.windup);
+        _until(chickenRun, () => !chicken.attacking);
+        expect(
+          chickenRun.projectiles.where((shot) => shot.fromEnemy),
+          hasLength(9),
+        );
+        final strength = difficulty.enemyStrength * damageBonus;
+        final challenge =
+            1 + LiteRun.challengeBonus(floor, chicken.kind).damage / 100;
+        expect(
+          chickenRun.projectiles.first.damage,
+          closeTo(opening.damage * strength * challenge, 1e-8),
+        );
+        expect(
+          chicken.cooldown,
+          closeTo(
+            max(.45, (opening.windup + 1.16) / frequency - opening.windup),
+            1e-8,
+          ),
+        );
+
+        final labRun = _arena(difficulty, floor);
+        final scientist = _spawn(
+          labRun,
+          LiteEnemyKind.scienziatoPazzo,
+          at: const Point(10, 11),
+        );
+        const punch = LitePosteaScientistAttack.pugno;
+        labRun.step(_slice);
+        expect(scientist.scientistCue?.attack, punch);
+        expect(scientist.windup, punch.windup);
+        _until(labRun, () => !scientist.attacking);
+        final scientistChallenge =
+            1 + LiteRun.challengeBonus(floor, scientist.kind).damage / 100;
+        final recipient = 1 + LiteRun.enemyDamageBonusAt(floor) / 100;
+        expect(
+          _initialShield - labRun.shield,
+          closeTo(
+            punch.damage * strength * scientistChallenge * recipient,
+            1e-8,
+          ),
+        );
+        expect(
+          scientist.cooldown,
+          closeTo(
+            max(.45, (punch.windup + .92) / frequency - punch.windup) * .76,
+            1e-8,
+          ),
+        );
+      },
+    );
+
+    test('${difficulty.name} scales one contact hit per Divoramitu leap', () {
+      const floor = 8;
+      final run = _arena(difficulty, floor);
+      final beast = _spawn(
+        run,
+        LiteEnemyKind.divoramituBoss,
+        at: const Point(10, 11),
+      );
+      final burrow = beast.burrow!..delay = 0;
+      run.step(_slice);
+      expect(burrow.warning, .82);
+      expect(run.shield, _initialShield);
+      _until(run, () => burrow.exposed);
+      _until(run, () => !burrow.exposed);
+      final challenge =
+          1 + LiteRun.challengeBonus(floor, beast.kind).damage / 100;
+      final recipient = 1 + LiteRun.enemyDamageBonusAt(floor) / 100;
+      final hit =
+          beast.attackDamage *
+          difficulty.enemyStrength *
+          damageBonus *
+          challenge *
+          1.15 *
+          recipient;
+      expect(_initialShield - run.shield, closeTo(hit, 1e-8));
+      expect(
+        burrow.delay,
+        closeTo(max(.45, (1.58 + 1.35) / frequency - 1.58), 1e-8),
+      );
+    });
+  }
+
+  test(
+    'Segugio keeps three warnings and counts their full cycle in recovery',
+    () {
+      final run = _arena(LiteDifficulty.facile, 8);
+      final chicken = _spawn(run, LiteEnemyKind.megaPolloBionico)
+        ..combatCycle = 3;
+      run.step(_slice);
+      const segugio = LiteMegaPolloAttack.segugio;
+      expect(chicken.megaPolloCue?.attack, segugio);
+      expect(chicken.windup, segugio.windup);
+      for (final wave in [2, 3]) {
+        _until(run, () => chicken.megaPolloCue?.segugioWave == wave);
+        expect(chicken.megaPolloCue?.currentWindup, .60);
+      }
+      _until(run, () => !chicken.attacking);
+      const action = .86 + 2 * .60;
+      expect(chicken.cooldown, closeTo((action + 1.16) / 1.10 - action, 1e-8));
+    },
+  );
+
+  test(
+    'Divoramitu recovery keeps a longer warning across checkpoint and frame',
+    () {
+      final run = _arena(LiteDifficulty.facile, 8);
+      final beast = _spawn(
+        run,
+        LiteEnemyKind.divoramituBoss,
+        at: const Point(25, 11),
+      );
+      final burrow = beast.burrow!..delay = 0;
+      run.step(_slice);
+      final warning = burrow.warning;
+      expect(warning, greaterThan(.82));
+      _until(run, () => burrow.exposed);
+      final checkpoint = LiteRun.fromJson(run.toJson());
+      final frame = LiteRun.fromJson(run.toJson(includeEffects: true));
+      final oldFrame = run.toJson();
+      final oldEnemy = (oldFrame['enemies'] as List).single as Map;
+      (oldEnemy['burrow'] as Map).remove('warningDuration');
+      final legacy = LiteRun.fromJson(oldFrame);
+      final action = warning + .76;
+      for (final world in [run, checkpoint, frame, legacy]) {
+        final restored = world.enemies.single.burrow!;
+        _until(world, () => !restored.exposed);
+        final duration = identical(world, legacy) ? .82 + .76 : action;
+        expect(
+          restored.delay,
+          closeTo((duration + 1.35) / 1.10 - duration, 1e-8),
+        );
+      }
+    },
+  );
 
   test('Arconte keeps the full warning and a response window in phase two', () {
     const floor = 24;

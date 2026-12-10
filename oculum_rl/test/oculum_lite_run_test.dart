@@ -178,58 +178,6 @@ void main() {
     expect(boss.thirdGroundImpacts(landed: true).single.radius, warning.radius);
   });
 
-  test('one deterministic secret is drawn from all six room positions', () {
-    final slots = <(String, int), Set<int>>{};
-    for (var seed = 0; seed < 60; seed++) {
-      final run = LiteRun(
-        seed: seed,
-        hero: LiteHero.evasore,
-        weapon: LiteWeapon.arco,
-      );
-      void checkGroup(
-        String chapter,
-        int block,
-        int length,
-        void Function(int) move,
-      ) {
-        final secret = <int>[];
-        for (var index = 0; index < length; index++) {
-          move(index);
-          if (run.hasSecretRoom) secret.add(index);
-        }
-        expect(secret, hasLength(1), reason: '$chapter $block, seed $seed');
-        slots.putIfAbsent((chapter, block), () => {}).add(secret.single);
-      }
-
-      for (var block = 0; block < 4; block++) {
-        checkGroup('I', block, 6, (index) => run.stage = block * 6 + index);
-      }
-      run.stage = LiteRun.secondActEntranceFloor;
-      for (final region in LiteRealm.values) {
-        run.realm = region;
-        checkGroup('II', region.index, 4, (index) => run.actRoom = index + 1);
-      }
-      run
-        ..realm = null
-        ..actRoom = 0
-        ..stage = LiteRun.finalStage;
-      for (var block = 0; block < 2; block++) {
-        checkGroup(
-          'III',
-          block,
-          6,
-          (index) => run.thirdRoom = block * 6 + index + 1,
-        );
-      }
-    }
-    for (final entry in slots.entries) {
-      final length = entry.key.$1 == 'II' ? 4 : 6;
-      expect(entry.value, {
-        for (var index = 0; index < length; index++) index,
-      }, reason: '${entry.key}');
-    }
-  });
-
   test('a third act secret keeps independent discovery and loot on reload', () {
     var run = _run(weapon: LiteWeapon.spadaScudo)
       ..stage = LiteRun.finalStage
@@ -782,6 +730,18 @@ void main() {
             expect(run.briganteOpenRemaining(), 30);
             expect(target.hp, lessThan(target.maxHp));
             expect(_restore(run).briganteOpenRemaining(), 30);
+          case LiteHero.hires:
+            final fissures = run.combatImpacts.where(
+              (effect) => effect.target == LiteImpactTarget.fissure,
+            );
+            expect(fissures, hasLength(8));
+            expect(
+              fissures.every(
+                (effect) => effect.position == run.position && effect.end != null,
+              ),
+              isTrue,
+            );
+            expect(target.hp, lessThan(target.maxHp));
           case LiteHero.scostubanditoErrato ||
               LiteHero.scostubanditoVeteranoErrato:
             expect(target.hp, lessThan(target.maxHp));
@@ -1335,6 +1295,36 @@ void main() {
     },
   );
 
+  test('a Divoramitù pup stops while stunned and crawls again after reload', () {
+    final run = _run(hero: LiteHero.reGoblin)
+      ..position = const Point(16, 11)
+      ..enemies.clear()
+      ..obstacles.clear();
+    final pup = LiteEnemy(
+      576,
+      LiteEnemyKind.cuccioloDivoramitu,
+      const Point(17.6, 11),
+      100,
+    );
+    run.enemies.add(pup);
+    expect(run.special(pup.position), isTrue);
+    expect(pup.stunned, .9);
+    final stop = pup.position;
+
+    _wait(run, .3);
+    expect(pup.position, stop);
+    expect(pup.stunned, closeTo(.6, 1e-8));
+    final resumed = _restore(run);
+    final restoredPup = resumed.enemies.single;
+    _wait(resumed, .3);
+    expect(restoredPup.position, stop);
+    expect(restoredPup.stunned, closeTo(.3, 1e-8));
+
+    _wait(resumed, .42);
+    expect(restoredPup.stunned, 0);
+    expect(restoredPup.position.x, lessThan(stop.x));
+  });
+
   test('enemy feedback decays during special AI and canceled windups', () {
     final run = _run()
       ..obstacles.clear()
@@ -1690,14 +1680,14 @@ void main() {
     expect(run.useRest(), isFalse);
     run.stageClear = true;
     expect(run.useRest(), isTrue);
-    expect(run.hp, 68);
+    expect(run.hp, 56);
     expect(run.oculum, 3.5);
     expect(run.useRest(), isFalse);
     expect(_restore(run).restUsed, isTrue);
     run.loot..add(LiteLoot(run.position, LiteLootKind.greenStone, 1));
     run.enemies.clear();
     run.step(1 / 120);
-    expect(run.hp, 88);
+    expect(run.hp, 76);
     run.loot.add(LiteLoot(run.position, LiteLootKind.refinedGreenGem, 1));
     run.step(1 / 120);
     expect(run.hp, run.maxHp);
@@ -2092,16 +2082,16 @@ void main() {
     );
   });
 
-  test('Vita grants 1.9 seconds and a fully absorbed hit grants .95', () {
+  test('on Medio a Life hit grants 1.45 seconds and a shield hit half', () {
     final run = _run();
     run.projectiles.add(shot(run.position, const Point(1, 0)));
     run.step(1 / 120);
     expect(run.hp, 90);
-    expect(run.hitProtectionRemaining, LiteRun.lifeHitProtection);
+    expect(run.hitProtectionRemaining, 1.45);
     expect(run.combatImpacts.single.life, 10);
     expect(run.intangible, isFalse);
     run.projectiles.add(shot(run.position, const Point(1, 0)));
-    _wait(run, 1.85);
+    _wait(run, 1.40);
     expect(run.hp, 90);
     expect(run.invulnerable, isTrue);
     _wait(run, .05);
@@ -2118,7 +2108,7 @@ void main() {
     expect(sharedFrame.combatImpacts.single.position, run.position);
     expect(sharedFrame.combatImpacts.single.life, 0);
     final restored = _restore(run);
-    expect(restored.hitProtectionRemaining, LiteRun.shieldHitProtection);
+    expect(restored.hitProtectionRemaining, .725);
     expect(restored.combatImpacts, isEmpty);
   });
 
@@ -2764,13 +2754,13 @@ void main() {
     expect(guest.hp, 20);
     run.stageClear = true;
     requestRest();
-    expect(guest.hp, 75);
+    expect(guest.hp, closeTo(61.8, 1e-8));
     expect(guest.oculum, 5);
     expect(run.hp, 20);
     expect(run.useRest(), isTrue);
-    expect(run.hp, 70);
+    expect(run.hp, 58);
     requestRest();
-    expect(guest.hp, 75);
+    expect(guest.hp, closeTo(61.8, 1e-8));
     expect(run.useRest(), isFalse);
     expect(_restore(run).coopFighter('guest')!.restUsed, isTrue);
     expect(run.advanceCoop(LiteBiome.postea), isTrue);

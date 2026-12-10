@@ -95,6 +95,52 @@ double _cellError(ByteData atlas, int cell, ByteData arena, LiteRun run) {
 }
 
 void main() {
+  testWidgets('the signed directional atlas keeps its ink without the matte', (
+    tester,
+  ) async {
+    Future<ByteData> pixels(String asset) async {
+      final data = await rootBundle.load(asset);
+      final codec = await ui.instantiateImageCodec(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+      final image = (await codec.getNextFrame()).image;
+      try {
+        expect((image.width, image.height), (1024, 512));
+        return (await image.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        ))!;
+      } finally {
+        image.dispose();
+        codec.dispose();
+      }
+    }
+
+    await tester.runAsync(() async {
+      final source = await pixels('assets/oculum/lite/baghest-8-ink.png');
+      final cleaned = await pixels(OculumLiteArena.baghestDirectionalArt.assetName);
+      for (final heading in LiteActorFacing.values) {
+        final x = heading.index % 4 * 256;
+        final y = heading.index ~/ 4 * 256;
+        var removed = 0;
+        var alteredInk = 0;
+        for (var row = y; row < y + 256; row++) {
+          for (var col = x; col < x + 256; col++) {
+            final at = (row * 1024 + col) * 4;
+            final alpha = source.getUint8(at + 3);
+            final current = cleaned.getUint8(at + 3);
+            if (current == 0 && alpha > 0 && alpha <= 48) {
+              removed++;
+            } else if (source.getUint32(at) != cleaned.getUint32(at)) {
+              alteredInk++;
+            }
+          }
+        }
+        expect(removed, greaterThan(1000), reason: heading.name);
+        expect(alteredInk, 0, reason: heading.name);
+      }
+    });
+  });
+
   for (final facing in LiteBossFacing.values) {
     test('Baghest commits ${facing.name} to the real fan until release', () {
       final offset = _targets[facing.index];

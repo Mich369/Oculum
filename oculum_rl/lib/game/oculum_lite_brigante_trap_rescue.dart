@@ -91,7 +91,10 @@ extension LiteBriganteTrapPlay on LiteRun {
     }
     final fighter = actor is LiteCoopFighter ? actor : null;
     if (id != 0 && fighter == null) return true;
-    return (carried || (fighter?.night ?? _night).stun <= 0) &&
+    final immobilized =
+        (fighter?.night ?? _night).stun > 0 ||
+        (fighter?.conditions ?? conditions).frozen;
+    return (carried || !immobilized) &&
         (fighter?.night ?? _night).bat <= 0 &&
         gripRemaining(fighter) <= 0 &&
         banditRopes(fighter) <= 0 &&

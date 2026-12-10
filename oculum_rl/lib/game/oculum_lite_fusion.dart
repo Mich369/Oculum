@@ -141,11 +141,10 @@ extension LiteForgeFusion on LiteRun {
     (fighter?.supply ?? supply)._replaceFusion(
       LiteWeaponFusion(primary, secondary),
     );
+    _changeForgeWeapon(primary, fighter);
     if (fighter == null) {
-      weapon = primary;
       obser -= fusionPrice;
     } else {
-      fighter.weapon = primary;
       fighter.obser -= fusionPrice;
     }
     message = 'Fusione · ${primary.label} e ${secondary.label}.';
@@ -153,7 +152,12 @@ extension LiteForgeFusion on LiteRun {
   }
 
   bool splitWeapons([LiteCoopFighter? fighter]) {
-    if (!_forgeOpen(fighter) || weaponFusion(fighter) == null) return false;
+    if (!_forgeOpen(fighter)) return false;
+    final pair = weaponFusion(fighter);
+    if (pair == null) return false;
+    if ((fighter?.weapon ?? weapon) == pair.primary) {
+      _changeForgeWeapon(pair.primary, fighter);
+    }
     (fighter?.supply ?? supply)._replaceFusion(null);
     message = 'Fusione rimossa. Entrambe le armi sono nell’equipaggiamento.';
     return true;
@@ -165,12 +169,22 @@ extension LiteForgeFusion on LiteRun {
         !forgeInventory(fighter).contains(item) ||
         (fighter?.weapon ?? weapon) == item)
       return false;
-    if (fighter == null) {
-      weapon = item;
-    } else {
-      fighter.weapon = item;
-    }
+    _changeForgeWeapon(item, fighter);
     return true;
+  }
+
+  // A windup belongs to the old loadout. Keep its recovery while discarding
+  // the unreleased part so that a forge order cannot cast a different attack.
+  void _changeForgeWeapon(LiteWeapon item, LiteCoopFighter? fighter) {
+    if (fighter == null) {
+      _windup = 0;
+    } else {
+      fighter
+        .._windup = 0
+        .._assassinSideBlade = 0
+        ..firing = false;
+    }
+    _applyQuickWeapon(item, fighter);
   }
 
   double _swordFusionDamage(LiteWeapon item, [LiteCoopFighter? fighter]) =>
@@ -227,22 +241,29 @@ extension LiteForgeFusion on LiteRun {
     );
   }
 
-  bool _activeChakrams([LiteCoopFighter? fighter]) => projectiles.any(
-    (shot) =>
-        shot.kind == LiteProjectileKind.chakram &&
-        shot.boomerang &&
-        !shot.fromEnemy &&
-        shot.sourceCloneId == fighter?.id &&
-        shot.remaining > 0,
-  );
+  bool _activeChakrams([LiteCoopFighter? fighter, LiteWeapon? form]) =>
+      projectiles.any(
+        (shot) =>
+            shot.kind == LiteProjectileKind.chakram &&
+            shot.boomerang &&
+            !shot.fromEnemy &&
+            shot.sourceCloneId == fighter?.id &&
+            shot.remaining > 0 &&
+            (form == null || (shot.relicWeapon ?? LiteWeapon.chakram) == form),
+      );
 
-  bool chakramInFlight([LiteCoopFighter? fighter]) => _activeChakrams(fighter);
+  bool chakramInFlight([LiteCoopFighter? fighter]) {
+    final equipped = fighter?.weapon ?? weapon;
+    return equipped.moveset == LiteWeapon.chakram &&
+        _activeChakrams(fighter, equipped);
+  }
 
   bool _chakramReady([LiteCoopFighter? fighter]) =>
       (fighter?._chakramRecovery ?? _chakramRecovery) <= 1e-9 &&
       !_activeChakrams(fighter);
 
   void _launchChakrams(
+    LiteWeapon equipped,
     Point<double> from,
     Point<double> direction,
     double damage,
@@ -273,6 +294,7 @@ extension LiteForgeFusion on LiteRun {
             boomerang: true,
             ownerCanHeal: ownerCanHeal,
             kind: LiteProjectileKind.chakram,
+            relicWeapon: equipped._thrownRelic,
             sourceCloneId: id,
           )
           ..chakramAim = direction
@@ -359,6 +381,9 @@ extension LiteForgeFusion on LiteRun {
         !_chakramReady(fighter)) {
       return;
     }
+    if (item == LiteWeapon.pistolaRicognitore && !_pistolReady(fighter)) {
+      return;
+    }
     if (item.moveset == LiteWeapon.arco) {
       if ((fighter?.arrows ?? _arrows) <= 0 ||
           (fighter?._reload ?? _reloadRemaining) > 0)
@@ -386,6 +411,7 @@ extension LiteForgeFusion on LiteRun {
         at,
         time,
         end: at + direction,
+        fusionWeapon: item,
       ),
     );
   }

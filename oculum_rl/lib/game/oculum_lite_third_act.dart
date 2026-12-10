@@ -82,7 +82,192 @@ extension LiteThirdStrike on LiteEnemy {
   };
 }
 
+enum _LiteThirdSideRoute {
+  sunken(
+    marker: 'sunkenGallery',
+    guardKey: 'sunkenGalleryGuard',
+    label: 'Logge della risacca',
+    lookoutLabel: 'Loggia della risacca',
+    lookout: LiteThirdAct.sunkenGalleryLookout,
+    chest: LiteThirdAct.sunkenGalleryChest,
+    court: LiteFloorRoom(sector, 'Deposito delle maree', 83, 6, 91, 12.2),
+    guard: LiteEnemyKind.sacrycrab,
+    guardSite: Point<double>(89.5, 8.7),
+    platforms: [
+      LiteFloorPlatform(sector, 94, 12, 97, 18, bridge: true),
+      LiteFloorPlatform(sector, 90, 12, 99, 15, bridge: true),
+      LiteFloorPlatform(sector, 82, 5, 92, 15),
+      LiteFloorPlatform(sector, 97.5, 7, 102.5, 15),
+    ],
+  ),
+  cloud(
+    marker: 'cloudCircuit',
+    guardKey: 'cloudCircuitGuard',
+    label: 'Anello dei piloni',
+    lookoutLabel: 'Vedetta dei piloni',
+    lookout: LiteThirdAct.cloudCircuitLookout,
+    chest: LiteThirdAct.cloudCircuitChest,
+    court: LiteFloorRoom(sector, 'Corte delle nubi basse', 85.75, 41, 101, 51.5),
+    guard: LiteEnemyKind.lapysrieth,
+    guardSite: Point<double>(95, 44.1),
+    platforms: [
+      // Independent entrances from the lower fork and the old eastern hall.
+      LiteFloorPlatform(sector, 74, 32.3, 77.5, 41.5, bridge: true),
+      LiteFloorPlatform(sector, 68, 40, 80.5, 50.5),
+      LiteFloorPlatform(sector, 79, 46.4, 87, 49.6, bridge: true),
+      LiteFloorPlatform(sector, 85.5, 41, 101.5, 52),
+      LiteFloorPlatform(sector, 97, 36, 100.5, 42.3, bridge: true),
+    ],
+  );
+
+  const _LiteThirdSideRoute({
+    required this.marker,
+    required this.guardKey,
+    required this.label,
+    required this.lookoutLabel,
+    required this.lookout,
+    required this.chest,
+    required this.court,
+    required this.guard,
+    required this.guardSite,
+    required this.platforms,
+  });
+
+  // The two routes are in different arenas, so the sector and chest slot can
+  // be reused without changing the on-disk map mask or other treasure bits.
+  static const sector = LiteMapSector.annessoEst;
+
+  final String marker, guardKey, label, lookoutLabel;
+  final Point<double> lookout, chest, guardSite;
+  final LiteFloorRoom court;
+  final LiteEnemyKind guard;
+  final List<LiteFloorPlatform> platforms;
+}
+
 extension LiteThirdAct on LiteRun {
+  static const sunkenGalleryChest = Point<double>(85, 9);
+  static const sunkenGalleryLookout = Point<double>(100, 10.5);
+  static const cloudCircuitChest = Point<double>(92, 48);
+  static const cloudCircuitLookout = Point<double>(74, 45.5);
+
+  bool get hasSunkenGallery => _thirdSideRoute == _LiteThirdSideRoute.sunken;
+  bool get hasCloudCircuit => _thirdSideRoute == _LiteThirdSideRoute.cloud;
+  bool get hasThirdSideRoute => _thirdSideRoute != null;
+
+  _LiteThirdSideRoute? get _availableThirdSideRoute =>
+      _farBossChamber && !inSecretAct
+      ? switch (thirdRoom) {
+          5 => _LiteThirdSideRoute.sunken,
+          9 => _LiteThirdSideRoute.cloud,
+          _ => null,
+        }
+      : null;
+
+  _LiteThirdSideRoute? get _thirdSideRoute =>
+      _thirdSideRouteGenerated ? _availableThirdSideRoute : null;
+
+  static const _thirdMarketSites = {
+    1: (LiteRestStation.forge, Point<double>(6.5, 29), 'Fabbro dei Sepolcri'),
+    5: (LiteRestStation.relics, sunkenGalleryLookout, 'Reliquario della risacca'),
+    9: (LiteRestStation.merchant, Point<double>(77, 26), 'Mercante delle Passerelle'),
+  };
+
+  (LiteRestStation, Point<double>, String)? get thirdMarket {
+    if (!_thirdMarketGenerated || inSecretAct || !_farBossChamber) return null;
+    return _thirdMarketSites[thirdRoom];
+  }
+
+  static const _thirdMarketUnlocks = {
+    1: {LiteRestItem.falceFunerys, LiteRestItem.incisoDelleSchegge},
+    9: {LiteRestItem.falciLunari, LiteRestItem.sigilloDelRiflusso},
+  };
+
+  bool thirdMarketOfferLocked(LiteRestItem item) =>
+      thirdMarket?.$1 == item.station &&
+      !stageClear &&
+      (_thirdMarketUnlocks[thirdRoom]?.contains(item) ?? false);
+
+  bool isSunkenGalleryGuard(LiteEnemy enemy) =>
+      hasSunkenGallery && isThirdSideGuard(enemy);
+
+  bool isThirdSideGuard(LiteEnemy enemy) =>
+      _thirdSideGuard == enemy.id && hasThirdSideRoute;
+
+  // The circuit can be entered before discovering the compass boss room.
+  // Its own guard uses normal sight rules even while that room is undiscovered.
+  bool _cloudGuardSkipsMainShelter(LiteEnemy enemy) =>
+      _thirdSideGuard == enemy.id && hasCloudCircuit;
+
+  bool get _thirdSideChestUnlocked => _thirdSideGuard == 0;
+
+  void _tickThirdSideGuard() {
+    final route = _thirdSideRoute;
+    if (route == null ||
+        bossRushActive ||
+        finished ||
+        _thirdSideGuard != null ||
+        _chestOpened(LiteFloorTreasures._thirdSideChestSlot)) {
+      return;
+    }
+    bool inCourt([LiteCoopFighter? fighter]) =>
+        fighter?.connected != false &&
+        canActAsFighter(fighter) &&
+        !_dashLandings.containsKey(fighter?.id ?? 0) &&
+        route.court.contains(fighter?.position ?? position);
+    if (!(inCourt() || coopFighters.any(inCourt)) ||
+        _blocked(route.guardSite, route.guard.radius)) {
+      return;
+    }
+    final guard = _spawnEnemy(
+      route.guard,
+      route.guardSite,
+      alternateLivery: false,
+    )..cooldown = .55;
+    if (guard.guard case final watch? when route == _LiteThirdSideRoute.cloud) {
+      final entrant = inCourt()
+          ? position
+          : coopFighters.firstWhere(inCourt).position;
+      watch.facing = LiteRun._unit(entrant - guard.position);
+    }
+    _thirdSideGuard = guard.id;
+    message = '${route.court.label} · Un ${guard.name} sorveglia il baule.';
+  }
+
+  bool _resolveThirdSideGuard(LiteEnemy enemy) {
+    final route = _thirdSideRoute;
+    if (route == null || _thirdSideGuard != enemy.id) return false;
+    _thirdSideGuard = 0;
+    message = '${route.court.label} · Il baule è accessibile.';
+    return true;
+  }
+
+  void _restoreThirdSideRoute(Map<String, dynamic> json) {
+    final route = _availableThirdSideRoute;
+    if (route == null || json[route.marker] != true) return;
+    _thirdSideRouteGenerated = true;
+    final id = json[route.guardKey];
+    if (id is int &&
+        (id == 0 ||
+            enemies.any(
+              (enemy) =>
+                  enemy.id == id && enemy.kind == route.guard && enemy.hp > 0,
+            ))) {
+      _thirdSideGuard = id;
+    }
+  }
+
+  static final _sideRouteTerrain =
+      Expando<Map<_LiteThirdSideRoute, List<LiteFloorPlatform>>>();
+
+  List<LiteFloorPlatform> _includeThirdSideRoute(List<LiteFloorPlatform> base) {
+    final route = _thirdSideRoute;
+    if (route == null) return base;
+    return (_sideRouteTerrain[base] ??= {}).putIfAbsent(
+      route,
+      () => List.unmodifiable([...base, ...route.platforms]),
+    );
+  }
+
   static const rooms = [
     LiteThirdRoom(LiteThirdRegion.oblio, 'Archi abrasi', [
       LiteEnemyKind.funerys,
@@ -154,6 +339,24 @@ extension LiteThirdAct on LiteRun {
     _ => 'Piano $stage/$visibleCampaignFloors · ${biome.label}',
   };
   LiteThirdRoom? get thirdEncounter => inThirdAct ? rooms[thirdRoom - 1] : null;
+
+  /// A read-only omen for the existing exit. This never reveals secret floors.
+  LiteThirdRoom? thirdThresholdFor([LiteCoopFighter? fighter]) {
+    if (thirdRoom <= 0 ||
+        thirdRoom >= rooms.length ||
+        inSecretAct ||
+        !coopPortalOpen ||
+        !canActAsFighter(fighter) ||
+        (fighter != null &&
+            (!fighter.connected || !coopFighters.contains(fighter)))) {
+      return null;
+    }
+    final at = fighter?.position ?? position;
+    return at.distanceTo(portalPosition) < (fighter == null ? 2 : 2.2)
+        ? rooms[thirdRoom]
+        : null;
+  }
+
   bool get canEnterThirdAct =>
       victorious &&
       !dead &&
@@ -175,7 +378,7 @@ extension LiteThirdAct on LiteRun {
         thirdRoom >= rooms.length ||
         finished ||
         !stageClear ||
-        (remote ? playerCount < 2 : hostDown || !hasPortalNearby)) {
+        (remote ? playerCount < 2 : !canActAsFighter() || !hasPortalNearby)) {
       return false;
     }
     _leaveInventoryDropRoom();
@@ -216,9 +419,12 @@ extension LiteThirdAct on LiteRun {
     _powerOffers.clear();
     _hitProtectionRemaining = _attackCooldown = 0;
     _prepareRoutedFloor();
+    _thirdSideRouteGenerated = _availableThirdSideRoute != null;
+    _thirdSideGuard = null;
+    _thirdMarketGenerated = _farBossChamber && _thirdMarketSites.containsKey(thirdRoom);
     position = _floorSpawn;
     stride._reset();
-    if (hostDown && !isSpectating() && !_revivalTokenPending()) {
+    if (hostDown && !isSpectating() && !isGhost() && !_revivalTokenPending()) {
       hp = maxHp * .30;
       _downedCoopDeadlines.remove(0);
     }
@@ -229,6 +435,7 @@ extension LiteThirdAct on LiteRun {
       fighter.restUsed = false;
       if (fighter.hp <= 0 &&
           !isSpectating(fighter) &&
+          !isGhost(fighter) &&
           !_revivalTokenPending(fighter)) {
         fighter.hp = fighter.maxHp * .30;
         _downedCoopDeadlines.remove(fighter.id);
@@ -262,6 +469,20 @@ extension LiteThirdAct on LiteRun {
         _bossHallCover(26, 16.6, 2.2, 2.0),
       ],
     });
+    if (hasSunkenGallery) {
+      obstacles.addAll([
+        LiteObstacle(86.6, 6.7, 1.2, 2.6, fixedMap: true),
+        LiteObstacle(99, 8.1, 1.6, 1.1, fixedMap: true),
+      ]);
+    } else if (hasCloudCircuit) {
+      obstacles.addAll([
+        LiteObstacle(70.5, 43, 2.8, 1.35, fixedMap: true),
+        LiteObstacle(78, 42.1, 1.4, 2.2, fixedMap: true),
+        LiteObstacle(86.9, 42.3, 3.1, 1.9, fixedMap: true),
+        LiteObstacle(96.4, 45.8, 1.2, 1.1, fixedMap: true),
+        LiteObstacle(94, 49.8, 3.7, 1.15, breakable: true),
+      ]);
+    }
     _openFloorMap();
     _placeSecretRoom();
     // Each region progresses from its local defender to the named final boss.
@@ -293,6 +514,7 @@ extension LiteThirdAct on LiteRun {
         _seatChampion(enemy);
     }
     _placeBushAmbush();
+    _prepareCloudWeather();
     message = 'Atto III · ${room.label} · $thirdRoom/${rooms.length}';
   }
 
@@ -369,9 +591,15 @@ extension LiteThirdAct on LiteRun {
           !_lineBlocked(spark.origin, at);
     }
 
-    if (touches(position)) _damagePlayer(damage);
+    if (touches(position)) _damagePlayer(damage, hostileSourceId: enemy.id);
     for (final ally in _damageableAllies) {
-      if (ally.hp > 0 && touches(ally.position)) _hitAlly(ally, damage);
+      if (ally.hp > 0 && touches(ally.position)) {
+        _hitAlly(
+          ally,
+          damage,
+          hostileSourceId: enemy.id,
+        );
+      }
     }
     final wake = switch (enemy.livery) {
       LiteEnemyLivery.ocra => LiteBestiaryCue.ochreWake,
@@ -479,6 +707,7 @@ extension LiteThirdAct on LiteRun {
           hit.center,
           hit.radius,
           damage * hit.damageScale * (critical ? 1.5 : 1),
+          hostileSourceId: enemy.id,
           hitConditions: critical
               ? _coldHitConditions
               : enemy.thirdGroundConditions,

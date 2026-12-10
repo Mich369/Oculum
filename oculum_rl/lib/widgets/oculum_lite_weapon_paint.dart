@@ -12,7 +12,7 @@ class OculumLiteWeaponIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final art = OculumLiteArena.weaponArt(weapon);
+    final art = OculumLiteArena.weaponDisplayArt(weapon);
     return SizedBox.square(
       dimension: size,
       child: art == null
@@ -21,6 +21,9 @@ class OculumLiteWeaponIcon extends StatelessWidget {
               image: ResizeImage(art, width: (size * 2).round()),
               fit: BoxFit.contain,
               excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => CustomPaint(
+                painter: _BossWeaponIcon(weapon),
+              ),
             ),
     );
   }
@@ -37,13 +40,135 @@ class _BossWeaponIcon extends CustomPainter {
     canvas.translate(size.width * .43, size.height / 2);
     canvas.rotate(-.28);
     canvas.scale(size.shortestSide / 3);
-    _weapon(canvas, weapon, _sand, _ink);
+    _paintWeaponItemFallback(canvas, weapon, _sand);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_BossWeaponIcon oldDelegate) =>
       oldDelegate.weapon != weapon;
+}
+
+void _paintWeaponItemFallback(Canvas canvas, LiteWeapon weapon, Color accent) {
+  switch (weapon) {
+    case LiteWeapon.spadoneHires:
+      _paintHiresGreatsword(canvas);
+    case LiteWeapon.pistolaRicognitore:
+      _poly(
+        canvas,
+        const [
+          Offset(-.42, .35),
+          Offset(-.32, .03),
+          Offset(-.13, -.15),
+          Offset(.77, -.21),
+          Offset(.82, -.045),
+          Offset(.28, .10),
+          Offset(.01, .11),
+          Offset(-.17, .39),
+        ],
+        const Color(0xff463d39),
+        stroke: _ink,
+        width: .075,
+      );
+      _lines(
+        canvas,
+        const [Offset(-.03, -.09), Offset(.78, -.15)],
+        const Color(0xffac9275),
+        .05,
+      );
+      _oval(
+        canvas,
+        const Offset(.11, .13),
+        .13,
+        .09,
+        Colors.transparent,
+        stroke: const Color(0xff947659),
+        strokeWidth: .045,
+      );
+    case LiteWeapon.stareyes:
+      _lines(canvas, const [Offset(-.49, 0), Offset(.22, 0)], _ink, .115);
+      _lines(
+        canvas,
+        const [Offset(-.49, 0), Offset(.12, 0)],
+        const Color(0xff806451),
+        .069,
+      );
+      _poly(
+        canvas,
+        const [Offset(.16, -.09), Offset(1.48, 0), Offset(.16, .09)],
+        const Color(0xffafaecb),
+        stroke: _ink,
+        width: .05,
+      );
+      _lines(
+        canvas,
+        const [Offset(-.02, -.22), Offset(.15, 0), Offset(-.02, .22)],
+        const Color(0xffbb9164),
+        .076,
+      );
+    case LiteWeapon.armamentoNaturale:
+      return;
+    default:
+      _weapon(canvas, weapon.moveset, accent, _ink);
+  }
+}
+
+/// Hires holds the dark crossguard at the origin of this pose.
+void _paintHiresGreatsword(Canvas canvas) {
+  _lines(canvas, const [Offset(-.45, 0), Offset(.14, 0)], _ink, .15);
+  _lines(
+    canvas,
+    const [Offset(-.38, 0), Offset(.12, 0)],
+    const Color(0xff574448),
+    .077,
+  );
+  _poly(
+    canvas,
+    const [
+      Offset(.16, -.107),
+      Offset(.39, -.19),
+      Offset(.65, -.135),
+      Offset(1.43, -.15),
+      Offset(1.70, -.055),
+      Offset(1.52, .135),
+      Offset(.66, .111),
+      Offset(.37, .168),
+      Offset(.16, .10),
+    ],
+    const Color(0xff29282e),
+    stroke: _ink,
+    width: .067,
+  );
+  _poly(canvas, const [
+    Offset(.51, -.146),
+    Offset(1.43, -.15),
+    Offset(1.67, -.055),
+    Offset(.60, -.063),
+  ], const Color(0xffa19b99));
+  _lines(
+    canvas,
+    const [
+      Offset(-.10, -.21),
+      Offset(.06, -.15),
+      Offset(.21, 0),
+      Offset(.04, .16),
+      Offset(-.10, .20),
+    ],
+    const Color(0xff5d595a),
+    .093,
+  );
+  _poly(
+    canvas,
+    const [
+      Offset(.21, -.057),
+      Offset(.31, 0),
+      Offset(.21, .061),
+      Offset(.14, 0),
+    ],
+    const Color(0xffa44b43),
+    stroke: _ink,
+    width: .027,
+  );
 }
 
 Path _oldWeaponSilhouette(LiteWeapon weapon, bool feminine) {
@@ -295,8 +420,8 @@ void _paintChakramRing(
   Canvas canvas, {
   required double tilt,
   required double spin,
+  Color steel = const Color(0xff7cadad),
 }) {
-  const steel = Color(0xff7cadad);
   const bevel = Color(0xffcbe9e2);
   const dark = Color(0xff334d55);
   const outer = Rect.fromLTRB(-.34, -.34, .34, .34);
@@ -374,14 +499,18 @@ void _paintCanonicalChakram(
   canvas.restore();
 }
 
-void _paintChakramFlight(
+void _paintReturningWeaponFlight(
   Canvas canvas,
   Offset feet,
   Offset direction,
   double age,
   Offset? returnTarget, {
   ui.Image? art,
+  LiteWeapon? relicWeapon,
 }) {
+  final ink = relicWeapon == null
+      ? const Color(0x885d918e)
+      : _weaponInk(relicWeapon);
   final launch = (1 - age / .11).clamp(0.0, 1.0);
   final catchEase = returnTarget == null
       ? 0.0
@@ -399,7 +528,7 @@ void _paintChakramFlight(
     canvas,
     wake + normal * .16,
     at - direction * .12,
-    const Color(0x885d918e),
+    relicWeapon == null ? ink : ink.withValues(alpha: .53),
     .125 * fadeTail,
   );
   _inkSlash(
@@ -413,6 +542,33 @@ void _paintChakramFlight(
     canvas.rotate(direction.direction * .64 + math.sin(age * 15) * .11);
     final tilt = .60 + math.sin(age * 14) * .17;
     final spin = age * 29 + math.sin(age * 14) * .1;
-    _paintCanonicalChakram(canvas, art, tilt: tilt, spin: spin);
+    if (relicWeapon == null) {
+      _paintCanonicalChakram(canvas, art, tilt: tilt, spin: spin);
+    } else {
+      canvas.scale(1, tilt);
+      canvas.rotate(spin);
+      if (art != null) {
+        _paintItemTexture(canvas, art, Offset.zero, .82);
+      } else if (relicWeapon.relicFamily == LiteRelicFamily.orbita) {
+        final crescent = Path()
+          ..moveTo(.30, -.30)
+          ..quadraticBezierTo(-.01, -.43, -.29, -.19)
+          ..quadraticBezierTo(-.47, .05, -.27, .28)
+          ..quadraticBezierTo(-.01, .50, .29, .27)
+          ..quadraticBezierTo(-.09, .24, -.02, -.01)
+          ..quadraticBezierTo(.00, -.23, .30, -.30)
+          ..close();
+        canvas.drawPath(crescent, Paint()..color = ink);
+        canvas.drawPath(
+          crescent,
+          Paint()
+            ..color = _ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .047,
+        );
+      } else {
+        _paintChakramRing(canvas, tilt: 1, spin: 0, steel: ink);
+      }
+    }
   });
 }

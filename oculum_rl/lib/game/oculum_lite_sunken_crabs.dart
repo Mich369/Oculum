@@ -3,7 +3,8 @@ part of 'oculum_lite_run.dart';
 enum LiteDamageElement {
   roccia('Roccia'),
   ghiaccio('Ghiaccio'),
-  fango('Fango');
+  fango('Fango'),
+  fulmine('Fulmine');
 
   const LiteDamageElement(this.label);
   final String label;

@@ -387,7 +387,9 @@ void main() {
     expect(slide.target.x, before.x);
     _release(run, enemy);
     expect(enemy.position.distanceTo(before), greaterThan(2));
-    expect(enemy.cooldown, closeTo(.27, .015));
+    const originalRecovery = .27;
+    final recoveryScale = .90 - .14 * (run.secretDepth - 1) / 32;
+    expect(enemy.cooldown, closeTo(originalRecovery * recoveryScale, .015));
     expect(run.hp, hp);
     final spray = _arm(run, enemy, 0, enemy.position + const Point(3, 0));
     expect(spray.id, 'malleus-wash');

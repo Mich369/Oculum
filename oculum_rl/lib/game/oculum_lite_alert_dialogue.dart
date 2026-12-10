@@ -294,6 +294,7 @@ _AlertLine _heroLine(LiteHero hero) => switch (hero) {
     LiteAlertSound.ombra,
   ),
   LiteHero.pustryth => ('Pustryth', 'Krrrk… HSSS!', LiteAlertSound.sibilo),
+  LiteHero.hires => ('Hires', 'Qualcosa si muove.', LiteAlertSound.evasore),
   LiteHero.brigantePet => ('Brigante dei pet', 'Li ho visti. Tenete il passo.', LiteAlertSound.evasore),
   LiteHero.armadilloCorazzato => (
     'Armadillo Corazzato',

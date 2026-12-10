@@ -15,7 +15,7 @@ class _PoseCanvas extends TestRecordingCanvas {
 
 void main() {
   for (final (hero, weapon, atlas) in const [
-    (LiteHero.evasore, LiteWeapon.arco, 'evasore-arco-pose-ink.webp'),
+    (LiteHero.evasore, LiteWeapon.arco, 'evasore-arco-pose-v2-ink.webp'),
     (LiteHero.duplicatore, LiteWeapon.spadaScudo,
      'duplicatore-spada-pose-ink.webp'),
   ]) {
@@ -162,4 +162,95 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Evasore keeps two worn gauntlets in guard and both running cels', (
+    tester,
+  ) async {
+    final run =
+        LiteRun(seed: 5, hero: LiteHero.evasore, weapon: LiteWeapon.guanti)
+          ..position = const Point<double>(10, 10)
+          ..enemies.clear()
+          ..obstacles.clear()
+          ..fauna.clear();
+    await tester.pumpWidget(MaterialApp(home: OculumLiteArena(run: run)));
+    final arena = find.byType(OculumLiteArena);
+    final context = tester.element(arena);
+    await tester.runAsync(() async {
+      await Future.wait([
+        precacheImage(OculumLiteArena.weaponArt(LiteWeapon.guanti)!, context),
+        precacheImage(OculumLiteArena.evasorFrames, context),
+      ]);
+    });
+    await tester.pumpAndSettle();
+    final painter = tester
+        .widget<CustomPaint>(
+          find.descendant(of: arena, matching: find.byType(CustomPaint)),
+        )
+        .painter!;
+
+    (int?, List<({Offset wrist, double turn, double scale})>) paintGauntlets() {
+      final canvas = _PoseCanvas();
+      painter.paint(canvas, const Size(800, 600));
+      final calls = canvas.invocations.map((call) => call.invocation).toList();
+      final gauntlets = <({Offset wrist, double turn, double scale})>[];
+      int? cel;
+      for (var index = 0; index < calls.length; index++) {
+        final call = calls[index];
+        if (call.memberName != #drawImageRect) continue;
+        final args = call.positionalArguments;
+        final image = args[0] as ui.Image;
+        final source = args[1] as Rect;
+        final destination = args[2] as Rect;
+        if (image.width == 672 && source.size == const Size.square(336) &&
+            (destination.height - 2.28).abs() < 1e-6) {
+          cel = (source.left / 336).round() + 2 * (source.top / 336).round();
+        }
+        if (image.width != 192 ||
+            source.size != const Size.square(192) ||
+            destination.size != const Size.square(192)) {
+          continue;
+        }
+        final translation = calls[index - 5];
+        final rotation = calls[index - 4];
+        final scale = calls[index - 3];
+        expect(translation.memberName, #translate);
+        expect(rotation.memberName, #rotate);
+        expect(scale.memberName, #scale);
+        gauntlets.add((
+          wrist: Offset(
+            translation.positionalArguments[0] as double,
+            translation.positionalArguments[1] as double,
+          ),
+          turn: rotation.positionalArguments.first as double,
+          scale: scale.positionalArguments.first as double,
+        ));
+      }
+      expect(gauntlets, hasLength(2));
+      for (final gauntlet in gauntlets) {
+        expect(gauntlet.scale, lessThan(.005));
+      }
+      expect(gauntlets.first.wrist.dx, lessThan(0));
+      expect(gauntlets.last.wrist.dx, greaterThan(0));
+      return (cel, gauntlets);
+    }
+
+    final (_, guard) = paintGauntlets();
+    expect(guard.every((gauntlet) => gauntlet.wrist.dy < -1), isTrue);
+    expect(run.attack(const Point<double>(14, 10)), isTrue);
+    run.step(.04);
+    final (_, winding) = paintGauntlets();
+    expect(winding.last.wrist.dx, lessThan(guard.last.wrist.dx));
+    expect(winding.last.turn, isNot(closeTo(guard.last.turn, .1)));
+    for (var tick = 0; tick < 60; tick++) {
+      run.step(.04);
+    }
+    final running = <int>{};
+    for (var tick = 0; tick < 20; tick++) {
+      run.step(.04, move: const Point<double>(1, 0));
+      final (cel, _) = paintGauntlets();
+      if (cel != null) running.add(cel);
+    }
+    expect(running, containsAll([1, 2]));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -212,7 +212,7 @@ void main() {
             ),
           )
           .firstWhere((run) => run.hiddenTreasureCombat);
-      final route = run.hiddenTreasureRoute!;
+      final cache = run.secretCachePosition;
       expect(
         run.addCoopFighter(
           'ospite',
@@ -222,7 +222,7 @@ void main() {
         ),
         isTrue,
       );
-      final guest = run.coopFighter('ospite')!..position = route.chest;
+      final guest = run.coopFighter('ospite')!..position = cache;
       run
         ..enemies.clear()
         ..fauna.clear();
@@ -230,7 +230,7 @@ void main() {
         run.setCoopControls(
           'ospite',
           const Point(0, 0),
-          route.chest,
+          cache,
           attack: false,
         ),
         isTrue,

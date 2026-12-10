@@ -58,6 +58,7 @@ enum _OpenGlyph {
   LiteHero.lusierTre => (const Color(0xffffce89), _OpenGlyph.card, 6),
   LiteHero.fabbro => (const Color(0xffb5d8ff), _OpenGlyph.portal, 12),
   LiteHero.brigantePet => (const Color(0xff9d8af1), _OpenGlyph.claw, 12),
+  LiteHero.hires => (const Color(0xfff8d3a2), _OpenGlyph.fissure, 8),
   LiteHero.gablyn => (const Color(0xffe7b17b), _OpenGlyph.fissure, 5),
   LiteHero.funerys => (const Color(0xffdbb5e8), _OpenGlyph.feather, 8),
   LiteHero.solrel => (const Color(0xffffcf84), _OpenGlyph.ring, 9),

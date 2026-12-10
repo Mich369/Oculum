@@ -2,6 +2,9 @@ part of 'oculum_lite_run.dart';
 
 const _natureFirstFloor = 24;
 const _natureWarningSeconds = .9;
+const _natureDodgeCap = 5;
+const _natureDodgeReduction = .075;
+const _natureDamageFraction = .25;
 const _natureImpactSeconds = .34;
 const _natureHost = '';
 const _natureRadius = 1.55;
@@ -12,15 +15,19 @@ Iterable<int> _natureRooms(Object? data, int latest) =>
         .where((floor) => floor >= 0 && floor <= latest);
 
 class LiteNatureCue {
-  const LiteNatureCue._(this.center, this.seconds, this.striking);
+  const LiteNatureCue._(
+    this.center,
+    this.seconds,
+    this.striking, {
+    required double duration,
+  }) : _duration = duration;
 
   final Point<double> center;
   final double seconds;
   final bool striking;
+  final double _duration;
   double get radius => _natureRadius;
-  double get progress => striking
-      ? 1 - seconds / _natureImpactSeconds
-      : 1 - seconds / _natureWarningSeconds;
+  double get progress => 1 - seconds / _duration;
 
   Map<String, Object> _json() => {
     'center': _savePoint(center),
@@ -32,14 +39,27 @@ class LiteNatureCue {
 class _LiteMotherNature {
   final guestProvocations = <String, Set<int>>{};
   final cooldowns = <String, double>{};
+  final successfulDodges = <String, int>{};
   final cues = <String, LiteNatureCue>{};
   final faunaTargets = <int, String>{};
 
   bool get hasState =>
       guestProvocations.isNotEmpty ||
       cooldowns.isNotEmpty ||
+      successfulDodges.isNotEmpty ||
       cues.isNotEmpty ||
       faunaTargets.isNotEmpty;
+
+  double warningSeconds(String owner) =>
+      _natureWarningSeconds -
+      (successfulDodges[owner] ?? 0) * _natureDodgeReduction;
+
+  void recordDodge(String owner) {
+    successfulDodges[owner] = min(
+      _natureDodgeCap,
+      (successfulDodges[owner] ?? 0) + 1,
+    );
+  }
 
   void leaveRoom() {
     cues.clear();
@@ -53,6 +73,7 @@ class _LiteMotherNature {
         (owner, rooms) => MapEntry(owner, rooms.toList()),
       ),
     if (cooldowns.isNotEmpty) 'cooldowns': cooldowns,
+    if (successfulDodges.isNotEmpty) 'dodges': successfulDodges,
     if (cues.isNotEmpty)
       'cues': cues.map((owner, cue) => MapEntry(owner, cue._json())),
     if (faunaTargets.isNotEmpty)
@@ -86,6 +107,12 @@ class _LiteMotherNature {
     }
     if (currentFloor < _natureFirstFloor) return;
     for (final owner in owners) {
+      if (value['dodges'] case final Map dodges) {
+        final saved = dodges[owner];
+        if (saved is int && saved > 0) {
+          successfulDodges[owner] = min(saved, _natureDodgeCap);
+        }
+      }
       if (value['cooldowns'] case final Map timers when timers[owner] is num) {
         final saved = _num(timers[owner]);
         if (saved.isFinite) cooldowns[owner] = saved.clamp(0.0, 30.0);
@@ -96,11 +123,16 @@ class _LiteMotherNature {
         final center = _point(entry['center']);
         if (!center.x.isFinite || !center.y.isFinite) continue;
         final striking = entry['striking'] == true;
-        final seconds = _num(
-          entry['seconds'],
-        ).clamp(0.0, striking ? _natureImpactSeconds : _natureWarningSeconds);
-        if (seconds > 0)
-          cues[owner] = LiteNatureCue._(center, seconds, striking);
+        final duration = striking ? _natureImpactSeconds : warningSeconds(owner);
+        final seconds = _num(entry['seconds']);
+        if (seconds.isFinite && seconds > 0) {
+          cues[owner] = LiteNatureCue._(
+            center,
+            min(seconds, duration),
+            striking,
+            duration: duration,
+          );
+        }
       }
     }
   }
@@ -128,6 +160,7 @@ extension LiteMotherNature on LiteRun {
       _nature.guestProvocations.remove(key);
     }
     _nature.cooldowns.remove(key);
+    _nature.successfulDodges.remove(key);
     _nature.cues.remove(key);
     for (final animal in fauna) {
       if (_nature.faunaTargets[animal.id] == key) _cancelFaunaStrike(animal);
@@ -234,6 +267,7 @@ extension LiteMotherNature on LiteRun {
             cue.center,
             remaining,
             cue.striking,
+            duration: cue._duration,
           );
           continue;
         }
@@ -244,10 +278,18 @@ extension LiteMotherNature on LiteRun {
             cue.center,
             _natureImpactSeconds,
             true,
+            duration: _natureImpactSeconds,
           );
-          if (!inExplorationAtrium(at) &&
-              at.distanceTo(cue.center) <= cue.radius) {
-            _natureHit(fighter, 13 + min(12, depth * .7));
+          if (!inExplorationAtrium(at)) {
+            if (at.distanceTo(cue.center) > cue.radius) {
+              _nature.recordDodge(owner);
+            } else {
+              // This attack already scales with the target's maximum Life.
+              // Keep the existing guard, shields, and invulnerability checks.
+              final damage =
+                  (fighter?.maxHp ?? maxHp) * _natureDamageFraction;
+              _natureHit(fighter, damage / _floorDamageScale);
+            }
           }
           _nature.cooldowns[owner] = interval;
         }
@@ -258,7 +300,13 @@ extension LiteMotherNature on LiteRun {
           min(_nature.cooldowns[owner] ?? interval, interval) - elapsed;
       _nature.cooldowns[owner] = max(0, remaining);
       if (remaining <= 0) {
-        _nature.cues[owner] = LiteNatureCue._(at, _natureWarningSeconds, false);
+        final duration = _nature.warningSeconds(owner);
+        _nature.cues[owner] = LiteNatureCue._(
+          at,
+          duration,
+          false,
+          duration: duration,
+        );
         message =
             'Mano di Madre Natura · la terra trema sotto ${fighter?.name ?? 'di te'}.';
       }

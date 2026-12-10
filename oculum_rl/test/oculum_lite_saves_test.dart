@@ -44,6 +44,72 @@ OculumLiteSaveSlot _slot() {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('an invalid incoming snapshot never touches either slot copy', () async {
+    final key = oculumLiteSaveSlotKey(0);
+    final before = _slot().encode();
+    SharedPreferences.setMockInitialValues({
+      key: before,
+      '$key.backup': before,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final store = OculumLiteSaveStore(prefs);
+    for (final invalid in ['{', '{"schema":1}', '{"deleted":true}']) {
+      await expectLater(store.write(0, invalid), throwsFormatException);
+      expect(prefs.getString(key), before);
+      expect(prefs.getString('$key.backup'), before);
+    }
+    await expectLater(store.write(1, '{'), throwsFormatException);
+    expect(prefs.containsKey(oculumLiteSaveSlotKey(1)), isFalse);
+  });
+
+  test(
+    'repeating committed progression keeps one receipt for the same run',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = OculumLiteSaveStore(prefs);
+      final slot = _slot();
+      final run = slot.run..slimeKills = 1;
+      final snapshot = slot.encode();
+      final observed = const OculumLiteProgress().recordRun(run);
+      await store.write(0, snapshot);
+      for (var i = 0; i < 2; i++) {
+        final reopened = OculumLiteSaveStore(prefs);
+        expect(
+          await reopened.writeRunProgress(
+            0,
+            run,
+            progress: observed,
+            observed: observed,
+            carried: null,
+            promised: null,
+            enemyMemory: null,
+          ),
+          isTrue,
+        );
+        expect((await reopened.readSlotProgress(0)).slimeKills, 1);
+        expect((await reopened.read(0)).encoded, snapshot);
+      }
+      final key = oculumProfiledStorageKey('oculum_rl_slot_1_receipts');
+      expect(jsonDecode(prefs.getString(key)!) as Map, {
+        run.slimeCreditId: observed.encode(),
+      });
+    },
+  );
+
+  test('a corrupt rest memory is not overwritten by a new promise', () async {
+    const memory = LiteRestMemory('new-promise', LiteRestItem.chakram, 1);
+    final key = oculumProfiledStorageKey('oculum_rl_oracle_v1');
+    for (final raw in ['{', '[]', '{"memory":["broken"]}', '{"used":[2]}']) {
+      SharedPreferences.setMockInitialValues({key: raw});
+      final prefs = await SharedPreferences.getInstance();
+      final store = OculumLiteSaveStore(prefs);
+      expect(await store.readRestMemory(), isNull);
+      await expectLater(store.saveRestMemory(memory), throwsFormatException);
+      expect(prefs.getString(key), raw);
+    }
+  });
+
   test('a legacy slot can restore a missing look and its original arena', () {
     final source = jsonDecode(_slot().encode()) as Map<String, dynamic>;
     source.remove('look');
@@ -238,6 +304,52 @@ void main() {
       (await store.reviewSlotUnlocks(0)).after.canPlay(LiteHero.scostubandito),
       isTrue,
     );
+  });
+
+  test('possession victories follow the slot across attempts', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = OculumLiteSaveStore(await SharedPreferences.getInstance());
+    final first = _slot();
+    final enemy = LiteEnemy(700, LiteEnemyKind.slime, const Point(8, 8), 1)
+      ..cooldown = 100;
+    first.run
+      ..enemies.clear()
+      ..enemies.add(enemy)
+      ..obstacles.clear()
+      ..projectiles.clear()
+      ..fauna.clear();
+    expect(first.run.ghostVictories, isEmpty);
+    first.run.projectiles.add(
+      LiteProjectile(
+        position: enemy.position,
+        direction: const Point(1, 0),
+        speed: 2,
+        remaining: 1,
+        damage: 20,
+        fromEnemy: false,
+      ),
+    );
+    first.run.step(1 / 120);
+    expect(enemy.hp, 0);
+    const victory = {'slime:normal'};
+    final observed = const OculumLiteProgress().recordRun(first.run);
+    expect(observed.ghostVictories, victory);
+    await store.write(0, first.encode());
+    expect((await store.readSlotProgress(0)).ghostVictories, victory);
+    expect((await store.readSlotProgress(1)).ghostVictories, isEmpty);
+    expect((await store.readProgressWithSlots()).ghostVictories, isEmpty);
+
+    await store.recordSlotRunReceipt(0, first.run.slimeCreditId, observed);
+    final next = _slot();
+    await store.write(0, next.encode());
+    final history = (await store.readSlotProgress(0)).ghostVictories;
+    next.run.restoreProfileGhostVictories(history);
+    expect(next.run.ghostVictoriesFor(), victory);
+    expect(next.run.ghostVictories, isEmpty);
+    expect((await store.reviewSlotUnlocks(0)).after.ghostVictories, victory);
+
+    await store.deleteSlot(0);
+    expect((await store.readSlotProgress(0)).ghostVictories, isEmpty);
   });
 
   test(

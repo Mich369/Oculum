@@ -30,6 +30,20 @@ class OculumLiteFloorMap extends StatefulWidget {
 class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
   math.Point<double>? _localPin;
   String? _pinArena;
+  DialogRoute<void>? _mapRoute;
+
+  @override
+  void dispose() {
+    final route = _mapRoute;
+    if (route != null) {
+      // Removing the minimap can happen while the page is building a new
+      // arena. Retire only its dialog, not a newer modal on the same stack.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
 
   LiteFloorPlatform? _radarChamber() {
     if (!widget.showSecretRadar) return null;
@@ -45,14 +59,36 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
       ? _localPin
       : null;
 
+  math.Point<double>? get _trackedPosition {
+    final account = widget.followedAccount;
+    return account == null
+        ? widget.run.position
+        : widget.run.coopFighter(account)?.position;
+  }
+
+  void _mark(math.Point<double>? point, String arena) {
+    if (widget.onMark case final onMark?) {
+      widget.run.markMapPoint(point);
+      onMark();
+    } else {
+      _pinArena = point == null ? null : arena;
+      _localPin = point;
+    }
+  }
+
   Future<void> _show() async {
+    if (_mapRoute != null) return;
     final arena = widget.run.inputArena;
-    widget.onOpen?.call(true);
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, refresh) => AlertDialog(
+    final onOpen = widget.onOpen;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    bool current() => mounted && widget.run.inputArena == arena;
+    final route = DialogRoute<void>(
+      context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) {
+          if (!current()) return const SizedBox.shrink();
+          return AlertDialog(
             title: const Text('Mappa del piano'),
             constraints: BoxConstraints(
               maxWidth: widget.run.hasFloorWings ? 850 : 560,
@@ -63,27 +99,27 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
                 aspectRatio: widget.run.width / widget.run.height,
                 child: LayoutBuilder(
                   builder: (context, box) => GestureDetector(
+                    key: const ValueKey('oculum-floor-map-surface'),
                     onTapUp: (tap) {
-                      if (widget.run.inputArena != arena) return;
+                      if (!current()) return;
+                      final dx = box.maxWidth / widget.run.width;
+                      final dy = box.maxHeight / widget.run.height;
+                      if (_pin case final pin?) {
+                        final center = Offset(pin.x * dx, pin.y * dy);
+                        if ((tap.localPosition - center).distance <= 14) {
+                          refresh(() => _mark(null, arena));
+                          return;
+                        }
+                      }
                       final at = math.Point(
-                        tap.localPosition.dx * widget.run.width / box.maxWidth,
-                        tap.localPosition.dy *
-                            widget.run.height /
-                            box.maxHeight,
+                        tap.localPosition.dx / dx,
+                        tap.localPosition.dy / dy,
                       );
                       if (!_mappedWalkable(widget.run, at) ||
                           _radarChamber()?.contains(at) == true) {
                         return;
                       }
-                      refresh(() {
-                        if (widget.onMark != null) {
-                          widget.run.markMapPoint(at);
-                          widget.onMark!();
-                        } else {
-                          _pinArena = arena;
-                          _localPin = at;
-                        }
-                      });
+                      refresh(() => _mark(at, arena));
                     },
                     child: CustomPaint(painter: _painter(showLabels: true)),
                   ),
@@ -91,15 +127,13 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
               ),
             ),
             actions: [
-              if (_pin != null)
+              if (widget.run.inputArena == arena && _pin != null)
                 TextButton(
-                  onPressed: () => refresh(() {
-                    if (widget.onMark != null) {
-                      widget.run.markMapPoint(null);
-                      widget.onMark!();
+                  onPressed: () {
+                    if (current()) {
+                      refresh(() => _mark(null, arena));
                     }
-                    _localPin = null;
-                  }),
+                  },
                   child: const Text('Togli segno'),
                 ),
               TextButton(
@@ -107,14 +141,18 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
                 child: const Text('Chiudi'),
               ),
             ],
-          ),
-        ),
-      );
+          );
+        },
+      ),
+    );
+    _mapRoute = route;
+    onOpen?.call(true);
+    try {
+      await navigator.push(route);
     } finally {
-      if (mounted) {
-        setState(() {});
-        widget.onOpen?.call(false);
-      }
+      _mapRoute = null;
+      if (mounted) setState(() {});
+      onOpen?.call(false);
     }
   }
 
@@ -126,6 +164,68 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
     _radarChamber,
     repaint: widget.view,
   );
+
+  Widget _waypointGuide(math.Point<double> pin) {
+    Widget guide() {
+      final position = _trackedPosition;
+      if (position == null) return const SizedBox.shrink();
+      final delta = pin - position;
+      final distance = delta.magnitude;
+      final arrived = distance <= 1;
+      final bearing = math.atan2(delta.y, delta.x);
+      const directions = [
+        'est',
+        'sud-est',
+        'sud',
+        'sud-ovest',
+        'ovest',
+        'nord-ovest',
+        'nord',
+        'nord-est',
+      ];
+      final direction = directions[(bearing / (math.pi / 4)).round() % 8];
+      final meters = distance.ceil();
+      const light = Color(0xfff8cf84);
+      return Semantics(
+        label: arrived ? 'Sei sul segno' : 'Segno a $direction, $meters metri',
+        excludeSemantics: true,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: Color(0xff705654))),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (arrived)
+                  const Icon(Icons.adjust, size: 13, color: light)
+                else
+                  Transform.rotate(
+                    angle: bearing + math.pi / 2,
+                    child: const Icon(Icons.navigation, size: 13, color: light),
+                  ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    arrived ? 'Sul segno' : '$meters m',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: light, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final view = widget.view;
+    return view == null
+        ? guide()
+        : ListenableBuilder(listenable: view, builder: (context, _) => guide());
+  }
 
   @override
   Widget build(BuildContext context) => Material(
@@ -141,8 +241,17 @@ class _OculumLiteFloorMapState extends State<OculumLiteFloorMap> {
         onTap: _show,
         child: SizedBox(
           width: widget.tiny ? 98 : 128,
-          height: widget.tiny ? 63 : 82,
-          child: CustomPaint(painter: _painter()),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: widget.tiny ? 63 : 82,
+                child: CustomPaint(painter: _painter()),
+              ),
+              if (_pin case final pin?) _waypointGuide(pin),
+            ],
+          ),
         ),
       ),
     ),
@@ -607,13 +716,13 @@ class _FloorMapPaint extends CustomPainter {
         room.right * dx,
         room.bottom * dy,
       );
-      canvas.drawRect(rect, Paint()..color = const Color(0xff100d16));
+      canvas.drawRect(rect, Paint()..color = Colors.black);
       canvas.drawRect(
         rect,
         Paint()
-          ..color = const Color(0xff594761)
+          ..color = const Color(0xff76607b)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = labels ? 1.15 : .75,
+          ..strokeWidth = labels ? 1.35 : 1.0,
       );
     }
     if (pin case final dest?) {

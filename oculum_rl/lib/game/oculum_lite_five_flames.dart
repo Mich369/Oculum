@@ -47,10 +47,14 @@ extension on LiteRun {
     final lesser = _spawnEnemy(
       LiteEnemyKind.demoneMinore,
       devil.position + flank,
+      summonedBy: devil,
     )..demonSummoned = true;
     if (existing <= 2) {
-      _spawnEnemy(LiteEnemyKind.demoneIntermedio, devil.position - flank)
-        ..demonSummoned = true;
+      _spawnEnemy(
+        LiteEnemyKind.demoneIntermedio,
+        devil.position - flank,
+        summonedBy: devil,
+      ).demonSummoned = true;
     }
     _recordImpact(LiteImpactTarget.explosion, lesser.id, lesser.position);
     _combatImpacts.add(

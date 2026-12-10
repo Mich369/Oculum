@@ -40,9 +40,18 @@ extension LiteDashCrossings on LiteRun {
     ]);
   }
 
-  bool _tryPadDash(Point<double> target, [LiteCoopFighter? fighter]) {
-    if (gripRemaining(fighter) > 0) return false;
-    final at = fighter?.position ?? position;
+  /// Geometric preview with no held movement. It does not spend a dash,
+  /// advance the world, or test the actor's temporary cooldown or conditions.
+  Point<double>? previewDashCrossing(
+    Point<double> from,
+    Point<double> target,
+  ) => _dashCrossingExit(from, target, const Point(0, 0))?.$1;
+
+  (Point<double>, bool)? _dashCrossingExit(
+    Point<double> at,
+    Point<double> target,
+    Point<double> input,
+  ) {
     Point<double>? destination;
     var nearest = 1.15;
     for (final (start, end) in _dashConnections) {
@@ -57,7 +66,6 @@ extension LiteDashCrossings on LiteRun {
         destination = start;
       }
     }
-    final input = fighter?.movement ?? _lastMove;
     final aim = LiteRun._unit(target - at);
     final heading = input.magnitude > .01 ? LiteRun._unit(input) : aim;
     final guided = destination;
@@ -88,7 +96,22 @@ extension LiteDashCrossings on LiteRun {
       );
       if (facing >= .34) exit = guided;
     }
-    if (exit == null || _blocked(exit, LiteRun._playerRadius)) return false;
+    if (exit == null || _blocked(exit, LiteRun._playerRadius)) return null;
+    return (exit, freeJump);
+  }
+
+  bool _tryPadDash(Point<double> target, [LiteCoopFighter? fighter]) {
+    if (gripRemaining(fighter) > 0) return false;
+    final at = fighter?.position ?? position;
+    final crossing = _dashCrossingExit(
+      at,
+      target,
+      fighter?.movement ?? _lastMove,
+    );
+    if (crossing == null) return false;
+    final (exit, freeJump) = crossing;
+    // A crossing is a successful dash, even though it has its own protection.
+    (fighter?._bandit ?? _bandit).dodgeReady = false;
     final forward = LiteRun._unit(exit - at);
     final speed = at.distanceTo(exit) / _padDuration;
     final actor = fighter?.id ?? 0;
@@ -122,12 +145,18 @@ extension LiteDashCrossings on LiteRun {
       final distance = min(_jumpReach, i * _sweepStep);
       final sample = from + direction * distance;
       if (obstacles.any(
-        (wall) => wall._intersects(
-          sample.x,
-          sample.y,
-          LiteRun._playerRadius * LiteRun._playerRadius,
-        ),
-      )) {
+            (wall) => wall._intersects(
+              sample.x,
+              sample.y,
+              LiteRun._playerRadius * LiteRun._playerRadius,
+            ),
+          ) ||
+          (secretMaze?._blocksPoint(
+                sample.x,
+                sample.y,
+                LiteRun._playerRadius,
+              ) ??
+              false)) {
         return null;
       }
       if (!islands.any((island) => island.contains(sample))) {
@@ -199,8 +228,9 @@ extension LiteDashCrossings on LiteRun {
 
   void _restorePadFrames(Object? data) {
     final connections = _dashConnections;
-    if (connections.isEmpty && !usesSuspendedFloor) return;
-    final recoverRoutedFloor = usesSuspendedFloor && !inSecretAct;
+    final suspended = usesSuspendedFloor;
+    if (connections.isEmpty && !suspended) return;
+    final recoverRoutedFloor = suspended && !inSecretAct;
     final launchSites = <int, Point<double>>{};
     for (final saved in _list(data)) {
       if (saved is! List || (saved.length != 3 && saved.length != 4)) continue;
@@ -230,9 +260,10 @@ extension LiteDashCrossings on LiteRun {
       if (along < -1.2 || along > length + 1.2 || lateral.abs() > 1.2) {
         continue;
       }
-      if (recoverRoutedFloor &&
-          length <= _jumpReach &&
-          at.distanceTo(start) <= _jumpReach + 1.2) {
+      if (!suspended ||
+          recoverRoutedFloor &&
+              length <= _jumpReach &&
+              at.distanceTo(start) <= _jumpReach + 1.2) {
         launchSites[id] = start;
       }
       if (duration <= 0 || _blocked(landing, LiteRun._playerRadius)) continue;
@@ -261,20 +292,25 @@ extension LiteDashCrossings on LiteRun {
     }
     if (secretFloor case final floor?) {
       _repairStrandedSecretFighters(floor);
-    } else if (recoverRoutedFloor) {
-      _repairStrandedRoutedFighters(launchSites);
+    } else {
+      _repairStrandedCrossingFighters(launchSites, suspended: suspended);
     }
   }
 
-  void _repairStrandedRoutedFighters(Map<int, Point<double>> launchSites) {
+  void _repairStrandedCrossingFighters(
+    Map<int, Point<double>> launchSites, {
+    required bool suspended,
+  }) {
     const radius = LiteRun._playerRadius;
     Point<double>? destination(int id, Point<double> at, Point<double> spawn) {
-      if (_dashLandings.containsKey(id) ||
-          _supportedBySuspendedFloor(at.x, at.y, radius)) {
-        return null;
-      }
-      // Return to the launch bank or floor entry so recovery cannot skip a gate.
-      final launch = launchSites[id];
+      if (_dashLandings.containsKey(id)) return null;
+      final stranded = suspended
+          ? !_supportedBySuspendedFloor(at.x, at.y, radius)
+          : obstacles.any((wall) => wall.dashGap && wall.visibleAt(at, radius));
+      if (!stranded) return null;
+      // Use the entry pad when a flat checkpoint lost the crossing direction.
+      // Recovery on either map avoids crossing the gap and granting its reward.
+      final launch = launchSites[id] ?? (suspended ? null : _nearPad);
       if (launch != null && !_blocked(launch, radius)) return launch;
       final entry = _safePoint(spawn, radius, _floorSpawn);
       return _blocked(entry, radius) ? null : entry;

@@ -10,7 +10,7 @@ import 'package:oculum_rl/widgets/oculum_lite_arena.dart';
 import 'package:oculum_rl/widgets/oculum_lite_floor_map.dart';
 
 const _radar = LiteRestItem.radarSegreto;
-const _signal = Color(0xff100d16);
+const _signal = Colors.black;
 
 LiteRun _scene(int seed, {bool suspended = true, int players = 1}) => LiteRun(
   seed: seed,
@@ -25,7 +25,8 @@ LiteRun _hidden({int players = 1}) {
   for (var seed = 1; seed <= 256; seed++) {
     final world = _scene(seed, players: players);
     if (world.hiddenTreasureRoute != LiteHiddenTreasureRoute.loggia ||
-        world.hiddenTreasureRare) {
+        world.hiddenTreasureRare ||
+        !world.restStations.contains(LiteRestStation.merchant)) {
       continue;
     }
     return world;
@@ -38,20 +39,20 @@ LiteRun _clone(LiteRun world, {bool wire = false}) => LiteRun.fromJson(
       as Map<String, dynamic>,
 );
 
-void _buyAtRest(LiteRun world) {
-  final oldStage = world.stage;
-  final oldRest = world.restHub;
+void _buyAtMerchant(LiteRun world) {
   final oldPosition = world.position;
   final oldSupply = world.obser;
+  final wasClear = world.stageClear;
   world
-    ..restHub = true
-    ..position = world.restStationPoint(LiteRestStation.merchant)
+    ..stageClear = true
+    ..position = world.shopPosition
+    ..shopOpen = true
     ..obser = 200;
   expect(world.buyRestItem(_radar), isTrue);
   expect(world.obser, 0);
   world
-    ..stage = oldStage
-    ..restHub = oldRest
+    ..shopOpen = false
+    ..stageClear = wasClear
     ..position = oldPosition
     ..obser = oldSupply;
 }
@@ -65,15 +66,21 @@ Point<double> _center(LiteFloorPlatform room) {
 
 class _RadarCanvas extends TestRecordingCanvas {
   final fills = <Rect>[];
+  final outlines = <Rect>[];
+
+  List<Rect> get signals => outlines.where(fills.contains).toList();
 
   @override
   Float64List getTransform() => Matrix4.identity().storage;
 
   @override
   void drawRect(Rect rect, Paint paint) {
-    if (paint.color.toARGB32() == _signal.toARGB32() &&
-        paint.style == PaintingStyle.fill) {
+    final color = paint.color.toARGB32();
+    if (paint.style == PaintingStyle.fill && color == _signal.toARGB32()) {
       fills.add(rect);
+    } else if (paint.style == PaintingStyle.stroke &&
+        (color == 0xff76607b || color == 0xff453749)) {
+      outlines.add(rect);
     }
   }
 }
@@ -116,32 +123,45 @@ void main() {
 
   test('the footprint is exact and discovery waits until entering', () {
     final world = _hidden();
-    final route = world.hiddenTreasureRoute!;
+    final chamber = world.secretRoomChamber!;
+    final hiddenPlatforms = world.suspendedPlatforms
+        .where(
+          (tile) =>
+              tile.bridge && !world.visibleSuspendedPlatforms.contains(tile),
+        )
+        .toList();
+    expect(hiddenPlatforms, isNotEmpty);
     final beforeAchievements = Set<String>.of(world.achievements);
     final beforeMapped = world.mappedSectors;
     final beforeChests = world.floorChests.length;
     expect(world.secretRadarChamber(), isNull);
-    _buyAtRest(world);
-    expect(world.secretRadarChamber(), same(route.chamber));
+    _buyAtMerchant(world);
+    expect(world.secretRadarChamber(), same(chamber));
     expect(world.achievements, beforeAchievements);
     expect(world.mappedSectors, beforeMapped);
     expect(world.floorChests.length, beforeChests);
-    expect(world.visibleSuspendedPlatforms, isNot(contains(route.chamber)));
-    expect(world.visibleSuspendedPlatforms.any(route.bridge.contains), isFalse);
-    world.markMapPoint(_center(route.chamber));
+    expect(world.visibleSuspendedPlatforms, isNot(contains(chamber)));
+    expect(
+      world.visibleSuspendedPlatforms.any(hiddenPlatforms.contains),
+      isFalse,
+    );
+    world.markMapPoint(_center(chamber));
     expect(world.mapWaypoint, isNull);
-    final middleX = _center(route.chamber).x;
-    world.position = Point(middleX, route.chamber.bottom + 5.99);
-    expect(world.secretRadarChamber(nearby: true), same(route.chamber));
-    world.position = Point(middleX, route.chamber.bottom + 6.01);
+    final middleX = _center(chamber).x;
+    world.position = Point(middleX, chamber.bottom + 5.99);
+    expect(world.secretRadarChamber(nearby: true), same(chamber));
+    world.position = Point(middleX, chamber.bottom + 6.01);
     expect(world.secretRadarChamber(nearby: true), isNull);
     final restored = _clone(world, wire: true);
-    expect(restored.secretRadarChamber(), same(route.chamber));
-    restored.position = _center(route.chamber);
+    expect(_bounds(restored.secretRadarChamber()!), _bounds(chamber));
+    restored.position = _center(chamber);
     restored.step(.025);
     expect(restored.secretRoomRevealed, isTrue);
     expect(restored.secretRadarChamber(), isNull);
-    expect(restored.visibleSuspendedPlatforms, contains(route.chamber));
+    expect(
+      restored.visibleSuspendedPlatforms,
+      contains(restored.secretRoomChamber),
+    );
   });
 
   test('only actual gated legacy rooms offer a footprint', () {
@@ -150,7 +170,7 @@ void main() {
       (index) => _scene(index + 1, suspended: false),
     ).firstWhere((world) => world.obstacles.any((wall) => wall.secretGate));
     expect(world.hiddenTreasureRoute, isNull);
-    _buyAtRest(world);
+    _buyAtMerchant(world);
     final gate = world.obstacles.singleWhere((wall) => wall.secretGate);
     final room = world.secretRadarChamber()!;
     expect(room.left, gate.left);
@@ -161,7 +181,7 @@ void main() {
   });
 
   test('authority grants the Radar to the guest who pays once', () {
-    final world = _hidden(players: 2)..restHub = true;
+    final world = _hidden(players: 2);
     expect(
       world.addCoopFighter(
         'guest',
@@ -208,7 +228,6 @@ void main() {
     submit('guest', 2);
     expect(guest.obser, 400);
     expect(world.obser, 800);
-    world.restHub = false;
     expect(world.secretRadarChamber(), isNull);
     expect(world.secretRadarChamber(fighter: guest), isNotNull);
     final restored = _clone(world, wire: true);
@@ -219,11 +238,65 @@ void main() {
     );
   });
 
+  test('the reveal roll counts distinct chambers and survives restoration', () {
+    var world = _hidden();
+    _buyAtMerchant(world);
+    final total = world.supply.secretRadarRemaining + 1;
+    expect(total, inInclusiveRange(4, 6));
+    final firstArena = world.toJson();
+    final revealed = <String>{world.inputArena};
+    final alreadyRevealed = world.supply.secretRadarRemaining;
+    expect(world.secretRadarChamber(), isNotNull);
+    expect(world.secretRadarChamber(), isNotNull);
+    expect(world.supply.secretRadarRemaining, alreadyRevealed);
+
+    for (var visit = 0; visit < 10; visit++) {
+      world
+        ..stageClear = true
+        ..position = world.portalPosition;
+      expect(world.advance(), isTrue);
+      if (world.secretRadarChamber() != null) {
+        expect(revealed.add(world.inputArena), isTrue);
+        expect(world.supply.secretRadarRemaining, total - revealed.length);
+      } else {
+        expect(
+          world.secretRoomChamber == null || revealed.length == total,
+          isTrue,
+        );
+      }
+      world = _clone(world, wire: visit.isEven);
+      expect(world.supply.secretRadarRemaining, total - revealed.length);
+    }
+
+    expect(revealed, hasLength(total));
+    expect(world.secretRoomChamber, isNotNull);
+    expect(world.secretRadarChamber(), isNull);
+    expect(world.supply.hasSecretRadar, isTrue);
+    firstArena['supplies'] = world.supply.frame;
+    final revisited = LiteRun.fromJson(firstArena);
+    expect(revisited.secretRadarChamber(), isNotNull);
+    expect(revisited.supply.secretRadarRemaining, 0);
+  });
+
+  test('older Radar ownership migrates without a new purchase', () {
+    final world = _hidden();
+    final legacy = world.toJson()..['supplies'] = {'secretRadar': true};
+    final migrated = LiteRun.fromJson(legacy);
+    expect(migrated.supply.hasSecretRadar, isTrue);
+    expect(migrated.secretRadarChamber(), isNotNull);
+    expect(migrated.supply.secretRadarRemaining, inInclusiveRange(3, 5));
+    expect(migrated.obser, world.obser);
+    expect(
+      _clone(migrated).supply.secretRadarRemaining,
+      migrated.supply.secretRadarRemaining,
+    );
+  });
+
   testWidgets('minimap and nearby arena paint only the buyer chamber', (
     tester,
   ) async {
     final world = _hidden(players: 2);
-    final route = world.hiddenTreasureRoute!;
+    final chamber = world.secretRoomChamber!;
     expect(
       world.addCoopFighter(
         'guest',
@@ -233,8 +306,8 @@ void main() {
       ),
       isTrue,
     );
-    _buyAtRest(world);
-    expect(world.secretRadarChamber(), same(route.chamber));
+    _buyAtMerchant(world);
+    expect(world.secretRadarChamber(), same(chamber));
     Future<List<Rect>> painted(Widget widget, Size size) async {
       await tester.pumpWidget(MaterialApp(home: Align(child: widget)));
       final canvas = _RadarCanvas();
@@ -248,15 +321,15 @@ void main() {
                 paint.runtimeType.toString().startsWith('_ArenaPaint'),
           );
       painter.paint(canvas, size);
-      return canvas.fills;
+      return canvas.signals;
     }
 
     const mini = Size(128, 82);
     final expectedMini = Rect.fromLTRB(
-      route.chamber.left * (mini.width / world.width),
-      route.chamber.top * (mini.height / world.height),
-      route.chamber.right * (mini.width / world.width),
-      route.chamber.bottom * (mini.height / world.height),
+      chamber.left * (mini.width / world.width),
+      chamber.top * (mini.height / world.height),
+      chamber.right * (mini.width / world.width),
+      chamber.bottom * (mini.height / world.height),
     );
     expect(await painted(OculumLiteFloorMap(run: world), mini), [expectedMini]);
     expect(
@@ -273,13 +346,13 @@ void main() {
       ),
       isEmpty,
     );
-    final near = Point(_center(route.chamber).x, route.chamber.bottom + 4);
+    final near = Point(_center(chamber).x, chamber.bottom + 4);
     world.position = near;
     world.coopFighters.single.position = near;
     const arena = Size(800, 600);
     expect(
       await painted(OculumLiteArena(run: world, wholeArena: true), arena),
-      [_bounds(route.chamber)],
+      [_bounds(chamber)],
     );
     expect(
       await painted(

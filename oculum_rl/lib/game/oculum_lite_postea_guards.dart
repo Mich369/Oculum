@@ -116,7 +116,8 @@ extension LitePosteaGuardCombat on LiteRun {
             )
             .firstOrNull;
         if (enemy == null || state.guards.containsKey(id)) continue;
-        final attack = enemy.attackTarget == null
+        final attack =
+            enemy.attackTarget == null || (!enemy.attacking && shots == 0)
             ? null
             : _PosteaGuardAttack.values
                   .where((value) => value.name == move)
@@ -215,17 +216,21 @@ extension LitePosteaGuardCombat on LiteRun {
   }
 
   Point<double>? _posteaGuardTarget(LiteEnemy enemy) {
-    Point<double>? closest;
-    var best = 15.0;
+    Point<double>? visible, covered;
+    var visibleGap = 15.0;
+    var coveredGap = 12.0;
     for (final at in _posteaGuardPlayers()) {
       final gap = at.distanceTo(enemy.position);
-      final score = gap + (_clearPosteaShot(enemy.position, at) ? 0 : 3.0);
-      if (score < best) {
-        closest = at;
-        best = score;
+      if (gap >= visibleGap) continue;
+      if (_clearPosteaShot(enemy.position, at)) {
+        visible = at;
+        visibleGap = gap;
+      } else if (gap < coveredGap) {
+        covered = at;
+        coveredGap = gap;
       }
     }
-    return closest;
+    return visible ?? covered;
   }
 
   // At blind corners the guard uses the gallery instead of aiming through
@@ -434,9 +439,9 @@ extension LitePosteaGuardCombat on LiteRun {
       final before = (fighter?.hp ?? hp) + (fighter?.shield ?? shield);
       final damage = enemy.kind.damage * _seedEnemyScale;
       if (fighter == null) {
-        _damagePlayer(damage);
+        _damagePlayer(damage, hostileSourceId: enemy.id);
       } else {
-        _hitAlly(fighter, damage);
+        _hitAlly(fighter, damage, hostileSourceId: enemy.id);
       }
       final now = (fighter?.hp ?? hp) + (fighter?.shield ?? shield);
       if (now >= before || (fighter?.hp ?? hp) <= 0) return;

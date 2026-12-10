@@ -59,8 +59,79 @@ LiteRun _roundTrip(LiteRun run, {bool replica = false}) => LiteRun.fromJson(
   jsonDecode(jsonEncode(run.toJson(includeEffects: replica)))
       as Map<String, dynamic>,
 );
-
 void main() {
+  test(
+    'the Scientist closes distance 30 percent faster without changing warnings',
+    () {
+      final run = _scene();
+      final boss = _bring(run, _ranged)..cooldown = 1;
+      _advance(run, .2);
+      expect(
+        boss.position.distanceTo(_ranged),
+        closeTo(_kind.speed * 1.30 * .2, 1e-8),
+      );
+      expect(LitePosteaScientistAttack.macerie.windup, .9);
+    },
+  );
+
+  test('the Scientist recovers exactly a quarter twice across save and co-op frames', () {
+    var run = _scene(party: 2);
+    expect(
+      run.addCoopFighter('ospite', 'Ospite', LiteHero.evasore, LiteWeapon.arco),
+      isTrue,
+    );
+    run.coopFighters.single.position = const Point(25, 12);
+    var boss = _bring(run, _ranged)..hp = 264;
+    _advance(run, .005);
+    expect(boss.scientistHealRemaining, LitePosteaScientist.healWindup);
+    expect(run.bossStatus, contains('Rigenerazione'));
+    _advance(run, .4);
+    run = _roundTrip(run);
+    boss = run.enemies.single;
+    expect(boss.scientistHealRemaining, closeTo(.65, 1e-8));
+    _advance(run, .649);
+    expect(boss.hp, 264);
+    _advance(run, .001);
+    expect(boss.hp, 374);
+    expect(boss.scientistHealsUsed, 1);
+
+    run = _roundTrip(run, replica: true);
+    boss = run.enemies.single
+      ..hp = 150
+      ..cooldown = 0;
+    _advance(run, .005);
+    expect(boss.scientistHealRemaining, LitePosteaScientist.healWindup);
+    _advance(run, LitePosteaScientist.healWindup);
+    expect(boss.hp, 260);
+    expect(boss.scientistHealsUsed, 2);
+
+    run = _roundTrip(run)..position = const Point(20, 13);
+    boss = run.enemies.single
+      ..hp = 120
+      ..cooldown = 0;
+    _advance(run, .005);
+    expect(boss.scientistHealRemaining, 0);
+    expect(boss.scientistHealsUsed, 2);
+  });
+
+  test('an interrupt cancels the Scientist charge without consuming it', () {
+    final run = _scene();
+    final boss = _bring(run, _ranged)..hp = 240;
+    _advance(run, .005);
+    expect(boss.scientistHealRemaining, greaterThan(0));
+    boss.stunned = .12;
+    _advance(run, .005);
+    expect(boss.scientistHealRemaining, 0);
+    expect(boss.scientistHealsUsed, 0);
+    expect(boss.hp, 240);
+    run.position = boss.position + const Point(2, 0);
+    boss.stunned = 0;
+    boss.cooldown = 0;
+    _advance(run, .005);
+    expect(boss.scientistCue?.attack, LitePosteaScientistAttack.pugno);
+    expect(boss.scientistHealRemaining, 0);
+  });
+
   test('the live laboratory gate spawns a unique boss and a real arrow earns the reward', () {
     final locked = _scene(lab: true, terminals: 1);
     expect(locked.posteaOrganizationBossSite, isNull);

@@ -25,17 +25,23 @@ enum LiteActRelic {
 }
 
 class LiteBurrow {
+  static const _minimumWarning = .82;
+  static const _leapDuration = .76;
+
   double delay = 1.25;
   double warning = 0;
+  double _warningDuration = _minimumWarning;
   double leap = 0;
   Point<double> start = const Point(0, 0);
   Point<double> end = const Point(0, 0);
   final _hit = <int>{};
   bool get exposed => leap > 0;
-  double get progress => (leap / .76).clamp(0, 1);
+  double get progress => (leap / _leapDuration).clamp(0, 1);
   Map<String, Object> get frame => {
     'delay': delay,
     'warning': warning,
+    if ((warning > 0 || exposed) && _warningDuration > _minimumWarning)
+      'warningDuration': _warningDuration,
     'leap': leap,
     'start': _savePoint(start),
     'end': _savePoint(end),
@@ -45,7 +51,11 @@ class LiteBurrow {
     if (raw is! Map) return;
     delay = _num(raw['delay']).clamp(0, 4);
     warning = _num(raw['warning']).clamp(0, 6);
-    leap = _num(raw['leap']).clamp(0, .76);
+    _warningDuration = _num(
+      raw['warningDuration'],
+      max(_minimumWarning, warning),
+    ).clamp(_minimumWarning, 6);
+    leap = _num(raw['leap']).clamp(0, _leapDuration);
     start = _point(raw['start']);
     end = _point(raw['end']);
     _hit.addAll(_list(raw['hit']).whereType<int>().take(12));
@@ -54,7 +64,7 @@ class LiteBurrow {
 
 class LiteDivoramituField {
   LiteDivoramituField(this.center, this._damage, {int? tctSource})
-      : _tctSource = tctSource;
+    : _tctSource = tctSource;
   static const duration = 3.0;
   static const radius = 2.75;
   static const coreRadius = 1.20;
@@ -222,6 +232,8 @@ extension _LitePetDivoramitu on LiteRun {
   }
 }
 
+typedef LiteActRelicLayout = ({String arena, int revision, String items});
+
 extension LiteSecondAct on LiteRun {
   static const actTwoRooms = 4;
   bool get canChooseActTwo =>
@@ -243,10 +255,27 @@ extension LiteSecondAct on LiteRun {
       _actRelicClaims < actRoom &&
       actRelics.length < 3;
 
+  LiteActRelicLayout get actRelicLayout => (
+    arena: inputArena,
+    revision: _actRelicRevision,
+    items: actRelics.map((relic) => relic.name).join(','),
+  );
+
+  bool canEditActRelicsFor([LiteCoopFighter? fighter]) =>
+      !finished &&
+      stageClear &&
+      (fighter == null
+          ? hp > 0
+          : fighter.hp > 0 &&
+                fighter.connected &&
+                !fighter.hired &&
+                coopFighters.contains(fighter));
+
   bool takeActRelic(LiteActRelic relic) {
     if (!canClaimActRelic) return false;
     actRelics.add(relic);
     _actRelicClaims = actRoom;
+    _actRelicRevision++;
     return true;
   }
 
@@ -262,6 +291,7 @@ extension LiteSecondAct on LiteRun {
     }
     final relic = actRelics.removeAt(index);
     actRelics.insert(next, relic);
+    _actRelicRevision++;
     return true;
   }
 
@@ -302,6 +332,7 @@ extension LiteSecondAct on LiteRun {
 
   bool enterSecondAct(LiteRealm area) {
     if (!canChooseActTwo) return false;
+    _leaveInventoryDropRoom();
     realm = area;
     actRoom = 1;
     _openActRoom();
@@ -475,6 +506,11 @@ extension LiteSecondAct on LiteRun {
       final enemy = _spawnEnemy(
         kind,
         i == chamberIndex ? chamberCenter : _bossHallPoint(Point(x, y)),
+        bossEncounter:
+            i == chamberIndex &&
+            kind == LiteEnemyKind.costrutto &&
+            realm == LiteRealm.postea &&
+            actRoom == actTwoRooms,
       );
       enemy.cooldown += i * .14;
       if (i == chamberIndex) _seatChampion(enemy);
@@ -531,20 +567,29 @@ extension LiteSecondAct on LiteRun {
 
   void _tickBurrow(LiteEnemy beast, double elapsed) {
     final state = beast.burrow!;
+    if (beast.stunned > 0) {
+      beast.stunned = max(0, beast.stunned - elapsed);
+      // Below ground, the warning must still lead to an exposed leap.
+      if (state.exposed) return;
+    }
     final speedScale = beast.burrowSpeed / beast.kind.speed;
     if (state.leap > 0) {
-      state.leap = min(.76, state.leap + elapsed * speedScale);
+      state.leap = min(
+        LiteBurrow._leapDuration,
+        state.leap + elapsed * speedScale,
+      );
       beast.position = state.start + (state.end - state.start) * state.progress;
       final damage =
           beast.attackDamage *
           difficulty.enemyStrength *
-          _seedEnemyScale *
+          difficulty._enemyAttackPower *
+          _challengeDamageScale(beast.kind, source: beast) *
           (beast.kind.boss ? 1.15 : 1.0);
       if (!invulnerable &&
           !hostDown &&
           beast.hitboxContains(position, extra: .26) &&
           state._hit.add(0)) {
-        _damagePlayer(damage);
+        _damagePlayer(damage, hostileSourceId: beast.id);
       }
       for (final ally in _damageableAllies) {
         if (ally.hp <= 0 ||
@@ -552,13 +597,17 @@ extension LiteSecondAct on LiteRun {
             !beast.hitboxContains(ally.position, extra: .28) ||
             !state._hit.add(ally.id))
           continue;
-        _hitAlly(ally, damage);
+        _hitAlly(ally, damage, hostileSourceId: beast.id);
       }
-      if (state.leap >= .76) {
+      if (state.leap >= LiteBurrow._leapDuration) {
         state.leap = 0;
-        state.delay = beast.kind.boss
+        final recovery = beast.kind.boss
             ? (beast.hp < beast.maxHp * .5 ? .83 : 1.35)
             : 1.9;
+        state.delay = difficulty._attackRecovery(
+          recovery,
+          state._warningDuration + LiteBurrow._leapDuration,
+        );
         _recordImpact(LiteImpactTarget.explosion, _nextId++, beast.position);
       }
       return;
@@ -570,7 +619,7 @@ extension LiteSecondAct on LiteRun {
       if (state.warning == 0) state.leap = elapsed;
       return;
     }
-    state.delay -= elapsed * speedScale;
+    state.delay -= elapsed * speedScale * (1 + _floorCyclePressure(beast) * .22);
     if (state.delay > 0) return;
     final target = _enemyAimFrom(beast.position);
     var heading = LiteRun._unit(target - beast.position);
@@ -579,10 +628,16 @@ extension LiteSecondAct on LiteRun {
     final rawEnd = target + heading * 4.1;
     Point<double> bounds(Point<double> p) =>
         Point(p.x.clamp(1, width - 1), p.y.clamp(1, height - 1));
+    final start = bounds(rawStart);
+    final warning = max(
+      LiteBurrow._minimumWarning,
+      beast.position.distanceTo(start) / 12,
+    );
     state
-      ..start = bounds(rawStart)
+      ..start = start
       ..end = bounds(rawEnd)
-      ..warning = max(.82, beast.position.distanceTo(bounds(rawStart)) / 12)
+      ..warning = warning
+      .._warningDuration = warning
       .._hit.clear();
     beast.attackTarget = state.end;
   }

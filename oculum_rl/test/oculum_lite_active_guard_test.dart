@@ -84,6 +84,43 @@ void main() {
     },
   );
 
+  test('optional bandits close their guard faster against a visible shot', () {
+    final run = LiteRun(
+      seed: 204,
+      hero: LiteHero.evasore,
+      weapon: LiteWeapon.arco,
+      biome: LiteBiome.campo,
+      difficulty: LiteDifficulty.difficile,
+      explorationRoutes: true,
+      suspendedRoutes: true,
+    );
+    final center = run.explorationLandmarks
+        .singleWhere(
+          (site) => run.floorSectorAt(site.position) == LiteMapSector.corteEst,
+        )
+        .position;
+    run.position = center;
+    run.step(.015);
+    final enemy = run.enemies.firstWhere(run.isFloorWingEnemy);
+    run.enemies.removeWhere((other) => other.id != enemy.id);
+    final post = center + const Point(3, 0);
+    run.position = center - const Point(3, 0);
+    enemy
+      ..position = post
+      ..hp = 200
+      ..guard = (LiteGuard(post)
+        ..mode = LiteGuardMode.allerta
+        ..facing = const Point(-1, 0))
+      ..attackTarget = run.position
+      ..windup = 4;
+    _shot(run, run.position, 130, speed: 18);
+    run.step(.22);
+    expect(enemy.blocking, isFalse);
+    run.step(.04);
+    expect(enemy.blocking, isTrue);
+    expect(enemy.hp, 200);
+  });
+
   test('an enemy cannot raise guard by reading an attacker behind cover', () {
     final run = _arena(difficulty: LiteDifficulty.oculum, floor: 32);
     final enemy =

@@ -82,6 +82,7 @@ extension LiteGhosts on LiteRun {
   void _clearCoopDownState(int id) {
     _downedCoopDeadlines.remove(id);
     _ghosts.remove(id);
+    _releaseGhostBody(id);
   }
 
   LiteGhostStatus? ghostStatus([LiteCoopFighter? fighter]) {
@@ -124,6 +125,7 @@ extension LiteGhosts on LiteRun {
       : _move(from, motion * (_alliedMovementTime(elapsed) * 5.7), .22);
 
   void _tickGhostTimers(double seconds) {
+    _tickGhostPossessions(seconds);
     if (_ghosts.isEmpty) return;
     _ghosts.removeWhere((id, _) {
       if (id == 0) return hp > 0;
@@ -142,8 +144,15 @@ extension LiteGhosts on LiteRun {
     }
   }
 
-  void _damageGhost(double damage, [LiteCoopFighter? fighter]) {
+  void _damageGhost(
+    double damage, {
+    LiteCoopFighter? fighter,
+    List<LiteCondition> hitConditions = const [],
+  }) {
     if (!isGhost(fighter) || !damage.isFinite || damage <= 0) return;
+    if (_routeDamageToGhostBody(damage, fighter, hitConditions: hitConditions)) {
+      return;
+    }
     final id = fighter?.id ?? 0;
     final ghost = _ghosts[id]!;
     if (ghost.age < _ghostInvulnerabilityDuration || ghost.impactProtection > 0)
@@ -157,6 +166,7 @@ extension LiteGhosts on LiteRun {
       ..impactProtection = .52;
     if (ghost.damageTaken >= _ghostDamageLimit) {
       ghost.defeated = true;
+      _releaseGhostBody(id);
       _downedCoopDeadlines.remove(id);
       if (fighter == null) {
         _attackHeld = false;

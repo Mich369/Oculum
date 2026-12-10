@@ -81,7 +81,9 @@ class LiteInventoryShape {
         LiteWeapon.fucileScostubandito => _heavy,
         LiteWeapon.boomerang => _hook,
         LiteWeapon.chakram => _circle,
-        LiteWeapon.spadaScudo || LiteWeapon.stareyes || LiteWeapon.arco => _long,
+        LiteWeapon.spadaScudo ||
+        LiteWeapon.stareyes ||
+        LiteWeapon.arco => _long,
         _ => _short,
       };
 }
@@ -94,10 +96,17 @@ class LiteInventoryItem {
     this.quantity,
     this.shape, {
     this.artwork,
+    this.weapon,
+    this.secondaryWeapon,
   });
 
   final String id, label;
   final String? artwork;
+  final LiteWeapon? weapon, secondaryWeapon;
+
+  static const revivalTokenArtwork =
+      'assets/oculum/lite/oggetto-gettone-rinascita-ink.webp';
+  static const lunarFragmentsArtwork = 'assets/oculum/lite/item-luna-ink.webp';
   final LiteInventoryKind kind;
   final int quantity;
   final LiteInventoryShape shape;
@@ -109,6 +118,7 @@ class LiteInventoryItem {
         LiteInventoryKind.scroll,
         count,
         LiteInventoryShape._unit,
+        artwork: scroll.artwork,
       );
 
   static const _revivalToken = LiteInventoryItem._(
@@ -117,6 +127,7 @@ class LiteInventoryItem {
     LiteInventoryKind.revivalToken,
     1,
     LiteInventoryShape._unit,
+    artwork: revivalTokenArtwork,
   );
 
   static LiteInventoryItem _forLunarFragments(int count) => LiteInventoryItem._(
@@ -125,6 +136,7 @@ class LiteInventoryItem {
     LiteInventoryKind.lunarFragments,
     count,
     LiteInventoryShape._unit,
+    artwork: lunarFragmentsArtwork,
   );
 
   static LiteInventoryItem forWeapon(LiteWeapon weapon) => LiteInventoryItem._(
@@ -133,6 +145,7 @@ class LiteInventoryItem {
     LiteInventoryKind.weapon,
     1,
     LiteInventoryShape.forWeapon(weapon),
+    weapon: weapon,
   );
 
   static LiteInventoryItem _forFusion(LiteWeaponFusion fusion) =>
@@ -142,6 +155,8 @@ class LiteInventoryItem {
         LiteInventoryKind.weapon,
         1,
         LiteInventoryShape.forWeapon(fusion.primary),
+        weapon: fusion.primary,
+        secondaryWeapon: fusion.secondary,
       );
 }
 
@@ -705,7 +720,21 @@ extension LiteRunInventoryGrid on LiteRun {
       _attributeGain(LiteAttribute.volonta, fighter);
 
   int _inventoryScrollCount(LiteScroll scroll, LiteCoopFighter? fighter) =>
-      fighter == null ? scrolls[scroll.index] : fighter.supply.scrolls[scroll] ?? 0;
+      fighter == null
+      ? scrolls[scroll.index]
+      : fighter.supply.scrolls[scroll] ?? 0;
+
+  bool _canReceiveInventoryScroll(
+    LiteScroll scroll,
+    int amount,
+    LiteCoopFighter? fighter,
+  ) =>
+      fighter == null ||
+      _inventoryScrollCount(scroll, fighter) + amount <=
+          LiteRestLoadout._maxScrollStack;
+
+  bool _canReceiveLunarFragments(int amount, LiteCoopFighter? fighter) =>
+      (fighter?.supply ?? supply).lunarPieces + amount <= 255;
 
   LiteInventoryGrid inventoryGrid([LiteCoopFighter? fighter]) {
     final kit = fighter?.supply ?? supply;
@@ -991,6 +1020,11 @@ extension LiteRunInventoryGrid on LiteRun {
       return true;
     }
     final item = drop.item;
+    if (drop.scroll case final scroll?
+        when !_canReceiveInventoryScroll(scroll, item.quantity, fighter)) {
+      message = 'Pila di ${scroll.label} piena. Le pergamene restano a terra.';
+      return false;
+    }
     final arrival = _inventoryItemArrival(item, fighter);
     if (arrival == null) {
       message =
@@ -1019,7 +1053,7 @@ extension LiteRunInventoryGrid on LiteRun {
       case LiteInventoryKind.revivalToken:
         kit.token = true;
       case LiteInventoryKind.lunarFragments:
-        if (kit.lunarPieces + item.quantity > 255) {
+        if (!_canReceiveLunarFragments(item.quantity, fighter)) {
           message = 'Fai spazio ai frammenti lunari prima di raccoglierli.';
           return false;
         }
@@ -1127,5 +1161,30 @@ extension LiteRunInventoryGrid on LiteRun {
   void _leaveInventoryDropRoom() {
     final arena = inputArena;
     _inventoryDrops.removeWhere((drop) => drop._arena == arena);
+  }
+
+  void _discardDropsFromAbandonedRooms() {
+    final floor = '$stage';
+    final rest = '$stage:rest';
+    final arena = inputArena;
+    final act = realm;
+    // Both exits are one-way. A returnable excursion has a different arena
+    // key and must keep the abandoned-floor test from matching.
+    if (arena == rest) {
+      _inventoryDrops.removeWhere((drop) => drop._arena == floor);
+    } else if (act != null && arena == '$stage:${act.name}:$actRoom') {
+      _inventoryDrops.removeWhere(
+        (drop) => drop._arena == floor || drop._arena == rest,
+      );
+    }
+    // The Eye can only be entered once per floor. Old saves made after the
+    // return can still carry its now-unreachable drops and fill the co-op cap.
+    if (!inDesertEye && achievements.contains(_desertEyeKey)) {
+      _inventoryDrops.removeWhere(
+        (drop) =>
+            drop._arena.startsWith('$floor:') &&
+            drop._arena.endsWith(':occhio-divoratore'),
+      );
+    }
   }
 }

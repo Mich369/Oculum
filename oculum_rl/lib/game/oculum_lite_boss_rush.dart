@@ -5,6 +5,7 @@ typedef _RushBossForm = ({
   LiteEnemyProfile? profile,
   int? chamberSeat,
   bool exalted,
+  bool upgradedFayrek,
 });
 
 class _RushBoss {
@@ -34,6 +35,7 @@ class _RushBoss {
         if (original.profile case final profile?) 'attributes': profile._frame,
         if (original.chamberSeat case final seat?) 'chamberSeat': seat,
         if (original.exalted) 'exalted': true,
+        if (original.upgradedFayrek) 'upgradedFayrek': true,
       },
   ];
 
@@ -76,6 +78,8 @@ class _RushBoss {
                   ? form['chamberSeat'] as int
                   : null,
               exalted: form['exalted'] == true,
+              upgradedFayrek: kind == LiteEnemyKind.fayrek &&
+                  form['upgradedFayrek'] == true,
             )
           : null,
     );
@@ -160,11 +164,20 @@ extension LiteBossRush on LiteRun {
       _bossRush?.arena != inputArena &&
       (seed ^ stage ^ (thirdRoom * 29) ^ (actRoom * 167)) % 4 == 0;
 
-  bool get canEnterBossRush =>
-      hasBossRushGate &&
-      !hostDown &&
-      !shopOpen &&
-      position.distanceTo(bossRushGate) <= 2;
+  bool get canEnterBossRush => canEnterBossRushFor();
+
+  bool canEnterBossRushFor([LiteCoopFighter? fighter]) {
+    if (!hasBossRushGate || shopOpen) return false;
+    if (fighter != null &&
+        (fighter.hired || !fighter.connected || !coopFighters.contains(fighter))) {
+      return false;
+    }
+    final at = fighter?.position ?? position;
+    return (fighter?.hp ?? hp) > 0 &&
+        !_dashLandings.containsKey(fighter?.id ?? 0) &&
+        at.distanceTo(bossRushGate) <= 2 &&
+        !_lineBlocked(at, bossRushGate);
+  }
 
   int get bossRushDeployed => bossRushActive ? _bossRush!.deployed.length : 0;
 
@@ -199,6 +212,7 @@ extension LiteBossRush on LiteRun {
           profile: enemy.profile,
           chamberSeat: enemy.chamberSeat,
           exalted: enemy.exalted,
+          upgradedFayrek: enemy._upgradedFayrek,
         ),
       ),
     );
@@ -213,11 +227,12 @@ extension LiteBossRush on LiteRun {
     }
   }
 
-  bool enterBossRush() {
-    if (!canEnterBossRush) return false;
+  bool enterBossRush([LiteCoopFighter? fighter]) {
+    if (!canEnterBossRushFor(fighter)) return false;
     _bossRush = _LiteBossRush(inputArena, _recentBossDefeats);
     stageClear = false;
-    _clearArenaActions();
+    // The Rush seals the exit but keeps the same terrain under moving actors.
+    _clearArenaActions(preserveCrossingDashes: true);
     projectiles.clear();
     groundShots.clear();
     _bringRushBoss(_bossRush!, 0);
@@ -258,6 +273,8 @@ extension LiteBossRush on LiteRun {
       maxHealth: earlierHp,
       alternateLivery: false,
       originFloor: floor,
+      bossEncounter: true,
+      replayedBossFloor: floor,
       applyEnemyBalance: false,
       applySeedLife: false,
     );
@@ -269,7 +286,8 @@ extension LiteBossRush on LiteRun {
       enemy
         ..livery = original.livery
         ..profile = original.profile ?? enemy.profile
-        ..exalted = original.exalted;
+        ..exalted = original.exalted
+        .._upgradedFayrek = original.upgradedFayrek;
     } else if (kind != LiteEnemyKind.aerovyr &&
         kind != LiteEnemyKind.megaPolloBionico &&
         kind != LiteEnemyKind.scienziatoPazzo &&

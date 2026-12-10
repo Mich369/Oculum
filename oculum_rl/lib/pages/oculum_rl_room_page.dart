@@ -4,7 +4,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../game/oculum_lite_campaign_admission.dart';
 import '../game/oculum_lite_coop.dart';
+import '../game/oculum_lite_room_heroes.dart';
 import '../game/oculum_lite_run.dart';
 import '../game/oculum_lite_tct_catalog.dart';
 import '../game/oculum_lite_tct_match.dart';
@@ -13,11 +15,11 @@ import '../services/oculum_lite_saves.dart';
 import '../services/oculum_rl_cloud_config.dart';
 import '../services/oculum_save_profile.dart';
 import '../widgets/oculum_lite_appearance.dart';
-import '../widgets/oculum_lite_arena.dart';
 import '../widgets/oculum_lite_creator.dart';
 import '../widgets/oculum_lite_ink_finishes.dart';
 import '../widgets/oculum_lite_rest_panel.dart';
 import '../widgets/oculum_lite_reward_notice.dart';
+import '../widgets/oculum_lite_room_character_setup.dart';
 import '../widgets/oculum_lunar_prologue.dart';
 import 'oculum_lite_coop_page.dart';
 import 'oculum_lite_page.dart' show liteHeroLabels;
@@ -61,6 +63,7 @@ typedef _Seat = ({
   LiteCompanion? pet,
   bool allowMechanicalChicken,
   bool raysertchScientistVictory,
+  Set<String> ghostVictories,
   LiteRestMemory? memory,
   Set<LiteLearnedArt> grimoireArts,
   List<LiteGrimoireAction?>? grimoireSlots,
@@ -81,6 +84,7 @@ class OculumRlRoomPage extends StatefulWidget {
 class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   bool get _onlineTct => widget.mode == LiteTctMode.online;
   bool _roomModeConfirmed = false;
+  bool _masterSharesHeroes = false;
   final _code = TextEditingController();
   final _name = TextEditingController(text: 'Viandante');
   final _password = TextEditingController();
@@ -88,6 +92,11 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   final _loginPassword = TextEditingController();
   final _seedInput = TextEditingController();
   final _seats = <String, _Seat>{};
+  final _campaignReadySessions = <String, String>{};
+  LiteCampaignReadyCheck? _campaignReadyCheck;
+  bool _campaignReadyIntent = false;
+  final _contributedHeroes = LiteRoomHeroes();
+  Set<LiteHero> _sharedHeroes = const {};
   final _retryRoster = <LiteHero>{};
   String? _retriedRun;
   List<Map<String, dynamic>> _pending = [];
@@ -104,7 +113,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   bool _checkpointBusy = false;
   int _nextNewRunCheckpointMs = 0;
   int _nextRegularCheckpointMs = 0;
-  (String, bool, bool, int, int, bool, int)? _checkpointMilestone;
+  (String, bool, bool, int, int, int, bool, int, int, int)? _checkpointMilestone;
   (String, LiteTctPhase, int, int, int)? _tctCheckpointMilestone;
   int _failedMilestoneFloors = 0;
   int _failedClearedFloor = -1;
@@ -152,11 +161,17 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   bool _loadingProgress = true;
   String? _unlockStream;
   OculumLiteProgress _progress = const OculumLiteProgress();
+  Iterable<LiteHero> get _availableRoomHeroes => LiteRoomHeroes.available(
+    _progress,
+    shared: _master ? _contributedHeroes.shared : _sharedHeroes,
+    retry: _retryRoster,
+  );
   bool _savingUnlocks = false;
   final _failedPets = <LiteCompanion>{};
   int _failedSlimeCredit = 0;
   bool _failedMegaPolloUnlock = false;
   bool _failedRaysertchVictoryCredit = false;
+  int _nextGhostVictoryWrite = 0;
   final _failedUnlocks = <LiteHero>{};
 
   String? get _account => _client?.auth.currentUser?.id;
@@ -180,9 +195,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       if (!mounted || _progressSlot != index) return;
       setState(() {
         _progress = progress;
-        if (!_progress.canPlay(_hero)) {
-          _hero = LiteHero.evasore;
-        }
+        _resetUnavailableHero();
         if (!_progress.startingWeapons.contains(_weapon)) {
           _weapon = LiteWeapon.arco;
         }
@@ -201,6 +214,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         _status = 'Sblocchi del salvataggio illeggibili.';
       });
     }
+    if (_connected && _runId.isEmpty) unawaited(_publishMyHeroes());
   }
 
   Future<int?> _bindProgressSlot(String participantRunId, int preferred) async {
@@ -284,7 +298,12 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         _epoch = 0;
         _masterSession = _hostAccount = null;
         _roomModeConfirmed = false;
+        _masterSharesHeroes = false;
         _seats.clear();
+        _campaignReadySessions.clear();
+        _campaignReadyIntent = false;
+        _contributedHeroes.clear();
+        _sharedHeroes = const {};
         _retryRoster.clear();
         _retriedRun = null;
       }
@@ -496,7 +515,19 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       var cycle = 0;
       _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) {
         if (!_currentLink(channel, generation)) return;
-        if (_master && _runId.isEmpty) unawaited(_checkPending());
+        if (_runId.isEmpty) {
+          if (_master) {
+            unawaited(_checkPending());
+            final before = _contributedHeroes.shared;
+            if (_contributedHeroes.expire(DateTime.now().toUtc())) {
+              _roomHeroesChanged(before);
+            }
+          } else if (!_roomModeConfirmed && cycle % 4 == 0) {
+            unawaited(_publishMyHeroes(requestSnapshot: true));
+          } else if (_masterSharesHeroes && !_observer && cycle % 12 == 0) {
+            unawaited(_publishMyHeroes());
+          }
+        }
         if (_master && cycle % 2 == 0 && _run?.active == true) {
           unawaited(_saveCheckpoint());
         }
@@ -506,7 +537,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         await _announce();
         unawaited(_checkPending());
       } else {
-        await _send({'kind': 'lobbyHello'});
+        await _publishMyHeroes(requestSnapshot: true);
       }
     } on Object catch (error) {
       if (_currentLink(channel, generation) && !_handleExpiredRoom(error)) {
@@ -693,7 +724,13 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       _runId = '';
       _epoch = 0;
       _masterSession = _hostAccount = null;
+      _roomModeConfirmed = false;
+      _masterSharesHeroes = false;
       _seats.clear();
+      _campaignReadySessions.clear();
+      _campaignReadyIntent = false;
+      _contributedHeroes.clear();
+      _sharedHeroes = const {};
       _retryRoster.clear();
       _retriedRun = null;
       _status = 'Stanza scaduta dopo tre ore di inattività.';
@@ -795,6 +832,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     if (seat.pet case final pet?) 'pet': pet.name,
     if (seat.allowMechanicalChicken) 'allowMechanicalChicken': true,
     if (seat.raysertchScientistVictory) 'raysertchScientistVictory': true,
+    if (seat.ghostVictories.isNotEmpty)
+      'ghostVictories': seat.ghostVictories.toList(),
     if (seat.memory case final memory?) 'restMemory': memory.frame,
     if (seat.upgrades.isNotEmpty)
       'upgrades': LitePermanentUpgrade.encode(seat.upgrades),
@@ -865,6 +904,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       allowGlue: value['allowGlue'] == true,
       allowMechanicalChicken: value['allowMechanicalChicken'] == true,
       raysertchScientistVictory: value['raysertchScientistVictory'] == true,
+      ghostVictories: OculumLiteProgress.readGhostVictories(
+        value['ghostVictories'],
+      ),
       memory: LiteRestMemory.read(value['restMemory']),
       upgrades: LitePermanentUpgrade.read(value['upgrades']),
       grimoireArts: {
@@ -900,6 +942,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     'seed': _seed,
     'difficulty': _difficulty.name,
     'biome': _biome.name,
+    'roomHeroes': LiteRoomHeroes.write(_availableRoomHeroes),
     if (_retryRoster.isNotEmpty)
       'retryRoster': _retryRoster.map((hero) => hero.name).toList(),
     if (_retriedRun case final id?) 'retriedRun': id,
@@ -909,6 +952,37 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   };
 
   Future<bool> _announce() => _send(_lobbyPacket());
+
+  Future<bool> _publishMyHeroes({bool requestSnapshot = false}) {
+    if (_master) return _announce();
+    return _send({
+      'kind': 'lobbyHello',
+      if (requestSnapshot) 'requestSnapshot': true,
+      'roomHeroes': _observer || _loadingProgress || _runId.isNotEmpty
+          ? null
+          : LiteRoomHeroes.write(LiteRoomHeroes.available(_progress)),
+    });
+  }
+
+  void _resetUnavailableHero() {
+    if (!_availableRoomHeroes.contains(_hero)) _hero = LiteHero.evasore;
+  }
+
+  void _roomHeroesChanged(Set<LiteHero> before) {
+    setState(() {
+      _resetUnavailableHero();
+      final available = _availableRoomHeroes.toSet();
+      _seats.updateAll((_, seat) {
+        if (!seat.ready ||
+            !before.contains(seat.hero) ||
+            available.contains(seat.hero)) {
+          return seat;
+        }
+        return _parseSeat({..._seatData(seat), 'ready': false})!;
+      });
+    });
+    unawaited(_announce());
+  }
 
   void _setRetryRoster(Object? names) {
     _retryRoster
@@ -921,6 +995,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   }
 
   void _setSeats(Map seats) {
+    _campaignReadySessions.clear();
     _seats.clear();
     for (final entry in seats.entries) {
       final seat = _parseSeat(entry.value);
@@ -951,19 +1026,64 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       return;
     }
     if (_master && kind == 'lobbyHello') {
-      unawaited(_announce());
+      if (!_onlineTct && data.containsKey('campaignReadyAck')) {
+        _campaignReadyCheck?.acknowledge(
+          account: uid,
+          session: from,
+          role: role is String ? role : '',
+          token: data['campaignReadyAck'],
+          epoch: data['epoch'],
+        );
+        return;
+      }
+      final before = _contributedHeroes.shared;
+      final changed =
+          _runId.isEmpty &&
+          role == 'player' &&
+          uid != _account &&
+          LiteTctOnlineRoster.matchesRoom(data['mode'], onlineTct: _onlineTct) &&
+          data.containsKey('roomHeroes') &&
+          _contributedHeroes.update(
+            uid,
+            from,
+            data['roomHeroes'],
+            DateTime.now().toUtc(),
+          );
+      if (changed) {
+        _roomHeroesChanged(before);
+      } else if (data['requestSnapshot'] == true ||
+          !data.containsKey('roomHeroes')) {
+        unawaited(_announce());
+      }
     } else if (_master && kind == 'lobbySeat' && _runId.isEmpty) {
-      if (!LiteTctOnlineRoster.matchesRoom(
-        data['mode'],
-        onlineTct: _onlineTct,
-      )) {
+      if ((!_onlineTct &&
+              (role != 'player' || uid == _account || data['epoch'] != _epoch)) ||
+          !LiteTctOnlineRoster.matchesRoom(
+            data['mode'],
+            onlineTct: _onlineTct,
+          )) {
         return;
       }
       final seat = _parseSeat(data['seat']);
+      if (data['observer'] != true &&
+          seat != null &&
+          seat.ready &&
+          data.containsKey('roomHeroes') &&
+          !_availableRoomHeroes.contains(seat.hero) &&
+          !LiteRoomHeroes.read(data['roomHeroes']).contains(seat.hero)) {
+        unawaited(_announce());
+        return;
+      }
       if (data['observer'] == true) {
+        _campaignReadySessions.remove(uid);
         setState(() => _seats.remove(uid));
       } else if (seat != null &&
           (_seats.containsKey(uid) || _seats.length < LiteRun.maxCoopPlayers)) {
+        if (!_onlineTct && seat.ready) {
+          _campaignReadySessions[uid] = from;
+        } else {
+          _campaignReadySessions.remove(uid);
+        }
         setState(() => _seats[uid] = seat);
       }
       unawaited(_announce());
@@ -983,6 +1103,23 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         _showDifferentRoomMode();
         return;
       }
+      if (!_onlineTct && data.containsKey('campaignReadyCheck')) {
+        final challenge = data['campaignReadyCheck'];
+        if (_runId.isEmpty &&
+            _connected &&
+            !_observer &&
+            _campaignReadyIntent &&
+            _hostAccount == uid &&
+            _masterSession == from &&
+            _epoch == epoch &&
+            epoch > 0 &&
+            challenge is String &&
+            challenge.isNotEmpty &&
+            challenge.length <= 64) {
+          unawaited(_send({'kind': 'lobbyHello', 'campaignReadyAck': challenge}));
+        }
+        return;
+      }
       final seed = data['seed'];
       final runId = data['runId'];
       final seats = data['seats'];
@@ -993,6 +1130,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           runId.length > 100) {
         return;
       }
+      final publishHeroes =
+          runId.isEmpty &&
+          (_epoch != epoch || _masterSession != from || _runId.isNotEmpty);
       setState(() {
         _roomModeConfirmed = true;
         _masterSession = from;
@@ -1010,6 +1150,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                 .firstOrNull ??
             _biome;
         if (_runId != runId) {
+          _campaignReadyIntent = false;
           if (runId.isEmpty && data['retriedRun'] == _runId) {
             _run?.acceptRetryLobby();
           }
@@ -1019,8 +1160,14 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         _runId = runId;
         _setRetryRoster(data['retryRoster']);
         _setSeats(seats);
+        _masterSharesHeroes = data.containsKey('roomHeroes');
+        _sharedHeroes = LiteRoomHeroes.read(data['roomHeroes']);
+        if (runId.isEmpty) _resetUnavailableHero();
       });
       _run?.adoptAuthority(epoch);
+      if (publishHeroes && _masterSharesHeroes && !_observer) {
+        unawaited(_publishMyHeroes());
+      }
     }
   }
 
@@ -1028,14 +1175,17 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     final uid = _account;
     if (uid == null ||
         _loadingProgress ||
-        (_onlineTct && !_master && !_roomModeConfirmed)) {
+        !_availableRoomHeroes.contains(_hero) ||
+        (!_master && !_roomModeConfirmed)) {
       return;
     }
+    final selectedHero = _hero;
+    final selectedSlot = _progressSlot;
     LiteRestMemory? memory;
     try {
       if (!_onlineTct) {
         final store = await OculumLiteSaveStore.open();
-        memory = await store.readRestMemory(slot: _progressSlot);
+        memory = await store.readRestMemory(slot: selectedSlot);
       }
     } on Object {
       if (mounted)
@@ -1043,7 +1193,15 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           () => _status = 'Impossibile leggere il ricordo della Veggente.',
         );
     }
-    if (!mounted || _account != uid || _runId.isNotEmpty) return;
+    if (!mounted ||
+        !_connected ||
+        _account != uid ||
+        _runId.isNotEmpty ||
+        _hero != selectedHero ||
+        _progressSlot != selectedSlot ||
+        !_availableRoomHeroes.contains(selectedHero)) {
+      return;
+    }
     final grimoire = _progress.grimoire;
     final custom = _hero == LiteHero.duplicatore && _usesCustomAttributes;
     final characterId = _grimoireId(_hero, custom);
@@ -1071,6 +1229,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       allowMechanicalChicken: _progress.canPlay(LiteHero.pollo),
       raysertchScientistVictory:
           !_onlineTct && _progress.raysertchScientistVictory,
+      ghostVictories: _onlineTct ? const <String>{} : _progress.ghostVictories,
       memory: memory,
       ready: _seats[uid]?.ready != true,
       pet: _starterPets.contains(_starterPet) ? _starterPet : null,
@@ -1078,13 +1237,19 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     if (_master) {
       setState(() => _seats[uid] = seat);
       await _announce();
-    } else if (!await _send({
-          'kind': 'lobbySeat',
-          'seat': _seatData(seat),
-          'observer': !_onlineTct && _observer,
-        }) &&
-        mounted) {
-      setState(() => _status = 'Impossibile confermare il personaggio.');
+    } else {
+      final readyForCampaign = !_onlineTct && !_observer && seat.ready;
+      _campaignReadyIntent = readyForCampaign;
+      final sent = await _send({
+        'kind': 'lobbySeat',
+        'roomHeroes': LiteRoomHeroes.write(LiteRoomHeroes.available(_progress)),
+        'seat': _seatData(seat),
+        'observer': !_onlineTct && _observer,
+      });
+      if (!sent && mounted) {
+        if (readyForCampaign) _campaignReadyIntent = false;
+        setState(() => _status = 'Impossibile confermare il personaggio.');
+      }
     }
   }
 
@@ -1103,6 +1268,80 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     });
   }
 
+  Future<Map<String, _Seat>?> _confirmCampaignSeats(String host) async {
+    final room = _room;
+    final generation = _linkGeneration;
+    final roster = Map<String, _Seat>.of(_seats);
+    final sessions = {
+      for (final account in roster.keys)
+        if (account != host) account: _campaignReadySessions[account],
+    };
+    final check = LiteCampaignReadyCheck(
+      token: List.generate(
+        12,
+        (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join(),
+      epoch: _epoch,
+      sessions: sessions,
+    );
+    bool stillInLobby() =>
+        mounted &&
+        _master &&
+        _connected &&
+        _room == room &&
+        _account == host &&
+        _masterSession == _sessionId &&
+        _epoch == check.epoch &&
+        _linkGeneration == generation &&
+        _runId.isEmpty;
+
+    setState(() {
+      _campaignReadyCheck = check;
+      _status = 'Verifica dei giocatori pronti…';
+    });
+    try {
+      final broadcast = await _send({
+        'kind': 'lobbySnapshot',
+        'campaignReadyCheck': check.token,
+      });
+      if (!stillInLobby()) return null;
+      if (!broadcast) {
+        setState(() => _status = 'Verifica non inviata. Riprova ad avviare.');
+        return null;
+      }
+      final missing = await check.missingAfter(const Duration(seconds: 4));
+      if (!stillInLobby()) return null;
+      if (roster.length != _seats.length ||
+          roster.entries.any((seat) => _seats[seat.key] != seat.value) ||
+          sessions.entries.any(
+            (seat) => _campaignReadySessions[seat.key] != seat.value,
+          )) {
+        setState(() => _status = 'I posti sono cambiati. Riprova ad avviare.');
+        return null;
+      }
+      if (missing.isEmpty) {
+        setState(() => _status = 'Giocatori confermati.');
+        return roster;
+      }
+      final names = [for (final account in missing) roster[account]!.name];
+      setState(() {
+        for (final account in missing) {
+          _campaignReadySessions.remove(account);
+          _seats.remove(account);
+        }
+        _status =
+            'Nessuna risposta da ${names.join(', ')}. '
+            'I posti sono liberi. Chi rientra deve premere Pronto.';
+      });
+      unawaited(_announce());
+      return null;
+    } finally {
+      if (mounted && identical(_campaignReadyCheck, check)) {
+        setState(() => _campaignReadyCheck = null);
+      }
+    }
+  }
+
   Future<void> _start() async {
     final uid = _account;
     final mine = _seats[uid];
@@ -1113,6 +1352,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         uid == null ||
         mine == null ||
         _showingLunarIntro ||
+        _campaignReadyCheck != null ||
         _seats.length < 2 ||
         _seats.values.any((seat) => !seat.ready)) {
       return;
@@ -1130,13 +1370,15 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           _seats.values.any((seat) => !seat.ready))
         return;
     }
+    final admitted = _onlineTct ? null : await _confirmCampaignSeats(uid);
+    if (!mounted || (!_onlineTct && admitted == null)) return;
     _retriedRun = null;
     _runId = '${_sessionId}_${_random.nextInt(0x7fffffff)}';
     _lunarIntroShownFor = _runId;
     final tctRoster = _onlineTct ? LiteTctOnlineRoster(uid, _seats.keys) : null;
     final world = tctRoster != null
         ? _openTct(uid, tctRoster)
-        : _openCampaign(uid, mine);
+        : _openCampaign(uid, mine, admitted!);
     _run = OculumLiteCoop(
       runId: _runId,
       localAccount: uid,
@@ -1183,12 +1425,19 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     }, seed: _seed);
   }
 
-  LiteRun _openCampaign(String uid, _Seat mine) {
+  LiteRun _openCampaign(String uid, _Seat mine, Map<String, _Seat> admitted) {
     final world = LiteRun(
       seed: _seed,
       explorationRoutes: true,
       suspendedRoutes: true,
       compassChambers: true,
+      canonicalEncounters: true,
+      cyclicFloorEncounters: true,
+      bossShieldRules: true,
+      rareRevivalSites: true,
+      coopOpeningLifeBalance: _difficulty == LiteDifficulty.medio,
+      coopOpeningQuantityBalance: _difficulty == LiteDifficulty.medio,
+      coopOpeningDamageBalance: _difficulty == LiteDifficulty.medio,
       progressId: _runId,
       difficulty: _difficulty,
       biome: _biome,
@@ -1199,13 +1448,14 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       assassinTactical: _usesTacticalLook(mine.hero, mine.appearance),
       allowGlue: mine.allowGlue,
       allowMechanicalChicken: mine.allowMechanicalChicken,
-      playerCount: _seats.length,
+      playerCount: admitted.length,
     );
     world.restoreProfileGrimoire(mine.grimoireArts, mine.grimoireSlots);
+    world.restoreProfileGhostVictories(mine.ghostVictories);
     world.carryRaysertchVictory(mine.raysertchScientistVictory);
     if (mine.pet case final pet?) world.bringStarterPet(pet);
     if (mine.memory case final memory?) world.carryRestMemory(memory);
-    for (final entry in _seats.entries) {
+    for (final entry in admitted.entries) {
       if (entry.key == uid) continue;
       final seat = entry.value;
       world.addCoopFighter(
@@ -1221,6 +1471,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       );
       if (world.coopFighter(entry.key) case final fighter?) {
         world.carryRaysertchVictory(seat.raysertchScientistVictory, fighter);
+        world.restoreProfileGhostVictories(seat.ghostVictories, fighter);
         world.restoreProfileGrimoire(
           seat.grimoireArts,
           seat.grimoireSlots,
@@ -1330,6 +1581,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
   }
 
   void _setRematchSeats(LiteRun world) {
+    _campaignReadySessions.clear();
     _retryRoster.addAll([
       world.hero,
       ...world.coopFighters.map((member) => member.hero),
@@ -1407,10 +1659,16 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         run.inputArena,
         run.stageClear,
         run.finished,
+        run.ghostVictories.length,
         run.revivalEyeCharges,
         run.allyTradeRevision,
         run.rarePetSold,
         run.inventoryExpansionRevision,
+        run.soulEyeRevision,
+        run.coopFighters.fold<int>(
+          run.supply.fusionRevision,
+          (revision, fighter) => revision + fighter.supply.fusionRevision,
+        ),
       );
       final now = DateTime.now().millisecondsSinceEpoch;
       if (_checkpointMilestone != milestone &&
@@ -1444,6 +1702,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       _failedSlimeCredit = 0;
       _failedMegaPolloUnlock = false;
       _failedRaysertchVictoryCredit = false;
+      _nextGhostVictoryWrite = 0;
     }
     final slot = _coopSlotBindings.putIfAbsent(
       participantRunId,
@@ -1498,7 +1757,12 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         !_failedRaysertchVictoryCredit &&
         (play.host || fighter != null) &&
         run.hasRaysertchDiscount(fighter);
+    final ghostVictories = run.ghostVictories;
+    final pendingGhostVictories =
+        DateTime.now().millisecondsSinceEpoch >= _nextGhostVictoryWrite &&
+        !_progress.ghostVictories.containsAll(ghostVictories);
     if (identical(grimoire, _progress.grimoire) &&
+        !pendingGhostVictories &&
         !earnedMilestone &&
         !earnedMegaPollo &&
         !earnedRaysertchVictory &&
@@ -1527,6 +1791,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
         run.milestoneFloors,
         earnedMegaPollo,
         earnedRaysertchVictory,
+        Set<String>.of(ghostVictories),
         arts,
         played,
         characterId,
@@ -1576,6 +1841,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
     int milestoneFloors,
     bool earnedMegaPollo,
     bool earnedRaysertchVictory,
+    Set<String> ghostVictories,
     Set<LiteLearnedArt> arts,
     LiteHero hero,
     String characterId,
@@ -1595,6 +1861,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
             milestones: {difficulty: milestoneFloors},
             megaPolloDefeated: earnedMegaPollo,
             raysertchScientistVictory: earnedRaysertchVictory,
+            ghostVictories: ghostVictories,
           )
           .recordGrimoire(
             arts,
@@ -1613,6 +1880,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
           milestones: {difficulty: milestoneFloors},
           megaPolloDefeated: earnedMegaPollo,
           raysertchScientistVictory: earnedRaysertchVictory,
+          ghostVictories: ghostVictories,
         ),
         participantRunId: participantRunId,
       );
@@ -1638,6 +1906,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
       _failedSlimeCredit = slimeKills;
       _failedMegaPolloUnlock |= earnedMegaPollo;
       _failedRaysertchVictoryCredit |= earnedRaysertchVictory;
+      if (ghostVictories.isNotEmpty) {
+        _nextGhostVictoryWrite = DateTime.now().millisecondsSinceEpoch + 1250;
+      }
       if (mounted) {
         setState(() => _status = 'Impossibile salvare gli eroi sbloccati.');
       }
@@ -1649,6 +1920,9 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
 
   @override
   void dispose() {
+    if (!_master && _masterSharesHeroes && _runId.isEmpty) {
+      unawaited(_send({'kind': 'lobbyHello', 'roomHeroes': null}));
+    }
     _admission?.cancel();
     _heartbeat?.cancel();
     _reconnect?.cancel();
@@ -1833,85 +2107,98 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                     SwitchListTile(
                       title: const Text('Osserva senza combattere'),
                       value: _observer,
-                      onChanged: (value) => setState(() => _observer = value),
+                      onChanged: (value) {
+                        setState(() {
+                          _observer = value;
+                          if (value) _campaignReadyIntent = false;
+                        });
+                        if (_masterSharesHeroes) unawaited(_publishMyHeroes());
+                      },
                     ),
-                  DropdownButtonFormField<LiteHero>(
-                    key: ValueKey(('hero', _progressSlot, _hero)),
-                    initialValue: _hero,
-                    decoration: const InputDecoration(labelText: 'Personaggio'),
-                    items: [
-                      for (final hero in LiteHero.values.where(
-                        (hero) =>
-                            _progress.canPlay(hero) ||
-                            _retryRoster.contains(hero),
-                      ))
-                        DropdownMenuItem(
-                          value: hero,
-                          child: Text(liteHeroLabels[hero]!),
-                        ),
-                    ],
-                    onChanged: (item) {
-                      if (item != null) setState(() => _hero = item);
-                    },
-                  ),
-                  if (_hero.fixedWeapon != null)
-                    ListTile(
-                      title: Text(_startingWeapon.label),
-                      subtitle: const Text('Arma iniziale'),
-                    )
-                  else
-                    DropdownButtonFormField<LiteWeapon>(
-                      key: ValueKey(('weapon', _progressSlot, _weapon)),
-                      initialValue: _weapon,
+                  OculumLiteRoomCharacterSetup(
+                    hero: _hero,
+                    weapon: _startingWeapon,
+                    appearance: _selectedLook,
+                    showPreview: !_observer,
+                    selection: DropdownButtonFormField<LiteHero>(
+                      isExpanded: true,
+                      key: ValueKey(('hero', _progressSlot, _hero)),
+                      initialValue: _hero,
                       decoration: const InputDecoration(
-                        labelText: 'Arma iniziale',
+                        labelText: 'Personaggio',
                       ),
                       items: [
-                        for (final item in _progress.startingWeapons)
+                        for (final hero in _availableRoomHeroes)
                           DropdownMenuItem(
-                            value: item,
-                            child: Text(item.label),
+                            value: hero,
+                            child: Text(
+                              liteHeroLabels[hero]!,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                       onChanged: (item) {
-                        if (item != null) setState(() => _weapon = item);
+                        if (item != null) setState(() => _hero = item);
                       },
                     ),
-                  if (_hero == LiteHero.duplicatore)
-                    OutlinedButton.icon(
-                      onPressed: _seats[_account]?.ready == true
-                          ? null
-                          : _editAppearance,
-                      icon: const Icon(Icons.brush_outlined),
-                      label: const Text('Personalizza in 2D'),
-                    ),
-                  if (!_observer) ...[
-                    if (!_onlineTct)
-                      OculumLiteStarterPetPicker(
-                        offers: _starterPets,
-                        selected: _starterPet,
-                        onChanged: _seats[_account]?.ready == true
-                            ? null
-                            : (pet) => setState(() => _starterPet = pet),
-                      ),
-                    OculumLiteInkFinishPicker(
-                      selected: _setupFinish,
-                      assassinTacticalAvailable: _hero == LiteHero.assassino,
-                      onChanged: _seats[_account]?.ready == true
-                          ? null
-                          : (finish) => setState(() => _inkFinish = finish),
-                    ),
-                    SizedBox(
-                      height: 112,
-                      child: OculumLiteHeroPreview(
-                        hero: _hero,
-                        weapon: _startingWeapon,
-                        appearance: _selectedLook,
-                      ),
-                    ),
-                  ],
+                    options: [
+                      if (_hero.fixedWeapon != null)
+                        ListTile(
+                          title: Text(_startingWeapon.label),
+                          subtitle: const Text('Arma iniziale'),
+                        )
+                      else
+                        DropdownButtonFormField<LiteWeapon>(
+                          isExpanded: true,
+                          key: ValueKey(('weapon', _progressSlot, _weapon)),
+                          initialValue: _weapon,
+                          decoration: const InputDecoration(
+                            labelText: 'Arma iniziale',
+                          ),
+                          items: [
+                            for (final item in _progress.startingWeapons)
+                              DropdownMenuItem(
+                                value: item,
+                                child: Text(
+                                  item.label,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (item) {
+                            if (item != null) setState(() => _weapon = item);
+                          },
+                        ),
+                      if (_hero == LiteHero.duplicatore)
+                        OutlinedButton.icon(
+                          onPressed: _seats[_account]?.ready == true
+                              ? null
+                              : _editAppearance,
+                          icon: const Icon(Icons.brush_outlined),
+                          label: const Text('Personalizza in 2D'),
+                        ),
+                      if (!_observer) ...[
+                        if (!_onlineTct)
+                          OculumLiteStarterPetPicker(
+                            offers: _starterPets,
+                            selected: _starterPet,
+                            onChanged: _seats[_account]?.ready == true
+                                ? null
+                                : (pet) => setState(() => _starterPet = pet),
+                          ),
+                        OculumLiteInkFinishPicker(
+                          selected: _setupFinish,
+                          assassinTacticalAvailable:
+                              _hero == LiteHero.assassino,
+                          onChanged: _seats[_account]?.ready == true
+                              ? null
+                              : (finish) => setState(() => _inkFinish = finish),
+                        ),
+                      ],
+                    ],
+                  ),
                   OutlinedButton(
-                    onPressed: !_onlineTct || _master || _roomModeConfirmed
+                    onPressed: _master || _roomModeConfirmed
                         ? _ready
                         : null,
                     child: Text(
@@ -1926,6 +2213,7 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                     FilledButton(
                       onPressed:
                           _connected &&
+                              _campaignReadyCheck == null &&
                               _seats[_account]?.ready == true &&
                               _seats.length >= 2 &&
                               _seats.values.every((seat) => seat.ready)
@@ -1934,6 +2222,8 @@ class _OculumRlRoomPageState extends State<OculumRlRoomPage> {
                       child: Text(
                         _onlineTct
                             ? 'Avvia i tre scontri'
+                            : _campaignReadyCheck != null
+                            ? 'Verifica giocatori…'
                             : 'Avvia partita insieme',
                       ),
                     ),

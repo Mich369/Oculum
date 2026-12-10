@@ -117,6 +117,7 @@ void _milestoneWave(
   double speed = 20,
   bool returns = false,
   bool hostile = false,
+  LiteWeapon? relicWeapon,
 }) {
   run.projectiles.add(
     LiteProjectile(
@@ -127,6 +128,7 @@ void _milestoneWave(
       damage: power,
       magic: kind != LiteProjectileKind.chakram,
       kind: kind,
+      relicWeapon: relicWeapon,
       boomerang: returns,
       fromEnemy: hostile,
       ownerCanHeal: owner == null && !hostile,
@@ -321,6 +323,7 @@ extension _LiteMilestoneCombat on LiteRun {
             kind: form.isOdd
                 ? LiteProjectileKind.frostBolt
                 : LiteProjectileKind.chakram,
+            relicWeapon: form.isEven ? item : null,
             range: 7.5 + level * .65,
             returns: true,
           );

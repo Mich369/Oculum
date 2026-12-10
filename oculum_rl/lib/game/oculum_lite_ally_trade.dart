@@ -290,6 +290,10 @@ extension LiteAllyTrades on LiteRun {
         }
         if (give._forgeRanks.remove(weapon) case final rank?)
           take._forgeRanks[weapon] = rank;
+        if (weapon == LiteWeapon.stareyes) {
+          take._stareyesSwings = give._stareyesSwings;
+          give._stareyesSwings = 0;
+        }
       case LiteTradeKind.art:
         final art = item.value as LiteLearnedArt;
         give._learnedArts.remove(art);

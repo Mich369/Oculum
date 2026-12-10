@@ -202,7 +202,10 @@ extension LiteBanditEscape on LiteRun {
           ));
 
   bool _requestBanditCapture({required bool banditShot}) {
-    if (!_canBanditCapture() || _partyHasPendingRevivalToken || hp > 0) {
+    if (!_canBanditCapture() ||
+        _partyHasPendingRevivalToken ||
+        canActAsFighter() ||
+        coopFighters.any(hasControlledGhostBody)) {
       return false;
     }
     final groupWipe =
@@ -730,6 +733,7 @@ extension LiteBanditEscape on LiteRun {
             enemy.position + direction * .75,
             1.6,
             enemy.attackDamage * difficulty.enemyStrength * _seedEnemyScale,
+            hostileSourceId: enemy.id,
           );
         } else {
           projectiles.add(
@@ -741,6 +745,7 @@ extension LiteBanditEscape on LiteRun {
               damage:
                   enemy.attackDamage * difficulty.enemyStrength * _seedEnemyScale,
               fromEnemy: true,
+              hostileSourceId: enemy.id,
               magic: true,
               kind: LiteProjectileKind.inkEmber,
             ),
@@ -794,7 +799,13 @@ extension LiteBanditEscape on LiteRun {
           attack,
           end: enemy.position,
         );
-        _astralImpact(attack, _BanditEscape.cannonRadius, damage, paint: false);
+        _astralImpact(
+          attack,
+          _BanditEscape.cannonRadius,
+          damage,
+          paint: false,
+          hostileSourceId: enemy.id,
+        );
         for (final cover in obstacles.toList()) {
           if (cover.breakable &&
               cover.visibleAt(attack, _BanditEscape.cannonRadius)) {
@@ -878,7 +889,7 @@ extension LiteBanditEscape on LiteRun {
     );
     if (!invulnerable && hp > 0 && inSwing(position)) {
       final before = hp + shield;
-      _damagePlayer(damage);
+      _damagePlayer(damage, hostileSourceId: enemy.id);
       if (hp > 0 && hp + shield < before) {
         _banditEscape!.launches[0] = (
           LiteRun._unit(position - enemy.position),
@@ -889,7 +900,7 @@ extension LiteBanditEscape on LiteRun {
     for (final ally in _damageableAllies) {
       if (ally.hp <= 0 || !inSwing(ally.position)) continue;
       final before = ally.hp + (ally is LiteCoopFighter ? ally.shield : 0);
-      _hitAlly(ally, damage);
+      _hitAlly(ally, damage, hostileSourceId: enemy.id);
       if (ally is LiteCoopFighter &&
           ally.hp > 0 &&
           ally.hp + ally.shield < before) {

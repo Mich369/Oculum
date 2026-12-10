@@ -7,6 +7,9 @@ import 'package:oculum_rl/services/oculum_windows_test_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
 
+OculumWindowsTestPreferences _storeAt(Directory directory) =>
+    OculumWindowsTestPreferences(() async => directory);
+
 void main() {
   late Directory directory;
   late File legacy;
@@ -19,7 +22,7 @@ void main() {
     isolated = File.fromUri(
       directory.uri.resolve('shared_preferences_test.json'),
     );
-    store = OculumWindowsTestPreferences(() async => directory);
+    store = _storeAt(directory);
   });
 
   tearDown(() async {
@@ -67,39 +70,46 @@ void main() {
     expect(await store.remove(session), isTrue);
     expect(await legacy.readAsString(), source);
 
-    final restarted = OculumWindowsTestPreferences(() async => directory);
+    final restarted = _storeAt(directory);
     expect(await restarted.getAll(), {
       music: 0.5,
       'flutter.oculum_lite_v1_1__test.backup': 'backup Test',
     });
   });
 
-  test('combines concurrent changes to the isolated file', () async {
-    final second = OculumWindowsTestPreferences(() async => directory);
-    expect(await store.getAll(), isEmpty);
-    expect(await second.getAll(), isEmpty);
+  test(
+    'combines concurrent changes to the isolated file',
+    () async {
+      final first = store;
+      final migrationSource = legacy;
+      final second = _storeAt(directory);
+      expect(await first.getAll(), isEmpty);
+      expect(await second.getAll(), isEmpty);
 
-    const mute = 'flutter.oculum_lite_audio_muto__test';
-    expect(
-      await Future.wait([
-        store.setValue('Double', music, 0.7),
-        second.setValue('Bool', mute, true),
-      ]),
-      [true, true],
-    );
+      const mute = 'flutter.oculum_lite_audio_muto__test';
+      expect(
+        await Future.wait([
+          first.setValue('Double', music, 0.7),
+          second.setValue('Bool', mute, true),
+        ]),
+        [true, true],
+      );
 
-    expect(await store.getAll(), {music: 0.7, mute: true});
-    expect(
-      await store.clearWithParameters(
-        ClearParameters(
-          filter: PreferencesFilter(prefix: 'flutter.', allowList: {mute}),
+      expect(await first.getAll(), {music: 0.7, mute: true});
+      expect(
+        await first.clearWithParameters(
+          ClearParameters(
+            filter: PreferencesFilter(prefix: 'flutter.', allowList: {mute}),
+          ),
         ),
-      ),
-      isTrue,
-    );
-    expect(await second.getAll(), {music: 0.7});
-    expect(await legacy.exists(), isFalse);
-  });
+        isTrue,
+      );
+      expect(await second.getAll(), {music: 0.7});
+      expect(await migrationSource.exists(), isFalse);
+    },
+    // The test waits for Windows file locks and flushes to disk.
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
     'waits for the Windows lock before accessing the isolated file',

@@ -19,6 +19,9 @@ _GroundFinish _groundFinish(LiteRun run) {
       pigment: const Color(0xffd1a05f),
     );
   }
+  if (run.usesExpandedSecretFloor) {
+    return _secretPlaneFinish(run.secretFloor!.plane);
+  }
   final secretBiome = run.secretEnvironmentBiome;
   return switch ((
     secretBiome == null ? run.thirdEncounter?.region : null,

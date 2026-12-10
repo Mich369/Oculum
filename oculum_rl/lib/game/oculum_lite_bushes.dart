@@ -11,7 +11,7 @@ enum LiteBushKind {
   cenere('Cespuglio di cenere'),
   ombra('Rovi d’Oblio'),
   corallo('Coralli sommersi'),
-  nuvola('Nubi basse');
+  nuvola('Nube setosa');
 
   const LiteBushKind(this.label);
   final String label;
@@ -51,6 +51,15 @@ class LiteBush {
 extension LiteConcealment on LiteRun {
   static final _patterns =
       <(LiteBushKind, bool, bool, bool, int, bool), List<LiteBush>>{};
+  static const _sunkenCorals = [
+    LiteBush(80, LiteBushKind.corallo, Point<double>(83.7, 12), .72, .58),
+    LiteBush(81, LiteBushKind.corallo, Point<double>(101.2, 12.6), .68, .56),
+  ];
+  static const _cloudCircuitMists = [
+    LiteBush(82, LiteBushKind.nuvola, Point<double>(71, 47.8), 1.25, .8),
+    LiteBush(83, LiteBushKind.nuvola, Point<double>(88.8, 49.5), 1.48, .88),
+    LiteBush(84, LiteBushKind.nuvola, Point<double>(99.1, 49.4), 1.24, .81),
+  ];
 
   bool get _hasConcealmentTerrain =>
       explorationRoutes &&
@@ -84,12 +93,21 @@ extension LiteConcealment on LiteRun {
   };
 
   List<LiteBush> get concealmentBushes {
+    if (hasSunkenGallery) return _sunkenCorals;
+    if (_inCloudWeatherRoom) return cloudWeatherShelters;
     if (!_hasConcealmentTerrain) return const [];
     final kind = _concealmentKind;
     final floor = usesExplorableFloor;
     final alternate = (seed ^ stage ^ actRoom ^ thirdRoom).isOdd;
     final edition = hasFloorWings ? _floorWingEdition : -1;
-    final key = (kind, floor, alternate, usesSuspendedFloor, edition, usesSeed67Map);
+    final key = (
+      kind,
+      floor,
+      alternate,
+      usesSuspendedFloor,
+      edition,
+      usesSeed67Map,
+    );
     return _patterns.putIfAbsent(key, () {
       // The two routes remain open and the central atrium never needs cover.
       final points = floor

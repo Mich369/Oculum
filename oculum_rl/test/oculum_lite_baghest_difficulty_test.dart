@@ -139,6 +139,38 @@ void main() {
     });
   }
 
+  test('a disconnected fighter keeps the grip without hurting the party', () {
+    final run = _scene(LiteDifficulty.difficile, guest: true, shock: true);
+    run.position = _target - const Point<double>(4, 0);
+    _step(run);
+    _until(run, () => !run.enemies.single.attacking);
+    expect(run.gripRemaining(run.coopFighters.single), 5);
+    run.enemies.single.cooldown = 100;
+    run.suspendCoopControls();
+
+    final restored = LiteRun.fromJson(_wire(run));
+    final guest = restored.coopFighters.single;
+    expect(guest.connected, isFalse);
+    expect(restored.gripRemaining(guest), 5);
+    for (var frame = 0; frame < 110; frame++) {
+      restored.step(_slice);
+    }
+    expect(restored.shield, _shield);
+    expect(guest.shield, _shield);
+    expect(restored.gripRemaining(guest), 5);
+
+    _until(restored, () => restored.shield < _shield);
+    expect(guest.connected, isTrue);
+    expect(
+      _shield - restored.shield,
+      closeTo(10 * 1.20 * 1.50 * _floorScale, 1e-8),
+    );
+    for (var strike = 0; strike < 5; strike++) {
+      expect(restored.shakeRedGrip(guest), isTrue);
+    }
+    expect(restored.gripRemaining(guest), 0);
+  });
+
   for (final guest in [false, true]) {
     test('Baghest fan stacks seed 67 once after reload (guest: $guest)', () {
       const difficulty = LiteDifficulty.difficile;

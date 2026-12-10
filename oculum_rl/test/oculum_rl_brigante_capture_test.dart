@@ -228,8 +228,31 @@ Future<void> expectArenaUsesAtlas(
 }
 
 void main() {
-  test('the host captures three direct defeats and replaces only a fallen follower', () {
+  test('an ordinary captured monster has the same eight aiming sectors', () {
     final run = room();
+    final victim = target(
+      run,
+      408,
+      run.position,
+      kind: LiteEnemyKind.scostubandito,
+    );
+    expect(run.attack(victim.position), isTrue);
+    resolve(run, victim);
+    final follower = followers(run).single;
+    for (final direction in LiteActorFacing.values) {
+      final frame = captureFrame(run);
+      final clone = (frame['clones'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((actor) => actor['id'] == follower.id);
+      clone['poseAim'] = [direction.direction.x, direction.direction.y];
+      final restored = LiteRun.fromJson(frame);
+      final copy = followers(restored).single;
+      expect(copy.capturedMonster!.visualActor(copy).poseFacing, direction);
+    }
+  });
+
+  test('the fourth capture stays blocked after a death and checkpoint', () {
+    var run = room();
     final kinds = [
       LiteEnemyKind.rasvyr,
       LiteEnemyKind.bunnys,
@@ -238,7 +261,11 @@ void main() {
       LiteEnemyKind.solrel,
     ];
     for (var i = 0; i < kinds.length; i++) {
-      if (i == 4) followers(run).first.hp = 0;
+      if (i == 4) {
+        followers(run).first.hp = 0;
+        run = LiteRun.fromJson(captureFrame(run));
+        run.obstacles.clear();
+      }
       for (final follower in followers(run)) {
         follower.cooldown = 500;
       }
@@ -248,12 +275,13 @@ void main() {
       for (var tick = 0; tick < 85; tick++) {
         run.step(.012);
       }
-      expect(followers(run).length, min(i + 1, 3), reason: 'kill $i');
+      expect(run.briganteCapturesOnFloor(), min(i + 1, 3));
+      expect(followers(run).where((follower) => follower.hp > 0).length,
+          i == 4 ? 2 : min(i + 1, 3), reason: 'kill $i');
     }
     expect(followers(run).map((follower) => follower.capturedMonster!.kind), [
       LiteEnemyKind.bunnys,
       LiteEnemyKind.miruscyrus,
-      LiteEnemyKind.solrel,
     ]);
     final restored = LiteRun.fromJson(run.toJson(includeEffects: true));
     expect(
@@ -261,6 +289,99 @@ void main() {
       followers(run).map((follower) => follower.capturedMonster!.kind),
     );
     expect(restored.clones.map((ally) => ally.ownerId), everyElement(0));
+  });
+
+  test('left click fires beyond the old 13 m pistol reach', () {
+    final run = room();
+    final foe = LiteEnemy(5600, LiteEnemyKind.costrutto, const Point(22, 11), 80)
+      ..hp = 1
+      ..stunned = 10;
+    run.enemies.add(foe);
+    expect(run.attack(foe.position), isTrue);
+    resolve(run, foe);
+    expect(followers(run).single.capturedMonster!.kind, LiteEnemyKind.costrutto);
+  });
+
+  test('a captured Archon prepares and resolves its own impact', () {
+    final run = room();
+    final boss = target(run, 5601, run.position, kind: LiteEnemyKind.arconte);
+    expect(run.attack(boss.position), isTrue);
+    resolve(run, boss);
+    final ally = followers(run).single..position = run.position;
+    final dummy = target(run, 5602, run.position)..hp = 80..stunned = 10;
+    final life = dummy.hp;
+    for (var i = 0; i < 300 && dummy.hp == life; i++) {
+      run.step(.012);
+    }
+    expect(dummy.hp, lessThan(life));
+    expect(run.hp, run.maxHp);
+    final savedAlly = (run.toJson()['clones'] as List)
+        .whereType<Map>().firstWhere((row) => row['id'] == ally.id);
+    expect(savedAlly['capturedMove'], 1);
+  });
+
+  test('captured Archon keeps its attack mark and full windup across saves', () {
+    final run = room();
+    final boss = target(run, 5610, run.position, kind: LiteEnemyKind.arconte);
+    expect(run.attack(boss.position), isTrue);
+    resolve(run, boss);
+    final ally = followers(run).single
+      ..position = run.position
+      ..cooldown = 0;
+    const mark = Point<double>(7, 9.5);
+    final dummy = target(run, 5611, run.position)
+      ..position = mark
+      ..hp = 80
+      ..stunned = 10;
+    run.step(1 / 120);
+    expect(ally.preparingPose, closeTo(LiteArchonAttack.impact.windup, 1e-8));
+    expect(ally.capturedMonster!.visualActor(ally).attackTarget, mark);
+    // The enemy can leave the marked area; the committed attack must not
+    // follow them, including if the owner reloads during the windup.
+    dummy.position = const Point(15, 10);
+
+    for (final effects in [false, true]) {
+      final restored = LiteRun.fromJson(run.toJson(includeEffects: effects));
+      final loaded = followers(restored).single;
+      expect(loaded.preparingPose, ally.preparingPose);
+      expect(loaded.capturedMonster!.visualActor(loaded).attackTarget, mark);
+      for (var i = 0; i < 150; i++) {
+        restored.step(1 / 120);
+      }
+      expect(loaded.preparingPose, greaterThan(0));
+      for (var i = 0; i < 16; i++) {
+        restored.step(1 / 120);
+      }
+      expect(restored.combatImpacts.where((effect) =>
+          effect.target == LiteImpactTarget.verdict && effect.position == mark),
+          hasLength(1));
+      expect(restored.enemies.singleWhere((foe) => foe.id == dummy.id).hp, 80);
+    }
+  });
+
+  test('captured directional bosses take all eight facing values after a frame', () {
+    final run = room();
+    final foe = target(run, 5603, run.position, kind: LiteEnemyKind.baghest);
+    expect(run.attack(foe.position), isTrue);
+    resolve(run, foe);
+    for (final facing in LiteActorFacing.values) {
+      final checkpoint = captureFrame(run);
+      final clone = (checkpoint['clones'] as List).cast<Map>().singleWhere(
+        (row) => row.containsKey('capturedMonster'),
+      );
+      clone['poseAim'] = [-facing.direction.x, -facing.direction.y];
+      clone['stride'] = [0.0, 1.0, 2.0];
+      clone['heading'] = facing.index;
+      clone['strideFacing'] = facing.index;
+      final moving = followers(LiteRun.fromJson(checkpoint)).single;
+      expect(moving.capturedMonster!.visualActor(moving).bossFacing, facing);
+
+      clone['poseAim'] = [facing.direction.x, facing.direction.y];
+      clone['preparingPose'] = .5;
+      clone['strideFacing'] = (facing.index + 4) % 8;
+      final charging = followers(LiteRun.fromJson(checkpoint)).single;
+      expect(charging.capturedMonster!.visualActor(charging).bossFacing, facing);
+    }
   });
 
   test('guest final blows use the guest owner, an ally final blow creates no follower', () {

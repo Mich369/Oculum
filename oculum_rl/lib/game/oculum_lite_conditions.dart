@@ -189,6 +189,22 @@ extension _LiteConditionProjectile on LiteProjectile {
 }
 
 extension _LiteConditionPlay on LiteRun {
+  void _applyEnemyHitConditions(
+    LiteEnemy enemy,
+    List<LiteCondition> hitConditions,
+    double lifeLost,
+  ) {
+    enemy.conditions._onLandedHit(
+      hitConditions,
+      lifeLost,
+      enemy.hp,
+      resistsFreeze:
+          enemy.kind.boss ||
+          enemy.kind.elite ||
+          _liteSecretBossData.containsKey(secretEnemyId(enemy)),
+    );
+  }
+
   void _tickHostConditions(double elapsed) {
     if (conditions._active == null) return;
     final pulse = conditions._tick(elapsed, hp, maxHp);

@@ -49,11 +49,16 @@ LiteRun _world({
   return run;
 }
 
-void _tick(LiteRun run, double seconds) {
+void _tick(
+  LiteRun run,
+  double seconds, {
+  Point<double> guestMove = _zero,
+}) {
   const rate = 100;
   for (var i = 0; i < (seconds * rate).round(); i++) {
     for (final fighter in run.coopFighters) {
-      run.setCoopControls(fighter.account, _zero, _at, attack: false);
+      final move = fighter.account == _guest ? guestMove : _zero;
+      run.setCoopControls(fighter.account, move, _at, attack: false);
     }
     run.step(1 / rate);
   }
@@ -194,6 +199,106 @@ void main() {
     _tick(run, .92);
     expect(guest.hp, before);
     expect(run.motherNatureCues.single.striking, isTrue);
+  });
+
+  test('a valid escape shortens the next strike for that player only', () {
+    var run = _world(floor: 24, blameHost: true, blameGuest: true);
+    _awaitWarning(run);
+    final guest = run.coopFighter(_guest)!;
+    final guestLife = guest.hp;
+    final hostLife = run.hp;
+    _tick(run, .92, guestMove: const Point<double>(1, 0));
+    expect(guest.hp, guestLife);
+    expect(run.hp, lessThan(hostLife));
+
+    run = LiteRun.fromJson(run.toJson());
+    _awaitWarning(run);
+    expect(run.motherNatureCues.map((cue) => cue.seconds), [
+      closeTo(.9, .001),
+      closeTo(.825, .001),
+    ]);
+
+    _tick(run, .42);
+    run = LiteRun.fromJson(run.toJson());
+    expect(run.motherNatureCues.last.progress, closeTo(.42 / .825, .015));
+    _tick(run, .43);
+    expect(run.motherNatureCues.first.striking, isFalse);
+    expect(run.motherNatureCues.last.striking, isTrue);
+    expect(run.coopFighter(_guest)!.hp, lessThan(guestLife));
+  });
+
+  test('a cancelled warning and a blocked hit do not count as dodges', () {
+    final run = _world(floor: 24, blameGuest: true);
+    _awaitWarning(run);
+    run.suspendCoopControls();
+    run.step(.01);
+    expect(run.motherNatureCues, isEmpty);
+    _awaitWarning(run);
+    expect(run.motherNatureCues.single.seconds, closeTo(.9, .006));
+    final guest = run.coopFighter(_guest)!..shield = 100;
+    final life = guest.hp;
+    _tick(run, .92);
+    expect(guest.hp, life);
+    expect(guest.shield, lessThan(100));
+    _tick(run, .35);
+    _awaitWarning(run);
+    expect(run.motherNatureCues.single.seconds, closeTo(.9, .006));
+  });
+
+  test('the reaction window stays above half a second after repeated dodges', () {
+    final run = _world(floor: 24, blameGuest: true);
+    for (var dodge = 0; dodge <= 6; dodge++) {
+      _awaitWarning(run);
+      final warning = run.motherNatureCues.single.seconds;
+      expect(warning, closeTo(.9 - min(dodge, 5) * .075, .006));
+      final guest = run.coopFighter(_guest)!;
+      final life = guest.hp;
+      guest.position = _at + const Point<double>(2, 0);
+      _tick(run, warning + .35);
+      expect(guest.hp, life);
+      guest.position = _at;
+    }
+  });
+
+  test('damage uses each target maximum Life and keeps their shield', () {
+    final run = _world(floor: 24, blameHost: true, blameGuest: true);
+    _awaitWarning(run);
+    final guest = run.coopFighter(_guest)!;
+    guest
+      ..hp = guest.maxHp * .6
+      ..shield = 8;
+    run.hp = run.maxHp * .6;
+    final hostBefore = run.hp;
+    final guestBefore = guest.hp;
+    _tick(run, .92);
+    expect(hostBefore - run.hp, closeTo(run.maxHp * .25, .001));
+    expect(guestBefore - guest.hp, closeTo(guest.maxHp * .25 - 8, .001));
+    expect(guest.shield, 0);
+  });
+
+  test('a timed Evasore phase preserves Life and shields inside the mark', () {
+    final run = _world(floor: 24, blameHost: true, blameGuest: true);
+    _awaitWarning(run);
+    final guest = run.coopFighter(_guest)!;
+    final hostLife = run.hp;
+    final guestLife = guest.hp;
+    run.shield = 8;
+    guest.shield = 8;
+    _tick(run, .84);
+    final dodgeToward = _at + const Point<double>(2, 0);
+    expect(run.special(dodgeToward), isTrue);
+    expect(
+      run.setCoopControls(_guest, _zero, dodgeToward, attack: false, dodge: true),
+      isTrue,
+    );
+    _tick(run, .07);
+    expect(run.motherNatureCues.every((cue) => cue.striking), isTrue);
+    expect(run.position.distanceTo(_at), lessThan(1.55));
+    expect(guest.position.distanceTo(_at), lessThan(1.55));
+    expect(run.hp, hostLife);
+    expect(guest.hp, guestLife);
+    expect(run.shield, 8);
+    expect(guest.shield, 8);
   });
 
   test('a later displayed floor produces a sooner warning', () {

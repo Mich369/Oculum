@@ -308,6 +308,8 @@ Future<void> showLiteRestHub(
               ? pair?.secondary
               : null;
           final level = player?.level ?? run.level;
+          final unlocksAfterVictory = run.thirdMarket?.$1 == station &&
+              LiteRestItem.values.any(run.thirdMarketOfferLocked);
           final stock = station == LiteRestStation.seer
               ? supplies.receipts
               : LiteRestItem.values.where((item) {
@@ -328,12 +330,22 @@ Future<void> showLiteRestHub(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                station == LiteRestStation.forge && run.tctMatch == null
-                    ? '$balance Obser · ${run.ascensionDustOf(player)} Ascension Dust'
-                    : '$balance Obser',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              Row(children: [
+                if (station == LiteRestStation.forge && run.tctMatch == null)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Image(image: OculumLiteArena.dustArt, width: 27,
+                        height: 27, excludeFromSemantics: true),
+                  ),
+                Flexible(
+                  child: Text(
+                    station == LiteRestStation.forge && run.tctMatch == null
+                        ? '$balance Obser · ${run.ascensionDustOf(player)} Ascension Dust'
+                        : '$balance Obser',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ]),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
@@ -357,6 +369,8 @@ Future<void> showLiteRestHub(
                   shopkeeper: shopkeeper,
                   playVoice: playVoice,
                 ),
+              if (unlocksAfterVictory)
+                const Text('Dopo la conquista della sala si aprono nuove offerte.'),
               if (station == LiteRestStation.merchant) ...[
                 if (buyExpansion != null)
                   if (run.inventoryExpansionOffer(player) case final offer?)
@@ -368,6 +382,8 @@ Future<void> showLiteRestHub(
                 if (supplies.lunarPieces > 0)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
+                    leading: const Image(image: OculumLiteArena.lunarFragmentsArt,
+                        width: 38, height: 38, excludeFromSemantics: true),
                     title: const Text('Simbolo della Luna di Vaitern'),
                     subtitle: Text(
                       '${supplies.lunarPieces} frammenti · 60 Obser ciascuno',
@@ -490,6 +506,7 @@ Future<void> showLiteRestHub(
                     for (final weapon in {...run.signatureWeapons, ...owned})
                       ListTile(
                         contentPadding: EdgeInsets.zero,
+                        leading: OculumLiteWeaponIcon(weapon: weapon, size: 38),
                         title: Text(weapon.label),
                         subtitle: owned.contains(weapon)
                             ? Text('Tempra ${run.effectiveForgeRank(weapon, player)}/12')
@@ -558,16 +575,14 @@ Future<void> showLiteRestHub(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   child: Row(
                     children: [
-                      if (item == LiteRestItem.artPlasma ||
-                          item == LiteRestItem.artCorruzione)
-                        Padding(
+                      Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Image(
-                            image: item == LiteRestItem.artPlasma
-                                ? OculumLiteArena.plasmaScrollArt
-                                : OculumLiteArena.redScrollArt,
+                            image: OculumLiteArena.restItemArt(item),
                             width: 38,
                             height: 38,
+                            fit: BoxFit.contain,
+                            excludeFromSemantics: true,
                           ),
                         ),
                       Expanded(
@@ -671,9 +686,17 @@ Future<void> showLiteRestHub(
                                     ? 'Pronto'
                                     : item == LiteRestItem.radarSegreto &&
                                           supplies.hasSecretRadar
-                                    ? 'Attivo'
-                                    : run.canBuyRestItem(item, fighter: player) &&
-                                        !run.canFitRestItem(item, player)
+                                    ? '${supplies.secretRadarRemaining} rimaste'
+                                    : item == LiteRestItem.occhioAnima &&
+                                          supplies.hasPurchasedSoulEye
+                                    ? (supplies.soulEyeSpent
+                                          ? 'Consumato'
+                                          : 'Acquistato')
+                                    : run.canBuyRestItem(
+                                            item,
+                                            fighter: player,
+                                          ) &&
+                                          !run.canFitRestItem(item, player)
                                     ? 'Griglia piena'
                                     : item == LiteRestItem.tempra &&
                                           temper != null && temper.dust > 0

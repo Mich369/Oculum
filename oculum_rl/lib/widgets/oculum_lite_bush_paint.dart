@@ -14,7 +14,7 @@ _BushInk _bushParchment(LiteBushKind kind) {
     LiteBushKind.cenere => (0xff341e24, 0xff69403b, 0xffcc7960),
     LiteBushKind.ombra => (0xff251a2d, 0xff4e3b5c, 0xff8e7198),
     LiteBushKind.corallo => (0xff282e41, 0xff5b5d79, 0xffba8194),
-    LiteBushKind.nuvola => (0xff353447, 0xff6e7297, 0xffb5b9ce),
+    LiteBushKind.nuvola => (0xff4b475d, 0xff8e91aa, 0xffe0e0e8),
   };
   return (
     dark: Color(colors.$1),
@@ -45,6 +45,10 @@ void _recordBushStamp(
   required bool foreground,
 }) {
   final ink = _bushParchment(bush.kind);
+  if (bush.kind == LiteBushKind.nuvola) {
+    _paintSilkyCloud(canvas, bush.id, ink, foreground: foreground);
+    return;
+  }
   canvas.save();
   if (!foreground) {
     _oval(canvas, const Offset(0, .04), 2.13, 1.96, const Color(0x6b19131e));
@@ -104,15 +108,8 @@ void _recordBushStamp(
         );
       case LiteBushKind.cristalli:
         _paintBushShard(canvas, at, ink, lean, size);
-      case LiteBushKind.vapori || LiteBushKind.nuvola:
-        _paintBushVapor(
-          canvas,
-          at,
-          ink,
-          lean,
-          size,
-          metal: bush.kind == LiteBushKind.vapori,
-        );
+      case LiteBushKind.vapori:
+        _paintBushVapor(canvas, at, ink, lean, size, metal: true);
       default:
         _paintBushFrond(
           canvas,
@@ -124,6 +121,74 @@ void _recordBushStamp(
         );
     }
   }
+  canvas.restore();
+}
+
+void _paintSilkyCloud(
+  Canvas canvas,
+  int id,
+  _BushInk ink, {
+  required bool foreground,
+}) {
+  const pearl = Color(0xffadd3dd);
+  final drift = (id % 3 - 1) * .045;
+  canvas.save();
+  canvas.clipPath(
+    Path()..addOval(Rect.fromCenter(center: Offset.zero, width: 2, height: 2)),
+  );
+  if (!foreground) {
+    _oval(canvas, const Offset(0, .23), 1.94, 1.34,
+        const Color(0x75332c45));
+  }
+  final puffs = foreground
+      ? const [
+          (-.69, .37, .72, .57),
+          (-.38, .53, .92, .63),
+          (.03, .57, 1.06, .60),
+          (.41, .48, .92, .59),
+          (.70, .29, .72, .56),
+        ]
+      : const [
+          (-.69, -.02, .71, .76),
+          (-.40, -.27, .99, .90),
+          (.02, -.39, 1.15, 1.19),
+          (.46, -.26, 1.08, .93),
+          (.72, .01, .73, .67),
+          (-.17, .11, 1.38, .79),
+        ];
+  final opacity = foreground ? .82 : .96;
+  for (final (x, y, width, height) in puffs) {
+    final at = Offset(x + drift, y);
+    final glaze = y > .3 ? pearl : ink.light;
+    final body = Color.lerp(ink.body, pearl, .20)!;
+    canvas.drawOval(
+      Rect.fromCenter(center: at, width: width, height: height),
+      Paint()
+        ..shader = ui.Gradient.radial(
+          at - Offset(width * .12, height * .21),
+          width * .62,
+          [
+            glaze.withValues(alpha: opacity),
+            body.withValues(alpha: opacity),
+            ink.dark.withValues(alpha: opacity * .24),
+          ],
+          const [.10, .56, 1],
+        ),
+    );
+  }
+  final thread = foreground ? .34 : -.30;
+  canvas.drawPath(
+    Path()
+      ..moveTo(-.77, thread + .10)
+      ..quadraticBezierTo(-.52, thread - .11, -.22, thread + .02)
+      ..quadraticBezierTo(.06, thread + .15, .41, thread - .06)
+      ..quadraticBezierTo(.57, thread - .13, .77, thread - .05),
+    Paint()
+      ..color = pearl.withValues(alpha: .45)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = .032,
+  );
   canvas.restore();
 }
 

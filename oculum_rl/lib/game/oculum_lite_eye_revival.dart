@@ -68,7 +68,14 @@ extension LiteRevivalEye on LiteRun {
         ? _explorationRevivalSites
         : _arenaRevivalSites;
     final first = rng.nextInt(sites.length);
-    _revivalEye.coffin = rng.nextInt(3) == 0;
+    final coffin = rng.nextInt(3) == 0;
+    // Keep the original kind and placement rolls. An independent draw can
+    // remove a site from new campaigns without changing the combat RNG.
+    if (rareRevivalSites &&
+        (_LiteRandom(roomSeed ^ 0x1af260b7)..nextDouble()).nextInt(2) != 0) {
+      return null;
+    }
+    _revivalEye.coffin = coffin;
     for (var index = 0; index < sites.length; index++) {
       final site = sites[(first + index) % sites.length];
       final at = inSecretAct ? site : floorPoint(site);
@@ -104,11 +111,14 @@ extension LiteRevivalEye on LiteRun {
   bool openVampireCoffin([LiteCoopFighter? fighter]) {
     if (!canOpenVampireCoffin(fighter)) return false;
     final at = vampireCoffinPosition!;
-    final fallenHost = hostDown;
+    final fallenHost = _canRaisePlayerWithRevivalEye();
     final fallenGuest = fallenHost
         ? null
         : coopFighters
-              .where((guest) => guest.connected && guest.hp <= 0)
+              .where(
+                (guest) =>
+                    guest.connected && _canRaisePlayerWithRevivalEye(guest),
+              )
               .firstOrNull;
     _revivalEye.spentRooms.add(inputArena);
     _unlockCoffinVampire(fighter);
@@ -145,10 +155,16 @@ extension LiteRevivalEye on LiteRun {
 
   bool get revivalEyeCanAct {
     if (!_revivalEyeReady) return false;
-    if (hostDown || coopFighters.any((fighter) => fighter.hp <= 0)) return true;
+    if (_canRaisePlayerWithRevivalEye() ||
+        coopFighters.any(_canRaisePlayerWithRevivalEye)) {
+      return true;
+    }
     final room = inputArena;
     return clones.any((ally) => _canRaiseWithRevivalEye(ally, room));
   }
+
+  bool _canRaisePlayerWithRevivalEye([LiteCoopFighter? fighter]) =>
+      (fighter == null ? hostDown : fighter.hp <= 0) && !isGhost(fighter);
 
   bool _atRevivalEye(Point<double> eye, Point<double> at, int id) =>
       !_dashLandings.containsKey(id) &&
@@ -189,12 +205,12 @@ extension LiteRevivalEye on LiteRun {
     final room = inputArena;
     var raised = 0;
 
-    if (hostDown) {
+    if (_canRaisePlayerWithRevivalEye()) {
       _raisePlayerFromRevivalEye(eye, null);
       raised++;
     }
     for (final fighter in coopFighters) {
-      if (fighter.hp > 0) continue;
+      if (!_canRaisePlayerWithRevivalEye(fighter)) continue;
       _raisePlayerFromRevivalEye(eye, fighter);
       raised++;
     }

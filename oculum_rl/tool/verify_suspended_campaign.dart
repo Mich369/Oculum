@@ -57,7 +57,9 @@ bool _supported(LiteRun run, Point<double> at, double radius) {
 bool sight(LiteRun run, Point<double> start, Point<double> end) {
   final delta = end - start;
   final sheltered = run.inExplorationAtrium(start);
-  final slices = max(1, (delta.magnitude / .12).ceil());
+  // Check suspended bridge seams at a finer interval than wall sight.
+  final spacing = run.usesSuspendedFloor ? .04 : .12;
+  final slices = max(1, (delta.magnitude / spacing).ceil());
   for (var index = 1; index <= slices; index++) {
     final at = start + delta * (index / slices);
     if (run.inExplorationAtrium(at) != sheltered ||

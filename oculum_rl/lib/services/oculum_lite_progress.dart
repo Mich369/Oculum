@@ -9,6 +9,7 @@ class OculumLiteProgress {
     this.scostubanditoUnlocked = false,
     this.megaPolloDefeated = false,
     this.raysertchScientistVictory = false,
+    this.ghostVictories = const {},
     this.unlockedHeroes = const {},
     this.discoveredPets = const {},
     this.slimeCounters = const {},
@@ -21,9 +22,22 @@ class OculumLiteProgress {
   final bool scostubanditoUnlocked;
   final bool megaPolloDefeated;
   final bool raysertchScientistVictory;
+  final Set<String> ghostVictories;
   final Set<LiteHero> unlockedHeroes;
   final Map<LiteDifficulty, int> milestoneFloors;
   final LiteProfileGrimoire grimoire;
+
+  static final _ghostVictoryKey = RegExp(
+    r'^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*:(?:normal|elite|miniBoss|boss)$',
+  );
+
+  static Set<String> readGhostVictories(Object? value) => value is List
+      ? Set.unmodifiable(
+          value.whereType<String>().where(
+            (key) => key.length <= 150 && _ghostVictoryKey.hasMatch(key),
+          ),
+        )
+      : const {};
 
   /// Record an accepted learning event after settling any applicable cost.
   OculumLiteProgress learnArt(LiteLearnedArt art) =>
@@ -43,6 +57,7 @@ class OculumLiteProgress {
       scostubanditoUnlocked: scostubanditoUnlocked,
       megaPolloDefeated: megaPolloDefeated,
       raysertchScientistVictory: raysertchScientistVictory,
+      ghostVictories: ghostVictories,
       unlockedHeroes: unlockedHeroes,
       discoveredPets: discoveredPets,
       slimeCounters: slimeCounters,
@@ -104,7 +119,10 @@ class OculumLiteProgress {
     return _withGrimoire(next);
   }
 
-  OculumLiteProgress recordRun(LiteRun run) {
+  OculumLiteProgress recordRun(
+    LiteRun run, {
+    bool includeGhostVictories = true,
+  }) {
     final cleared = run.stageClear || run.victorious
         ? run.stage
         : run.stage - 1;
@@ -118,6 +136,7 @@ class OculumLiteProgress {
         LiteMegaPolloCombat.defeatKey,
       ),
       raysertchScientistVictory: run.hasRaysertchDiscount(),
+      ghostVictories: includeGhostVictories ? run.ghostVictories : const {},
     ).recordGrimoire(run.supply.knownArts);
   }
 
@@ -129,6 +148,7 @@ class OculumLiteProgress {
     Map<LiteDifficulty, int> milestones = const {},
     bool megaPolloDefeated = false,
     bool raysertchScientistVictory = false,
+    Set<String> ghostVictories = const {},
   }) {
     final unlocksBandit = heroes.contains(LiteHero.scostubandito);
     final additions = {
@@ -145,6 +165,7 @@ class OculumLiteProgress {
     if (cleared <= bestClearedFloor &&
         (!megaPolloDefeated || this.megaPolloDefeated) &&
         (!raysertchScientistVictory || this.raysertchScientistVictory) &&
+        this.ghostVictories.containsAll(ghostVictories) &&
         improvedMilestones.isEmpty &&
         heroes.every(canPlay) &&
         pets.every(discoveredPets.contains) &&
@@ -157,6 +178,10 @@ class OculumLiteProgress {
       megaPolloDefeated: this.megaPolloDefeated || megaPolloDefeated,
       raysertchScientistVictory:
           this.raysertchScientistVictory || raysertchScientistVictory,
+      ghostVictories: Set.unmodifiable({
+        ...this.ghostVictories,
+        ...ghostVictories,
+      }),
       unlockedHeroes: Set.unmodifiable({...unlockedHeroes, ...heroes}),
       discoveredPets: Set.unmodifiable({...discoveredPets, ...pets}),
       slimeCounters: Map.unmodifiable({...this.slimeCounters, ...additions}),
@@ -177,6 +202,7 @@ class OculumLiteProgress {
       scostubanditoUnlocked: scostubanditoUnlocked,
       megaPolloDefeated: megaPolloDefeated,
       raysertchScientistVictory: raysertchScientistVictory,
+      ghostVictories: ghostVictories,
       unlockedHeroes: unlockedHeroes,
       discoveredPets: discoveredPets,
       slimeCounters: slimeCounters,
@@ -192,6 +218,7 @@ class OculumLiteProgress {
     'scostubandito': scostubanditoUnlocked,
     if (megaPolloDefeated) 'megaPolloDefeated': true,
     if (raysertchScientistVictory) 'raysertchScientistVictory': true,
+    if (ghostVictories.isNotEmpty) 'ghostVictories': ghostVictories.toList(),
     if (unlockedHeroes.isNotEmpty)
       'heroes': unlockedHeroes.map((hero) => hero.name).toList(growable: false),
     'upgrades': LitePermanentUpgrade.encode(upgrades),
@@ -230,6 +257,7 @@ class OculumLiteProgress {
       scostubanditoUnlocked: data['scostubandito'] == true,
       megaPolloDefeated: data['megaPolloDefeated'] == true,
       raysertchScientistVictory: data['raysertchScientistVictory'] == true,
+      ghostVictories: readGhostVictories(data['ghostVictories']),
       unlockedHeroes: Set.unmodifiable({
         for (final hero in LiteHero.values)
           if (hero.unlockHint != null &&
