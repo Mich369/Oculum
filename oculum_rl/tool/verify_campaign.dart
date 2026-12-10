@@ -87,10 +87,32 @@ Point<double> avoidGroundAttacks(LiteRun run, Point<double> preferred) {
     for (final enemy in run.enemies)
       if (enemy.hp > 0 && enemy.windup > 0) ...enemy.thirdGroundImpacts(),
   ];
-  if (hazards.isEmpty) return preferred;
-  double clearance(Point<double> point) => hazards
-      .map((hit) => hit.center.distanceTo(point) - hit.radius)
-      .reduce(min);
+  final webs = [
+    for (final enemy in run.enemies)
+      if (enemy.hp > 0 && enemy.kind == LiteEnemyKind.pustryth)
+        for (final end in run.pustrythWarningEnds(enemy))
+          (start: enemy.position, end: end),
+  ];
+  if (hazards.isEmpty && webs.isEmpty) return preferred;
+  double clearance(Point<double> point) {
+    var distance = double.infinity;
+    for (final hit in hazards) {
+      distance = min(distance, hit.center.distanceTo(point) - hit.radius);
+    }
+    for (final lane in webs) {
+      final ray = lane.end - lane.start;
+      final lengthSquared = ray.x * ray.x + ray.y * ray.y;
+      if (lengthSquared <= .01) continue;
+      final offset = point - lane.start;
+      final fraction = ((offset.x * ray.x + offset.y * ray.y) / lengthSquared)
+          .clamp(0.0, 1.0);
+      distance = min(
+        distance,
+        point.distanceTo(lane.start + ray * fraction) - liteMiasmaLaneWidth,
+      );
+    }
+    return distance;
+  }
 
   if (clearance(run.position + preferred * 1.05) > .5 &&
       clearance(run.position) > .15) {

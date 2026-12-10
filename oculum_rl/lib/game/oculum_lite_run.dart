@@ -5235,6 +5235,13 @@ class LiteRun {
         : null;
     final formation = stage >= 3 ? floorLayout.index % 3 : 0;
     final chamberIndex = _openingChampionSlot(stage, count);
+    final spaceOpeningFormation =
+        openingPartyLife != null ||
+        (cyclicFloorEncounters &&
+            !usesSubArena &&
+            !solarCampaign &&
+            !usesSeed67Map &&
+            arenaTrial == null);
     final openingFormation = <LiteEnemy>[];
     for (var i = 0; i < count; i++) {
       final lane = 4.5 + 12.5 * (i / max(1, count - 1));
@@ -5270,7 +5277,7 @@ class LiteRun {
             : candidate,
         partyLifeMultiplier: ordinary ? openingPartyLife : null,
       );
-      if (openingPartyLife != null &&
+      if (spaceOpeningFormation &&
           i != chamberIndex &&
           !kind.boss &&
           !kind.echo) {

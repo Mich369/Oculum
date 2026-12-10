@@ -221,6 +221,57 @@ void main() {
     },
   );
 
+  test('standard solo waves leave room for every body in Difficile', () {
+    for (final suspended in [false, true]) {
+      for (final biome in [
+        LiteBiome.dungeon,
+        LiteBiome.foresta,
+        LiteBiome.postea,
+      ]) {
+        final run = LiteRun(
+          seed: 3,
+          hero: LiteHero.evasore,
+          weapon: LiteWeapon.arco,
+          difficulty: LiteDifficulty.difficile,
+          biome: biome,
+          explorationRoutes: true,
+          suspendedRoutes: suspended,
+          compassChambers: suspended,
+          cyclicFloorEncounters: true,
+          canonicalEncounters: suspended,
+          bossShieldRules: suspended,
+        );
+        run
+          ..stage = 15
+          ..stageClear = true
+          ..position = run.portalPosition;
+        expect(run.advance(biome), isTrue);
+        expect(run.stage, 16);
+        expect(run.arenaTrial, isNull);
+
+        final formation = run.enemies.toList();
+        expect(formation, hasLength(7));
+        expect(run.quests.first.target, formation.length);
+        for (final (index, enemy) in formation.indexed) {
+          for (final other in formation.skip(index + 1)) {
+            expect(
+              enemy.position.distanceTo(other.position),
+              greaterThanOrEqualTo(enemy.radius + other.radius),
+              reason:
+                  'Geometry $suspended, ${biome.name}: '
+                  '${enemy.kind.name} and ${other.kind.name} overlap',
+            );
+          }
+        }
+        final saved = _roundTrip(run);
+        expect(
+          saved.enemies.map((enemy) => enemy.position),
+          formation.map((enemy) => enemy.position),
+        );
+      }
+    }
+  });
+
   test('the floor 8 opening wave spawns with space around each body', () {
     for (final (seed, savedRng) in [(251, 1501), (466, null)]) {
       LiteRun campaign({required bool revised}) {
@@ -303,7 +354,7 @@ void main() {
       (enemy) => enemy.id == elite.id,
     );
     expect(elite.maxHp, oldElite.maxHp);
-    expect(elite.position, isNot(oldElite.position));
+    expect(elite.position, oldElite.position);
     final boss = current.enemies.singleWhere(
       (enemy) => enemy.chamberSeat != null,
     );

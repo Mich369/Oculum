@@ -12,6 +12,7 @@ Candidata del 10 dicembre 2026. Identificatore tecnico `0.9.100+82`.
 
 - Durante il soccorso della Brigante l’HUD alleati mostra «Open bloccata» per i due personaggi coinvolti. La disponibilità ritorna alla fine del soccorso e coincide con la regola del combattimento.
 - Sistemate la sovrapposizione degli Scostubanditi al piano 8 del Campo e quella di Pustryth con un cucciolo del Divoramitù al piano 2 del Dungeon. Entrambi i casi sono coperti da prove di regressione.
+- Nelle nuove campagne le formazioni standard lasciano spazio attorno ai nemici anche in solo e alle altre difficoltà. Nelle 372 formazioni Difficile controllate, le coppie già sovrapposte allo schieramento passano da 355 a zero. La disposizione delle sfide con una formazione dedicata e le istanze già salvate restano valide.
 - Fayrek usa otto direzioni per riposo, guardia e impatto di Schianto del tronco e Morso Cremisi. Il Morso a Nord-Est mostra il tronco intero. Camminata Nord e Sud con sei pose ciascuna.
 - Il Regno Sommerso ha una texture di pietra a scala del mondo. Nelle Nuvole Rocciose la tempesta è breve, annunciata e bloccata dalle Nubi setose. I Forzieri di pietra restano parte del bioma.
 - Il terminale di Resertch ha un’identità visiva elettronica in Postea. Occhi e bare di rinascita nelle nuove campagne appaiono più raramente.
@@ -47,4 +48,4 @@ Sono campioni del motore locale con due profili isolati e opzioni di gioco ident
 
 ## Stato della consegna
 
-Compilati Windows, Windows Test, Android e Web. Verificati gli archivi Windows separati, firma e versione dell’APK e contenuto dello ZIP Web. Nel Web compilato abbiamo aperto una nuova run e la mappa a 1280×800, 820×1024 e 390×740. La prova telefono è un controllo del viewport.
+Per la prima candidata sono stati compilati Windows, Windows Test, Android e Web. La revisione con la separazione estesa delle formazioni è in collaudo. Verificati gli archivi Windows separati, firma e versione dell’APK e contenuto dello ZIP Web. Nel Web compilato abbiamo aperto una nuova run e la mappa a 1280×800, 820×1024 e 390×740. La prova telefono è un controllo del viewport.
