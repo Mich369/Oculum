@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../pages/oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
 import 'oculum_monster_theme.dart';
 
 /// Page artwork is a theme, never a portrait attached to the creature.

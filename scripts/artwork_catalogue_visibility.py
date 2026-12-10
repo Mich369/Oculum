@@ -2,8 +2,17 @@
 from pathlib import Path
 import re
 
+def catalogue_source_directory(root):
+    """Use the shared catalogue, retaining older checkout/fixture layouts."""
+    root = Path(root)
+    shared = root / 'lib/catalog/monsters'
+    if (shared / 'monster_book.dart').is_file():
+        return shared
+    return root / 'lib/pages/oculum_dungeon'
+
+
 def retirement_rules(root):
-    source = (Path(root) / 'lib/pages/oculum_dungeon/monster_book.dart').read_text(encoding='utf-8')
+    source = (catalogue_source_directory(root) / 'monster_book.dart').read_text(encoding='utf-8')
     predicate = re.search(r'bool oculumIsRetiredMonsterId\(String id\)\s*=>\s*(.*?);', source, re.S)
     if not predicate:
         raise ValueError('Cannot read the game retirement list')

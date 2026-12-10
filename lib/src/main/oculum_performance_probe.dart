@@ -1175,6 +1175,18 @@ class OculumPerformanceProbe {
   Map<String, dynamic> campaignSnapshot() => _state.currentCampaignSnapshot();
   void loadCampaign(Map<String, dynamic> data) =>
       _state.loadCampaignSnapshot(data);
+  Future<void> recoverCampaignCopy(
+    String accountId,
+    OculumOtherDeviceCampaign campaign,
+    Map<String, dynamic> payload,
+  ) => _state._addRecoveredCampaignCopy(
+    accountId,
+    campaign,
+    payload,
+    () => true,
+  );
+  Future<void> deleteCampaignPermanently() =>
+      _state.deleteActiveCampaignPermanently();
   int currentTemporaryHp() => _state.hpTemp();
   void increaseBaseStat(String key, int amount) =>
       _state.aumentaStatBaseEAttuale(key, amount);

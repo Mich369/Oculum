@@ -113,11 +113,11 @@ import 'game/oculum_name_search.dart';
 export 'game/oculum_anatomical_parts.dart';
 export 'game/oculum_hp_rules.dart';
 export 'game/oculum_sleep_rules.dart';
-import 'pages/oculum_dungeon/monster_book.dart';
+import 'catalog/monsters/monster_book.dart';
 import 'pages/oculum_dungeon_game.dart';
 import 'pages/hero_path_page.dart';
-import 'game/hero_path/oculus_rules.dart';
-export 'game/hero_path/oculus_rules.dart' show oculusPowerDieForTitleLevel;
+import 'game/oculus_rules.dart';
+export 'game/oculus_rules.dart' show oculusPowerDieForTitleLevel;
 import 'src/main/oculum_network_probe.dart';
 import 'src/main/oculum_web_download_stub.dart'
     if (dart.library.js_interop) 'src/main/oculum_web_download_web.dart';

@@ -32,6 +32,8 @@ jobs:
           flutter-version: '3.47.9'
           cache: true
       - run: flutter pub get
+      - name: Verify shared monster catalogue source paths
+        run: python -m unittest scripts.tests.test_rinascita_shared_catalogue_paths scripts.tests.test_artwork_c_vote_links.RuntimeRetirementRulesTest
       - name: Verify public downloads and isolated Windows updater
         shell: pwsh
         run: |

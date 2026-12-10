@@ -660,11 +660,26 @@ void main() {
           'soul_fighter_guard': 'Mano della Veglia',
           'soul_fighter_skull': 'Marchio dei Senza Nome',
         };
+        const fayrekSingleFormNames = <String, String>{
+          'fayrek_morso': 'Morso cremisi',
+          'fayrek_guardia': 'Guardia ferina',
+        };
         if (singleFormNames.containsKey(skillId)) {
           expect(text, startsWith(singleFormNames[skillId]!), reason: skillId);
           expect(text, contains('Una sola forma.'), reason: skillId);
           expect(text, isNot(contains('II/')), reason: skillId);
           expect(text, isNot(contains('III/')), reason: skillId);
+        } else if (fayrekSingleFormNames.containsKey(skillId)) {
+          expect(
+            text,
+            startsWith(fayrekSingleFormNames[skillId]!),
+            reason: skillId,
+          );
+          expect(text, isNot(contains('II/')), reason: skillId);
+          expect(text, isNot(contains('III/')), reason: skillId);
+          final forms = monsterBookSkillForms(skillId);
+          expect(forms.first, startsWith('I/'), reason: skillId);
+          expect(forms.skip(1), everyElement(isEmpty), reason: skillId);
         } else {
           expect(text, contains('II/'), reason: '$skillId II');
           expect(text, contains('III/'), reason: '$skillId III');

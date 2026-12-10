@@ -11,6 +11,11 @@ import json
 import re
 import subprocess
 
+try:
+    from .artwork_catalogue_visibility import catalogue_source_directory
+except ImportError:
+    from artwork_catalogue_visibility import catalogue_source_directory
+
 ROOT = Path(__file__).resolve().parents[1]
 catalogue = json.loads((ROOT / 'build/creature-art-catalogue.json').read_text(encoding='utf-8'))
 mapping_path = ROOT / 'lib/widgets/oculum_monster_theme.dart'
@@ -21,14 +26,15 @@ relic_switch = mapping_source.split('String? get relicIllustration => switch (mo
 relics = dict(re.findall(r"'([^']+)'\s*=>\s*'([^']+)'", relic_switch))
 mobile_switch = mapping_source.split('String? get illustrationMobile => switch (monster.id)', 1)[1].split('};', 1)[0]
 mobiles = dict(re.findall(r"'([^']+)'\s*=>\s*'([^']+)'", mobile_switch))
-sources = {p: p.read_text(encoding='utf-8') for p in (ROOT / 'lib/pages/oculum_dungeon').glob('*.dart')}
+catalogue_directory = catalogue_source_directory(ROOT)
+sources = {p: p.read_text(encoding='utf-8') for p in catalogue_directory.glob('*.dart')}
 
 def source_location(monster_id):
     base = monster_id.split('_variante_')[0]
     # Family profiles use short IDs; a literal in the pack-leader generator
     # is a reference, not the definition of the base creature.
     if base.startswith('weak_horror_'):
-        family = ROOT / 'lib/pages/oculum_dungeon/weak_horror_monsters.dart'
+        family = catalogue_directory / 'weak_horror_monsters.dart'
         source = sources.get(family, '')
         short_id = base.removeprefix('weak_horror_')
         found = re.search(rf"\bid:\s*'{re.escape(short_id)}'", source)
@@ -40,7 +46,7 @@ def source_location(monster_id):
             found = re.search(pattern, source)
             if found:
                 return f'{path.relative_to(ROOT).as_posix()}:{source[:found.start()].count(chr(10)) + 1}'
-    return 'lib/pages/oculum_dungeon/monster_book.dart:_generatedMonsterEntry / funzione generatrice della famiglia'
+    return f'{(catalogue_directory / "monster_book.dart").relative_to(ROOT).as_posix()}:_generatedMonsterEntry / funzione generatrice della famiglia'
 
 def brief(value, limit=170):
     value = re.sub(r'\s+', ' ', str(value)).replace('|', '/').strip()

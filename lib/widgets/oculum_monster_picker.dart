@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../game/oculum_name_search.dart';
-import '../pages/oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
 
 class OculumMonsterChoiceLabel extends StatelessWidget {
   const OculumMonsterChoiceLabel({

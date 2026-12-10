@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Monster Book e salvataggi delle campagne — 10 dicembre 2026
+
+- Il catalogo condiviso del Monster Book è separato dai due vecchi minigiochi in preparazione di Rinascita. Restano gli stessi identificativi di mostri e bottini: le schede e le personalizzazioni salvate continuano a riferirsi alle stesse creature.
+- Le scoperte del Monster Book Party e i dati della cassa, compresi i bottini conosciuti, vengono scritti nel salvataggio completo e nella copia della propria campagna. Si conservano anche i riferimenti a mostri personalizzati o storici.
+- Recuperando una copia da Altri dispositivi, scoperte e cassa seguono la nuova campagna senza rinominare mostri, oggetti o bottini. L’eliminazione confermata rimuove solo le informazioni della campagna scelta; un cambio di campagna mentre la conferma è aperta annulla l’operazione.
+
 ## Difese tardive dopo il riavvio di una Fight — 3 dicembre 2026
 
 - Quando il Master riavvia una Fight sulla stessa turnistica, le richieste precedenti si chiudono. Le vecchie risposte e i loro duplicati non risolvono colpi, non spendono Azioni o Reazioni e non aggiungono log o contributi alle ricompense della nuova Fight.

@@ -3461,6 +3461,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
     'schedePersonaggio',
     'activeCampaignId',
     'campaigns',
+    'monsterBookPartyDiscoveries',
+    'partyChestCampaigns',
     'oculumFriends',
     'oculumFriendRequests',
     'oculumSentFriendRequests',
@@ -3487,6 +3489,25 @@ extension _OculumHomePersistence on _OculumHomePageState {
           ),
         ),
       );
+  }
+
+  void _restorePartyKnowledgeFromSave(Map<String, dynamic> data) {
+    for (final pair in [
+      (monsterBookPartyDiscoveries, 'monsterBookPartyDiscoveries'),
+      (partyChestCampaigns, 'partyChestCampaigns'),
+    ]) {
+      pair.$1.clear();
+      final raw = data[pair.$2];
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          if (entry.value is Map) {
+            // Preserve legacy/custom IDs and all saved fields verbatim.
+            pair.$1['${entry.key}'] =
+                oculumCopyJsonTree(entry.value) as Map<String, dynamic>;
+          }
+        }
+      }
+    }
   }
 
   List<Map<String, dynamic>> _sheetsFromSaveData(Map<String, dynamic> data) {
@@ -4856,6 +4877,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'pawnDamageReceipts': pawnDamageReceipts,
       'pawnPendingDamage': pawnPendingDamage,
       'campaigns': campagneOculum,
+      'monsterBookPartyDiscoveries': oculumCopyJsonTree(
+        monsterBookPartyDiscoveries,
+      ),
+      'partyChestCampaigns': oculumCopyJsonTree(partyChestCampaigns),
       'oculumFriends': amiciOculum,
       'oculumFriendRequests': pendingOculumFriendRequests,
       'oculumSentFriendRequests': sentOculumFriendRequests,
@@ -5086,6 +5111,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       setState(() {
         extraTopLevelSaveFields.clear();
         restoreMonsterBookCustomization(const {});
+        _restorePartyKnowledgeFromSave(const {});
         schedePersonaggio
           ..clear()
           ..add(statoVuotoPersonaggio());
@@ -5124,6 +5150,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       if (!mounted) return;
       setState(() {
         _memorizzaCampiTopLevelSconosciuti(data);
+        _restorePartyKnowledgeFromSave(data);
         masterBlindSpots.clear();
         if (data['masterBlindSpots'] is Map) {
           for (final entry in (data['masterBlindSpots'] as Map).entries) {

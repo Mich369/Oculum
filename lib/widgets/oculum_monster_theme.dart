@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../pages/oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
 import 'oculum_optimized_monster_art_assets.dart';
 
 part 'oculum_monster_ink_20261129.dart';

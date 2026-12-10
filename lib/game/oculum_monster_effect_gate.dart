@@ -25,8 +25,9 @@ class MonsterEffectGate {
     if (!applied ||
         appliedRoom != room ||
         verifiedSequence <= _snapshotSequence ||
-        !_moves.add(verifiedSequence))
+        !_moves.add(verifiedSequence)) {
       return false;
+    }
     return !historical && visible && before != after;
   }
 
@@ -46,8 +47,9 @@ class MonsterEffectGate {
         request.isEmpty ||
         target.isEmpty ||
         !pendingToResolved ||
-        !_impacts.add((encounter, request, target)))
+        !_impacts.add((encounter, request, target))) {
       return false;
+    }
     return landed && !historical && visible;
   }
 }

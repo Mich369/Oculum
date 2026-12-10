@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/oculum_monster_theme.dart' show oculumMonsterArtworkAsset;
 import '../widgets/oculum_theme_availability.dart';
-import 'oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
 import 'oculum_dungeon/run_evolution.dart';
 import 'oculum_dungeon/fallen_companion.dart';
 
