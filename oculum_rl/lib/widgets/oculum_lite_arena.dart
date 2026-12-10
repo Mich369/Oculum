@@ -738,6 +738,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena>
   ImageInfo? _heads;
   final _extraStreams = <AssetImage, (ImageStream, ImageStreamListener)>{};
   final _extraImages = <AssetImage, ImageInfo>{};
+  final _failedBestiaryArt = <AssetImage>{};
   bool _archonArtFailed = false;
   Set<AssetImage> _neededSecretArt = const {};
   bool _posteaArtFailed = false;
@@ -1083,6 +1084,7 @@ class _OculumLiteArenaState extends State<OculumLiteArena>
         _applyImage(frame, synchronous && onLoadFinished == null, () {
           _extraImages[art]?.dispose();
           _extraImages[art] = frame;
+          _failedBestiaryArt.remove(art);
           if (OculumLiteArena._groundTiles.containsValue(art) ||
               art == OculumLiteArena._secretDrownedGroundArt ||
               art == OculumLiteArena._secretFlyingGroundArt ||
@@ -1106,8 +1108,12 @@ class _OculumLiteArenaState extends State<OculumLiteArena>
       },
       onError: (error, stack) {
         completeFirstFrame();
-        if (!mounted || art != OculumLiteArena.archonArt) return;
-        setState(() => _archonArtFailed = true);
+        if (!mounted) return;
+        if (art == OculumLiteArena.archonArt) {
+          setState(() => _archonArtFailed = true);
+        } else if (OculumLiteArena.bestiaryBodies.containsValue(art)) {
+          setState(() => _failedBestiaryArt.add(art));
+        }
       },
     );
     _extraStreams[art] = (stream, listener);
@@ -1439,6 +1445,20 @@ class _OculumLiteArenaState extends State<OculumLiteArena>
             _posteaArtFailed
                 ? 'Illustrazioni di Postea non disponibili.'
                 : 'Caricamento delle creature di Postea…',
+          ),
+        ),
+      );
+    }
+    for (final enemy in run.visibleFightBodies) {
+      final art = OculumLiteArena.bestiaryBodies[enemy.kind];
+      if (art == null || _extraImages.containsKey(art)) continue;
+      return ColoredBox(
+        color: const Color(0xff181219),
+        child: Center(
+          child: Text(
+            _failedBestiaryArt.contains(art)
+                ? 'Illustrazione della creatura non disponibile.'
+                : 'Caricamento delle illustrazioni…',
           ),
         ),
       );

@@ -10,26 +10,20 @@ const _drownedWingGroundArt = AssetImage(
   'assets/oculum/lite/terreno-ali-affogato.webp',
 );
 
-void _paintFloorWingMaterial(
-  Canvas canvas,
-  Rect at,
-  LiteFloorWingTerrain theme,
-  ui.Image? tile,
-) {
-  final pigment = theme == LiteFloorWingTerrain.flyingIslands
-      ? const Color(0xff53506e)
-      : const Color(0xff225350);
-  final paint = Paint()..color = pigment;
-  if (tile != null) {
-    paint.shader = ui.ImageShader(
-      tile,
-      ui.TileMode.mirror,
-      ui.TileMode.mirror,
-      _floorTextureMatrix(tile, 9.0),
-      filterQuality: FilterQuality.medium,
-    );
-  }
-  canvas.drawRect(at, paint);
+void _paintFloorWingMaterial(Canvas canvas, Rect at, ui.Image? tile) {
+  // Leave the already-painted terrain visible while the wing tile loads.
+  if (tile == null) return;
+  canvas.drawRect(
+    at,
+    Paint()
+      ..shader = ui.ImageShader(
+        tile,
+        ui.TileMode.mirror,
+        ui.TileMode.mirror,
+        _floorTextureMatrix(tile, 9.0),
+        filterQuality: FilterQuality.medium,
+      ),
+  );
 }
 
 
@@ -405,10 +399,7 @@ void _paintSuspendedTerrain(
     for (final slab in slabs) {
       final theme = run.floorWingTerrain(slab.sector);
       if (theme == LiteFloorWingTerrain.local) continue;
-      _paintFloorWingMaterial(
-        canvas, _platformRect(slab), theme,
-        theme == LiteFloorWingTerrain.flyingIslands ? flyingWing : drownedWing,
-      );
+      _paintFloorWingMaterial(canvas, _platformRect(slab), theme == LiteFloorWingTerrain.flyingIslands ? flyingWing : drownedWing);
     }
   }
   for (final slab in slabs) {
