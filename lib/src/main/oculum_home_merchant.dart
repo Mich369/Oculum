@@ -1949,7 +1949,13 @@ extension _OculumHomeMerchant on _OculumHomePageState {
           );
     if (entries.isEmpty) return '';
     final stat = '${entries.first.key}';
-    return 'Consigliato: $stat ${merchantGemStatValue(stat)} → +${entries.first.value} mentre equipaggiato.\n';
+    final label = statLabel(stat);
+    final base = merchantGemStatValue(stat);
+    final bonus = entries.first.value;
+    return t(
+      "Consigliato. $label parte da $base e guadagna +$bonus con l'oggetto equipaggiato.\n",
+      'Recommended. $label starts at $base and gains +$bonus while the item is equipped.\n',
+    );
   }
 
   int merchantGemStatValue(String key) => max(
@@ -4408,8 +4414,8 @@ extension _OculumHomeMerchant on _OculumHomePageState {
                           'Dust purchased · available after a Long Rest',
                         )
                       : t(
-                          '$merchantDustPrice Obser → 1 Ascension Dust · $merchantDustPurchaseCount/3 per Riposo Lungo',
-                          '$merchantDustPrice Obser → 1 Ascension Dust · $merchantDustPurchaseCount/3 per Long Rest',
+                          '1 Ascension Dust · $merchantDustPrice Obser · $merchantDustPurchaseCount/3 per Riposo Lungo',
+                          '1 Ascension Dust · $merchantDustPrice Obser · $merchantDustPurchaseCount/3 per Long Rest',
                         ),
                 ),
               ),
@@ -5264,21 +5270,23 @@ extension _OculumHomeMerchant on _OculumHomePageState {
   }
 
   void buyAscensionDustFromMerchant() {
-    if (merchantDustPurchaseCount >= 3 ||
-        merchantShopType != 'alchimista' ||
-        leggiNumero(obserController) < merchantDustPrice) {
+    if (merchantDustPurchaseCount >= 3 || merchantShopType != 'alchimista') {
       return;
     }
+    final price = merchantDustPrice;
+    final balance = leggiNumero(obserController);
+    if (balance < price) return;
     // ignore: invalid_use_of_protected_member
     setState(() {
-      obserController.text = (leggiNumero(obserController) - merchantDustPrice)
-          .toString();
+      obserController.text = (balance - price).toString();
       ascensionDustController.text = (leggiNumero(ascensionDustController) + 1)
           .toString();
       merchantDustPurchaseCount++;
       merchantDustPurchasedSinceLongRest = merchantDustPurchaseCount >= 3;
-      risultato =
-          'Alchimista: $merchantDustPrice Obser per 1 Ascension Dust · $merchantDustPurchaseCount/3.';
+      risultato = t(
+        'Alchimista: $price Obser per 1 Ascension Dust · $merchantDustPurchaseCount/3.',
+        'Alchemist: $price Obser for 1 Ascension Dust · $merchantDustPurchaseCount/3.',
+      );
       aggiungiLog(risultato);
     });
     programmaSalvataggio();

@@ -5,6 +5,7 @@
 - Dopo lo scontro puoi curare anche se i token sono rimasti sulla mappa.
 - Sulla mappa locale compare un solo pulsante «Incolla token». Fight Creator usa il singolare per una sola scheda.
 - Corretta la leggibilità dei cursori dei permessi mappa e degli altri interruttori che usavano lo stesso colore per cursore e sfondo.
+- L’alchimista registra il prezzo pagato per la Dust. I consigli del mercato indicano la statistica di partenza e il bonus anche offline.
 
 ### Aggiornamenti precedenti inclusi
 

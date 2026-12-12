@@ -843,13 +843,17 @@ void main() {
     final dustPrice = probe.dustPrice;
     final buy = find.widgetWithText(
       OutlinedButton,
-      '$dustPrice Obser → 1 Ascension Dust · 0/3 per Riposo Lungo',
+      '1 Ascension Dust · $dustPrice Obser · 0/3 per Riposo Lungo',
     );
     final callback = tester.widget<OutlinedButton>(buy).onPressed!;
     final dustCosts = <int>[];
     for (var i = 0; i < 3; i++) {
       dustCosts.add(probe.dustPrice);
       callback();
+      expect(
+        state.risultato,
+        'Alchimista: ${dustCosts.last} Obser per 1 Ascension Dust · ${i + 1}/3.',
+      );
     }
     callback(); // A stale fourth click must be rejected by the transaction.
     await tester.pump();

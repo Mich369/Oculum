@@ -649,6 +649,8 @@ class OculumPerformanceProbe {
   void shopType(String type) => _state.selectMerchantShop(type);
   Future<void> buyShopOffer(Map<String, dynamic> offer) =>
       _state.buyMerchantOffer(offer);
+  String shopRecommendation(Map<String, dynamic> offer) =>
+      _state.merchantRecommendation(offer);
   int get dustPrice => _state.merchantDustPrice;
   int shopCost(Map<String, dynamic> offer) => _state.merchantOfferCost(offer);
   List<Map<String, dynamic>> shopOffers() => _state.recommendedMerchantStock();
