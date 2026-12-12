@@ -137,6 +137,9 @@ class AndroidReleaseTests(unittest.TestCase):
     def test_same_verified_run_downloads_only_the_manifest_and_three_bounded_ranges(self):
         self.assert_existing_android_rerun()
 
+    def test_normal_index_alone_can_restore_and_verify_windows_bootstrap(self):
+        self.assert_existing_android_rerun(missing_bootstrap=True)
+
     def test_changed_run_or_partial_android_pair_reconciles_with_the_signed_actions_source(self):
         for changed in ("other_run", "partial_pair", "broken_range"):
             with self.subTest(changed=changed):
@@ -149,7 +152,7 @@ class AndroidReleaseTests(unittest.TestCase):
                     finally:
                         self.root = previous_root
 
-    def assert_existing_android_rerun(self, changed=None):
+    def assert_existing_android_rerun(self, changed=None, *, missing_bootstrap=False):
         artifacts = [{"name": name, "id": identity, "size_in_bytes": 9, "expired": False,
                       "digest": "sha256:" + "1"*64}
                      for identity, name in enumerate(publisher.PUBLIC_ARTIFACTS, 1)]
@@ -159,17 +162,17 @@ class AndroidReleaseTests(unittest.TestCase):
         assets += [uploaded(publisher.ANDROID_APK_ASSET, android["package"])]
         if changed != "partial_pair":
             assets += [uploaded(publisher.ANDROID_MANIFEST_ASSET, android)]
-        indices = []
-        for edition, artifact in (("normal", "Oculum-Windows"), ("test", "Oculum-Test-Windows")):
-            name = f"{artifact}-Incrementale.json"
-            index = {"artifact": artifact, "edition": edition, "bytes": 2, "sha256": "sha256:" + "a"*64,
-                     "url": f"https://github.com/{publisher.REPO}/releases/download/{TAG}/{name}"}
-            indices.append(index)
-            assets.append(uploaded(name, index))
+        name = "Oculum-Windows-Incrementale.json"
+        index = {"artifact": "Oculum-Windows", "edition": "normal", "bytes": 2,
+                 "sha256": "sha256:" + "a"*64,
+                 "url": f"https://github.com/{publisher.REPO}/releases/download/{TAG}/{name}"}
+        indices = [index]
+        assets.append(uploaded(name, index))
         scripts = {name: (name + "\n").encode() for name in publisher.WINDOWS_BOOTSTRAP_SCRIPTS}
         bootstrap_path = self.root / publisher.WINDOWS_BOOTSTRAP_ASSET
         bootstrap = publisher.build_windows_bootstrap_zip(bootstrap_path, scripts, TAG)
-        assets.append(uploaded(publisher.WINDOWS_BOOTSTRAP_ASSET, bootstrap))
+        if not missing_bootstrap:
+            assets.append(uploaded(publisher.WINDOWS_BOOTSTRAP_ASSET, bootstrap))
         saved = {"workflow": WORKFLOW["name"], "runName": RUN["name"], "runId": RUN["id"],
                  "commit": REVISION, "runUrl": RUN["html_url"], "changes": [],
                  "changelogPath": "docs/REGISTRO_AGGIORNAMENTI.md",
@@ -202,6 +205,11 @@ class AndroidReleaseTests(unittest.TestCase):
             self.assertEqual(command, "release")
             mutations.append((action, tag))
             if action == "upload":
+                if missing_bootstrap:
+                    self.assertEqual((tag, Path(args[0]).name), (TAG, publisher.WINDOWS_BOOTSTRAP_ASSET))
+                    self.assertEqual(Path(args[0]).read_bytes(), bootstrap_path.read_bytes())
+                    assets.append(uploaded(publisher.WINDOWS_BOOTSTRAP_ASSET, bootstrap))
+                    return
                 self.assertEqual((tag, Path(args[0]).name), (TAG, publisher.ANDROID_MANIFEST_ASSET))
                 assets.append(uploaded(publisher.ANDROID_MANIFEST_ASSET, android))
 
@@ -233,15 +241,18 @@ class AndroidReleaseTests(unittest.TestCase):
                 patch.object(publisher, "download_verified_archive", side_effect=download), \
                 patch.object(publisher, "read_update_notes", return_value=[]), \
                 patch.object(publisher, "prepare_android_incremental", return_value=(manifest, raw, android)) as prepare, \
-                patch.object(publisher, "verify_anonymous_download"), \
+                patch.object(publisher, "verify_anonymous_download") as anonymous, \
                 patch.object(publisher, "build_opener") as opener:
             opener.return_value.open.side_effect = response_for
             publisher.publish("42", incremental_updates=True, android_incremental_updates=True)
         eligibility.assert_called_once()
+        self.assertIn(bootstrap, [call.args[0] for call in anonymous.call_args_list])
         self.assertEqual(prepare.call_count, int(changed is not None))
         self.assertEqual(previous_downloads, ["Oculum-Android.zip"] if changed else [])
         self.assertEqual(len(wire), 6 if changed == "broken_range" else 4)
         expected_mutations = {"other_run": [("edit", publisher.CHANNEL)], "partial_pair": [("upload", TAG)]}
+        if missing_bootstrap:
+            expected_mutations[None] = [("upload", TAG)]
         self.assertEqual(mutations, expected_mutations.get(changed, []))
 
     def test_disabled_keeps_full_artifacts_and_enabled_publishes_verified_pair(self):

@@ -676,7 +676,12 @@ def evidence_path(root, value):
 def report_destination(root, value):
     path = evidence_path(root, value)
     require(path.suffix == ".json", "Evidence report must be JSON")
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The browser adapter requires a fresh output directory. Validate its
+    # existing ancestors without creating a nested receipt's parent yet.
+    for parent in path.parents:
+        if parent.exists():
+            require(parent.is_dir(), "Evidence parent must be a directory")
+            break
     if path.exists():
         raise FileExistsError("Evidence destination already exists")
     return path
@@ -684,6 +689,7 @@ def report_destination(root, value):
 
 def write_report(root, value, report):
     path = report_destination(root, value)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

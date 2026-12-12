@@ -2235,6 +2235,19 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
     linguaInglese = readBoolValue(json['linguaInglese']);
     tutorialCompletato = readBoolValue(json['tutorialCompletato']);
+    // Restore only the Rito selectors. Existing characters keep their own
+    // stats, money, editable story and title until explicit confirmation.
+    final runtime = json['planarRuntime'];
+    final draft = runtime is Map ? runtime['creationDraft'] : null;
+    final savedOrigin = draft is Map ? draft['backgroundId'] : null;
+    final savedDifficulty = draft is Map ? draft['difficultyId'] : null;
+    tutorialBackgroundId = sceltaTutorial(
+      oculumStarterBackgrounds,
+      '${savedOrigin ?? ''}',
+    ).id;
+    tutorialDifficultyId = oculumStarterBackgroundBonuses.containsKey(savedDifficulty)
+        ? '$savedDifficulty'
+        : 'normale';
     homeArtworkChoice =
         oculumHomeArtworkChoices.containsKey(json['homeArtworkChoice'])
         ? '${json['homeArtworkChoice']}'

@@ -12,9 +12,9 @@ from zipfile import BadZipFile, ZipFile
 
 PACKAGES = {
     "windows": "Oculum-Windows.zip",
-    "windows-test": "Oculum-Test-Windows.zip",
     "android": "Oculum-Android-release.apk",
 }
+HISTORICAL_PACKAGES = {"windows-test": "Oculum-Test-Windows.zip"}
 DEBUG_SUFFIXES = {".dbg", ".dwarf", ".ilk", ".map", ".pdb", ".sym", ".symbols"}
 ARCHIVE_SUFFIXES = {".7z", ".aab", ".apk", ".gz", ".ipa", ".rar", ".tar", ".zip"}
 TEMP_SUFFIXES = {".bak", ".log", ".old", ".orig", ".temp", ".tmp"}
@@ -97,6 +97,8 @@ def sha256_file(path):
 
 
 def audit_archive(path, platform):
+    if platform not in PACKAGES and platform not in HISTORICAL_PACKAGES:
+        raise ValueError(f"Unknown distribution platform: {platform}")
     categories = defaultdict(lambda: {"files": 0, "bytes": 0, "compressedBytes": 0})
     all_paths = {}
     files = set()
@@ -134,6 +136,11 @@ def audit_archive(path, platform):
         other_exe = "oculum.exe" if platform == "windows-test" else "Oculum-Test.exe"
         if any(PurePosixPath(name).name.casefold() == other_exe.casefold() for name in files):
             raise ValueError(f"{platform} also contains the other edition: {other_exe}")
+        if platform == "windows" and any(
+            part.casefold() in {"windows-test", "windows test", "oculum-test-windows.zip"}
+            for name in all_paths for part in PurePosixPath(name).parts
+        ):
+            raise ValueError("windows also contains the other edition's runtime or archive")
     if missing:
         raise ValueError(f"{platform} is missing required runtime: {', '.join(missing)}")
     return {
@@ -173,16 +180,24 @@ def verify_android_receipt(report, receipt_path):
     }
 
 
+def audit_distribution(distribution):
+    packages = dict(PACKAGES)
+    for platform, filename in HISTORICAL_PACKAGES.items():
+        if (distribution / filename).exists():
+            packages[platform] = filename
+    return {
+        platform: audit_archive(distribution / filename, platform)
+        for platform, filename in packages.items()
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("distribution", type=Path)
     parser.add_argument("--android-signing-receipt", type=Path)
     args = parser.parse_args()
     try:
-        packages = {
-            platform: audit_archive(args.distribution / filename, platform)
-            for platform, filename in PACKAGES.items()
-        }
+        packages = audit_distribution(args.distribution)
         android = packages["android"]
         android["signingReceipt"] = (
             verify_android_receipt(android, args.android_signing_receipt)

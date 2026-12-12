@@ -1047,8 +1047,11 @@ void main() {
     probe.load(savedPendingBuff);
     expect(state.heroicNursePendingBattleBuff['damagePercent'], 20);
 
-    refill['buffPercent'] = 40;
-    await probe.buyShopOffer(refill);
+    final restoredRefill = probe.shopOffers().singleWhere(
+      (offer) => offer['service'] == 'full',
+    );
+    restoredRefill['buffPercent'] = 40;
+    await probe.buyShopOffer(restoredRefill);
     expect(state.scudoController.text, '${27 + 20 + probe.maximumHp() ~/ 4}');
     expect(state.heroicNursePendingBattleBuff['damagePercent'], 40);
 

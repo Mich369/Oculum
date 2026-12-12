@@ -29,6 +29,16 @@ void main() {
       probe.shopRecommendation(offer),
       'Recommended. Will starts at 4 and gains +2 while the item is equipped.\n',
     );
+    // Imported stock may carry custom bonuses. Keep them in the offer, but
+    // never relabel an unrecognized key as the character's Oculum stat.
+    final imported = {
+      'statBonuses': {'volonta': 2, 'fortuna': 3},
+    };
+    expect(
+      probe.shopRecommendation(imported),
+      'Recommended. Will starts at 4 and gains +2 while the item is equipped.\n',
+    );
+    expect(imported['statBonuses'], {'volonta': 2, 'fortuna': 3});
     expect(
       probe.shopRecommendation({
         'statBonuses': {'oculum': 1},

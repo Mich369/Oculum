@@ -2368,6 +2368,65 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
   }
 
+  // Preview and confirmation both start from the choices, never the current
+  // sheet. Keep the Martial redistribution separate from its original sources.
+  ({Map<String, int> stats, Map<String, Map<String, int>> sources})
+  _tutorialCharacterStats({required bool martial}) {
+    const keys = ['resilienza', 'volonta', 'materia', 'oculum'];
+    final primary = tutorialStatPrimaria;
+    final secondary = tutorialStatSecondaria == primary
+        ? keys.firstWhere((stat) => stat != primary)
+        : tutorialStatSecondaria;
+    final bonus = oculumStarterBackgroundBonus(tutorialBackground, tutorialDifficultyId);
+    final sources = <String, Map<String, int>>{
+      'base': {for (final stat in keys) stat: stat == primary ? 3 : stat == secondary ? 2 : 1},
+      'background': {for (final stat in keys) stat: bonus},
+      'race': sceltaTutorial(oculumStarterRaces, tutorialRaceId).statBonuses,
+      'fate': sceltaTutorial(oculumStarterFateTitles, tutorialFateId).statBonuses,
+      'allocated': {
+        'resilienza': leggiNumero(tutorialExtraResController),
+        'volonta': leggiNumero(tutorialExtraVolController),
+        'materia': leggiNumero(tutorialExtraMatController),
+        'oculum': leggiNumero(tutorialExtraOcuController),
+      },
+    };
+    final stats = {
+      for (final stat in keys)
+        stat: sources.values.fold<int>(0, (total, source) => total + source[stat]!),
+    };
+    if (martial) {
+      final before = Map<String, int>.of(stats);
+      _aggiungiAllaStatPiuBassa(stats, max(0, stats['oculum']!));
+      stats['oculum'] = 0;
+      sources['martial'] = {for (final stat in keys) stat: stats[stat]! - before[stat]!};
+    }
+    return (stats: stats, sources: sources);
+  }
+
+  String tutorialStatSummary() {
+    final calculation = _tutorialCharacterStats(
+      martial: oculumStarterArtChoices().any(
+        (art) => art.nome == tutorialArtName && art.tipo == 'Martial Art',
+      ),
+    );
+    const labels = {
+      'base': 'Base',
+      'background': 'Background',
+      'race': 'Razza',
+      'fate': 'Fato',
+      'allocated': 'Punti distribuiti',
+      'martial': 'Trasferimento Martial Art',
+    };
+    String row(String label, Map<String, int> values) =>
+        '$label · ${values['resilienza']} / ${values['volonta']} / ${values['materia']} / ${values['oculum']}';
+    return [
+      'RES / VOL / MAT / OCU',
+      for (final entry in calculation.sources.entries)
+        row(labels[entry.key]!, entry.value),
+      row('Totale', calculation.stats),
+    ].join('\n');
+  }
+
   Widget _tutorialChoiceField({
     required String label,
     required String value,
@@ -2454,10 +2513,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final extraVol = leggiNumero(tutorialExtraVolController);
     final extraMat = leggiNumero(tutorialExtraMatController);
     final extraOcu = leggiNumero(tutorialExtraOcuController);
-    final background = sceltaTutorial(
-      oculumStarterBackgrounds,
-      tutorialBackgroundId,
-    );
+    final background = tutorialBackground;
     final razza = sceltaTutorial(oculumStarterRaces, tutorialRaceId);
     final fato = sceltaTutorial(oculumStarterFateTitles, tutorialFateId);
     final art = oculumStarterArtForMaster(
@@ -2511,50 +2567,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       });
       return false;
     }
-    final primaria = tutorialStatPrimaria;
-    final secondaria = tutorialStatSecondaria == primaria
-        ? const [
-            'resilienza',
-            'volonta',
-            'materia',
-            'oculum',
-          ].firstWhere((stat) => stat != primaria)
-        : tutorialStatSecondaria;
-    final stats = <String, int>{
-      'resilienza':
-          extraRes + background.resilienza + razza.resilienza + fato.resilienza,
-      'volonta': extraVol + background.volonta + razza.volonta + fato.volonta,
-      'materia': extraMat + background.materia + razza.materia + fato.materia,
-      'oculum': extraOcu + background.oculum + razza.oculum + fato.oculum,
-    };
-    if (selectedMonster != null) {
-      stats.addAll(_tutorialMonsterStats(selectedMonster));
-    }
-    if (!tutorialGeneraMostro) {
-      for (final stat in const ['resilienza', 'volonta', 'materia', 'oculum']) {
-        stats[stat] = (stats[stat] ?? 0) + 1;
-      }
-      stats[primaria] = (stats[primaria] ?? 0) + 2;
-      stats[secondaria] = (stats[secondaria] ?? 0) + 1;
-    }
-    if (!isMonsterBookPreset && eMartial) {
-      _aggiungiAllaStatPiuBassa(stats, max(0, stats['oculum'] ?? 0));
-      stats['oculum'] = 0;
-    }
-    if (!isMonsterBookPreset && tutorialDifficultyId == 'facile') {
-      _aggiungiAllaStatPiuBassa(stats, 1);
-    } else if (!isMonsterBookPreset &&
-        (tutorialDifficultyId == 'difficile' ||
-            tutorialDifficultyId == 'oculum')) {
-      final chiave = [
-        'resilienza',
-        'volonta',
-        'materia',
-        'oculum',
-      ].reduce((a, b) => (stats[a] ?? 0) >= (stats[b] ?? 0) ? a : b);
-      final malus = tutorialDifficultyId == 'oculum' ? 2 : 1;
-      stats[chiave] = max(0, (stats[chiave] ?? 0) - malus);
-    }
+    final character = tutorialGeneraMostro
+        ? null
+        : _tutorialCharacterStats(martial: eMartial);
+    final stats = character?.stats ?? <String, int>{};
     if (tutorialGeneraMostro) {
       final personalArts = arti.where(
         (candidate) =>
@@ -2580,18 +2596,22 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               ),
       );
     }
-    final obserIniziale = switch (background.id) {
-      'povero_citta' => Random().nextInt(4) + 1,
-      'benestante' => Random().nextInt(50) + 21,
-      _ => background.obser,
-    };
+    // Older sheets already received their starting funds, even if the player
+    // has since spent them. Remember settlement independently of the title.
+    final previousOrigin = titoli.any(
+      (title) => title.chiaveSistema.startsWith('tutorial_background_'),
+    );
+    final firstOrigin = character != null &&
+        !previousOrigin &&
+        !planarState.containsKey('creationStartingObser');
+    final obserIniziale = firstOrigin
+        ? switch (background.id) {
+            'povero_citta' => Random().nextInt(4) + 1,
+            'benestante' => Random().nextInt(50) + 21,
+            _ => background.obser,
+          }
+        : 0;
     final expIniziale = oculumStarterInitialExperience(Random());
-    final difficoltaLabel = switch (tutorialDifficultyId) {
-      'facile' => 'Facile: +1 alla statistica fondamentale più bassa.',
-      'difficile' => 'Difficile: -1 alla statistica fondamentale più alta.',
-      'oculum' => 'Oculum: -2 alla statistica fondamentale più alta.',
-      _ => 'Normale: nessuna modifica aggiuntiva.',
-    };
 
     setState(() {
       oculumApplyStarterSubtraits(
@@ -2651,13 +2671,47 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           inventario.add(InventoryItem.fromJson(data));
         }
       }
-      if (!tutorialGeneraMostro) {
+      if (previousOrigin) {
+        planarState.putIfAbsent('creationStartingObser', () => {'legacy': true});
+      }
+      if (character != null) {
+        chooseTutorialBackground(background.id);
+        final originTitle = tutorialBackgroundTitle;
+        final originLegend = [
+          if (background.luogo.isNotEmpty) 'Luogo di origine · ${background.luogo}',
+          background.descrizione,
+          tutorialBackgroundEffect,
+        ].join('\n');
+        planarState['creationOrigin'] = {
+          'backgroundId': background.id,
+          'backgroundPath': tutorialBackgroundPath,
+          'location': background.luogo,
+          'difficultyId': tutorialDifficultyId,
+          'raceId': razza.id,
+          'fateId': fato.id,
+          'statSources': character.sources,
+        };
+        if (firstOrigin) {
+          planarState['creationStartingObser'] = {
+            'backgroundId': background.id,
+            'amount': obserIniziale,
+          };
+          if (obserIniziale > 0) {
+            obserController.text = (leggiNumero(obserController) + obserIniziale).toString();
+          }
+        }
+        backgroundController.text = [
+          originTitle,
+          originLegend,
+          if (background.puntoCieco.isNotEmpty)
+            'Punto cieco · ${background.puntoCieco}',
+        ].join('\n');
         titoli.add(
           OculumTitle(
-            nome: background.nome,
+            nome: originTitle,
             tipo: 'Titolo d’Azione',
             ottenimento: 'Scelto durante la creazione guidata.',
-            leggenda: background.descrizione,
+            leggenda: originLegend,
             buff: background.descrizione,
             puntoCieco: background.puntoCieco,
             skill: 'Il tuo passato influenza le azioni e le scene sociali.',
@@ -2829,11 +2883,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       }
       gradoController.text = grado.toString();
       if (!tutorialGeneraMostro) {
-        backgroundController.text =
-            '${background.nome}\n${background.descrizione}\n\n$difficoltaLabel';
-        obserController.text = (leggiNumero(obserController) + obserIniziale)
-            .toString();
         arti.add(art);
+      } else {
+        planarState.remove('creationOrigin');
       }
       monsterStatPoints = 0;
       refullaHp();
@@ -2841,6 +2893,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       tutorialCompletato = true;
       if (wizard) {
         final draft = Map<String, dynamic>.from(creationDraft);
+        if (tutorialGeneraMostro) {
+          draft.remove('backgroundId');
+          draft.remove('backgroundPath');
+        }
         if ('${draft['name'] ?? ''}'.trim().isNotEmpty) {
           nomeController.text = '${draft['name']}'.trim();
         }
@@ -3017,9 +3073,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             ),
                           ),
                           const SizedBox(height: 8),
-                          smallInfoText(
-                            'La difficoltà modifica automaticamente la scheda finale: Facile +1 alla statistica più bassa; Difficile -1 alla più alta; Oculum -2 alla più alta.',
-                          ),
+                          if (!tutorialGeneraMostro)
+                            smallInfoText(
+                              'Il background aggiunge a ciascuna delle quattro statistiche '
+                              '+5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. '
+                              'Se crei il passato con il Master, concordate voi i bonus.',
+                            ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             isExpanded: true,
@@ -3046,9 +3105,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                                 child: Text('Oculum'),
                               ),
                             ],
-                            onChanged: (value) => setDialogState(
-                              () => tutorialDifficultyId = value ?? 'normale',
-                            ),
+                            onChanged: (value) => setDialogState(() {
+                              tutorialDifficultyId = value ?? 'normale';
+                              creationDraft['difficultyId'] = tutorialDifficultyId;
+                            }),
                           ),
                           const SizedBox(height: 16),
                           Text(
@@ -3478,14 +3538,38 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             ),
                           ),
                           _tutorialChoiceField(
-                            label:
-                                'Background — diventa il tuo Titolo d’Azione visibile',
+                            label: 'Background',
                             value: tutorialBackgroundId,
                             choices: oculumStarterBackgrounds,
-                            onChanged: (value) => setDialogState(
-                              () => tutorialBackgroundId = value,
-                            ),
+                            onChanged: (value) =>
+                                setDialogState(() => chooseTutorialBackground(value)),
                           ),
+                          if (tutorialBackground.luogo.isNotEmpty)
+                            smallInfoText('Luogo di origine · ${tutorialBackground.luogo}'),
+                          if (tutorialBackground.percorsi.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('tutorial_background_path_$tutorialBackgroundId'),
+                              initialValue: tutorialBackgroundPath,
+                              isExpanded: true,
+                              dropdownColor: const Color(0xFF202431),
+                              decoration: const InputDecoration(labelText: 'Percorso di vita'),
+                              items: [
+                                for (final path in tutorialBackground.percorsi)
+                                  DropdownMenuItem(
+                                    value: path,
+                                    child: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: (path) => setDialogState(
+                                () => chooseTutorialBackground(tutorialBackgroundId, path: path),
+                              ),
+                            ),
+                          ],
+                          smallInfoText('Titolo d’Azione visibile · $tutorialBackgroundTitle'),
+                          if (tutorialBackground.puntoCieco.isNotEmpty)
+                            smallInfoText('Punto cieco · ${tutorialBackground.puntoCieco}'),
+                          smallInfoText(tutorialBackgroundEffect),
                           const SizedBox(height: 8),
                           _tutorialChoiceField(
                             label: 'Razza',

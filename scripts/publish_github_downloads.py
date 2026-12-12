@@ -40,17 +40,20 @@ MARKER = "<!-- OCULUM_DOWNLOADS:"
 WORKFLOWS = {"Build distribution"}
 WORKFLOW_PATHS = {".github/workflows/build_distribution.yml"}
 PUBLIC_ARTIFACTS = (
-    "Oculum-macOS", "Oculum-Windows", "Oculum-Test-Windows",
+    "Oculum-macOS", "Oculum-Windows",
     "Oculum-Linux", "Oculum-Android", "Oculum-Web", "Oculum-iOS-unsigned",
-    "Oculum-Windows-Folder", "Oculum-Test-Windows-Folder",
+    "Oculum-Windows-Folder",
 )
 EXTRA_PUBLIC_ARTIFACTS = ("Oculum-Android-AAB", "Oculum-UI-Catture",
                           "Oculum-Verifica-Mostri")
 LEGACY_ARCHIVES = {"Oculum-Windows-Folders"}
 WINDOWS_RUNTIMES = {
     "Oculum-Windows-Folder.zip": ("normal", "Oculum-Windows"),
-    "Oculum-Test-Windows-Folder.zip": ("test", "Oculum-Test-Windows"),
 }
+# Old immutable releases can still be checked with their own Test identity.
+# Neither the uploader nor the new Windows bootstrap consumes these names.
+LEGACY_TEST_ARCHIVES = {"Oculum-Test-Windows.zip", "Oculum-Test-Windows-Folder.zip"}
+LEGACY_TEST_MANIFEST = oculum_incremental_publish.windows_manifest_asset_name("test")
 WINDOWS_MANIFEST_NAMES = {oculum_incremental_publish.windows_manifest_asset_name(edition)
                           for edition, _ in WINDOWS_RUNTIMES.values()}
 MAX_INCREMENTAL_MANIFEST_BYTES = 12 * 1024 ** 2
@@ -133,6 +136,8 @@ def select_release_archives(artifacts):
         name = artifact.get("name")
         if name in PUBLIC_ARTIFACTS:
             continue
+        if f"{name}.zip" in LEGACY_TEST_ARCHIVES:
+            raise ValueError(f"Historical Test artifact cannot be published in a new build: {name}")
         if name not in (*EXTRA_PUBLIC_ARTIFACTS, *LEGACY_ARCHIVES) or name in seen:
             raise ValueError("Unreviewed or duplicate archive: " + str(name))
         seen.add(name)
@@ -160,6 +165,8 @@ def verified_release_assets(released, tag, commit, expected):
     verified = set()
     for asset in released.get("assets", []):
         name = asset.get("name")
+        if name == LEGACY_TEST_MANIFEST and LEGACY_TEST_ARCHIVES.issubset(expected):
+            continue
         if name in WINDOWS_MANIFEST_NAMES or name in ANDROID_INCREMENTAL_ASSETS or name == WINDOWS_BOOTSTRAP_ASSET:
             continue  # verified separately before any incremental option is advertised
         entry = expected.get(name)
@@ -373,7 +380,12 @@ def read_incremental_release_assets(released, tag, revision, run_id, expected):
     """Bind each public index to its exact verified runtime archive and edition."""
     by_name = {asset["name"]: asset for asset in released.get("assets", [])}
     found = []
-    for archive, (edition, artifact) in WINDOWS_RUNTIMES.items():
+    runtimes = dict(WINDOWS_RUNTIMES)
+    if LEGACY_TEST_MANIFEST in by_name:
+        if not LEGACY_TEST_ARCHIVES.issubset(expected):
+            raise ValueError("Historical Test manifest has no matching Test packages")
+        runtimes["Oculum-Test-Windows-Folder.zip"] = ("test", "Oculum-Test-Windows")
+    for archive, (edition, artifact) in runtimes.items():
         filename = oculum_incremental_publish.windows_manifest_asset_name(edition)
         asset = by_name.get(filename)
         if asset is None:
@@ -717,7 +729,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             print(f"Incremental index could not be verified; complete packages retained: {error}")
             incremental_entries = []
         bootstrap = None
-        if bootstrap_scripts and len(incremental_entries) == len(WINDOWS_RUNTIMES):
+        if bootstrap_scripts and [item["edition"] for item in incremental_entries] == ["normal"]:
             bootstrap_path = root / WINDOWS_BOOTSTRAP_ASSET
             bootstrap = build_windows_bootstrap_zip(bootstrap_path, bootstrap_scripts, tag)
             if not any(asset["name"] == WINDOWS_BOOTSTRAP_ASSET for asset in published["assets"]):

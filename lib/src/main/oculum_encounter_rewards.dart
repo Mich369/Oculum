@@ -2,13 +2,17 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 bool oculumEncounterEnemyKilled(Map token) =>
-    token['side'] == 'enemy' && token['status'] == 'dead';
+    !isVentusCoreToken(token) &&
+    token['side'] == 'enemy' &&
+    token['status'] == 'dead';
 
 bool oculumEncounterEnemyCountsForPowerExperience(Map token) =>
+    !isVentusCoreToken(token) &&
     token['side'] == 'enemy' &&
     const {'dead', 'downed'}.contains('${token['status'] ?? ''}');
 
 String oculumEncounterFinalKillerTag(Map token, {Map? sheet}) {
+  if (isVentusCoreToken(token)) return '';
   final recordedAttack = '${token['rewardLastDamageRequestId'] ?? ''}';
   final finalAttack = '${token['rewardFinalAttackId'] ?? recordedAttack}';
   final recordedSource = '${token['rewardLastDamageSourceTag'] ?? ''}';
@@ -790,7 +794,9 @@ Map<String, int> oculumSummonExperienceShares({
   required Map enemy,
   required Map<String, int> participantLevels,
 }) {
-  if (!oculumEncounterEnemyIsSummon(enemy)) return const {};
+  if (isVentusCoreToken(enemy) || !oculumEncounterEnemyIsSummon(enemy)) {
+    return const {};
+  }
   final summonLevel = max(0, readIntValue(enemy['level']));
   final summonerTag = '${enemy['summonerTag'] ?? ''}'.trim();
   final fateAllowsExp = readBoolValue(enemy['fateAllowsExp']);
@@ -2833,6 +2839,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       unawaited(sendPartyChestState());
     }
     receiveEncounterRewards([reward]);
+    expireVentusCores();
     expireSummoningEmblems(id);
     expireGoblinRoyalGuards(id);
     expireMutantRatPups(id);

@@ -1,5 +1,15 @@
 # Oculum — registro delle regole confermate
 
+## Ventus, Dardi e nuove origini — 12 dicembre 2026
+
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il giocatore ha confermato i due massimi separati dei nuclei, il 75% fisico sul corpo, il bonus al danno del Dardo, le soglie naturali, la durata dopo perdita di Vita e la stessa tabella per tutte le nuove creazioni. Ha delegato gli abbinamenti mancanti fra elemento e stato. Le scelte iniziali comprendono Vento e Acqua con Rallentato, Nuvola con Vista appannata, Sonoro con Assordato, Fulmine con Elettrizzato. Le tecniche adattate, il profilo base di Ventus e il comando del quinto nucleo una volta per Fight sono impostazioni di questa implementazione. La tavola con i quattro nuclei è la scelta 1. Il Monster Book resta senza ritratto.
+
 ## Fayrek — 29 novembre 2026
 
 L’utente ha confermato il nome Fayrek. È un boss iniziale del Regno Mezzano. Ha un corpo rosso massiccio ispirato all’aye-aye, muso e orecchie da lupo e una statura quasi pari a un albero. Combatte con un grande tronco di legno non lavorato e tiene la mano libera a pugno nella tavola. Al livello 1 deve avere 29 PT, di cui 28 derivano dalle statistiche di base.

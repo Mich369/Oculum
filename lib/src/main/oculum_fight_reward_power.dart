@@ -71,6 +71,7 @@ void oculumBeginFightRewardPowerTurn(
 
 extension _OculumFightRewardPower on _OculumHomePageState {
   bool rewardPowerTokenParticipates(Map token) =>
+      !isVentusCoreToken(token) &&
       token['outsideFight'] != true &&
       !const {'fled', 'dead', 'expired'}.contains('${token['status'] ?? ''}');
   int? fightRewardPowerForToken(Map<String, dynamic> token, {int? sheetIndex}) {

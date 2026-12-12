@@ -162,6 +162,7 @@ extension _OculumFightCreator on _OculumHomePageState {
       if (index < 0 || !sheetCanBeAddedToMasterInitiative(index)) return false;
       indexes[tag] = index;
     }
+    if (!validVentusDraft(assignments)) return false;
     final guardians = fightCreatorGuardians(assignments.keys.toSet());
     if (!guardians.map((pawn) => pawn.id).toSet().containsAll(guardianIds)) {
       return false;
@@ -299,6 +300,7 @@ extension _OculumFightCreator on _OculumHomePageState {
               final roster = <int>[
                 for (var index = 0; index < schedePersonaggio.length; index++)
                   if (sheetCanBeAddedToMasterInitiative(index) &&
+                      !isVentusCoreToken(schedePersonaggio[index]) &&
                       !pawnTags.contains(sheetTagAt(index)))
                     index,
               ];
@@ -333,11 +335,20 @@ extension _OculumFightCreator on _OculumHomePageState {
                 targetPercent: targetPercent,
               );
               final query = oculumNormalizeText(search.text);
+              final ventusSelected = roster.any(
+                (index) =>
+                    assignments.containsKey(sheetTagAt(index)) &&
+                    schedePersonaggio[index]['monsterBookSourceId'] ==
+                        oculumVentusId,
+              );
               final suggestions =
                   (catalog ? monsterBookEntries : <MonsterBookEntry>[])
                       .where(
                         (entry) =>
                             entry.generationSide == 'enemy' &&
+                            !ventusSelected &&
+                            (entry.id != oculumVentusId ||
+                                !assignments.containsValue('enemy')) &&
                             entry.id != 'pawn_guardiano' &&
                             oculumMonsterMatchesHabitatFilter(entry, habitat) &&
                             (query.isEmpty ||
@@ -801,6 +812,10 @@ extension _OculumFightCreator on _OculumHomePageState {
                         ? null
                         : () {
                             if (!permitted()) return;
+                            if (!validVentusDraft(assignments)) {
+                              refresh(() => status = _ventusSoloMessage);
+                              return;
+                            }
                             refresh(() => busy = true);
                             final prepared = prepareFightCreatorEncounter(
                               scope: scope,

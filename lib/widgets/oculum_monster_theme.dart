@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../catalog/monsters/monster_book.dart';
+import 'oculum_approved_theme_art.dart';
 import 'oculum_optimized_monster_art_assets.dart';
 
 part 'oculum_monster_ink_20261129.dart';
@@ -939,7 +940,9 @@ class OculumMonsterTheme {
       switch (_november29MonsterArt[monsterId]) {
         final art? when grade >= 2 => art.gradeTwoBase ?? art.base,
         final art? => art.base,
-        null => _legacyDesktopIllustrationForId(monsterId),
+        null =>
+          oculumApprovedMonsterStoryAssets[monsterId] ??
+              _legacyDesktopIllustrationForId(monsterId),
       };
 
   static String? _legacyDesktopIllustrationForId(

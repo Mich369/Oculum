@@ -15,7 +15,7 @@ SPEC.loader.exec_module(audit)
 
 class ReleasePayloadTests(unittest.TestCase):
     def archive(self, root, platform, extra=()):
-        path = root / audit.PACKAGES[platform]
+        path = root / {**audit.PACKAGES, **audit.HISTORICAL_PACKAGES}[platform]
         with ZipFile(path, "w") as archive:
             for member in audit.required_members(platform):
                 archive.writestr(member, b"runtime")
@@ -64,6 +64,8 @@ class ReleasePayloadTests(unittest.TestCase):
                 (["path", "Path/file.txt"], "file as directory"),
                 (["Oculum-Test.exe"], "other edition"),
                 (["old/Oculum-Test.exe"], "other edition"),
+                (["windows-test/data/app.so"], "other edition"),
+                (["old/Oculum-Test-Windows.zip"], "other edition"),
             ]:
                 with self.subTest(members=members):
                     path = self.archive(root, "windows", members)
@@ -71,6 +73,23 @@ class ReleasePayloadTests(unittest.TestCase):
                         audit.audit_archive(path, "windows")
             test_path = self.archive(root, "windows-test")
             self.assertEqual(audit.audit_archive(test_path, "windows-test")["platform"], "windows-test")
+
+    def test_normal_release_and_optional_historical_edition_are_checked_independently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.archive(root, "android")
+            with self.assertRaises(FileNotFoundError):
+                audit.audit_distribution(root)
+            self.archive(root, "windows")
+            current = audit.audit_distribution(root)
+            self.assertEqual(set(current), {"windows", "android"})
+            self.archive(root, "windows-test")
+            historical = audit.audit_distribution(root)
+            self.assertEqual(set(historical), {"windows", "windows-test", "android"})
+            self.assertEqual(current["windows"], historical["windows"])
+            self.archive(root, "windows-test", ["oculum.exe"])
+            with self.assertRaisesRegex(ValueError, "other edition"):
+                audit.audit_distribution(root)
 
     def test_android_receipt_is_bound_to_the_exact_apk(self):
         with tempfile.TemporaryDirectory() as directory:

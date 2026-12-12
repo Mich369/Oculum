@@ -17,6 +17,16 @@ function gh {
   $global:LASTEXITCODE = 0
   $failureMode = $global:oculumPublishTestFail
   $repository = 'Mich369/Oculum'
+  if ($CommandArgs[0] -eq '--version') {
+    switch ($failureMode) {
+      'old-cli' { return 'gh version 2.86.0 (2026-01-01)' }
+      'unknown-cli' { return 'gh version development' }
+      'prerelease-cli' { return 'gh version 2.87.0-rc.1' }
+      'version-error' { $global:LASTEXITCODE = 1; return 'gh version 2.102.0' }
+      'fresh' { return 'gh version 2.87.0 (2026-01-01)' }
+    }
+    return @('gh version 2.102.0 (2026-09-30)', 'https://github.com/cli/cli/releases/tag/v2.102.0')
+  }
   if ($CommandArgs[0] -eq 'auth') { return }
   if ($CommandArgs[0] -eq 'api') {
     if ($CommandArgs[1] -eq "repos/$repository/commits/main") { return '{"sha":"verified-source"}' }
@@ -51,7 +61,7 @@ function gh {
       'play_web.yml' { $id = 45 }
       default { throw 'Unexpected dispatch' }
     }
-    if ($failureMode -eq 'no-url') { return }
+    if ($failureMode -in @('no-url','old-cli')) { return }
     if ($failureMode -eq 'foreign-url') { return "https://github.com/other/Oculum/actions/runs/$id" }
     if ($failureMode -eq 'ambiguous') { Write-Output "https://github.com/$repository/actions/runs/99" }
     return "https://github.com/$repository/actions/runs/$id"
@@ -98,6 +108,11 @@ $cases = @(
 foreach ($mode in @('no-url','ambiguous','foreign-url')) {
   $cases += @{name=$mode; error='GitHub CLI non ha restituito una run univoca*'; count=1}
 }
+foreach ($mode in @('old-cli','unknown-cli','prerelease-cli','version-error')) {
+  foreach ($resume in @($false, $true)) {
+    $cases += @{name=$mode; error='Serve GitHub CLI 2.87.0*'; count=0; resume=$resume; preflight=$true}
+  }
+}
 foreach ($mode in @('old','wrong-workflow','untrusted','failed','incomplete')) {
   $expected = if ($mode -in @('failed','incomplete')) { 'La build 42 non risulta completata*' } else { 'Origine o commit*build_distribution.yml.' }
   $cases += @{name=$mode; error=$expected; count=0; resume=$true}
@@ -110,6 +125,9 @@ foreach ($case in $cases) {
   try {
     if ($case.resume) { & $publisher -SourceRunId 42 } else { & $publisher }
   } catch { $message = $_.Exception.Message }
+  if ($case.preflight -and ($global:oculumPublishTestCommands -join '|') -ne '--version') {
+    throw "Unsupported CLI reached remote commands for $($case.name): $($global:oculumPublishTestCommands -join '|')"
+  }
   if ($message -notlike $case.error) { throw "Wrong failure for $($case.name): $message" }
   if ($case.name -eq 'missing' -and ($global:oculumPublishTestSleeps -ne 59 -or
       @($global:oculumPublishTestCommands | Where-Object { $_ -like 'run list *' }).Count -ne 60)) {

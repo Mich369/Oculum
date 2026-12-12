@@ -1,7 +1,11 @@
 # Registro cumulativo per i giocatori
 
-## Tutorial e aiuti in Fight — 12 dicembre 2026
+## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
+- Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
+- Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.
+- Aggiunte 24 origini, incluse Lost Town alta e bassa. Le 29 origini con percorsi usano gli stessi bonus per difficoltà nelle nuove creazioni. Cambiare scelta evita l’accumulo dei bonus.
+- Il mercato ricontrolla l’offerta prima di addebitare la spesa. Sul Web in orizzontale i testi restano leggibili anche con poco spazio verticale.
 - Se usi il tutorial per passare da un mostro a un personaggio, la scheda perde il collegamento al vecchio mostro del catalogo. L’identificativo della scheda e le personalizzazioni restano disponibili.
 - Dopo il riavvio di una Fight, le cure e i bonus riconosciuti come appartenenti alla Fight precedente non modificano la nuova. Postea può curare di nuovo nello stesso turno di un nuovo scontro.
 - Se la cura di Postea o un trattamento arrivano prima dell’ordine dei turni, il mittente può riprovare l’invio senza duplicare gli effetti.
@@ -9,6 +13,7 @@
 - Sulla mappa locale compare un solo comando per incollare. Prima permette di inserire la mappa, poi di aggiungere un token. Fight Creator mostra «1 partecipante» quando è selezionata una sola scheda.
 - Il cursore di 46 interruttori, compreso quello dei permessi dei token, riprende il contrasto del tema. Le scelte salvate restano invariate.
 - L’alchimista riporta nel registro il prezzo pagato per ogni Ascension Dust. Restano invariati il costo, il saldo e il limite di tre acquisti per Riposo Lungo. I consigli del mercato mostrano il valore di partenza e il bonus dell’oggetto anche quando i font online sono indisponibili.
+- Se un’offerta importata contiene bonus personalizzati, il consiglio conserva le voci extra senza attribuirle a Oculum.
 
 ## Due scene telefono complete — 10 dicembre 2026
 

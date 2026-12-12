@@ -22,6 +22,8 @@ const _fixedNoOpenTechniqueKits = <String, List<String>>{
     'goblin_king_regal_strike',
   ],
   'topo_mutante': ['mutant_rat_summon'],
+  // The Fight controls the fifth core. No duplicate Open on the Art.
+  'ventus': ['ventus_dash', 'ventus_tornado', 'ventus_corrente'],
   'oculiath': ['oculiath_ray'],
   'oculiath_minore': ['oculiath_lesser_ray'],
   'oculiath_maggiore': ['oculiath_greater_ray'],

@@ -34,8 +34,7 @@ BUILD_PATH = ".github/workflows/build_distribution.yml"
 QA_PATH = ".github/workflows/release_qa.yml"
 QA_ARTIFACT = "Oculum-Release-QA"
 RELEASE_STATE_PATH = "docs/rinascita/STATO-RINASCITA.json"
-MANDATORY_ADDITIONAL_EVIDENCE = frozenset(("native-windows-normal", "native-windows-test",
-                                          "android-signature"))
+MANDATORY_ADDITIONAL_EVIDENCE = frozenset(("native-windows-normal", "android-signature"))
 ONLINE = "online-three-clients"
 LIVE_STEP = "Verify authenticated online transport and combat on staging"
 STAGING_HOST = re.compile(r"https://[a-z0-9]{20}\.supabase\.co")
@@ -74,13 +73,12 @@ FLUTTER_SUITES = {
 REQUIRED_JOBS = (
     "Analyze and test",
     *(f"Flutter full suite (shard {i})" for i in range(4)),
-    "Build Windows normal", "Build Windows test", "Package Windows folders",
+    "Build Windows normal", "Package Windows folders",
     "Build macOS", "Build iOS unsigned", "Build Linux", "Build Android",
     "Build Web archive",
 )
 PUBLIC_ARTIFACTS = (
-    "Oculum-Windows", "Oculum-Test-Windows", "Oculum-Windows-Folder",
-    "Oculum-Test-Windows-Folder", "Oculum-macOS", "Oculum-iOS-unsigned",
+    "Oculum-Windows", "Oculum-Windows-Folder", "Oculum-macOS", "Oculum-iOS-unsigned",
     "Oculum-Linux", "Oculum-Android", "Oculum-Android-AAB", "Oculum-Web",
     "Oculum-UI-Catture", "Oculum-Verifica-Mostri",
 )
@@ -103,14 +101,14 @@ REQUIRED_STEPS = {
         "Verify diary typing latency regression", "Publish added monster equipment and skill verification",
         "Publish fresh desktop and phone captures"),
     "Independent release review": ("Require actual CodeRabbit review of this exact commit",),
-    **{f"Build Windows {edition}": (
+    "Build Windows normal": (
         "Checkout repository", "Verify unzip before Flutter setup", "Setup Flutter",
         "Enable Windows desktop", "Install dependencies", "Build Windows release",
-        "Package Windows release", "Upload Windows artifact") for edition in ("normal", "test")},
-    "Package Windows folders": ("Download normal Windows package", "Download Windows Test package",
+        "Package Windows release", "Upload Windows artifact"),
+    "Package Windows folders": ("Download normal Windows package",
                                 "Restore unpacked Windows folders",
-                                "Bootstrap both extracted Windows editions in isolated profiles",
-                                "Upload unpacked normal Windows folder", "Upload unpacked Windows Test folder"),
+                                "Bootstrap normal Windows in an isolated profile",
+                                "Upload unpacked normal Windows folder"),
     "Build macOS": ("Checkout repository", "Setup Flutter", "Enable macOS desktop", "Install dependencies",
                     "Build macOS release", "Package macOS release", "Upload macOS artifact"),
     "Build iOS unsigned": ("Checkout repository", "Setup Flutter", "Install dependencies",
@@ -499,6 +497,8 @@ def verify_review(api, source_sha):
 
 def source_artifacts(api, identifier):
     artifacts = api.artifacts(identifier)
+    require(not any(row.get("name") in {"Oculum-Test-Windows", "Oculum-Test-Windows-Folder"}
+                    for row in artifacts), "Unexpected Windows Test output in normal-only release")
     result = []
     for name in PUBLIC_ARTIFACTS:
         matches = [row for row in artifacts if row.get("name") == name and not row.get("expired")]

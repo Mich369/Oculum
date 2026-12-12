@@ -103,6 +103,7 @@ String oculumCatalogueProgressLabel(
 
 List<OculumCatalogueEntry> oculumAbilityCatalogueEntries({
   List<CharacterArt> arts = const [],
+  Iterable<String> dartElements = const [],
   String? elementFilter,
   bool includeAdditionalMonsterArts = false,
   bool includeMasterPassives = false,
@@ -208,6 +209,20 @@ List<OculumCatalogueEntry> oculumAbilityCatalogueEntries({
     }
   }
 
+  // Keep the position-derived IDs of previously registered Art entries.
+  for (final element in oculumDartElements(dartElements)) {
+    if (elementFilter != null &&
+        oculumNormalizeElementId(elementFilter) != element) {
+      continue;
+    }
+    final dart = oculumElementalDart(element);
+    entries.add((
+      id: dart.id,
+      label: '${dart.nome} · Attacco',
+      art: oculumArtSkillFromCharacter(dart),
+      natural: dart,
+    ));
+  }
   entries.sort((a, b) {
     final level = oculumCatalogueRequiredLevel(
       a,
@@ -370,6 +385,7 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
         choices ??
         oculumAbilityCatalogueEntries(
           arts: arti,
+          dartElements: allDamageElementIds(),
           includeAdditionalMonsterArts: masterAssignment,
           includeMasterPassives: masterAssignment && destination == null,
         );

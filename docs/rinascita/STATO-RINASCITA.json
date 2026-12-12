@@ -8,7 +8,6 @@
   ],
   "requiredEvidence": [
     "native-windows-normal",
-    "native-windows-test",
     "android-signature",
     "online-three-clients"
   ],
@@ -17,7 +16,7 @@
       "id": "R00",
       "title": "Metodo, memoria permanente e fonti",
       "status": "IN CORSO",
-      "note": "Studio 1.0.2 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione."
+      "note": "Studio 1.0.3 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione."
     },
     {
       "id": "R01",
@@ -112,8 +111,8 @@
     {
       "id": "R16",
       "title": "Social, amicizie, profili e comunità",
-      "status": "DA VERIFICARE",
-      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+      "status": "IN CORSO",
+      "note": "Chat di stanza presente. Richieste chiamate audio, webcam facoltativa, conversazioni private e gruppi, finestra separata ridimensionabile e partecipante fissato. Richieste prove su reti indipendenti."
     },
     {
       "id": "R17",
@@ -173,7 +172,7 @@
       "id": "R26",
       "title": "Build e distribuzione professionale",
       "status": "IN CORSO",
-      "note": "Windows normale e Test avviati con profili separati su 2d0bdae1. Integrità, firma Android e CI registrate separatamente in VERIFICHE-STUDIO.md. Pubblicazione sospesa."
+      "note": "Dal 12 dicembre la nuova distribuzione include solo Windows normale e Android in locale. Profili Test storici conservati. Prove e limiti in VERIFICHE-STUDIO.md. Pubblicazione sospesa."
     },
     {
       "id": "R27",

@@ -142,6 +142,7 @@ CharacterSkill oculumCharacterSkillFromArt(ArtSkill skill) => CharacterSkill(
     for (var i = 0; i < 3; i++)
       CharacterSkillForm(
         nome: const ['I', 'II', 'III'][i],
+        aumentoMassimoOculumAttivo: skill.aumentoMassimoOculumAttivo(i + 1),
         tipo: skill.tipoPerLivello(i + 1).isEmpty
             ? 'Skill'
             : skill.tipoPerLivello(i + 1),
@@ -176,6 +177,9 @@ ArtSkill oculumArtSkillFromCharacter(CharacterSkill skill) => ArtSkill(
   unlockRequirementsPerLevel: skill.forme
       .map((f) => f.unlockRequirements)
       .toList(),
+  aumentoMassimoOculumAttivoPerLivello: [
+    for (final form in skill.forme) form.aumentoMassimoOculumAttivo,
+  ],
   effettiPerLivello: skill.forme.map((f) => f.effettiStrutturati),
   cooldownPerLivello: skill.forme.map(
     (f) => f.cooldownStrutturato ?? OculumAbilityCooldown(),
@@ -496,6 +500,47 @@ extension _OculumCreationProgression on _OculumHomePageState {
     return planarState['creationDraft'] as Map<String, dynamic>;
   }
 
+  OculumStarterChoice get tutorialBackground =>
+      sceltaTutorial(oculumStarterBackgrounds, tutorialBackgroundId);
+
+  String get tutorialBackgroundPath {
+    final origin = tutorialBackground;
+    final saved = creationDraft['backgroundPath'];
+    if (creationDraft['backgroundId'] == origin.id &&
+        saved is String &&
+        origin.percorsi.contains(saved)) {
+      return saved;
+    }
+    return origin.percorsi.firstOrNull ?? '';
+  }
+
+  void chooseTutorialBackground(String id, {String? path}) {
+    final origin = sceltaTutorial(oculumStarterBackgrounds, id);
+    final chosen = path ?? (tutorialBackgroundId == id ? tutorialBackgroundPath : null);
+    tutorialBackgroundId = origin.id;
+    creationDraft['backgroundId'] = origin.id;
+    creationDraft['difficultyId'] = tutorialDifficultyId;
+    if (origin.percorsi.isEmpty) {
+      creationDraft.remove('backgroundPath');
+    } else {
+      creationDraft['backgroundPath'] = origin.percorsi.contains(chosen)
+          ? chosen
+          : origin.percorsi.first;
+    }
+  }
+
+  String get tutorialBackgroundTitle => [
+    tutorialBackground.nome,
+    if (tutorialBackgroundPath.isNotEmpty) tutorialBackgroundPath,
+  ].join(' · ');
+
+  String get tutorialBackgroundEffect {
+    final bonus = oculumStarterBackgroundBonus(tutorialBackground, tutorialDifficultyId);
+    if (bonus == 0) return 'Concorda i bonus con il Master.';
+    final difficulty = tutorialDifficultyId[0].toUpperCase() + tutorialDifficultyId.substring(1);
+    return 'Background ($difficulty) · +$bonus a Resilienza, Volontà, Materia e Oculum.';
+  }
+
   bool progressionRequirementsMet(Map r) {
     refreshAuthoredTitleUnlocks();
     final ledger = planarState['progressionKills'] as Map? ?? {};
@@ -648,6 +693,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
           id,
           oculumProgressionArtSkill(expanded, id),
         ),
+      if (art.tipo != 'Martial Art' &&
+          oculumNormalizeElementId(element) != 'sconosciuto')
+        oculumElementalDart(element),
     ];
   }
 
@@ -680,7 +728,11 @@ extension _OculumCreationProgression on _OculumHomePageState {
       final backgrounds = oculumStarterBackgrounds
           .where((b) => !b.conMaster)
           .toList();
-      tutorialBackgroundId = backgrounds[random.nextInt(backgrounds.length)].id;
+      final origin = backgrounds[random.nextInt(backgrounds.length)];
+      chooseTutorialBackground(
+        origin.id,
+        path: origin.percorsi[random.nextInt(origin.percorsi.length)],
+      );
       creationDraft['name'] = [
         'Neris',
         'Vel',
@@ -1085,6 +1137,15 @@ extension _OculumCreationProgression on _OculumHomePageState {
       Text(
         'Livello ${tutorialLevelController.text} · ${tutorialGeneraMostro ? 'Grado dal livello della creatura' : tutorialArtName}',
       ),
+      if (!tutorialGeneraMostro) ...[
+        Text(tutorialBackgroundTitle),
+        if (tutorialBackground.luogo.isNotEmpty)
+          Text('Luogo di origine · ${tutorialBackground.luogo}'),
+        if (tutorialBackground.puntoCieco.isNotEmpty)
+          Text('Punto cieco · ${tutorialBackground.puntoCieco}'),
+        Text(tutorialBackgroundEffect),
+        Text(tutorialStatSummary()),
+      ],
       if (_tutorialSoulFighterPreset case final fixedPreset?)
         Text(
           'Oculum Art: ${_tutorialSoulFighterArts(fixedPreset).map((art) => art.nome).join(' · ')}',

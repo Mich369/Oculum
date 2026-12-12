@@ -11,13 +11,11 @@ void main() {
       const platformNames = [
         'Oculum-macOS',
         'Oculum-Windows',
-        'Oculum-Test-Windows',
         'Oculum-Linux',
         'Oculum-Android',
         'Oculum-Web',
         'Oculum-iOS-unsigned',
         'Oculum-Windows-Folder',
-        'Oculum-Test-Windows-Folder',
         'Oculum-Android-AAB',
         'Oculum-UI-Catture',
         'Oculum-Verifica-Mostri',
@@ -30,6 +28,8 @@ void main() {
           for (final name in [
             'Oculum-Windows-Folders',
             'Oculum-Altro',
+            'Oculum-Test-Windows',
+            'Oculum-Test-Windows-Folder',
             ...platformNames.reversed,
           ])
             {
@@ -74,7 +74,7 @@ void main() {
   );
 
   test(
-    'a partial publication stays in maintenance until all five platforms exist',
+    'a partial publication stays in maintenance until all four required platforms exist',
     () async {
       final client = MockClient(
         (_) async => http.Response(

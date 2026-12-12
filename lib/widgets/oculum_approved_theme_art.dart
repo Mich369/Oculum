@@ -168,6 +168,11 @@ const oculumApprovedThemeStoryAssets = <String, String>{
 String? oculumApprovedThemeStoryAsset(String id) =>
     oculumApprovedThemeStoryAssets[id];
 
+/// Monster themes use species IDs, independently of the player theme votes.
+const oculumApprovedMonsterStoryAssets = <String, String>{
+  'ventus': 'assets/oculum/home_art_authored/theme_ventus_canon_20261212.webp',
+};
+
 /// Independent votes for the small ornaments used in the relic picker.
 const oculumApprovedThemeRelicAssets = <String, String>{
   'deep_forest_demon':

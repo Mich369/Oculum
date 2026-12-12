@@ -1788,6 +1788,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
   }
 
   void sendRealtimeHpChanged() {
+    if (schedaCorrente >= 0 &&
+        schedaCorrente < schedePersonaggio.length &&
+        isVentusCoreToken(schedePersonaggio[schedaCorrente])) {
+      syncCurrentSheetDeathStateToInitiative();
+    }
     final service = realtimeService;
     if (service?.isConnected != true) return;
 
@@ -3086,6 +3091,20 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             if (readIntValue(tokens[i]['colorArgb']) != 0)
               'colorArgb': readIntValue(tokens[i]['colorArgb']),
             'status': '${tokens[i]['status'] ?? 'ready'}',
+            if (tokens[i]['ventusInitializedFor'] != null) ...{
+              'ventusIntangible': tokens[i]['ventusIntangible'] == true,
+              'ventusLiveCores': tokens[i]['ventusLiveCores'],
+              'ventusFifthUsed': tokens[i]['ventusFifthUsed'] == true,
+            },
+            if (isVentusCoreToken(tokens[i])) ...{
+              'encounterObject': true,
+              'isSummon': true,
+              'summonKind': 'ventus_core',
+              'ventusCoreOf': tokens[i]['ventusCoreOf'],
+              'ventusCoreSlot': tokens[i]['ventusCoreSlot'],
+              'ventusCoreMaxHp': tokens[i]['ventusCoreMaxHp'],
+              'ventusDestroyed': tokens[i]['ventusDestroyed'] == true,
+            },
             if (_isGoblinRoyalGuard(tokens[i])) ...{
               'isSummon': true,
               'summonKind': oculumGoblinGuardianKind,
@@ -3162,11 +3181,15 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             'reportedTurn': max(0, readIntValue(tokens[i]['reportedTurn'])),
             'actionUsed': readBoolValue(tokens[i]['actionUsed']),
             'reactionMax': max(
-              tokens[i]['senkaClone'] == true ? 0 : 1,
+              tokens[i]['senkaClone'] == true || isVentusCoreToken(tokens[i])
+                  ? 0
+                  : 1,
               readIntValue(tokens[i]['reactionMax'], fallback: 1),
             ),
             'reactionFastMax': max(
-              tokens[i]['senkaClone'] == true || _isGoblinRoyalGuard(tokens[i])
+              tokens[i]['senkaClone'] == true ||
+                      isVentusCoreToken(tokens[i]) ||
+                      _isGoblinRoyalGuard(tokens[i])
                   ? 0
                   : 1,
               readIntValue(tokens[i]['reactionFastMax'], fallback: 1),
@@ -3978,6 +4001,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       aggiungiLog(risultato);
     });
     if (wasPrivate) {
+      placeVentusMapTokens();
       for (final token in masterInitiativeTokens) {
         final index = localSheetIndexForOculumTag(
           '${token['sheetTag'] ?? token['id']}',

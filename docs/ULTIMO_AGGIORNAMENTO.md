@@ -1,11 +1,16 @@
-# Tutorial e aiuti in Fight — 12 dicembre 2026
+# Ventus, Dardi e nuove origini — 12 dicembre 2026
 
+- Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
+- Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.
+- Aggiunte 24 origini, incluse Lost Town alta e bassa. Le 29 origini con percorsi usano gli stessi bonus per difficoltà nelle nuove creazioni. Cambiare scelta evita l’accumulo dei bonus.
+- Il mercato ricontrolla l’offerta prima di addebitare la spesa. Sul Web in orizzontale i testi restano leggibili anche con poco spazio verticale.
 - Il passaggio da mostro a personaggio nel tutorial rimuove il vecchio collegamento al catalogo e conserva l’identificativo della scheda.
 - Una cura o un bonus tardivo riconducibile alla Fight precedente non altera lo scontro riavviato. La cura di Postea distingue i turni di Fight diverse.
 - Dopo lo scontro puoi curare anche se i token sono rimasti sulla mappa.
 - Sulla mappa locale compare un solo pulsante «Incolla token». Fight Creator usa il singolare per una sola scheda.
 - Corretta la leggibilità dei cursori dei permessi mappa e degli altri interruttori che usavano lo stesso colore per cursore e sfondo.
 - L’alchimista registra il prezzo pagato per la Dust. I consigli del mercato indicano la statistica di partenza e il bonus anche offline.
+- I consigli distinguono i bonus personalizzati delle offerte importate dalla statistica Oculum.
 
 ### Aggiornamenti precedenti inclusi
 

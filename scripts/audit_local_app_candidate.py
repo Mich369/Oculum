@@ -15,17 +15,26 @@ def digest(stream):
     return value.hexdigest().upper()
 
 
-def audit(root, expected_commit):
+def audit(root, expected_commit, *, normal_only=False):
     root = root.resolve(strict=True)
     manifest = json.loads((root / "BUILD-VERIFICATE.json").read_text("utf-8-sig"))
     if manifest["commit"] != expected_commit:
         raise ValueError("Candidate source commit does not match")
+    if manifest.get("normalOnly", False) is not normal_only:
+        raise ValueError("Candidate Windows editions do not match the requested audit")
+    if normal_only and (root / "windows-test").exists():
+        raise ValueError("Unexpected Test runtime in normal-only package")
     records = {}
     for record in manifest["files"]:
         relative = record["path"].replace("\\", "/")
         parts = PurePosixPath(relative)
         if parts.is_absolute() or ".." in parts.parts or ":" in relative:
             raise ValueError(f"Unsafe manifest path: {relative}")
+        if normal_only and any(
+            part.casefold() == "windows-test" or part.casefold().startswith("oculum-test")
+            for part in parts.parts
+        ):
+            raise ValueError(f"Unexpected Test item in normal-only package: {relative}")
         if relative.casefold() in records:
             raise ValueError(f"Duplicate manifest path: {relative}")
         records[relative.casefold()] = (relative, record)
@@ -53,17 +62,20 @@ def audit(root, expected_commit):
     print(f"Verified {len(records)} file sizes and SHA-256 hashes", flush=True)
 
     archives = []
-    for folder, archive, executable in [
-        ("windows", "Oculum-Windows.zip", "oculum.exe"),
-        ("windows-test", "Oculum-Test-Windows.zip", "Oculum-Test.exe"),
-    ]:
+    editions = [("windows", "Oculum-Windows.zip", "oculum.exe")]
+    if not normal_only:
+        editions.append(("windows-test", "Oculum-Test-Windows.zip", "Oculum-Test.exe"))
+    for folder, archive, executable in editions:
         prefix = folder + "/"
         expected = {
             key[len(prefix):]: record
             for key, (_, record) in records.items()
             if key.startswith(prefix)
         }
-        for required in [executable, "flutter_windows.dll", "data/app.so", "data/icudtl.dat"]:
+        required_files = [executable, "flutter_windows.dll", "data/app.so", "data/icudtl.dat"]
+        if normal_only:
+            required_files.extend(["WebView2Loader.dll", "vcruntime140.dll", "msvcp140.dll"])
+        for required in required_files:
             if required.casefold() not in expected:
                 raise ValueError(f"Missing runtime component: {folder}/{required}")
         # Earlier candidates kept these archives at the root.
@@ -97,14 +109,20 @@ def audit(root, expected_commit):
         archives.append({"path": archive, "verifiedMembers": len(expected)})
         print(f"Verified {archive}: {len(expected)} members match the runtime", flush=True)
 
-    normal = records["windows/data/app.so"][1]["sha256"]
-    test = records["windows-test/data/app.so"][1]["sha256"]
-    if normal == test:
-        raise ValueError("Normal and Test editions have identical AOT save profiles")
+    if not normal_only:
+        normal = records["windows/data/app.so"][1]["sha256"]
+        test = records["windows-test/data/app.so"][1]["sha256"]
+        if normal.casefold() == test.casefold():
+            raise ValueError("Normal and Test editions have identical AOT save profiles")
 
     apks = [relative for relative, _ in records.values() if relative.lower().endswith(".apk")]
     if not apks:
         raise ValueError("Candidate contains no Android APK")
+    if normal_only and (
+        apks != ["telefono/Oculum-Android-release.apk"]
+        or archives[0]["path"] != "pc/Oculum-Windows.zip"
+    ):
+        raise ValueError("Expected one normal Windows ZIP in pc/ and one release APK in telefono/")
     for apk in apks:
         with zipfile.ZipFile(root / apk) as zipped:
             if not {"AndroidManifest.xml", "classes.dex"}.issubset(zipped.namelist()):
@@ -115,7 +133,7 @@ def audit(root, expected_commit):
             if zipped.read(log) != (root / "REGISTRO_AGGIORNAMENTI.md").read_bytes():
                 raise ValueError("APK cumulative log differs from the packaged register")
         print(f"Verified APK integrity and bundled cumulative log: {apk}", flush=True)
-    for folder in ["windows", "windows-test"]:
+    for folder, _, _ in editions:
         log = root / folder / "data/flutter_assets/assets/update/oculum_cumulative_log.md"
         if log.read_bytes() != (root / "REGISTRO_AGGIORNAMENTI.md").read_bytes():
             raise ValueError(f"Cumulative log mismatch: {folder}")
@@ -127,7 +145,9 @@ def audit(root, expected_commit):
         "archives": archives,
         "androidApks": apks,
         "androidArtifact": manifest.get("androidArtifact"),
-        "windowsAndTestSeparated": True,
+        "normalOnly": normal_only,
+        "verifiedWindowsEditions": [folder for folder, _, _ in editions],
+        "windowsAndTestSeparated": None if normal_only else True,
         "pcAndPhonePackagesSeparated": all(
             item["path"].casefold().startswith("pc/") for item in archives
         ) and all(apk.casefold().startswith("telefono/") for apk in apks),
@@ -142,8 +162,9 @@ if __name__ == "__main__":
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--normal-only", action="store_true", help="Require a normal-only local build")
     args = parser.parse_args()
-    result = audit(args.candidate, args.commit)
+    result = audit(args.candidate, args.commit, normal_only=args.normal_only)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

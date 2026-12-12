@@ -320,6 +320,13 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
     if (command.startsWith('side:')) {
       final side = command.substring(5);
       if (!const {'ally', 'enemy', 'neutral'}.contains(side)) return;
+      if (!_allowVentusLiveSide(
+        masterParticipantTokens(anchor.encounterId),
+        side,
+        token: token,
+      )) {
+        return;
+      }
       setState(() {
         if (side == 'enemy' && token['side'] != 'enemy') {
           token['masterSideBeforeEnemy'] = token['side'] ?? 'neutral';
@@ -328,6 +335,15 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
         clearMasterParticipantFightTeam(token);
       });
     } else if (command == 'toggleEnemy') {
+      if (!_allowVentusLiveSide(
+        masterParticipantTokens(anchor.encounterId),
+        token['side'] == 'enemy'
+            ? masterParticipantRestoredSide(token)
+            : 'enemy',
+        token: token,
+      )) {
+        return;
+      }
       setState(() {
         if (token['side'] == 'enemy') {
           token['side'] = masterParticipantRestoredSide(token);

@@ -1,4 +1,4 @@
-name: Oculum Test Windows distribution
+name: Oculum Windows regression tests
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test-windows:
-    name: Oculum Test Windows EXE and tests
+    name: Windows regression and save isolation tests
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -57,33 +57,3 @@ jobs:
 
       - name: Test reliable sheet delivery
         run: flutter test --no-pub test/oculum_realtime_delivery_test.dart test/oculum_sheet_transfer_test.dart test/oculum_realtime_patch_test.dart
-
-      - name: Build isolated test app
-        shell: pwsh
-        env:
-          OCULUM_SUPABASE_URL: ${{ secrets.OCULUM_SUPABASE_URL }}
-          OCULUM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.OCULUM_SUPABASE_PUBLISHABLE_KEY }}
-        run: |
-          flutter build windows --release `
-            "--dart-define=OculumSaveProfile=test" `
-            "--dart-define=OculumSupabaseUrl=$env:OCULUM_SUPABASE_URL" `
-            "--dart-define=OculumSupabasePublishableKey=$env:OCULUM_SUPABASE_PUBLISHABLE_KEY"
-
-      - name: Package Oculum Test Windows
-        shell: pwsh
-        run: |
-          $dist = "build/distribution/test/windows"
-          New-Item -ItemType Directory -Force -Path $dist | Out-Null
-          Copy-Item -Recurse -Force "build/windows/x64/runner/Release/*" $dist
-          Rename-Item -LiteralPath "$dist/oculum.exe" -NewName "Oculum-Test.exe"
-          if (!(Test-Path "$dist/Oculum-Test.exe")) { throw "Oculum-Test.exe mancante" }
-          if (!(Test-Path "$dist/data/app.so")) { throw "Runtime data/app.so mancante" }
-          Compress-Archive -Path "$dist/*" -DestinationPath "build/distribution/Oculum-Test-Windows.zip" -Force
-
-      - name: Upload Oculum Test artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: Oculum-Test-Windows
-          path: build/distribution/Oculum-Test-Windows.zip
-          if-no-files-found: error
-          retention-days: 30

@@ -6030,6 +6030,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     if (!canManageShared && !mapPlayersCanManageOwnToken) return const [];
     final indexes = <int>[];
     for (var i = 0; i < schedePersonaggio.length; i++) {
+      if (isVentusCoreToken(schedePersonaggio[i]) &&
+          schedePersonaggio[i]['summonExpired'] == true) {
+        continue;
+      }
       if (canManageShared || sheetIsOwnLocalSheetAt(i)) {
         indexes.add(i);
       }
@@ -6293,6 +6297,14 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     if (initiativeIndex < 0) return;
 
     final initiativeToken = masterInitiativeTokens[initiativeIndex];
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      '${token['side'] ?? 'neutral'}',
+      token: initiativeToken,
+    )) {
+      token['side'] = initiativeToken['side'];
+      return;
+    }
     final roll = readIntValue(initiativeToken['initiativeRoll']);
     final base = localMapTokenInitiativeBase(token);
     final level = localMapTokenLevel(token);
@@ -6358,6 +6370,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       return;
     }
 
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      '${token['side'] ?? 'neutral'}',
+    )) {
+      return;
+    }
     setState(() {
       var mapTokenId = '${token['id'] ?? ''}'.trim();
       if (mapTokenId.isEmpty) {

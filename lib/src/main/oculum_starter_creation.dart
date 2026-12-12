@@ -20,6 +20,8 @@ class OculumStarterChoice {
     required this.id,
     required this.nome,
     required this.descrizione,
+    this.luogo = '',
+    this.percorsi = const [],
     this.resilienza = 0,
     this.volonta = 0,
     this.materia = 0,
@@ -32,6 +34,8 @@ class OculumStarterChoice {
   final String id;
   final String nome;
   final String descrizione;
+  final String luogo;
+  final List<String> percorsi;
   final int resilienza;
   final int volonta;
   final int materia;
@@ -39,7 +43,27 @@ class OculumStarterChoice {
   final int obser;
   final String puntoCieco;
   final bool conMaster;
+
+  Map<String, int> get statBonuses => {
+    'resilienza': resilienza,
+    'volonta': volonta,
+    'materia': materia,
+    'oculum': oculum,
+  };
 }
+
+const oculumStarterBackgroundBonuses = {
+  'facile': 5,
+  'normale': 4,
+  'difficile': 3,
+  'oculum': 2,
+};
+
+int oculumStarterBackgroundBonus(OculumStarterChoice origin, String difficulty) =>
+    origin.conMaster
+    ? 0
+    : oculumStarterBackgroundBonuses[difficulty] ??
+          oculumStarterBackgroundBonuses['normale']!;
 
 /// Initial experience is deliberately unpredictable but never exceeds the
 /// creation cap requested for a new sheet.
@@ -2915,50 +2939,323 @@ const List<OculumStarterChoice> oculumStarterBackgrounds = [
   OculumStarterChoice(
     id: 'contatto_naturale',
     nome: 'Nato tra le Radici',
+    luogo: 'Foresta elementale',
+    percorsi: ['Erborista', 'Guida dei boschi', 'Custode dei semi'],
     descrizione:
-        'Contatto naturale: +1 Percezione, +1 RES, +2 Sopravvivenza, +1 Adattamento.',
-    resilienza: 1,
+        'Nella Foresta elementale hai imparato a ritrovare casa seguendo le radici. '
+        'Stamattina puntano tutte verso la tana di un animale ferito. '
+        'Contatto naturale ti dà +1 Percezione, +2 Sopravvivenza e +1 Adattamento.',
     puntoCieco:
         'Non sai bene come conversare con chi vive lontano dalla natura.',
   ),
   OculumStarterChoice(
     id: 'povero_citta',
     nome: 'Figlio dei Vicoli',
+    luogo: 'Lost Town bassa',
+    percorsi: ['Rigattiere', 'Corriere dei vicoli', 'Cuoco di strada'],
     descrizione:
-        'Povero di città: 1d4 Obser, +2 Velo, +1 VOL, +1 MAT, +2 Adattamento.',
-    volonta: 1,
-    materia: 1,
+        'A Lost Town bassa dividevi il pane con i poveri del tuo vicolo. '
+        'Dai condotti dei ricchi Solari scendono fumi tossici di Oculum esausto. '
+        'Prima che arrivino devi ritrovare chi ha le chiavi del rifugio. '
+        'Inizi con 1d4 Obser, +2 Velo e +2 Adattamento.',
     obser: 2,
     puntoCieco: 'Per molti sarai sempre un lurido scarafaggio.',
   ),
   OculumStarterChoice(
     id: 'benestante',
     nome: 'Erede delle Torri',
+    luogo: 'Lost Town alta',
+    percorsi: ['Banchiere', 'Perito di gemme', 'Mecenate'],
     descrizione:
-        'Benestante: 1d50+20 Obser, +1 Oculum, +1 Sopravvivenza, +1 RES.',
-    resilienza: 1,
-    oculum: 1,
+        'A Lost Town alta frequentavi i salotti dei ricchi Solari. '
+        'Nel testamento di tuo padre scopri che la tua torre spetta a una famiglia dei gironi bassi. '
+        'Inizi con 1d50+20 Obser e +1 Sopravvivenza.',
     obser: 45,
     puntoCieco: 'Non puoi mentire.',
   ),
   OculumStarterChoice(
     id: 'umano_postea',
     nome: 'Umano di Postea',
+    luogo: 'Postea',
+    percorsi: ['Scavatore', 'Cartografo di rovine', 'Soccorritore'],
     descrizione:
-        'Figlio di Postea: +2 RES, +2 VOL, +2 MAT; il sangue umano è stato temprato dalle rovine.',
-    resilienza: 2,
-    volonta: 2,
-    materia: 2,
+        'Tra le rovine di Postea hai imparato a distinguere i colpi di chi è rimasto sepolto. '
+        'Sotto il Sole Errante senti il segnale di tua sorella da una sala murata da anni.',
     puntoCieco: 'Non riesci a ignorare chi viene lasciato indietro.',
   ),
   OculumStarterChoice(
     id: 'bocciolo_angelico',
     nome: 'Bocciolo Angelico',
+    luogo: 'Regno angelico',
+    percorsi: ['Tessitore di piume', 'Cantore', 'Fonditore di campane'],
     descrizione:
-        'Una promessa di ali: +1 RES, +1 VOL e una sensibilità innata agli echi.',
-    resilienza: 1,
-    volonta: 1,
+        'Nelle manifatture del Regno angelico hai scoperto la tua sensibilità innata agli echi. '
+        'Una campana ancora senza battaglio ripete il nome di chi ti promise le ali.',
     puntoCieco: 'Le richieste di aiuto ti feriscono più di quanto ammetti.',
+  ),
+  OculumStarterChoice(
+    id: 'nobile_decaduto',
+    nome: 'Nobile Decaduto',
+    luogo: 'Lost Town alta',
+    percorsi: ['Diplomatico', 'Banditore d’aste', 'Esule di corte'],
+    descrizione:
+        'A Lost Town alta vivevi fra l’oro e il marmo dei ricchi Solari. '
+        'All’asta della tua casa riconosci un ritratto di famiglia. Sul retro avevi nascosto le prove dei furti di Oculum ai gironi bassi.',
+    puntoCieco:
+        'Pur di salvare il buon nome di tua madre, taci il suo ruolo nei furti.',
+  ),
+  OculumStarterChoice(
+    id: 'servitore_del_sole',
+    nome: 'Servitore del Sole',
+    luogo: 'Lost Town alta',
+    percorsi: ['Valletto di casa', 'Guardia delle scale', 'Corriere dei Solari'],
+    descrizione:
+        'A Lost Town alta scortavi i ricchi Solari sulle scale invisibili che si fanno d’oro sotto i piedi. '
+        'Hai lasciato salire una ragazza lunare con una petizione. Ora il tuo padrone ti ordina di ritrovarla prima dell’udienza.',
+    puntoCieco:
+        'Quando senti il campanello di servizio, interrompi anche una confidenza per rispondere.',
+  ),
+  OculumStarterChoice(
+    id: 'studioso_delle_rune',
+    nome: 'Studioso delle Rune',
+    luogo: 'Lost Town alta',
+    percorsi: ['Copista di rune', 'Perito dei sigilli', 'Restauratore di iscrizioni'],
+    descrizione:
+        'A Lost Town alta ricopiavi le rune dei condotti che scaricano l’Oculum esausto dei Solari nei gironi poveri. '
+        'Sul disegno del nuovo scarico trovi la firma del tuo maestro, sepolto da anni. Chi ha accesso al suo sigillo?',
+    puntoCieco:
+        'Dai più credito a un sigillo ben impresso che a chi ha visto i fatti.',
+  ),
+  OculumStarterChoice(
+    id: 'medico_errante',
+    nome: 'Medico Errante',
+    luogo: 'Lost Town bassa',
+    percorsi: ['Medico di strada', 'Erborista', 'Levatrice'],
+    descrizione:
+        'A Lost Town bassa curavi di casa in casa la tosse dei poveri. Dai condotti dei Solari scendono i fumi tossici violacei dell’Oculum esausto. '
+        'Una sola corte respira ancora aria pulita. Le famiglie ti chiedono di scoprire come ci riesca.',
+    puntoCieco:
+        'Nascondi la tua tosse per paura che le famiglie smettano di aprirti la porta.',
+  ),
+  OculumStarterChoice(
+    id: 'cresciuto_nella_criminalita',
+    nome: 'Cresciuto nella Criminalità',
+    luogo: 'Lost Town bassa',
+    percorsi: ['Borseggiatore', 'Contrabbandiere', 'Informatore'],
+    descrizione:
+        'A Lost Town bassa nascondevi filtri rubati sotto i pavimenti delle case lunari. '
+        'Ora la banda li rivende vuoti a chi vive sotto gli scarichi della città alta. Conosci il luogo della prossima consegna.',
+    puntoCieco:
+        'Proteggi chi ti ha insegnato il mestiere anche quando riconosci la sua truffa.',
+  ),
+  OculumStarterChoice(
+    id: 'ex_prigioniero',
+    nome: 'Ex Prigioniero',
+    luogo: 'Lost Town bassa',
+    percorsi: ['Scalpellino', 'Lavandaio del carcere', 'Scrivano dei detenuti'],
+    descrizione:
+        'Nelle celle di Lost Town bassa scrivevi le suppliche dei compagni alla luce di un lume. '
+        'Il giorno della tua liberazione una donna ti ha messo in mano la grazia destinata a suo figlio. Porta il tuo numero di cella.',
+    puntoCieco:
+        'In una stanza chiusa segui ogni giro di chiave e perdi il filo della conversazione.',
+  ),
+  OculumStarterChoice(
+    id: 'voce_dei_condotti',
+    nome: 'Voce dei Condotti',
+    luogo: 'Lost Town bassa',
+    percorsi: ['Sentinella dei fumi', 'Battitore di allarmi', 'Riparatore di filtri'],
+    descrizione:
+        'A Lost Town bassa battevi sui condotti per avvertire il vicinato quando i ricchi Solari scaricavano dall’alto i fumi tossici dell’Oculum esausto. '
+        'Stasera qualcuno risponde da dietro una parete murata. Riconosci il richiamo di tua sorella.',
+    puntoCieco:
+        'A quel richiamo rispondi subito, anche quando dovresti mantenere il silenzio.',
+  ),
+  OculumStarterChoice(
+    id: 'figlio_della_luna',
+    nome: 'Figlio della Luna',
+    luogo: 'Vaitern',
+    percorsi: ['Argentiere', 'Pellegrino lunare', 'Custode di reliquie'],
+    descrizione:
+        'A Vaitern tua madre ti mostrava le due mezze lune e il centro del suo Simbolo della Luna. '
+        'Un viaggiatore paga la cena con una delle mezzelune. Riconosci il fiore che avevi inciso nell’argento annerito.',
+    puntoCieco:
+        'Scambi per un amico di famiglia chiunque conosca il significato di quel fiore.',
+  ),
+  OculumStarterChoice(
+    id: 'orfano_del_fato',
+    nome: 'Orfano del Fato',
+    luogo: 'Vaitern',
+    percorsi: ['Trovatello di bottega', 'Lettore di carte', 'Cercatore di parenti'],
+    descrizione:
+        'A Vaitern hai imparato a leggere cercando il tuo nome nei registri dei trovatelli. '
+        'Oggi due sconosciuti reclamano la tua parentela. Ognuno conosce una strofa diversa della ninnananna che ricordi.',
+    puntoCieco:
+        'Pur di sentirti chiamare per nome a tavola accetti inviti che mettono a disagio i tuoi compagni.',
+  ),
+  OculumStarterChoice(
+    id: 'figlio_della_guerra',
+    nome: 'Figlio della Guerra',
+    luogo: 'Vaitern',
+    percorsi: ['Staffetta', 'Cuoco da campo', 'Portabandiera'],
+    descrizione:
+        'Durante la guerra portavi a Vaitern le lettere dei soldati. '
+        'Nella fodera del tuo vecchio mantello ritrovi l’ultima, mai consegnata. Chiede di testimoniare per un disertore che domani sarà giudicato.',
+    puntoCieco:
+        'Se due ordini si contraddicono, segui la voce di chi portava i tuoi colori.',
+  ),
+  OculumStarterChoice(
+    id: 'figlio_della_forgia',
+    nome: 'Figlio della Forgia',
+    luogo: 'Postea',
+    percorsi: ['Incisore di anime', 'Fabbro combattente', 'Fabbro errante'],
+    descrizione:
+        'A Postea riconoscevi dal suono del martello chi lavorava alla forgia. '
+        'Al mercato di Rusty senti battere il ritmo di tuo padre dentro una cassa di rottami. Il compratore ha già chiamato il trasporto.',
+    puntoCieco:
+        'Quando senti un colpo fuori tempo ti avvicini al banco senza badare a chi ti segue.',
+  ),
+  OculumStarterChoice(
+    id: 'artigiano_di_postea',
+    nome: 'Artigiano di Postea',
+    luogo: 'Postea',
+    percorsi: ['Tecnico di innesti', 'Collaudatore di capsule', 'Recuperatore di automi'],
+    descrizione:
+        'A Postea riparavi innesti leggendo le rune fra le piastre di metallo. '
+        'Tre clienti tornano con lo stesso guasto. Sotto ogni piastra trovi inciso il numero di un armadietto della stazione.',
+    puntoCieco:
+        'Davanti a un guasto ti metti al lavoro prima di chiedere al proprietario cosa desidera.',
+  ),
+  OculumStarterChoice(
+    id: 'mazziere_del_sole',
+    nome: 'Mazziere del Sole',
+    luogo: 'Postea',
+    percorsi: ['Mazziere', 'Contabile del banco', 'Giocatore di professione'],
+    descrizione:
+        'A Postea distribuivi le carte a un tavolo tenuto da un diavolo convertito al Sole Errante. '
+        'Un operaio ha vinto abbastanza da saldare i debiti di tutta la sua squadra. Prima di sparire ti ha affidato la ricevuta.',
+    puntoCieco:
+        'Se qualcuno contesta la tua onestà al tavolo, accetti di giocare ancora una mano.',
+  ),
+  OculumStarterChoice(
+    id: 'custode_di_un_santuario',
+    nome: 'Custode di un Santuario',
+    luogo: 'Nuvole rocciose',
+    percorsi: ['Campanaro', 'Ospitaliere', 'Intagliatore di ex voto'],
+    descrizione:
+        'Fra le Nuvole rocciose offrivi ai pellegrini un cortile di pietra dove riposare in silenzio. '
+        'La campana che li richiamava prima delle tempeste è sparita. Una corda recisa pende da una roccia sospesa poco lontano.',
+    puntoCieco:
+        'Lasci sempre aperta la porta del santuario, anche quando qualcuno cerca di nascondersi al suo interno.',
+  ),
+  OculumStarterChoice(
+    id: 'cercatore_di_forzieri',
+    nome: 'Cercatore di Forzieri',
+    luogo: 'Nuvole rocciose',
+    percorsi: ['Cercatore di tesori', 'Guida delle correnti', 'Stimatore di reperti'],
+    descrizione:
+        'Nella quiete delle Nuvole rocciose cercavi forzieri di roccia. '
+        'Da sotto un coperchio senti un pianto. All’orizzonte si addensa una tempesta e sai che i fulmini ti colpiranno senza tregua finché durerà.',
+    puntoCieco:
+        'Ti ostini ad aprire sul posto ogni forziere, anche quando sarebbe più prudente tornare.',
+  ),
+  OculumStarterChoice(
+    id: 'esploratore_dei_regni',
+    nome: 'Esploratore dei Regni',
+    luogo: 'Regno Sommerso',
+    percorsi: ['Cartografo', 'Guida di spedizione', 'Cercatore di passaggi'],
+    descrizione:
+        'Nel Regno Sommerso respiravi l’Eiva mentre disegnavi le strade della Barriera del Corallo Cavo. '
+        'Una bambina ha riempito un angolo vuoto della tua carta con il disegno di una casa. Vuole che la riporti là.',
+    puntoCieco:
+        'Ti fidi tanto delle tue carte da ignorare chi ricorda una strada diversa.',
+  ),
+  OculumStarterChoice(
+    id: 'nato_fra_i_mostri',
+    nome: 'Nato fra i Mostri',
+    luogo: 'Regno Sommerso',
+    percorsi: ['Guardiano di covate', 'Raccoglitore di alghe', 'Osservatore di branchi'],
+    descrizione:
+        'Nel Regno Sommerso sei cresciuto fra le tane della Selva delle Fronde d’Eiva. '
+        'Oggi i piccoli del branco ti seguono per le vie immerse fino a casa. Fra le alghe trovi le reti che hanno portato via gli adulti.',
+    puntoCieco:
+        'Interpreti uno sguardo diretto come una sfida, anche durante una trattativa.',
+  ),
+  OculumStarterChoice(
+    id: 'eremita_elementale',
+    nome: 'Eremita Elementale',
+    luogo: 'Foresta elementale',
+    percorsi: ['Guardaboschi', 'Coltivatore di germogli', 'Osservatore delle tempeste'],
+    descrizione:
+        'Nella Foresta elementale vivevi in un tronco cavo fra radici calde e foglie di ghiaccio. '
+        'Qualcuno ha sotterrato una fila di bracieri accesi che conduce al tuo rifugio. Il primo porta il marchio di un vecchio amico.',
+    puntoCieco:
+        'Dopo anni di solitudine prendi alla lettera anche le battute dei compagni.',
+  ),
+  OculumStarterChoice(
+    id: 'evocatore_di_anime',
+    nome: 'Evocatore di Anime',
+    luogo: 'Regno dei Morti',
+    percorsi: ['Cantore funebre', 'Custode di ossari', 'Interprete dei defunti'],
+    descrizione:
+        'Nel Regno dei Morti annotavi le ultime volontà delle anime richiamate dal tuo maestro. '
+        'Tre defunti ti hanno chiesto di restituire la stessa fede nuziale a tre persone diverse. Il maestro l’ha lasciata sul tuo banco.',
+    puntoCieco:
+        'Consideri sacra la parola dei morti anche quando un testimone vivo li smentisce.',
+  ),
+  OculumStarterChoice(
+    id: 'sopravvissuto_all_oblio',
+    nome: 'Sopravvissuto all’Oblio',
+    luogo: 'Oblio',
+    percorsi: ['Guida dei dispersi', 'Ricognitore', 'Raccoglitore di frammenti'],
+    descrizione:
+        'Per ritrovare la via nell’Oblio incidevi frecce nella materia senza riflesso. '
+        'Un mercante ti mostra un frammento con il tuo segno. Accanto alla freccia qualcuno ha inciso i nomi di chi credevi di aver perso.',
+    puntoCieco:
+        'Segui le tue vecchie frecce anche quando sono state spostate.',
+  ),
+  OculumStarterChoice(
+    id: 'cacciatore_di_creature',
+    nome: 'Cacciatore di Creature',
+    luogo: 'Terre di ghiaccio',
+    percorsi: ['Battitore di piste', 'Conciatore di pelli', 'Guida di caccia'],
+    descrizione:
+        'Nelle Terre di ghiaccio seguivi un Cervo dal Fiato Bianco quando hai visto sul suo palco la sciarpa di una guida dispersa. '
+        'Il vento cancella le tracce. Al campo una famiglia aspetta ancora notizie.',
+    puntoCieco:
+        'Quando trovi una pista fresca parti senza aspettare chi deve ancora coprirsi.',
+  ),
+  OculumStarterChoice(
+    id: 'mercante_delle_microrealta',
+    nome: 'Mercante delle Microrealtà',
+    luogo: 'Reame Cristallo',
+    percorsi: ['Grossista di gemme', 'Mediatore di scambi', 'Carovaniere'],
+    descrizione:
+        'Nel Reame Cristallo compravi prismarite sulle rive dei laghi luminosi. '
+        'Due carovane ti hanno venduto i diritti sulla stessa vena. Alla parete della cava è rimasta appesa una terza concessione, firmata da te.',
+    puntoCieco:
+        'Pur di tenere aperta una trattativa prometti consegne che dipendono da altri.',
+  ),
+  OculumStarterChoice(
+    id: 'sopravvissuto_alla_corruzione',
+    nome: 'Sopravvissuto alla Corruzione',
+    luogo: 'Regno mezzano',
+    percorsi: ['Assistente di infermeria', 'Cronista dei contagi', 'Scorta di guaritori'],
+    descrizione:
+        'Nel Regno mezzano hai superato la Corruzione con l’aiuto di una guaritrice. '
+        'Ora la accusano di averla diffusa. Nel diario dei giorni di cura hai descritto il vero primo malato, che ha appena lasciato la città.',
+    puntoCieco:
+        'Nascondi ogni malessere per paura che i tuoi compagni ti isolino di nuovo.',
+  ),
+  OculumStarterChoice(
+    id: 'maschera_di_zucchero',
+    nome: 'Maschera di Zucchero',
+    luogo: 'Regno Caramella',
+    percorsi: ['Confettiere', 'Attore di piazza', 'Scultore di zucchero'],
+    descrizione:
+        'Nel Regno Caramella modellavi maschere di zucchero cristallino per una compagnia di attori. '
+        'Dopo lo spettacolo una maschera continua a ridere. Dietro le quinte manca il bambino che la indossava.',
+    puntoCieco:
+        'Davanti a un pubblico che ride scambi per una battuta anche una vera richiesta di aiuto.',
   ),
   OculumStarterChoice(
     id: 'crea_master',

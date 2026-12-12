@@ -13,6 +13,8 @@ from zipfile import ZipFile
 spec = importlib.util.spec_from_file_location("publisher", Path(__file__).parents[1] / "publish_github_downloads.py")
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
+PUBLIC_COUNT = len(publisher.PUBLIC_ARTIFACTS + publisher.EXTRA_PUBLIC_ARTIFACTS)
+CHANNEL_WRITE = PUBLIC_COUNT + 2  # create the version tag, upload each file, then promote
 
 
 def mirror_asset(entry):
@@ -127,7 +129,7 @@ class DownloadPublicationTests(unittest.TestCase):
         selected = publisher.select_release_archives([aab, *required, apk])
         self.assertIn(aab, selected)
         self.assertIn(apk, selected)
-        self.assertEqual(len(selected), 10)
+        self.assertEqual(len(selected), 8)
         workflow = (Path(__file__).parents[2] / ".github/workflows/build_distribution.yml").read_text(encoding="utf-8")
         apk_upload = workflow.split("name: Upload Android APK artifact",1)[1].split("name: Upload Android App Bundle artifact",1)[0]
         self.assertIn("name: Oculum-Android\n", apk_upload)
@@ -187,14 +189,14 @@ class DownloadPublicationTests(unittest.TestCase):
         self.assert_publish_with_listed_runs([43, 42], promotes=False, pending=True)
 
     def test_hold_applied_during_transfer_blocks_archive_writes_and_both_channel_writes(self):
-        for stop_at, channel_id in ((1, None), (2, None), (14, None), (14, 41)):
+        for stop_at, channel_id in ((1, None), (2, None), (CHANNEL_WRITE, None), (CHANNEL_WRITE, 41)):
             with self.subTest(stop_at=stop_at, existing=bool(channel_id)):
                 self.assert_publish_with_listed_runs([42], promotes=False, stop_at=stop_at, channel_id=channel_id)
 
     def test_new_failed_qa_stops_version_creation_each_upload_and_channel_promotion(self):
         # All cases first pass preflight. A red rerun then precedes the
         # specified public write, including both ends of a long transfer.
-        for stop_at in (1, 2, 7, 13, 14):
+        for stop_at in (1, 2, 7, CHANNEL_WRITE - 1, CHANNEL_WRITE):
             with self.subTest(stop_at=stop_at):
                 self.assert_publish_with_listed_runs([42], promotes=False, stop_at=stop_at, qa_failure=True)
 
@@ -303,10 +305,10 @@ class DownloadPublicationTests(unittest.TestCase):
         self.assertEqual(select.call_args.args[1], 42)
         self.assertEqual(eligibility.call_count, 1 + len(holds))
         self.assertEqual(select.call_count, eligibility.call_count)
-        self.assertEqual(len(holds), 14 if promotes else 13)
-        self.assertEqual(downloads, list(range(1, 13)))
-        self.assertEqual(len(assets), 12)
-        self.assertEqual(check_anonymous.call_count, 12)
+        self.assertEqual(len(holds), CHANNEL_WRITE if promotes else CHANNEL_WRITE - 1)
+        self.assertEqual(downloads, list(range(1, PUBLIC_COUNT + 1)))
+        self.assertEqual(len(assets), PUBLIC_COUNT)
+        self.assertEqual(check_anonymous.call_count, PUBLIC_COUNT)
         self.assertIn(tag, created_tags)
         if not promotes:
             self.assertEqual(created_tags, [tag])
@@ -362,6 +364,24 @@ class DownloadPublicationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Waiting for the complete"):
             publisher.select_public_artifacts(artifacts[:-2])
+
+    def test_only_normal_windows_can_enter_a_new_release(self):
+        self.assertEqual(set(publisher.PUBLIC_ARTIFACTS), {
+            "Oculum-macOS", "Oculum-Windows", "Oculum-Windows-Folder", "Oculum-Linux",
+            "Oculum-Android", "Oculum-Web", "Oculum-iOS-unsigned",
+        })
+        self.assertEqual(publisher.WINDOWS_RUNTIMES, {
+            "Oculum-Windows-Folder.zip": ("normal", "Oculum-Windows"),
+        })
+        self.assertEqual(publisher.WINDOWS_MANIFEST_NAMES, {"Oculum-Windows-Incrementale.json"})
+        artifacts = [dict(name=name, id=index, expired=False, size_in_bytes=4)
+                     for index, name in enumerate(publisher.PUBLIC_ARTIFACTS, start=1)]
+        for name in ("Oculum-Test-Windows", "Oculum-Test-Windows-Folder"):
+            with self.assertRaisesRegex(ValueError, "Historical Test"):
+                publisher.select_release_archives([*artifacts, dict(name=name)])
+        for name in ("Oculum-Windows", "Oculum-Windows-Folder"):
+            with self.assertRaisesRegex(ValueError, "missing: " + name):
+                publisher.select_release_archives([a for a in artifacts if a["name"] != name])
 
     def test_catalog_round_trip_keeps_other_platforms(self):
         catalog = {"one": dict(workflow="Build distribution", commit="a" * 40,
@@ -431,8 +451,8 @@ class DownloadPublicationTests(unittest.TestCase):
                 patch.object(publisher, "verify_anonymous_download") as check_anonymous:
             publisher.publish("42")
         eligibility.assert_called_once()
-        self.assertEqual(len(assets), 12)
-        self.assertEqual(check_anonymous.call_count, 12)
+        self.assertEqual(len(assets), PUBLIC_COUNT)
+        self.assertEqual(check_anonymous.call_count, PUBLIC_COUNT)
         self.assertEqual(len(updated), 1)
         catalog = publisher.read_catalog(updated[0])
         self.assertEqual(list(catalog), ["7"])

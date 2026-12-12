@@ -29,8 +29,42 @@ foreach ($record in $records) {
 }
 $actual = @(Get-ChildItem -LiteralPath $distRoot -Recurse -File).Count
 if ($actual -ne $records.Count + 1) { throw "Distribution file count mismatch: $actual" }
-foreach ($required in @('oculum.exe', 'windows/oculum.exe', 'windows-test/Oculum-Test.exe', 'Oculum-Windows.zip', 'Oculum-Test-Windows.zip', 'Oculum-Android-release.apk')) {
-  if (!(Test-Path -LiteralPath (Join-Path $distRoot $required) -PathType Leaf)) { throw "Missing $required" }
+# Older manifests predate normalOnly. If either Test component exists, verify both.
+$legacyTest = (Test-Path -LiteralPath (Join-Path $distRoot 'windows-test')) -or
+              (Test-Path -LiteralPath (Join-Path $distRoot 'Oculum-Test-Windows.zip'))
+if ($manifest.PSObject.Properties['normalOnly'] -and
+    ($manifest.normalOnly -isnot [bool] -or $manifest.normalOnly -eq $legacyTest)) {
+  throw 'Windows editions do not match the manifest'
+}
+$requiredFiles = @('windows/oculum.exe', 'Oculum-Windows.zip', 'Oculum-Android-release.apk')
+$runtimes = @('windows/')
+if ($legacyTest) {
+  $requiredFiles += @('windows-test/Oculum-Test.exe', 'Oculum-Test-Windows.zip')
+  $runtimes += 'windows-test/'
+}
+if (Test-Path -LiteralPath (Join-Path $distRoot 'oculum.exe')) {
+  $requiredFiles += 'oculum.exe'
+  $runtimes += ''
+}
+foreach ($prefix in $runtimes) {
+  foreach ($runtime in @('flutter_windows.dll', 'WebView2Loader.dll', 'data/app.so', 'data/icudtl.dat')) {
+    $requiredFiles += "$prefix$runtime"
+  }
+  if (!(Test-Path -LiteralPath (Join-Path $distRoot ($prefix + 'data/flutter_assets')) -PathType Container)) {
+    throw "Missing runtime assets under $prefix"
+  }
+}
+foreach ($required in $requiredFiles) {
+  $path = [IO.Path]::GetFullPath((Join-Path $distRoot $required))
+  if (!$seen.Contains($path) -or !(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $required" }
+}
+if (Test-Path -LiteralPath (Join-Path $distRoot 'windows/Oculum-Test.exe')) {
+  throw 'Windows Test launcher inside the normal runtime'
+}
+if ($legacyTest -and
+    (Get-FileHash -LiteralPath (Join-Path $distRoot 'windows/data/app.so')).Hash -eq
+    (Get-FileHash -LiteralPath (Join-Path $distRoot 'windows-test/data/app.so')).Hash) {
+  throw 'Windows Test payload must use an isolated save profile'
 }
 Write-Host "VERIFIED commit=$($manifest.commit) files=$actual mismatches=0"
 Get-ChildItem -LiteralPath $distRoot -File | Where-Object Extension -in @('.zip', '.apk', '.aab', '.ipa', '.gz', '.exe') | Select-Object Name, Length

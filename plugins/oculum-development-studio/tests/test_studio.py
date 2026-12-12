@@ -192,7 +192,7 @@ class StudioTests(unittest.TestCase):
     def test_invalid_or_taken_report_is_rejected_before_dispatch(self):
         occupied = "build/development-studio-20261212/existing.json"
         path = self.create(occupied, "preserved")
-        for value in (occupied, "lib/report.json", "build/development-studio-20261212/report.txt"):
+        for value in (occupied, occupied + "/child/report.json", "lib/report.json", "build/development-studio-20261212/report.txt"):
             with self.subTest(value=value):
                 code, _, _, adapter = self.run_diagnostic("--report", value)
                 self.assertEqual(code, 2)
@@ -272,8 +272,7 @@ class StudioTests(unittest.TestCase):
         evidence = studio.browser_evidence(self.root, self.root / base, SHA)
         self.assertEqual(evidence["viewports"][0]["screenshot"]["path"], f"{base}/phone-failed.png")
 
-    def test_three_matching_browser_captures_are_required_for_a_success(self):
-        base = "build/development-studio-20261212/browser"
+    def create_browser_evidence(self, base):
         report = {"schemaVersion": 1, "sourceCommit": SHA, "result": "passed",
                   "errors": [], "limitations": [], "viewports": []}
         for name, (width, height) in studio.VIEWPORTS.items():
@@ -282,6 +281,34 @@ class StudioTests(unittest.TestCase):
                                         "screenshot": f"browser/{name}.png",
                                         "checks": [{"name": "tutorial navigation", "result": "passed"}]})
         self.create(f"{base}/report.json", json.dumps(report))
+
+    def test_browser_can_create_output_before_receipt_is_written_inside_it(self):
+        base = "build/development-studio-20261212/browser-01"
+        receipt = f"{base}/receipt.json"
+        self.create("scripts/qa_oculum_browser.cjs", "// fixture; not executed")
+
+        def capture(root, command):
+            output = Path(command[command.index("--output") + 1])
+            self.assertEqual(output, root / base)
+            self.assertFalse(output.exists())
+            self.create_browser_evidence(base)
+            return studio.check("process", "passed")
+
+        with mock.patch.object(studio, "validate_project", return_value=(self.root, SHA)), \
+                mock.patch.object(studio, "git_read", side_effect=("", SHA, "")), \
+                mock.patch.object(studio.shutil, "which", return_value="node"), \
+                mock.patch.object(studio, "run_process", side_effect=capture) as adapter, \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = studio.main(["playtester", "--execute", "--isolated", "--url", "http://127.0.0.1:8765",
+                                "--source-commit", SHA, "--output", base, "--report", receipt])
+        adapter.assert_called_once()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads((self.root / base / "report.json").read_text())["sourceCommit"], SHA)
+        self.assertEqual(json.loads((self.root / receipt).read_text())["browserEvidence"]["result"], "passed")
+
+    def test_three_matching_browser_captures_are_required_for_a_success(self):
+        base = "build/development-studio-20261212/browser"
+        self.create_browser_evidence(base)
         self.assertEqual(studio.browser_evidence(self.root, self.root / base, SHA)["result"], "passed")
         (self.root / base / "phone.png").rename(self.root / base / "phone-failed.png")
         with self.assertRaises(studio.StudioError):

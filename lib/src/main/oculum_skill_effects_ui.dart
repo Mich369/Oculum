@@ -1733,6 +1733,9 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
     var enabled = seed.enabled;
     var criticalOnly = seed.criticalOnly;
     var requiresHpDamage = seed.requiresHpDamage;
+    var minimumNaturalD20 = seed.minimumNaturalD20;
+    bool canRequireAttackRoll() =>
+        type == 'stato' && (recipient == 'bersaglio' || recipient == 'area');
     var stackable = seed.stackable;
     var includeLevel = seed.includeLevel;
     var includeGrade = seed.includeGrade;
@@ -1876,6 +1879,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         allOpponents: allOpponents,
         criticalOnly: criticalOnly,
         requiresHpDamage: requiresHpDamage,
+        minimumNaturalD20: canRequireAttackRoll() ? minimumNaturalD20 : null,
       );
     }
 
@@ -2641,6 +2645,46 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                               recipient = value ?? 'se_stesso';
                             }),
                           ),
+                        if (canRequireAttackRoll()) ...[
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<int>(
+                            key: const ValueKey('effect_minimum_natural_d20'),
+                            isExpanded: true,
+                            initialValue: minimumNaturalD20,
+                            dropdownColor: const Color(0xFF10121A),
+                            decoration: fieldDecoration(
+                              t(
+                                'd20 naturale minimo in attacco',
+                                'Minimum natural attack d20',
+                              ),
+                            ),
+                            items: [
+                              if (minimumNaturalD20?.clamp(1, 20) !=
+                                  minimumNaturalD20)
+                                DropdownMenuItem<int>(
+                                  value: minimumNaturalD20,
+                                  enabled: false,
+                                  child: Text(
+                                    t('Soglia non valida', 'Invalid threshold'),
+                                  ),
+                                ),
+                              DropdownMenuItem<int>(
+                                value: null,
+                                child: Text(
+                                  t('Nessuna soglia', 'No threshold'),
+                                ),
+                              ),
+                              for (var face = 1; face <= 20; face++)
+                                DropdownMenuItem<int>(
+                                  value: face,
+                                  child: Text('$face+'),
+                                ),
+                            ],
+                            onChanged: (value) => setDialogState(() {
+                              minimumNaturalD20 = value;
+                            }),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         if (!isSummon || unknownSavedSummon)
                           Row(

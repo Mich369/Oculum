@@ -144,6 +144,7 @@ extension _OculumFightTeams on _OculumHomePageState {
         .where((item) => '${item['id'] ?? item['sheetTag']}' == tokenId)
         .firstOrNull;
     if (token == null || masterInitiativeTokenIsTemporary(token)) return false;
+    if (!_allowVentusLiveSide(tokens, teamId, token: token)) return false;
     setState(() {
       for (final member in tokens) {
         if (!identical(member, token) && member['sourceTokenId'] != tokenId) {

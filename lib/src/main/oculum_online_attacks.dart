@@ -337,6 +337,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'masterActionResourceTag': draft['masterActionResourceTag'],
       },
     }..remove('damageDisplayImpact');
+    request.remove('ventusBodyProtected');
     onlineCombatRequests[id] = request;
     receiveLocalCombatAttack(request);
     unawaited(_finishOpposedDefense(request));
@@ -1040,7 +1041,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       'targetControlChancePercent': controlChancePercent.clamp(0, 100),
     };
     onlineCombatRequests[id] = request;
-    if (memoryOfSelfBlocksCorruption(request, sheetIndex: index)) {
+    if (isVentusBodyProtected(schedePersonaggio[index]) ||
+        memoryOfSelfBlocksCorruption(request, sheetIndex: index)) {
       completeCorruptionApplication(request);
       return;
     }
@@ -1135,6 +1137,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       return;
     }
     try {
+      if (request['isCorruptionEscape'] != true && _ventusBodyProtectedNow) {
+        completeCorruptionApplication(request);
+        return;
+      }
       if (choice != 'accept' &&
           await rollCorruptionResistance(request, choice) == null) {
         return;
@@ -1174,7 +1180,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               '${token['sheetTag'] ?? token['id']}' == targetTag,
         )
         .firstOrNull;
-    final chance = blockedByMemory
+    final blockedByCores = isVentusBodyProtected(sheet);
+    final blocked = blockedByMemory || blockedByCores;
+    final chance = blocked
         ? 0
         : oculumCorruptionChanceAfterResistance(
             chancePercent: request['fromMastery'] == true
@@ -1190,11 +1198,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                 ? currentCorruptionResistancePercent()
                 : oculumCorruptionResistanceInSheet(sheet),
           );
-    final roll = blockedByMemory ? 0 : Random.secure().nextInt(100) + 1;
+    final roll = blocked ? 0 : Random.secure().nextInt(100) + 1;
     var infected =
-        !blockedByMemory &&
-        request['corruptionResisted'] != true &&
-        roll <= chance;
+        !blocked && request['corruptionResisted'] != true && roll <= chance;
     request.addAll({
       'phase': 'result',
       'status': 'resolved',
@@ -1241,7 +1247,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       sendRealtimeMasterVisibleTokenAt(index);
       sendRealtimeInitiativeSnapshotIfPublished();
     }
-    final message = blockedByMemory
+    final message = blockedByCores
+        ? '[VENTUS] La Corruzione non raggiunge il corpo intangibile.'
+        : blockedByMemory
         ? '[CORRUZIONE] ${request['targetName']}: $memoryOfSelfRedCorruptionMessage'
         : request['corruptionResisted'] == true
         ? '[CORRUZIONE] ${request['targetName']} resiste con ${request['corruptionDefenseChoice']} ${request['corruptionDefense']} contro ${request['attack']}.'
@@ -2354,6 +2362,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               onlineCombatTokenTag(t).isNotEmpty &&
               !isOwn(t) &&
               !const {'dead', 'fled', 'expired'}.contains(t['status']) &&
+              !isVentusBodyProtected(t) &&
               referenceTargetAllowed(t) &&
               evergreenTargetAllowed(t, actingToken: actingToken),
         )
@@ -5984,6 +5993,31 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
   }
 
+  // This is a missed contact, not a successful attack reduced to zero:
+  // critical shield breaks, debuffs and reactions must not be evaluated.
+  void _resolveVentusMiss(Map<String, dynamic> request, String logTag) {
+    if (request['status'] != 'pending') return;
+    request
+      ..remove('damageDisplayImpact')
+      ..['status'] = 'resolved'
+      ..['ventusBodyProtected'] = true
+      ..['defenseChoice'] = 'nessuna'
+      ..['defense'] = 0
+      ..['defenseNatural'] = 0
+      ..['outcome'] = OculumAttackOutcome.avoided.name
+      ..['freeReaction'] = false
+      ..['criticalReaction'] = false
+      ..['damageReceipt'] = <String, int>{
+        'hpLost': 0,
+        'temporaryHpLost': 0,
+        'shieldLost': 0,
+        'oculumShieldLost': 0,
+      };
+    combatLogFor(logTag, '[VENTUS] Il colpo attraversa il corpo intangibile.');
+    if (mounted) setState(() {});
+    programmaSalvataggio();
+  }
+
   void receiveLocalCombatAttack(Map<String, dynamic> request) {
     if (!_onlineCombatFightIsCurrent(request)) return;
     _rememberOnlineCombatFightInstances(request);
@@ -5997,6 +6031,16 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     recordMutantRatAttackAttempt(request);
     if (request['received'] == true ||
         !controlsOnlineCombatSheet('${request['targetTag']}')) {
+      return;
+    }
+    // Keep the protection observed at receipt even if another sheet is
+    // selected and the last core is destroyed before opening the defense.
+    final targetIndex = localSheetIndexForOculumTag('${request['targetTag']}');
+    if (targetIndex >= 0 &&
+        isVentusBodyProtected(schedePersonaggio[targetIndex]) &&
+        request['kind'] != 'fauna_revive') {
+      request['received'] = true;
+      request['ventusBodyProtected'] = true;
       return;
     }
     if (request['kind'] != oculumOculumTheftKind) {
@@ -6333,11 +6377,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         if (old == null) return;
         onlineCombatRequests.remove(old.key);
       }
-      final request = onlineCombatRequests[id] ??= ({
-        ...payload,
-        'status': 'pending',
-        'received': false,
-      }..remove('damageDisplayImpact'));
+      final request = onlineCombatRequests[id] ??=
+          ({...payload, 'status': 'pending', 'received': false}
+            ..remove('damageDisplayImpact')
+            ..remove('ventusBodyProtected'));
       // A free critical counterattack must refer to an actual resolved defense.
       if (request['forcedCritical'] == true || request['reactionOf'] != null) {
         final original = onlineCombatRequests['${request['reactionOf']}'];
@@ -6424,10 +6467,12 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       if (request['status'] == 'resolved' &&
           controlsOnlineCombatSheet(target) &&
           sheetTagAt(schedaCorrente) == target) {
-        if (!oculumIsFreeProtectiveImpact(request)) {
-          attachPendingCombatTurnResources(request);
+        if (request['ventusBodyProtected'] != true) {
+          if (!oculumIsFreeProtectiveImpact(request)) {
+            attachPendingCombatTurnResources(request);
+          }
+          attachRewardSupportReceipts(request);
         }
-        attachRewardSupportReceipts(request);
         unawaited(
           realtimeService?.sendCombatEvent(
             'combat_defense',
@@ -6442,6 +6487,17 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               !parasiteStaffPacket(payload, '${request['targetTag']}')) ||
           payload['sourceTag'] != request['sourceTag'] ||
           payload['targetTag'] != request['targetTag']) {
+        return;
+      }
+      if (payload['ventusBodyProtected'] == true &&
+          onlineCombatTokens().any(
+            (token) =>
+                onlineCombatTokenTag(token) == target &&
+                !isVentusCoreToken(token) &&
+                monsterBookIdForCombatToken(token) == oculumVentusId,
+          )) {
+        unawaited(sendCombatAcknowledgement(request, 'defense'));
+        _resolveVentusMiss(request, source);
         return;
       }
       if (request['kind'] == oculumOculumTheftKind) {
@@ -6977,7 +7033,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
   ) async {
     if (!_onlineCombatFightIsCurrent(request)) return;
     _rememberOnlineCombatFightInstances(request);
-    if (goblinRoyalGuardActiveSheet ||
+    if (request['kind'] == 'corruption' && _ventusBodyProtectedNow) {
+      await defendCorruptionApplication(request, choice);
+      return;
+    }
+    if (_ventusBodyProtectedNow ||
+        request['ventusBodyProtected'] == true ||
+        goblinRoyalGuardActiveSheet ||
         mutantRatPupActiveSheet ||
         elementalSphereFrozen ||
         elementalSphereSoulSeparated) {
@@ -7421,6 +7483,20 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     if (outsideFight) {
       request['status'] = 'cancelled';
+      return;
+    }
+    if (_ventusBodyProtectedNow || request['ventusBodyProtected'] == true) {
+      if (request['opposedRollDraft'] == true) {
+        await _submitOpposedDefense(request, 'nessuna', 0, 0);
+        return;
+      }
+      _resolveVentusMiss(request, tag);
+      if (request['counterAttackDamageOf'] == null) {
+        await realtimeService?.sendCombatEvent(
+          'combat_defense',
+          permissionEnvelope(request),
+        );
+      }
       return;
     }
     final isCounterReflection = request['counterReflectionOf'] != null;

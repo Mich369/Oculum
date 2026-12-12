@@ -78,6 +78,22 @@ Ripetizione locale dopo la revisione indipendente del blocco di pubblicazione. S
 
 La ricevuta `build/Oculum-App-20261212-Studio-2d0bdae1-PACKAGES-VERIFIED.json` conferma dimensioni e SHA-256 dei 12.751 file, corrispondenza dei 6.371 membri per ciascuno ZIP al rispettivo runtime e registro cumulativo in entrambi i runtime e nell'APK. Questa copia locale conserva il problema della ricevuta Dust e del simbolo nelle raccomandazioni.
 
+### Mercato e offerte importate
+
+Il server ufficiale Dart e Flutter MCP 1.2.2 ha ripetuto analisi e prove di tutorial e aiuti sulla base applicativa di Studio. Nessun errore di analisi e 30 prove superate in `review/mcp-verified.log` dopo la correzione delle cure successive alla Fight. Non risulta una sessione di debug connessa a DTD. Le build di prova vengono ricompilate.
+
+Su [d8ff23ef](https://github.com/Mich369/Oculum/commit/d8ff23ef0e38eb911efa212c10f5811075e436b0) il prezzo della Dust viene letto una volta per acquisto. L'asserzione verifica la cifra in ciascuna delle tre ricevute e il saldo complessivo dopo un quarto clic non valido. La raccomandazione e il pulsante dell'alchimista usano testo leggibile senza la freccia mancante offline. Passate 38 prove mirate e analisi di 18 file. La [CI intermedia](https://github.com/Mich369/Oculum/actions/runs/48954377704) e la build Web si riferiscono a quel commit.
+
+La revisione indipendente ha poi individuato una particolarità dello stock personalizzato. Con Volontà a 4 e Oculum a zero un'offerta con Volontà +2 e una voce extra Fortuna +3 indicava Oculum +3. Riproduzione in `review/mixed-bonuses-red.log`. Il suggerimento ora considera soltanto le chiavi usate nel calcolo del bisogno e preserva l'offerta originale. La protezione del confezionamento ha fermato la candidata nativa intermedia `d8ff23ef` al cambio dei sorgenti. Nessuna certificazione né assegnazione del numero Android per il tentativo interrotto.
+
+### Ventus, Dardi e distribuzione Windows normale
+
+La CI del ramo di verifica per d8ff23ef, run 48954377704, riporta 3.214 test superati e 6 saltati nei quattro gruppi Flutter. Questa prova precede Ventus. Studio 1.0.3 è stato installato localmente e controllato sui 24 file della ricevuta. Restano separati la verifica del ramo e il rilascio.
+
+Nel primo giro locale 41 prove riuscite e 2 errori. Bagnato è uno stato neutrale. Acqua ora rallenta e Nuvola applica Vista appannata. Un pacchetto di test dichiarava un contrattacco critico privo di difesa precedente e veniva correttamente respinto. La regressione richiede il rifiuto e poi un attacco valido con 20 naturale. Il secondo giro mirato è passato 16/16. La revisione indipendente ha individuato la perdita dei limiti di maestria nella conversione Skill/Art e il rischio di addebitare due azioni. La terza serie è passata 17/17 dopo aver vincolato il quinto nucleo alla distruzione dei primi quattro. Include la spesa di 4 Oculum, il bonus +6, una sola Azione, la soglia 19, la difesa da 100 a 25 e il danno normale ai nuclei. I pacchetti online sono simulati.
+
+Il giocatore ha ritirato Oculum Test dalle nuove distribuzioni. Rimangono le prove in profili isolati. Windows normale conserva EXE, runtime e ZIP. Il gate richiede le prove Windows normale, Android e tre client indipendenti. Le verifiche locali di layout e pubblicazione, anche negative, non attestano un download anonimo. Il canale vocale R16 è separato dalla candidata di gioco.
+
 ### Sicurezza e prove aperte
 
 L'analisi dei metadati ha individuato vincoli per proprietario nei dati cloud, appartenenza nelle stanze e controlli su mittente, moderazione e destinatario negli eventi. Prima del rilascio verificare in staging il comportamento dei profili ospite, le eccezioni per le rimozioni e le autorizzazioni minime delle funzioni. Gli avvisi richiedono riscontro prima di cambiare regole.

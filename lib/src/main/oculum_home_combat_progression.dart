@@ -584,6 +584,58 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     setState(() {});
   }
 
+  bool _rejectVentusRosterChange() {
+    risultato = _ventusSoloMessage;
+    aggiungiLog(risultato);
+    return false;
+  }
+
+  bool _allowVentusLiveSide(
+    Iterable<Map<String, dynamic>> participants,
+    String side, {
+    Map<String, dynamic>? token,
+  }) {
+    if (!participants.any((t) => t['ventusInitializedFor'] != null)) {
+      return true;
+    }
+    final belongsToBoss =
+        token != null &&
+        (token['ventusInitializedFor'] != null || isVentusCoreToken(token));
+    final team = side == 'party' ? 'ally' : side;
+    if (team == (belongsToBoss ? 'enemy' : 'ally')) return true;
+    return _rejectVentusRosterChange();
+  }
+
+  bool _allowVentusSheetJoin(int index) {
+    final sheet = schedePersonaggio[index];
+    if (isVentusCoreToken(sheet)) return _rejectVentusRosterChange();
+    final tokens = masterInitiativeTokens;
+    final activeBoss = tokens
+        .where((token) => token['ventusInitializedFor'] != null)
+        .firstOrNull;
+    if (sheet['monsterBookSourceId'] == oculumVentusId) {
+      // Adding the boss mid-Fight would bypass the four-core setup.
+      if (activeBoss == null) {
+        return !encounterFightStarted(selectedMasterInitiativeGroupId) ||
+            _rejectVentusRosterChange();
+      }
+      return combatTokenMatchesSheet(activeBoss, sheetTagAt(index)) ||
+          _rejectVentusRosterChange();
+    }
+    if (activeBoss == null) return true;
+    final existing = tokens
+        .where((token) => combatTokenMatchesSheet(token, sheetTagAt(index)))
+        .firstOrNull;
+    final owner =
+        '${sheet['summonerTag'] ?? sheet['shadowCloneOwnerTag'] ?? ''}';
+    final team =
+        existing?['fightTeamId'] ??
+        (owner.isNotEmpty && combatTokenMatchesSheet(activeBoss, owner)
+            ? 'enemy'
+            : sheetSideAt(index));
+    return _allowVentusLiveSide(tokens, '$team', token: existing);
+  }
+
   Future<void> mergeMasterEncounters(String destinationId) async {
     if (realtimeService?.isConnected == true && !realtimeIsMasterRole) {
       return;
@@ -657,15 +709,40 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         Map<String, dynamic>.from(raw),
     ];
     final tags = tokens.map((t) => '${t['sheetTag'] ?? t['id']}').toSet();
+    // Validate the combined roster before changing team metadata or clearing
+    // any source group. A started Fight cannot acquire an uninitialized boss.
+    final incoming = masterInitiativeGroups.where(
+      (g) => selected.contains('${g['id']}'),
+    );
+    final combined = [
+      ...tokens,
+      for (final group in incoming)
+        for (final raw in (group['tokens'] as List? ?? []).whereType<Map>())
+          Map<String, dynamic>.from(raw),
+    ];
+    final bosses = combined.where(_isVentusBoss);
+    if (bosses.isNotEmpty &&
+        (bosses.length != 1 ||
+            combatParticipantTeamId(bosses.first) != 'enemy' ||
+            (destination['fightStarted'] == true) !=
+                (bosses.first['ventusInitializedFor'] != null) ||
+            combined.any(
+              (token) =>
+                  !identical(token, bosses.first) &&
+                  !masterInitiativeTokenIsTemporary(token) &&
+                  !isVentusCoreToken(token) &&
+                  combatParticipantTeamId(token) != 'ally',
+            ))) {
+      _rejectVentusRosterChange();
+      return;
+    }
     final aliases = <String>{
       ...List<String>.from(
         (destination['mergedEncounterIds'] as List? ?? []).whereType<String>(),
       ),
       ...selected,
     };
-    for (final group in masterInitiativeGroups.where(
-      (g) => selected.contains('${g['id']}'),
-    )) {
+    for (final group in incoming) {
       aliases.addAll(
         (group['mergedEncounterIds'] as List? ?? []).whereType<String>(),
       );
@@ -766,6 +843,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (confirmed != true || !mounted) return;
 
     setState(() {
+      expireVentusCores(participants: masterParticipantTokens(id));
       masterInitiativeGroups.removeAt(index);
       if (masterInitiativeGroups.isEmpty) {
         masterInitiativeTokens.clear();
@@ -808,6 +886,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         .where((g) => g['id'] == id)
         .firstOrNull;
     if (group == null || masterInitiativeTokens.isEmpty) return;
+    if (!canStartVentusEncounter(group)) return;
     group['fightStarted'] = true;
     group['escapeLedger'] = <String, dynamic>{};
     group.remove('escapeExperience');
@@ -881,6 +960,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         token[key] = 0;
       }
     }
+    beginVentusEncounter(fightInstanceId);
     synchronizeStoneguardFightStart(masterInitiativeTokens);
     if (!activeMasterOnlyDraft || realtimeService?.isConnected != true) {
       rememberEncounterCreatureArtwork(masterInitiativeTokens);
@@ -1647,6 +1727,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return side == 'enemy';
       }
     }
+    return _sheetTypeIsEnemy(index);
+  }
+
+  bool _sheetTypeIsEnemy(int index) {
     final tipo = tipoSchedaPersonaggio(index).trim().toLowerCase();
     return tipo.contains('mostro') ||
         tipo.contains('boss') ||
@@ -1675,6 +1759,18 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         normalized == 'neutral';
     final value = allowed ? normalized : '';
     final tag = sheetTagAt(index);
+    for (final token in masterInitiativeTokens) {
+      if ('${token['sheetTag'] ?? token['sheetId'] ?? ''}' != tag) continue;
+      if (!_allowVentusLiveSide(
+        masterInitiativeTokens,
+        value.isNotEmpty
+            ? value
+            : (_sheetTypeIsEnemy(index) ? 'enemy' : 'ally'),
+        token: token,
+      )) {
+        return;
+      }
+    }
 
     salvaSchedaCorrenteInMemoria();
 
@@ -3116,6 +3212,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (!const {'ally', 'enemy', 'neutral'}.contains(normalized)) return;
     final token = masterInitiativeTokens[index];
     if ('${token['side'] ?? 'ally'}' == normalized) return;
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      normalized,
+      token: token,
+    )) {
+      return;
+    }
 
     setState(() {
       token['side'] = normalized;
@@ -3309,6 +3412,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   int masterInitiativeReactionMax(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return 0;
     if (totalPowerTokenExhausted(token)) return 0;
     if (token['senkaClone'] == true) return 1;
     if (token['outsideFight'] == true) {
@@ -3325,6 +3429,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   int masterInitiativeFastReactionMax(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return 0;
     if (totalPowerTokenExhausted(token) ||
         _isGoblinRoyalGuard(token) ||
         _isMutantRatPup(token)) {
@@ -3889,6 +3994,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         fallback: -1,
       );
       token['actionUsed'] = readBoolValue(token['actionUsed']);
+      if (isVentusCoreToken(token)) {
+        token['reactionMax'] = token['reactionFastMax'] = 0;
+        token['actionUsed'] = true;
+      }
       normalizeMasterInitiativeDeathState(token);
       refreshWoundedInitiativeToken(token, sheetIndex: sheetIndex);
       final isTemporary = masterInitiativeTokenIsTemporary(token);
@@ -3954,6 +4063,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     }
 
     masterInitiativeTokens.sort((a, b) {
+      if (isVentusCoreToken(a) != isVentusCoreToken(b)) {
+        return isVentusCoreToken(a) ? 1 : -1;
+      }
       final totalCompare = readIntValue(
         b['initiativeTotal'],
       ).compareTo(readIntValue(a['initiativeTotal']));
@@ -3983,6 +4095,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   void awardInitiativeReflexExperience() {
     final contests = <int, List<Map<String, dynamic>>>{};
     for (final token in masterInitiativeTokens) {
+      if (isVentusCoreToken(token)) continue;
       if (readBoolValue(token['temporaryTurn'])) continue;
       contests
           .putIfAbsent(readIntValue(token['initiativeTotal']), () => [])
@@ -4075,6 +4188,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     required int base,
     required int total,
   }) {
+    if (!_allowVentusSheetJoin(index)) return;
     final tag = sheetTagAt(index);
     final sheetNotes = index == schedaCorrente
         ? notePersonaggioController.text.trim()
@@ -4362,6 +4476,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       return;
     }
 
+    if (!_allowVentusSheetJoin(index)) return;
     final roll = rollInitiative ? tiraD20(countsAsCooldownRoll: false) : 0;
     final base = sheetRollBonusAt(index, 'iniziativa');
     final level = sheetCriticalLevelAt(index);
@@ -4435,6 +4550,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final type = cleanUiText(masterInitiativeTypeController.text).trim().isEmpty
         ? t('Partecipante', 'Participant')
         : cleanUiText(masterInitiativeTypeController.text).trim();
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      masterInitiativeSideFromType(type),
+    )) {
+      return;
+    }
     final bonus = readIntValue(masterInitiativeBonusController.text);
     final roll = tiraD20(countsAsCooldownRoll: false);
     final level = activeCriticalLevel();
@@ -4556,6 +4677,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       var rolled = 0;
       for (final token in masterInitiativeTokens) {
+        if (isVentusCoreToken(token)) continue;
         final side = '${token['side'] ?? ''}';
         final type = '${token['type'] ?? ''}'.toLowerCase();
         final isNpcOrMonster =
@@ -4674,7 +4796,18 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
 
       final activeId = activeMasterInitiativeTokenId();
       final removedId = '${masterInitiativeTokens[index]['id'] ?? ''}';
+      final removed = masterInitiativeTokens[index];
+      if (removed['ventusInitializedFor'] != null) {
+        expireVentusCores();
+      } else if (isVentusCoreToken(removed)) {
+        expireVentusCores(participants: [removed]);
+      }
       masterInitiativeTokens.removeAt(index);
+      if (removed['ventusInitializedFor'] != null) {
+        masterInitiativeTokens.removeWhere(isVentusCoreToken);
+      } else if (isVentusCoreToken(removed)) {
+        refreshVentusProtection();
+      }
       reindexMasterInitiativeTokens();
 
       if (masterInitiativeTokens.isEmpty) {
@@ -5413,6 +5546,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       expireBoneGoatAphoniaAtFightEnd(selectedMasterInitiativeGroupId);
       expireOculiathHolds(selectedMasterInitiativeGroupId);
       expirePiovraGrips(selectedMasterInitiativeGroupId);
+      expireVentusCores();
       final endingTokens = masterInitiativeTokens.toList();
       masterInitiativeTokens.clear();
       clearTemporaryCombatResistanceEffects(
@@ -6606,6 +6740,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     );
   }
 
+  bool get _ventusBodyProtectedNow =>
+      schedaCorrente >= 0 &&
+      schedaCorrente < schedePersonaggio.length &&
+      isVentusBodyProtected(schedePersonaggio[schedaCorrente]);
+
   Future<void> applicaDannoSubito({
     bool critico = false,
     bool doubleCritical = false,
@@ -6672,6 +6811,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     var dannoInserito = dannoEsplicito ?? leggiValoreDannoCura();
 
     if (dannoInserito == null || dannoInserito <= 0) return;
+    // The core phase prevents contact before any shield or on-hit mechanic,
+    // even for attacks that normally pierce intangible targets.
+    if (_ventusBodyProtectedNow) {
+      aggiungiLog('[VENTUS] Il colpo attraversa il corpo intangibile.');
+      reportIncomingCombatImpact(const _CombatLogImpact(), onImpact);
+      return;
+    }
     final originalDamage = dannoInserito;
     if (!referenceAnatomicalTargetAvailable(hitBodyPart)) {
       aggiungiLog('[ANATOMIA] La parte mirata è nascosta o non più presente.');
@@ -7558,7 +7704,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
             }
             return;
           }
-          if (!mounted || damageIsCurrent?.call() == false) return;
+          if (!mounted ||
+              damageIsCurrent?.call() == false ||
+              _ventusBodyProtectedNow) {
+            return;
+          }
           // Preserve changes received while waiting for the authoritative reply.
           hp = hpCorrenti();
           hpPrima = hp;

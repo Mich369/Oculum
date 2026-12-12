@@ -142,19 +142,9 @@ jobs:
   build-windows:
     needs: [validate, flutter-tests]
     if: ${{ !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
-    name: Build Windows ${{ matrix.edition }}
+    name: Build Windows normal
     runs-on: windows-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - edition: normal
-            save_profile: ''
-            artifact: Oculum-Windows
-          - edition: test
-            save_profile: test
-            artifact: Oculum-Test-Windows
 
     steps:
       - name: Checkout repository
@@ -193,7 +183,7 @@ jobs:
         run: |
           flutter build windows --release `
             "--dart-define=OculumSourceCommit=${{ github.sha }}" `
-            "--dart-define=OculumSaveProfile=${{ matrix.save_profile }}" `
+            "--dart-define=OculumSaveProfile=" `
             "--dart-define=OculumSupabaseUrl=$env:OCULUM_SUPABASE_URL" `
             "--dart-define=OculumSupabasePublishableKey=$env:OCULUM_SUPABASE_PUBLISHABLE_KEY"
 
@@ -204,22 +194,19 @@ jobs:
       - name: Package Windows release
         shell: pwsh
         run: |
-          $dist = if ('${{ matrix.edition }}' -eq 'test') { "build/distribution/test/windows" } else { "build/distribution/windows" }
+          $dist = "build/distribution/windows"
           New-Item -ItemType Directory -Force -Path $dist
           Copy-Item -Recurse -Force "build/windows/x64/runner/Release/*" $dist
-          if ('${{ matrix.edition }}' -eq 'test') {
-            Rename-Item -LiteralPath "$dist/oculum.exe" -NewName 'Oculum-Test.exe'
-          }
-          if ('${{ matrix.edition }}' -eq 'normal' -and (Get-ChildItem -LiteralPath $dist -Recurse | Where-Object { $_.Name -match '(?i)oculum-test|windows[ -]test|windows-test' })) {
+          if (Get-ChildItem -LiteralPath $dist -Recurse | Where-Object { $_.Name -match '(?i)oculum-test|windows[ -]test|windows-test' }) {
             throw 'Windows normal must not contain Windows Test.'
           }
-          Compress-Archive -Path "$dist/*" -DestinationPath "build/distribution/${{ matrix.artifact }}.zip" -Force
+          Compress-Archive -Path "$dist/*" -DestinationPath "build/distribution/Oculum-Windows.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.artifact }}
-          path: build/distribution/${{ matrix.artifact }}.zip
+          name: Oculum-Windows
+          path: build/distribution/Oculum-Windows.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -240,69 +227,47 @@ jobs:
           name: Oculum-Windows
           path: build/downloads/windows
 
-      - name: Download Windows Test package
-        uses: actions/download-artifact@v7
-        with:
-          name: Oculum-Test-Windows
-          path: build/downloads/windows-test
-
       - name: Restore unpacked Windows folders
         shell: pwsh
         run: |
           $normalArchive = 'build/downloads/windows/Oculum-Windows.zip'
-          $testArchive = 'build/downloads/windows-test/Oculum-Test-Windows.zip'
           if (!(Test-Path -LiteralPath $normalArchive -PathType Leaf)) {
             throw 'The normal Windows ZIP is missing from its successful build artifact.'
           }
-          if (!(Test-Path -LiteralPath $testArchive -PathType Leaf)) {
-            throw 'The Windows Test ZIP is missing from its successful build artifact.'
-          }
           $normalRoot = 'build/distribution/windows-folders/windows'
-          $testRoot = 'build/distribution/windows-folders/windows-test'
-          New-Item -ItemType Directory -Force -Path $normalRoot, $testRoot | Out-Null
+          New-Item -ItemType Directory -Force -Path $normalRoot | Out-Null
           Expand-Archive -LiteralPath $normalArchive -DestinationPath $normalRoot -Force
-          Expand-Archive -LiteralPath $testArchive -DestinationPath $testRoot -Force
           foreach ($required in @(
             "$normalRoot/oculum.exe",
             "$normalRoot/flutter_windows.dll",
-            "$normalRoot/data/app.so",
-            "$testRoot/Oculum-Test.exe",
-            "$testRoot/flutter_windows.dll",
-            "$testRoot/data/app.so"
+            "$normalRoot/data/app.so"
           )) {
             if (!(Test-Path -LiteralPath $required -PathType Leaf)) {
               throw "Unpacked Windows artifact is missing: $required"
             }
           }
 
-      - name: Bootstrap both extracted Windows editions in isolated profiles
+      - name: Bootstrap normal Windows in an isolated profile
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./scripts/smoke_local_app_candidate.ps1 -CandidateRoot build/distribution/windows-folders -ExpectedCommit $env:GITHUB_SHA
+          ./scripts/smoke_local_app_candidate.ps1 -CandidateRoot build/distribution/windows-folders -ExpectedCommit $env:GITHUB_SHA -NormalOnly
           $reports = @(Get-ChildItem -Path 'build/native-app-smoke-*/NATIVE-BOOTSTRAP-VERIFIED.json')
-          if ($reports.Count -ne 1) { throw 'Expected both native bootstrap results in one fresh report' }
+          if ($reports.Count -ne 1) { throw 'Expected one fresh native bootstrap report' }
           $proof = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
-          if ($proof.sourceCommit -ne $env:GITHUB_SHA -or $proof.editions.Count -ne 2) { throw 'Native bootstrap provenance mismatch' }
-          foreach ($edition in @('normal', 'test')) {
-            $items = @($proof.editions | Where-Object { $_.edition -eq $edition })
-            if ($items.Count -ne 1 -or $items[0].firstFrameSeen -ne $true -or $items[0].frameworkErrorCount -ne 0 -or $items[0].offline -ne $true) {
-              throw "Native bootstrap failed for $edition"
-            }
+          if ($proof.sourceCommit -ne $env:GITHUB_SHA -or $proof.normalOnly -ne $true -or $proof.editions.Count -ne 1) {
+            throw 'Native bootstrap provenance mismatch'
           }
+          $item = $proof.editions[0]
+          if ($item.edition -ne 'normal' -or $item.saveProfile -ne '' -or $item.firstFrameSeen -ne $true -or $item.frameworkErrorCount -ne 0 -or $item.offline -ne $true) {
+            throw 'Native bootstrap failed for normal Windows'
+          }
+
       - name: Upload unpacked normal Windows folder
         uses: actions/upload-artifact@v6
         with:
           name: Oculum-Windows-Folder
           path: build/distribution/windows-folders/windows/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload unpacked Windows Test folder
-        uses: actions/upload-artifact@v6
-        with:
-          name: Oculum-Test-Windows-Folder
-          path: build/distribution/windows-folders/windows-test/
           if-no-files-found: error
           retention-days: 30
 

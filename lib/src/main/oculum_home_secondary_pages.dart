@@ -4438,6 +4438,22 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       : t('Inizia fight', 'Start fight'),
                 ),
               ),
+              for (final boss in masterInitiativeTokens.where(
+                (token) => token['ventusInitializedFor'] != null,
+              ))
+                if (canUseFightCreator)
+                  OutlinedButton.icon(
+                    key: const ValueKey('ventus-fifth-core'),
+                    onPressed: canSummonVentusFifthCore(boss)
+                        ? () => summonVentusFifthCore(boss)
+                        : null,
+                    icon: const Icon(Icons.air),
+                    label: Text(
+                      boss['ventusFifthUsed'] == true
+                          ? 'Ventus · Quinto nucleo usato'
+                          : 'Ventus · Evoca quinto nucleo',
+                    ),
+                  ),
               if (swordBreakerLocalPickupAvailable)
                 OutlinedButton.icon(
                   onPressed: showSwordBreakerPickup,
@@ -6865,6 +6881,14 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     bool critical = false,
   }) {
     if (index < 0 || index >= schedePersonaggio.length) return;
+    if ((damage > 0 || critical || ko) &&
+        isVentusBodyProtected(schedePersonaggio[index])) {
+      return;
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) &&
+        sheetCurrentHpForDeathAt(index) == 0) {
+      return;
+    }
     final maxHpEnemy = masterDashboardEnemyMaxHpAt(index);
     var hp = sheetIntValueAt(index, 'currentHp', fallback: maxHpEnemy);
     var tempHp = sheetIntValueAt(index, 'hpTemp');
@@ -6936,6 +6960,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         schedePersonaggio[index],
         maximumHp: maxHpEnemy,
       );
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) ||
+        schedePersonaggio[index]['ventusIntangible'] != null) {
+      syncMasterInitiativeTokenDeathFromSheet(index);
+      sendRealtimeInitiativeSnapshotIfPublished();
     }
     aggiungiLog(risultato);
     programmaSalvataggio();

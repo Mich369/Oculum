@@ -6,7 +6,7 @@ Le voci da verificare possono avere parti già implementate. La [checklist del c
 
 | ID | Area | Stato | Prova o prossimo controllo |
 |---|---|---|---|
-| R00 | Metodo, memoria permanente e fonti | IN CORSO | Studio 1.0.2 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione. |
+| R00 | Metodo, memoria permanente e fonti | IN CORSO | Studio 1.0.3 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione. |
 | R01 | Rimozione definitiva dei minigiochi | IN CORSO | CHECKLIST-CATALOGO-CONDIVISO.md documenta estrazione e ID. Rimozione dei minigiochi ancora aperta. |
 | R02 | Direzione artistica, UI/UX e accessibilità | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R03 | Rito di Creazione: tutorial e razze | IN CORSO | Verifica di regressione sul passaggio da mostro a personaggio. Il resto del Rito va verificato separatamente. |
@@ -22,7 +22,7 @@ Le voci da verificare possono avere parti già implementate. La [checklist del c
 | R13 | IA tattica e Boss | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R14 | Occhi dei Caduti | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R15 | Occhio dei Ricordi 2.0, diario e Fato | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
-| R16 | Social, amicizie, profili e comunità | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
+| R16 | Social, amicizie, profili e comunità | IN CORSO | Chat di stanza presente. Richieste chiamate audio, webcam facoltativa, conversazioni private e gruppi, finestra separata ridimensionabile e partecipante fissato. Richieste prove su reti indipendenti. |
 | R17 | Multiplayer, account e campagne | IN CORSO | Diagnostica in lettura. Restano tre client indipendenti in staging e prove di riconnessione. |
 | R18 | Musica e comunicazione | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R19 | Progressione e Titoli | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
@@ -32,5 +32,5 @@ Le voci da verificare possono avere parti già implementate. La [checklist del c
 | R23 | Artwork e manuale vivente | IN CORSO | Preservare canone e scelte esistenti. Inventario e verifica visiva per superficie ancora aperti. |
 | R24 | Prestazioni, architettura, salvataggi e sicurezza | IN CORSO | Avvisi Supabase registrati in VERIFICHE-STUDIO.md. Restano misure di carico e prove su dispositivo. |
 | R25 | CONTROLLO BUG E BUG FIX PROFONDO OBBLIGATORIO PRIMA DI OGNI VERSIONE | IN CORSO | Revisione indipendente e CodeRabbit eseguiti. Gate e prove negative nel ramo di verifica. Esiti e limiti in VERIFICHE-STUDIO.md. |
-| R26 | Build e distribuzione professionale | IN CORSO | Windows normale e Test avviati con profili separati su 2d0bdae1. Integrità, firma Android e CI registrate separatamente in VERIFICHE-STUDIO.md. Pubblicazione sospesa. |
+| R26 | Build e distribuzione professionale | IN CORSO | Dal 12 dicembre la nuova distribuzione include solo Windows normale e Android in locale. Profili Test storici conservati. Prove e limiti in VERIFICHE-STUDIO.md. Pubblicazione sospesa. |
 | R27 | Sequenza operativa e definizione di completamento | IN CORSO | Tenere aperti i requisiti fino alla verifica di tutti i criteri del capitolato. |

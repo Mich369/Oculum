@@ -70,6 +70,16 @@ function Start-VerifiedWorkflow([string]$Workflow, [string[]]$Fields = @(), [str
 if ($Repository -cne 'Mich369/Oculum' -or $Branch -cne 'main') {
   throw 'La pubblicazione richiede il ramo main di Mich369/Oculum.'
 }
+# Older clients can dispatch successfully without returning the created run
+# URL. Reject them before any remote command, also when resuming publication.
+$versionOutput = & gh --version
+$versionMatch = [regex]::Match(($versionOutput -join "`n"), '^gh version ([0-9]+\.[0-9]+\.[0-9]+)(?=\s|$)')
+[version]$cliVersion = $null
+if ($LASTEXITCODE -ne 0 -or !$versionMatch.Success -or
+    ![version]::TryParse($versionMatch.Groups[1].Value, [ref]$cliVersion) -or
+    $cliVersion -lt [version]'2.87.0') {
+  throw 'Serve GitHub CLI 2.87.0 o successiva per identificare la run creata. Aggiorna gh e verifica gh --version.'
+}
 & gh auth status --hostname github.com
 if ($LASTEXITCODE -ne 0) { throw 'Autenticati con gh auth login e riprova.' }
 $branchInfo = Invoke-GitHubJson -Arguments @('api',"repos/$Repository/commits/$Branch")

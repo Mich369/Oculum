@@ -1931,27 +1931,22 @@ extension _OculumHomeMerchant on _OculumHomePageState {
   }
 
   String merchantRecommendation(Map<String, dynamic> offer) {
-    if (oculumMerchantNeedScore(offer, merchantNeedStats) <= 0) return '';
+    final stats = merchantNeedStats;
+    if (oculumMerchantNeedScore(offer, stats) <= 0) return '';
     final bonuses = offer['statBonuses'];
     if (bonuses is! Map) return '';
-    final entries =
-        bonuses.entries
-            .where(
-              (e) =>
-                  readIntValue(e.value) > 0 &&
-                  (e.key != 'oculum' || merchantGemStatValue('oculum') > 0),
-            )
-            .toList()
-          ..sort(
-            (a, b) => merchantGemStatValue(
-              '${a.key}',
-            ).compareTo(merchantGemStatValue('${b.key}')),
-          );
-    if (entries.isEmpty) return '';
-    final stat = '${entries.first.key}';
+    // Keep imported bonuses intact, but only recommend a known, usable stat.
+    String? stat;
+    for (final key in bonuses.keys.whereType<String>()) {
+      final value = stats[key];
+      if (value == null || (key == 'oculum' && value == 0)) continue;
+      if (readIntValue(bonuses[key]) <= 0) continue;
+      if (stat == null || value < stats[stat]!) stat = key;
+    }
+    if (stat == null) return '';
     final label = statLabel(stat);
-    final base = merchantGemStatValue(stat);
-    final bonus = entries.first.value;
+    final base = stats[stat]!;
+    final bonus = readIntValue(bonuses[stat]);
     return t(
       "Consigliato. $label parte da $base e guadagna +$bonus con l'oggetto equipaggiato.\n",
       'Recommended. $label starts at $base and gains +$bonus while the item is equipped.\n',
@@ -4563,11 +4558,18 @@ extension _OculumHomeMerchant on _OculumHomePageState {
         _vaiternPaymentRangeFor(offer, cost) != null;
   }
 
-  Future<void> buyMerchantOffer(Map<String, dynamic> offer) async {
-    if (offer['kind'] == _resurrectionStoneOfferKind &&
-        !merchantOfferMatchesShop(offer)) {
-      return;
+  bool _isCurrentMerchantOffer(Map<String, dynamic> offer) {
+    // The chronicle sells its canonical page directly, outside shop stock.
+    if (mapEquals(offer, _OculumCorruptionChronicle.corruptionPageOffer)) {
+      return true;
     }
+    // Loading a sheet or revisiting a profile recreates the maps. A previous
+    // callback may still hold the same ID with an outdated price or quantity.
+    return merchantStock.contains(offer) && merchantOfferMatchesShop(offer);
+  }
+
+  Future<void> buyMerchantOffer(Map<String, dynamic> offer) async {
+    if (!_isCurrentMerchantOffer(offer)) return;
     if (!oculumMerchantCanPurchaseOffer(
       offer,
       characterGrade: leggiNumero(gradoController),
@@ -4588,6 +4590,20 @@ extension _OculumHomeMerchant on _OculumHomePageState {
     if (cost <= 0) return;
     final origin = currentSheetScrollId();
     final originMerchant = merchantActiveProfileId;
+    final originShop = merchantShopType;
+    bool purchaseStillValid() =>
+        mounted &&
+        currentSheetScrollId() == origin &&
+        merchantActiveProfileId == originMerchant &&
+        merchantShopType == originShop &&
+        _isCurrentMerchantOffer(offer) &&
+        !merchantOfferUnavailable(offer) &&
+        merchantOfferCost(offer) == cost &&
+        oculumMerchantCanPurchaseOffer(
+          offer,
+          characterGrade: leggiNumero(gradoController),
+        );
+
     final range = _vaiternPaymentRangeFor(offer, cost);
     var pieceCount = 0;
     var requestedPieces = <InventoryItem, int>{};
@@ -4602,17 +4618,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       } finally {
         _vaiternDialogOpen[this] = false;
       }
-      if (currentSheetScrollId() != origin ||
-          merchantActiveProfileId != originMerchant ||
-          !_offerAcceptsVaiternPieces(offer) ||
-          merchantOfferUnavailable(offer) ||
-          merchantOfferCost(offer) != cost ||
-          !oculumMerchantCanPurchaseOffer(
-            offer,
-            characterGrade: leggiNumero(gradoController),
-          )) {
-        return;
-      }
+      if (!purchaseStillValid() || !_offerAcceptsVaiternPieces(offer)) return;
     }
     final cash = cost - pieceCount * _vaiternPieceValue;
     if (cash < 0 || leggiNumero(obserController) < cash) return;
@@ -4645,7 +4651,13 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       return;
     }
     if (kind == 'corruption_page') {
-      if (ownsCorruptionPage) return;
+      // Without a current character, planarState is a temporary map and
+      // cannot retain ownership after charging the player.
+      if (schedaCorrente < 0 ||
+          schedaCorrente >= schedePersonaggio.length ||
+          ownsCorruptionPage) {
+        return;
+      }
       // ignore: invalid_use_of_protected_member
       setState(() {
         obserController.text = '${leggiNumero(obserController) - cost}';
@@ -4728,11 +4740,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
           ) ??
           '';
       if (titleType.isEmpty ||
-          !mounted ||
-          currentSheetScrollId() != origin ||
-          merchantActiveProfileId != originMerchant ||
-          merchantOfferUnavailable(offer) ||
-          merchantOfferCost(offer) != cost ||
+          !purchaseStillValid() ||
           leggiNumero(obserController) < cash) {
         return;
       }

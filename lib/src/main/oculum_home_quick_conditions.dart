@@ -1009,6 +1009,10 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
   }) {
     final definition = oculumConditionDefinition(type);
     if (definition == null) return false;
+    if (definition.polarity == OculumConditionPolarity.negative &&
+        _ventusBodyProtectedNow) {
+      return false;
+    }
     if (type == 'corruzione' &&
         metadata != null &&
         memoryOfSelfBlocksCorruption(metadata)) {
@@ -1234,6 +1238,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
   }
 
   void applyCustomCondition(OculumConditionInstance instance) {
+    if (oculumConditionIsNegative(instance) && _ventusBodyProtectedNow) return;
     if (instance.conditionType == 'corruzione' &&
         memoryOfSelfBlocksCorruption(instance.metadata)) {
       aggiungiLog(memoryOfSelfRedCorruptionMessage);
@@ -1409,7 +1414,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
     var spentOculum = spendOculum(requestedOculum, scheduleSave: false);
     var hpFallbackDamage = 0;
     final hpHits = <int>[];
-    if (spentOculum <= 0) {
+    if (spentOculum <= 0 && !_ventusBodyProtectedNow) {
       for (final requestedHit in oculumMaximumPowerHpFallbackHits(
         hpCorrenti(),
       )) {
@@ -1857,6 +1862,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
       );
 
   void applyElementalSphereAcidTick(OculumConditionInstance instance) {
+    if (_ventusBodyProtectedNow) return;
     final beforeHp = hpCorrenti();
     if (beforeHp <= 0) return;
     final tick = oculumElementalSphereAcidTick(
@@ -2312,7 +2318,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
     OculumConditionInstance instance,
     int amount,
   ) async {
-    if (amount <= 0) return;
+    if (amount <= 0 || _ventusBodyProtectedNow) return;
     final feedbackOrigin = sheetFeedbackTarget;
     final before = hpCorrenti();
     var remaining = amount;
@@ -2324,7 +2330,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
         remaining = redirectPawnHpDamage(tag, amount);
       }
     }
-    if (!mounted) return;
+    if (!mounted || _ventusBodyProtectedNow) return;
     final after = max(0, before - remaining);
     currentHpController.text = after.toString();
     showSheetFeedback(
@@ -2514,6 +2520,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
       'volonta',
       'materia',
     }.contains(selectedResource);
+    if (!usesSelectedResource && _ventusBodyProtectedNow) return;
     var lostHp = 0;
     var spentResource = 0;
 

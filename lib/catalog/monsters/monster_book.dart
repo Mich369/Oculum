@@ -62,6 +62,7 @@ part 'cycle_variant_monsters.dart';
 part 'november_8_monster_names.dart';
 part 'monster_name_aliases.dart';
 part 'goblin_king.dart';
+part 'ventus.dart';
 part 'mutant_rat.dart';
 part 'acuagoblin.dart';
 part 'iron_and_bone_creatures.dart';
@@ -5964,6 +5965,8 @@ _builtinMonsterBookEntriesIncludingLegacy = List.unmodifiable(
                   count: targetBossMonsterCount - _staticBossMonsterCount,
                   tier: _GeneratedMonsterTier.boss,
                 ),
+                // Additive bosses must not replace a generated legacy ID.
+                _ventusMonster,
               ]),
             ),
           ),
@@ -6640,6 +6643,12 @@ MonsterBookEntry? monsterById(String id) {
 /// Le Art dei mostri non sono tutte disponibili al livello zero. La soglia
 /// usa potenza e tenuta della creatura, senza alterare le Skill legacy.
 int monsterBookSkillRequiredLevel(MonsterBookEntry monster, int skillIndex) {
+  if (monster.id == oculumVentusId &&
+      skillIndex >= 0 &&
+      skillIndex < monster.skillIds.length) {
+    final technique = _ventusTechniques[monster.skillIds[skillIndex]];
+    if (technique != null) return technique.requiredLevel;
+  }
   if (skillIndex >= 0 &&
       skillIndex < monster.skillIds.length &&
       monster.skillIds[skillIndex] == oculumWeldSpiderBeamSkill) {

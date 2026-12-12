@@ -45,8 +45,6 @@ def named_steps(path):
             names = [name]
             if "${{ matrix.shard }}" in name:
                 names = [name.replace("${{ matrix.shard }}", str(i)) for i in range(4)]
-            elif "${{ matrix.edition }}" in name:
-                names = [name.replace("${{ matrix.edition }}", edition) for edition in ("normal", "test")]
             for key in names:
                 rows[key] = []
         elif line.startswith("      - name: "):
@@ -295,13 +293,54 @@ class ReleaseGateTests(unittest.TestCase):
             gate.load_release_policy(self.api, COMMIT)
 
     def test_native_bootstrap_and_actual_signing_step_cannot_be_skipped(self):
-        for job_name, step_name in (("Package Windows folders", "Bootstrap both extracted Windows editions in isolated profiles"),
+        for job_name, step_name in (("Package Windows folders", "Bootstrap normal Windows in an isolated profile"),
                                     ("Build Android", "Package Android release")):
             api = FakeGitHub()
             job = next(row for row in api.build_jobs if row["name"] == job_name)
             next(step for step in job["steps"] if step["name"] == step_name)["conclusion"] = "skipped"
             with self.subTest(job=job_name), self.assertRaisesRegex(gate.GateError, "did not actually run"):
                 gate.verify_distribution(api, 42)
+
+    def test_only_normal_windows_is_built_while_isolation_checks_still_run(self):
+        root = Path(__file__).parents[2]
+        workflow = (root / gate.BUILD_PATH).read_text(encoding="utf-8")
+        smoke = workflow.split("  package-windows-folders:", 1)[1].split("  build-macos:", 1)[0]
+        self.assertIn("Build Windows normal", gate.REQUIRED_JOBS)
+        self.assertNotIn("Build Windows test", gate.REQUIRED_JOBS)
+        self.assertEqual(workflow.count("flutter build windows --release"), 1)
+        self.assertNotIn("matrix.edition", workflow)
+        self.assertNotIn("Oculum-Test-Windows", workflow)
+        self.assertNotIn("OculumSaveProfile=test", workflow)
+        self.assertRegex(smoke, r"smoke_local_app_candidate\.ps1[^\n]*-NormalOnly\b")
+        self.assertIn("Windows normal must not contain Windows Test", workflow)
+        checks = (root / ".github/workflows/test_windows_distribution.yml").read_text(encoding="utf-8")
+        self.assertIn("flutter analyze --no-pub", checks)
+        self.assertIn("flutter test --no-pub test/oculum_save_profile_test.dart --dart-define=OculumSaveProfile=test", checks)
+        self.assertIn("test/oculum_realtime_delivery_test.dart", checks)
+        self.assertIn("test/oculum_diary_memory_test.dart", checks)
+        self.assertNotIn("flutter build windows", checks)
+        self.assertNotIn("Oculum-Test-Windows", checks)
+        self.assertNotIn("Compress-Archive", checks)
+        policy = json.loads((root / gate.RELEASE_STATE_PATH).read_text(encoding="utf-8"))
+        self.assertNotIn("native-windows-test", policy["requiredEvidence"])
+        self.assertEqual(gate.MANDATORY_ADDITIONAL_EVIDENCE, {"native-windows-normal", "android-signature"})
+        self.assertTrue(gate.MANDATORY_ADDITIONAL_EVIDENCE.issubset(policy["requiredEvidence"]))
+
+    def test_current_artifact_inventory_requires_both_normal_outputs_and_no_test_edition(self):
+        expected = {"Oculum-Windows", "Oculum-Windows-Folder"}
+        self.assertEqual({name for name in gate.PUBLIC_ARTIFACTS if "Windows" in name}, expected)
+        gate.verify_distribution(self.api, 42)
+        gate.verify_qa(self.api, COMMIT, 42)
+        for name in expected:
+            api = FakeGitHub()
+            api.package_artifacts = [row for row in api.package_artifacts if row["name"] != name]
+            with self.subTest(missing=name), self.assertRaisesRegex(gate.GateError, "Missing or ambiguous source artifact"):
+                gate.source_artifacts(api, 42)
+        for name in ("Oculum-Test-Windows", "Oculum-Test-Windows-Folder"):
+            api = FakeGitHub()
+            api.package_artifacts.append({**api.package_artifacts[0], "name": name, "id": 1001})
+            with self.subTest(extra=name), self.assertRaisesRegex(gate.GateError, "Unexpected Windows Test"):
+                gate.source_artifacts(api, 42)
 
     def test_non_production_staging_is_mandatory_even_if_a_key_was_provided(self):
         for url in ("", gate.PRODUCTION, STAGING + "/path", "https://example.test", "http://localhost"):

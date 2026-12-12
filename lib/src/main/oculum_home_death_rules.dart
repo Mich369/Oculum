@@ -285,6 +285,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   bool masterInitiativeTokenCanAct(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return false;
     if (token['lavastrelloNest'] == true) return false;
     if (token['mechaOccupied'] == true) return false;
     return !readBoolValue(token['shadowCloneExpired']) &&
@@ -344,6 +345,11 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     if (tokenIndex < 0 && participant == null) return;
 
     final token = participant ?? masterInitiativeTokens[tokenIndex];
+    if (isVentusCoreToken(token)) {
+      token['currentHp'] = sheetCurrentHpForDeathAt(index);
+      syncVentusCoreLife(token);
+      return;
+    }
     final sheetWindow = schedePersonaggio[index][_resurrectionWindowKey];
     if (sheetWindow != null) token[_resurrectionWindowKey] = sheetWindow;
     final isCurrent = index == schedaCorrente;
@@ -624,6 +630,10 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void applyMasterInitiativeTokenVitalsToSource(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) {
+      syncVentusCoreLife(token);
+      return;
+    }
     resolveLavastrelloNestDestroyed(token);
     confirmCombatDeathMetadata(token);
     final hp = max(0, readIntValue(token['currentHp']));
