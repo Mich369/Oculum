@@ -38,7 +38,9 @@ class StudioTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="oculum-studio-tests-")
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        # Windows runners may expose TEMP through a short (8.3) user path.
+        # Match validate_project's canonical root before checking descendants.
+        self.root = Path(self.temporary.name).resolve(strict=True)
         (self.root / "pubspec.yaml").write_text("name: oculum\n", encoding="utf-8")
 
     def create(self, relative, content):
