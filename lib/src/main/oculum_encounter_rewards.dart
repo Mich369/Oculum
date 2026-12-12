@@ -1671,6 +1671,11 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     final escapedObservers = <String>{};
     final observerTeams = <String, String>{};
     final memoryEnemies = <Map<String, dynamic>>[];
+    final memoryInstances = <String>{
+      fightInstanceId,
+      ...(group['eyeMemoryMergedFightIds'] as List? ?? const [])
+          .whereType<String>(),
+    }..remove('');
     final participants = <String>{};
     final countedEnemies = <String>{};
     var marionettistaKilled = false;
@@ -1693,8 +1698,8 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       final verifiedEscape =
           token['status'] == 'fled' &&
           token['outsideFight'] == true &&
-          fightInstanceId.isNotEmpty &&
-          token['eyeMemoryEscapeFightId'] == fightInstanceId;
+          memoryInstances.contains(token['fightInstanceId']) &&
+          token['eyeMemoryEscapeFightId'] == token['fightInstanceId'];
       if (token['side'] != 'enemy') {
         final observer = publicInitiativeSourceTag(token);
         participants.add(observer);
@@ -2908,6 +2913,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       token['outsideFight'] = true;
     }
     group['combatEnded'] = true;
+    group.remove('eyeMemoryMergedFightIds');
     group['fightStarted'] = false;
     reindexMasterInitiativeTokens();
     masterInitiativeRound = 0;

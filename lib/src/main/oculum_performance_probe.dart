@@ -1589,6 +1589,7 @@ class OculumPerformanceProbe {
   void quickEditDodge(int delta) => _state.modificaSchivateOculumRapide(delta);
   void activateInitiative(int index) =>
       _state.setMasterInitiativeActiveIndex(index);
+  void rerollNpcsForTest() => _state.rollMasterInitiativeTokens(npcOnly: true);
   void normalizeInitiative() => _state.normalizeMasterInitiativeTokens();
   void normalizeOpenCycles() => _state.normalizzaOpenAttiveSingole();
   int initiative() => _state.iniziativa();

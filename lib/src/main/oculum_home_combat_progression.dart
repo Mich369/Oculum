@@ -732,11 +732,43 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final incoming = masterInitiativeGroups.where(
       (g) => selected.contains('${g['id']}'),
     );
+    if (destination['combatEnded'] == true &&
+        incoming.any(
+          (g) => g['fightStarted'] == true && g['combatEnded'] != true,
+        )) {
+      risultato = t(
+        'La destinazione è conclusa. Scegli come destinazione la Fight ancora in corso.',
+        'The destination has ended. Select the ongoing fight as the destination.',
+      );
+      aggiungiLog(risultato);
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(risultato)));
+      return;
+    }
     // Build the exact destination-first roster once, without mutating groups.
+    // Keep each token's original instance for pending actions and power samples.
+    // The destination may be reordered before settlement.
+    final memoryInstances = <String>{};
+    void rememberInstance(Map group, Map token) {
+      if (group['fightStarted'] != true || group['combatEnded'] == true) {
+        token.remove('eyeMemoryEscapeFightId');
+        return;
+      }
+      final instance = token['fightInstanceId'];
+      if (instance is String && instance.isNotEmpty) {
+        memoryInstances.add(instance);
+      }
+    }
+
+    for (final token in tokens) {
+      rememberInstance(destination, token);
+    }
     for (final group in incoming) {
       for (final raw in (group['tokens'] as List? ?? []).whereType<Map>()) {
         final token = Map<String, dynamic>.from(raw);
         if (tags.add('${token['sheetTag'] ?? token['id']}')) {
+          rememberInstance(group, token);
           tokens.add(token);
         } else if (token['ventusInitializedFor'] != null &&
             _isVentusBoss(token)) {
@@ -786,10 +818,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         ];
       }
       group['tokens'] = <Map<String, dynamic>>[];
+      group.remove('eyeMemoryMergedFightIds');
       group['published'] = false;
       group['activeIndex'] = 0;
     }
     destination['tokens'] = tokens;
+    destination['eyeMemoryMergedFightIds'] = memoryInstances.toList();
     destination['mergedEncounterIds'] = aliases.toList();
     mergeCombatDiscoveries(aliases, destinationId);
     destination['published'] = realtimeService?.isConnected == true;
@@ -915,6 +949,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     group.remove('escapeFinishing');
     group.remove('enemyEscapeFinishing');
     for (final key in const [
+      'eyeMemoryMergedFightIds',
       'rewardFightInstanceId',
       'pendingRewardSettlementId',
       'rewardSettlementState',
@@ -4064,10 +4099,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         group?['woundedInitiativeOrderPending'] == true) {
       return;
     }
-    final activeId = masterInitiativeTokens
-        .where((token) => token['status'] == 'active')
-        .map((token) => '${token['id']}')
-        .firstOrNull;
+    final selected = masterInitiativeTokens.isEmpty
+        ? null
+        : masterInitiativeTokens[masterInitiativeActiveIndex];
+    final activeId =
+        selected?['outsideFight'] == true && selected?['status'] == 'fled'
+        ? activeMasterInitiativeTokenId()
+        : masterInitiativeTokens
+              .where((token) => token['status'] == 'active')
+              .map((token) => '${token['id']}')
+              .firstOrNull;
     void preserveActiveParticipant() {
       final index = masterInitiativeTokens.indexWhere(
         (token) => '${token['id']}' == activeId,
@@ -4664,6 +4705,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     sendRealtimeInitiativeSnapshotIfPublished();
   }
 
+  // A turn outside the Fight grants reactions and a chance to return.
+  // Selecting or rerolling that turn is not itself a return.
+  void _setInitiativePhase(Map<String, dynamic> token, String phase) {
+    token['status'] = token['outsideFight'] == true ? 'fled' : phase;
+  }
+
   void rollMasterInitiativeTokens({bool npcOnly = false}) {
     if (masterInitiativeTokens.isEmpty) {
       for (final index in masterPartyIndexes()) {
@@ -4714,7 +4761,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         );
         token['initiativeUnwoundedTotal'] = token['initiativeTotal'];
         refreshWoundedInitiativeToken(token);
-        token['status'] = 'ready';
+        _setInitiativePhase(token, 'ready');
         token['reactionUsed'] = 0;
         token['reactionUsedRound'] = 0;
         token['reactionFastUsed'] = 0;
@@ -4743,7 +4790,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       masterInitiativeRound = 0;
       masterInitiativeActiveIndex = masterInitiativeTokens.isEmpty ? 0 : 0;
       if (masterInitiativeTokens.isNotEmpty) {
-        masterInitiativeTokens.first['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens.first, 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens.first);
         if (publicInitiativeSourceTag(masterInitiativeTokens.first) ==
             sheetTagAt(schedaCorrente)) {
@@ -4829,13 +4876,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         final alive = firstAliveMasterInitiativeIndex();
         masterInitiativeActiveIndex = alive >= 0 ? alive : fallback;
         for (final token in masterInitiativeTokens) {
-          if ('${token['status']}' == 'active') token['status'] = 'ready';
+          if (token['status'] == 'active') {
+            _setInitiativePhase(token, 'ready');
+          }
         }
         if (masterInitiativeTokenCanAct(
           masterInitiativeTokens[masterInitiativeActiveIndex],
         )) {
-          masterInitiativeTokens[masterInitiativeActiveIndex]['status'] =
-              'active';
+          _setInitiativePhase(
+            masterInitiativeTokens[masterInitiativeActiveIndex],
+            'active',
+          );
           restoreMasterInitiativeTurnResources(
             masterInitiativeTokens[masterInitiativeActiveIndex],
           );
@@ -4881,10 +4932,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return;
       }
       for (final token in masterInitiativeTokens) {
-        if ('${token['status'] ?? ''}' == 'active') token['status'] = 'ready';
+        if (token['status'] == 'active') {
+          _setInitiativePhase(token, 'ready');
+        }
       }
       masterInitiativeActiveIndex = index;
-      masterInitiativeTokens[index]['status'] = 'active';
+      _setInitiativePhase(masterInitiativeTokens[index], 'active');
       // Selecting the active participant is an administrative correction,
       // not a new personal turn. Preserve marked A/R/RV, movement and fauna
       // effects, including on legacy tokens with no action-turn epoch.
@@ -4910,10 +4963,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       final safeIndex = requestedSafeIndex;
       if (masterInitiativeTokenCanAct(masterInitiativeTokens[safeIndex])) {
         for (final token in masterInitiativeTokens) {
-          if ('${token['status'] ?? ''}' == 'active') token['status'] = 'ready';
+          if (token['status'] == 'active') {
+            _setInitiativePhase(token, 'ready');
+          }
         }
         masterInitiativeActiveIndex = safeIndex;
-        masterInitiativeTokens[safeIndex]['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens[safeIndex], 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens[safeIndex]);
       }
       risultato = t(
@@ -5290,12 +5345,14 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       removeExpiredTemporaryInitiativeTurns(all: !increment);
       for (final token in masterInitiativeTokens) {
-        if (masterInitiativeTokenCanAct(token)) token['status'] = 'ready';
+        if (masterInitiativeTokenCanAct(token)) {
+          _setInitiativePhase(token, 'ready');
+        }
       }
       final alive = firstAliveMasterInitiativeIndex();
       masterInitiativeActiveIndex = alive >= 0 ? alive : 0;
       if (alive >= 0) {
-        masterInitiativeTokens[alive]['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens[alive], 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens[alive]);
         if (increment) beginFightRewardPowerTurn(masterInitiativeTokens[alive]);
       }
@@ -8462,6 +8519,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         history.add({
           'at': DateTime.now().toIso8601String(),
           'campaignDay': rebirthCampaignDay,
+          'calendarDay': currentWorldCalendarDay,
           'previousLevel': max(0, previousLevel),
           'previousExp': previousExp,
           'gradePreserved': max(0, leggiNumero(gradoController)),

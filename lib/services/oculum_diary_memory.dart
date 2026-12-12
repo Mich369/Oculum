@@ -8,10 +8,18 @@ class DiaryDocument {
     required this.text,
     required this.day,
     this.isFightReceipt = false,
+    this.isRebirth = false,
   });
   final String id, author, diary, title, text;
   final int day;
   final bool isFightReceipt;
+  final bool isRebirth;
+  bool get isRecorded => isFightReceipt || isRebirth;
+
+  int compareDay(DiaryDocument other) {
+    if ((day > 0) != (other.day > 0)) return day > 0 ? -1 : 1;
+    return day.compareTo(other.day);
+  }
 }
 
 class DiaryEntity {
@@ -112,6 +120,7 @@ class DiaryCombatEscape {
 
 /// String IDs deliberately allow future states without an enum/save migration.
 const diaryStateLabels = <String, String>{
+  'rebirth': 'Rebirth',
   'seen': 'Avvistato',
   'met': 'Incontrato',
   'spoken': 'Parlato',
@@ -143,6 +152,7 @@ const diaryStateLabels = <String, String>{
 };
 
 const _englishStates = <String, String>{
+  'rebirth': 'Rebirth',
   'seen': 'Sighted',
   'met': 'Met',
   'spoken': 'Spoke to',
@@ -186,6 +196,70 @@ class DiaryMemory {
   final Map<String, List<DiaryRelation>> _backlinks = {};
   final Map<String, Set<String>> _connections = {};
   void invalidateRelationIndex() => _indexedLength = -1;
+
+  /// Project the existing ledger, never the current switch or an inferred date.
+  void addRebirthHistory({
+    required Object? history,
+    required String campaign,
+    required String ownerTag,
+    required String owner,
+    required bool english,
+  }) {
+    if (history is! List ||
+        campaign.isEmpty ||
+        ownerTag.trim().isEmpty ||
+        owner.trim().isEmpty) {
+      return;
+    }
+    final author = 'character:${diaryKey(owner)}';
+    for (final row in history.whereType<Map>()) {
+      final at = row['at'];
+      final level = row['previousLevel'];
+      final grade = row['gradePreserved'];
+      final time = '${row['campaignDay'] ?? ''}';
+      final cut = time.lastIndexOf(':');
+      if (cut < 1 ||
+          time.substring(0, cut) != campaign ||
+          (int.tryParse(time.substring(cut + 1)) ?? -1) < 0 ||
+          at is! String ||
+          DateTime.tryParse(at) == null ||
+          level is! int ||
+          level < 0 ||
+          grade is! int ||
+          grade < 0) {
+        continue;
+      }
+      final id =
+          'rebirth:${Uri.encodeComponent(ownerTag)}:${Uri.encodeComponent(campaign)}:$at';
+      if (entities.containsKey(id)) continue;
+      final recordedDay = row['calendarDay'];
+      final text = english
+          ? '$owner completed Rebirth at level $level and kept grade $grade.'
+          : '$owner ha compiuto il Rebirth al livello $level e ha mantenuto il Grado $grade.';
+      final source = DiaryDocument(
+        id: id,
+        author: owner,
+        diary: 'Rebirth',
+        title: english ? 'A new cycle' : 'Un nuovo ciclo',
+        text: text,
+        day: recordedDay is int && recordedDay > 0 ? recordedDay : 0,
+        isRebirth: true,
+      );
+      entities.putIfAbsent(
+        author,
+        () => DiaryEntity(author, owner, 'character'),
+      );
+      entities[id] = DiaryEntity(id, 'Rebirth · $owner', 'event');
+      relations.add(
+        DiaryRelation(
+          author,
+          id,
+          'rebirth',
+          DiaryEvidence(source, 0, text.length),
+        ),
+      );
+    }
+  }
 
   void addCombatEscapes(
     Iterable<DiaryCombatEscape> escapes, {
@@ -489,7 +563,9 @@ class DiaryMemoryBuilder {
         }
         for (final target in targets) {
           // Several subjects in a sentence are not enough to assign an outcome.
-          final states = targets.length == 1 ? _states(lower) : ['mentioned'];
+          final states = targets.length == 1
+              ? _states(lower, matchers[target.id]!)
+              : ['mentioned'];
           for (final state in states) {
             add(author, target, state, evidence);
           }
@@ -539,21 +615,37 @@ class DiaryMemoryBuilder {
     return DiaryMemory(nodes, relations);
   }
 
-  List<String> _states(String text) {
+  List<String> _states(String text, RegExp target) {
     if (RegExp(
-      r'non so|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo|\b(?:maybe|perhaps|might|allegedly|rumou?red|if|dreamed)\b',
+      r'\bnon so\b|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo|\b(?:maybe|perhaps|might|allegedly|rumou?red|if|dreamed)\b',
     ).hasMatch(text)) {
       return ['uncertain'];
     }
     final result = <String>[];
     // Split contrastive/coordinate clauses so a negated fight does not erase a meeting.
     for (final clause in text.split(
-      RegExp(r'\bma\b|\bperò\b|;|,|\be\b|\bbut\b'),
+      RegExp(
+        r"\bma\b|\bperò(?=\s)|;|,|\be\b|\bbut\b|\band\b(?=\s+(?:i|we|they|he|she|not|never|[a-z]+n['’]t|(?:did|do|does|have|has|had|was|were)\s+not)\b)",
+      ),
     )) {
       if (RegExp(
-        r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|didn't|didn’t)\b",
-      ).hasMatch(clause))
+        r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|[a-z]+n['’]t)\b",
+      ).hasMatch(clause)) {
         continue;
+      }
+      // Passive reports identify a victim, not an author of the killing.
+      final plain = clause.replaceAllMapped(
+        RegExp(r'\[\[([^\]\n]+)\]\]'),
+        (m) => m[1]!.split('|').first.split(':').last.trim(),
+      );
+      final passive = RegExp(
+        r'\s+(?:(?:è|era) (?:mort[oa]|stat[oa] uccis[oa])|was killed|died)\b',
+      );
+      if (target
+          .allMatches(plain)
+          .any((m) => passive.matchAsPrefix(plain, m.end) != null)) {
+        result.add('died');
+      }
       final rules = <String, String>{
         'we_escaped':
             r'(?:abbiamo|ho|siamo|sono).*(?:scapp|fugg)|dovuto scapp|\b(?:we|i) (?:escaped|fled|ran away)\b',
@@ -561,7 +653,7 @@ class DiaryMemoryBuilder {
         'escaped':
             r'(?:è|era|ha|sono) fuggit|è scappat|\b(?:escaped|fled|ran away)\b',
         'killed':
-            r'(?:ho|abbiamo) uccis|riuscit[oi] (?:a|ad) ucciderlo|è stat[oa] uccis[oa]|\b(?:(?:we|i) (?:killed|slew)|was killed)\b',
+            r'\b(?:ho|abbiamo) uccis|riuscit[oi] (?:a|ad) ucciderlo|\b(?:we|i) (?:killed|slew)\b',
         'felled': r'(?:ho|abbiamo) abbatt|riuscit[oi] (?:a|ad) abbatterlo',
         'defeated':
             r'(?:ho|abbiamo) sconfitt|riuscit[oi] (?:a|ad) sconfiggerlo',
@@ -579,7 +671,6 @@ class DiaryMemoryBuilder {
         'lost': r'perso|perdut',
         'missing': r'scompars',
         'discovered': r'scopert|trovat',
-        'died': r'\b(?:è|era) mort[oa]\b',
         ...additionalStates,
       };
       for (final rule in rules.entries) {

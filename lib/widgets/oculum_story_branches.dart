@@ -58,8 +58,9 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
     for (final relation in memory.relations) {
       final ev = relation.evidence;
       final doc = ev.document;
-      final automatic = doc.isFightReceipt;
-      if (scope == 'fight' && !automatic || scope == 'diary' && automatic) {
+      if (scope == 'fight' && !doc.isFightReceipt ||
+          scope == 'diary' && doc.isRecorded ||
+          scope == 'rebirth' && !doc.isRebirth) {
         continue;
       }
       final key = (doc.id, ev.start, ev.end);
@@ -91,8 +92,8 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
         .toList();
     // Stable ordering on a shared day, including two events in the same Fight.
     branches.sort((a, b) {
-      final cmp = a.$2.first.evidence.document.day.compareTo(
-        b.$2.first.evidence.document.day,
+      final cmp = a.$2.first.evidence.document.compareDay(
+        b.$2.first.evidence.document,
       );
       return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
     });
@@ -141,6 +142,10 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
                             'all': tr('Tutto', 'All'),
                             'diary': tr('Diari e note', 'Journals & notes'),
                             'fight': 'Fight',
+                            if (memory.relations.any(
+                              (r) => r.evidence.document.isRebirth,
+                            ))
+                              'rebirth': 'Rebirth',
                           }.entries)
                             ChoiceChip(
                               label: Text(entry.value),
@@ -334,7 +339,7 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
                                     TextButton(
                                       onPressed: () => widget.onOpen(evidence),
                                       child: Text(
-                                        receipt
+                                        doc.isRecorded
                                             ? tr(
                                                 'Esito registrato',
                                                 'Recorded outcome',

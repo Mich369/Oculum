@@ -151,6 +151,98 @@ void main() {
       expect(m.entities['combat-dead:npc-a']!.kind, 'dead');
     },
   );
+  const rebirth = {
+    'campaignDay': 'town:river:8',
+    'at': '2026-12-12T10:20:30',
+    'previousLevel': 19,
+    'gradePreserved': 2,
+  };
+  void addCycles(DiaryMemory m, bool english) {
+    m.addRebirthHistory(
+      history: [
+        rebirth,
+        {...rebirth, 'at': '2026-12-12T11:00:00', 'calendarDay': 4},
+        {...rebirth, 'campaignDay': 'town:9'},
+        {...rebirth, 'at': null},
+        'legacy',
+      ],
+      campaign: 'town:river',
+      ownerTag: 'owner:1',
+      owner: 'Senka',
+      english: english,
+    );
+  }
+
+  test(
+    'Rebirth records preserve cycles, language, dates and campaign boundaries',
+    () {
+      for (final english in [true, false]) {
+        final m = DiaryMemory({}, []);
+        addCycles(m, english);
+        addCycles(m, english);
+        final cycles = m
+            .backlinks('character:senka')
+            .map((r) => r.evidence.document);
+        expect(cycles.map((e) => e.day), [0, 4]);
+        expect(cycles.every((e) => e.isRebirth && !e.isFightReceipt), isTrue);
+        expect(
+          cycles.first.text,
+          contains(english ? 'level 19' : 'livello 19'),
+        );
+        expect(cycles.first.text, contains(english ? 'grade 2' : 'Grado 2'));
+      }
+    },
+  );
+  test('Negated fights do not erase meetings or reverse a passive death', () {
+    Set<String> states(String text) => DiaryMemoryBuilder(english: true)
+        .build(
+          [
+            DiaryDocument(
+              id: 'memory',
+              author: 'Senka',
+              diary: 'Journal',
+              title: 'Arven',
+              text: text,
+              day: 1,
+            ),
+          ],
+          [const DiaryEntity('a', 'Arven', 'npc')],
+        )
+        .relations
+        .where((r) => r.from == 'character:senka' && r.to == 'a')
+        .map((r) => r.state)
+        .toSet();
+    for (final contraction in ["haven't", 'haven’t', "hadn't", 'hadn’t']) {
+      expect(states('I $contraction fought [[png:Arven]].'), {'mentioned'});
+    }
+    expect(states('I met [[png:Arven]] and did not fight him.'), {'met'});
+    expect(states('I have never met and fought Arven.'), {'mentioned'});
+    expect(states('Arven never fought and fled.'), {'mentioned'});
+    expect(states('I fought [[png:Arven]].'), {'fought'});
+    expect(states('I killed Arven.'), {'killed'});
+    expect(states('Ho ucciso Arven.'), {'killed'});
+    expect(states('I was killed by [[png:Arven]].'), {'mentioned'});
+    expect(states('Il re è stato ucciso da Arven.'), {'mentioned'});
+    expect(states('[[png:Arven]] was killed.'), {'died'});
+    expect(states('Arven è morto.'), {'died'});
+    expect(states('Arven è stato ucciso.'), {'died'});
+  });
+  test('An ambiguous name cannot credit two namesakes for the same kill', () {
+    final m = DiaryMemory({}, [])..addCombatEscapes([first, second]);
+    final ledger = DiaryRoleLedger();
+    ledger.change(
+      m.entities['character:senka']!,
+      'dead',
+      DateTime(2026, 12, 12),
+      note: 'Uccisa da Volpe.',
+    );
+    ledger.apply(m);
+    expect(m.relations.where((r) => r.state == 'killed'), isEmpty);
+    expect(
+      m.relations.any((r) => r.evidence.quote == 'Uccisa da Volpe.'),
+      isTrue,
+    );
+  });
   test(
     'A written account in either language never creates a confirmed death',
     () {
@@ -216,6 +308,16 @@ void main() {
           width == 360 ? 800 : 960,
         );
         final capture = GlobalKey();
+        final ledger = DiaryRoleLedger();
+        final memory = sample(english);
+        addCycles(memory, english);
+        final prior = DiaryMemory({}, [])..addCombatEscapes([first, second]);
+        for (final tag in ['combat-dead:npc-a', 'combat-dead:npc-b']) {
+          ledger.changeEye(prior.entities[tag]!, 'party');
+          ledger.change(prior.entities[tag]!, 'npc', DateTime(2026, 12, 12));
+        }
+        ledger.apply(memory);
+        expect(memory.entities['combat-dead:npc-b']!.kind, 'npc');
         await tester.pumpWidget(
           RepaintBoundary(
             key: capture,
@@ -227,7 +329,8 @@ void main() {
                 ),
               ),
               home: OculumEyeMemoryPage(
-                memory: sample(english),
+                memory: memory,
+                eyeRole: ledger.eyeOf,
                 author: 'Senka',
                 ownerTotalPower: 120,
                 english: english,
@@ -237,10 +340,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        await tester.enterText(find.byType(TextField).first, 'Volpe');
+        await tester.pumpAndSettle();
+        final roles = tester
+            .widgetList<OculumMemoryEye>(find.byType(OculumMemoryEye))
+            .map((eye) => eye.role);
+        expect(roles, containsAll(['fled', 'dead']));
+        expect(ledger.eyeOf(memory.entities['combat-dead:npc-a']!), 'party');
         await tester.tap(find.byKey(const ValueKey('eye-story-all')));
         await tester.pumpAndSettle();
         expect(
-          find.textContaining(english ? '4 entries' : '4 passaggi'),
+          find.textContaining(english ? '6 entries' : '6 passaggi'),
           findsOneWidget,
         );
         expect(
@@ -288,6 +398,16 @@ void main() {
         );
         await tester.tap(find.byType(InputChip).first);
         await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Rebirth'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(english ? '2 entries' : '2 passaggi'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(english ? 'level 19' : 'livello 19'),
+          findsWidgets,
+        );
         await tester.tap(find.widgetWithText(ChoiceChip, 'Fight'));
         await tester.pumpAndSettle();
         expect(

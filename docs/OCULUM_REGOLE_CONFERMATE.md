@@ -6,6 +6,8 @@ L’utente richiede le diramazioni della trama scritte o automatiche nella lingu
 
 L’app conserva la prova della fuga alla chiusura della Fight, distinta dal trasferimento in Role e dall’allenamento. Una morte successiva dello stesso avversario aggiorna la mappa senza cancellare la fuga. Nessuna deduzione di una morte dalle frasi del diario, da un KO o dal solo nome.
 
+Il ricordo resta associato allo scontro di origine quando il Master ritira l’iniziativa o unisce Fight attive. Il filtro Rebirth legge esclusivamente i cicli registrati per quella campagna. Mantiene separati i cicli anche nello stesso giorno e lascia senza data le voci prive del giorno di calendario.
+
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
 Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.

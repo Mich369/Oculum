@@ -352,10 +352,24 @@ class DiaryRoleLedger {
             RegExp(r'\[\[([^\]\n]+)\]\]'),
             (m) => m[1]!.split('|').first.split(':').last.trim(),
           );
-          final names = [
-            other.name,
-            ...other.aliases,
-          ].map(RegExp.escape).join('|');
+          // A note may name a killer without identifying which namesake.
+          // Keep the mentions in that case, without assigning a kill.
+          final names = [other.name, ...other.aliases]
+              .where((name) {
+                final key = diaryKey(name);
+                return key.isNotEmpty &&
+                    !parsed.entities.values.any(
+                      (candidate) =>
+                          candidate.id != other.id &&
+                          (diaryKey(candidate.name) == key ||
+                              candidate.aliases.any(
+                                (alias) => diaryKey(alias) == key,
+                              )),
+                    );
+              })
+              .map(RegExp.escape)
+              .join('|');
+          if (names.isEmpty) continue;
           final subjectNames = [
             subject.name,
             ...subject.aliases,

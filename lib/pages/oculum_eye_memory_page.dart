@@ -240,13 +240,18 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
   String tr(String it, String en) => widget.english ? en : it;
 
   String _eyeRole(DiaryEntity entity) {
-    final chosen = widget.eyeRole?.call(entity) ?? entity.kind;
-    if (entity.kind == 'enemy' &&
-        chosen == 'enemy' &&
-        entity.id.startsWith('combat-dead:')) {
-      return 'fled';
+    if (entity.id.startsWith('combat-dead:')) {
+      final events = widget.memory
+          .backlinks(entity.id)
+          .where(
+            (r) => r.to == entity.id && r.evidence.document.isFightReceipt,
+          );
+      if (events.any((r) => r.state == 'killed')) return 'dead';
+      if (events.any((r) => r.state == 'escaped' || r.state == 'we_escaped')) {
+        return 'fled';
+      }
     }
-    return chosen;
+    return widget.eyeRole?.call(entity) ?? entity.kind;
   }
 
   void _openBranches({String? focus}) {
@@ -292,7 +297,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                         'Giorno ${evidence.document.day}',
                         'Day ${evidence.document.day}',
                       ),
-                    if (evidence.document.isFightReceipt)
+                    if (evidence.document.isRecorded)
                       tr('Esito registrato', 'Recorded outcome')
                     else
                       tr('Frase originale', 'Original text'),
@@ -392,9 +397,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
     final center = memory.entities[selected];
     final ordered = related.indexed.toList()
       ..sort((a, b) {
-        final day = a.$2.evidence.document.day.compareTo(
-          b.$2.evidence.document.day,
-        );
+        final day = a.$2.evidence.document.compareDay(b.$2.evidence.document);
         return day == 0 ? a.$1.compareTo(b.$1) : day;
       });
     final chronology = ordered.map((entry) => entry.$2).toList();
@@ -885,6 +888,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: gold,
+                                          backgroundColor: Color(0xff090910),
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -940,10 +944,14 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                   ),
                   leading: const Icon(Icons.link, color: gold),
                   title: Text(
-                    '${memory.entities[r.from]!.name} → ${diaryStateLabel(r.state, english: widget.english)} → ${memory.entities[r.to]!.name}',
+                    '${memory.entities[r.from]!.name} · ${diaryStateLabel(r.state, english: widget.english)} · ${memory.entities[r.to]!.name}',
                   ),
                   subtitle: Text(
-                    '${tr('Giorno', 'Day')} ${r.evidence.document.day} · ${r.evidence.document.diary}\n${r.evidence.quote}',
+                    [
+                      if (r.evidence.document.day > 0)
+                        '${tr('Giorno', 'Day')} ${r.evidence.document.day}',
+                      '${r.evidence.document.diary}\n${r.evidence.quote}',
+                    ].join(' · '),
                   ),
                   onTap: () => showSource(r.evidence),
                 ),
@@ -981,32 +989,40 @@ class _ConstellationPainter extends CustomPainter {
     final paint = Paint()
       ..color = const Color(0xff796448)
       ..strokeWidth = 1;
-    for (final point in positions.values) {
-      canvas.drawLine(origin, point, paint);
-    }
+    // At the midpoint the rays converge, even when the nodes fit. Keep each
+    // caption in its own node's column and join the two segments there.
+    final upper = positions.values.where((p) => p.dy < origin.dy).length;
+    final lower = positions.values.where((p) => p.dy > origin.dy).length;
     for (final entry in labels.entries) {
       final point = positions[entry.key];
       if (point == null) continue;
-      final text = TextPainter(
-        text: TextSpan(
-          text: entry.value,
-          style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 10,
-            color: Color(0xffc3a46b),
-            backgroundColor: Color(0xdd090910),
-          ),
-        ),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-        maxLines: 2,
-      )..layout(maxWidth: 110);
-      final middle = Offset.lerp(
-        origin,
-        point,
-        point.dy < origin.dy ? .42 : .62,
-      )!;
+      final above = point.dy < origin.dy;
+      final count = above ? upper : lower;
+      final middle = Offset(point.dx, above ? origin.dy - 95 : origin.dy + 138);
+      canvas.drawLine(origin, middle, paint);
+      canvas.drawLine(middle, point, paint);
+      final text =
+          TextPainter(
+            text: TextSpan(
+              text: entry.value,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: 10,
+                color: Color(0xffc3a46b),
+                backgroundColor: Color(0xdd090910),
+              ),
+            ),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            maxLines: 2,
+            ellipsis: '…',
+          )..layout(
+            maxWidth: (size.width / max(1, count) - 8)
+                .clamp(1.0, 110.0)
+                .toDouble(),
+          );
       text.paint(canvas, middle - Offset(text.width / 2, text.height / 2));
+      text.dispose();
     }
     final ring = Paint()
       ..color = const Color(0x335f397a)

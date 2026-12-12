@@ -1,6 +1,6 @@
 # Occhio dei ricordi, Ventus e nuove origini — 12 dicembre 2026
 
-- La Mappa degli Occhi raccoglie frasi dei diari, note e ricordi di Fight nelle Diramazioni della trama. Le fughe confermate lasciano occhi rossi. Un colpo finale mortale aggiorna la mappa e conserva la fuga precedente. I testi automatici seguono la lingua dell’app.
+- La Mappa degli Occhi raccoglie diari, note, Fight e cicli Rebirth registrati nella campagna. Le fughe confermate lasciano occhi rossi anche dopo un cambio turno. Un colpo finale mortale aggiorna la mappa e conserva la fuga precedente. I testi automatici seguono la lingua dell’app.
 
 - Corrette la gestione del turno dopo le cure, la squadra delle evocazioni e la fusione degli incontri con Ventus.
 

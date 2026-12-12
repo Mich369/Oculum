@@ -907,6 +907,8 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     ];
     final combatMemories = <DiaryCombatDeath>[];
     final escapes = <DiaryCombatEscape>[];
+    final cycles = <({String owner, String tag, Object? history})>[];
+    final campaignId = activeCampaignId;
     final english = linguaInglese;
     final count = wholeCampaign ? max(1, schedePersonaggio.length) : 1;
     for (int index = 0; index < count; index++) {
@@ -916,6 +918,14 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ? schedePersonaggio[sheetIndex]
           : <String, dynamic>{};
       final owner = nomeSchedaPersonaggio(sheetIndex);
+      final runtime = sheet['planarRuntime'];
+      if (runtime is Map && runtime['rebirthHistory'] is List) {
+        cycles.add((
+          owner: owner,
+          tag: sheetTagAt(sheetIndex),
+          history: runtime['rebirthHistory'],
+        ));
+      }
       final escaped = sheet['eyeMemoryEscapes'];
       if (escaped is List) {
         for (final row in escaped.whereType<Map>()) {
@@ -1026,6 +1036,15 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
         }).then((memory) {
           memory.addCombatEscapes(escapes, english: english);
           memory.addCombatDeaths(combatMemories, english: english);
+          for (final cycle in cycles) {
+            memory.addRebirthHistory(
+              history: cycle.history,
+              campaign: campaignId,
+              ownerTag: cycle.tag,
+              owner: cycle.owner,
+              english: english,
+            );
+          }
           roleLedger.apply(memory, catalogue: catalogue);
           diaryKnowledgeSync.apply(
             memory,

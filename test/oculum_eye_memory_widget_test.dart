@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/pages/oculum_eye_memory_page.dart';
 import 'package:oculum/services/oculum_diary_memory.dart';
+import 'package:oculum/widgets/oculum_memory_eye.dart';
 
 void main() {
   testWidgets('Eye map fits phone and desktop and opens original evidence', (
@@ -54,6 +55,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The image codec runs on the real event loop, outside the fake clock.
+      final context = tester.element(find.byType(OculumEyeMemoryPage));
+      await tester.runAsync(
+        () => precacheImage(
+          AssetImage(oculumMemoryEyeAsset('creature')!),
+          context,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<RawImage>(find.byType(RawImage))
+            .any((image) => image.image != null),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
       expect(find.text('MAPPA DEGLI OCCHI'), findsOneWidget);
       await tester.runAsync(() async {

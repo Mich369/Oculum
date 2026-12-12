@@ -2,6 +2,7 @@
 
 ## Occhio dei ricordi — 12 dicembre 2026
 
+- Il filtro Rebirth ripercorre i cicli registrati nella campagna con il livello precedente e il Grado mantenuto. Le voci senza una data di calendario rimangono in fondo. Ritirare l’iniziativa o unire due Fight in corso conserva le fughe confermate.
 - Apri **Diramazioni della trama** dalla Mappa degli Occhi. Cerca nei ricordi, segui un nome e distingui le fonti scritte dagli esiti del Fight. Le frasi automatiche seguono la lingua italiana o inglese. I diari conservano le tue parole.
 - L’occhio rosso ricorda la fuga. Se dai il colpo finale e la morte viene confermata, sulla mappa compare l’occhio morto. La fuga rimane nel ramo precedente. Il peso dei legami e la Potenza totale cambiano la dimensione degli occhi.
 - Le note composte soltanto da segni di punteggiatura si riaprono correttamente. Le creature omonime conservano ricordi distinti quando la Fight ne ha registrato l’identità.
