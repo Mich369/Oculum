@@ -173,8 +173,8 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
                       const SizedBox(height: 8),
                       Text(
                         tr(
-                          '${branches.length} passaggi · Potenza totale ${widget.power}',
-                          '${branches.length} entries · Total power ${widget.power}',
+                          "${branches.length} ${branches.length == 1 ? 'passaggio' : 'passaggi'} · Potenza totale ${widget.power}",
+                          "${branches.length} ${branches.length == 1 ? 'entry' : 'entries'} · Total power ${widget.power}",
                         ),
                         style: const TextStyle(color: gold),
                       ),

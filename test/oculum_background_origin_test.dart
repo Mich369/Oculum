@@ -176,6 +176,35 @@ void main() {
     await closeFixture(tester, probe);
   });
 
+  testWidgets('Rito separates base totals from active bonuses in both languages',
+      (tester) async {
+    final (state, probe) = await mountFight(tester);
+    _prepare(state);
+    state.tutorialBackgroundId = 'povero_citta';
+    state.tutorialDifficultyId = 'normale';
+    state.tutorialRaceId = 'mhunan';
+    state.tutorialLevelController.text = '1';
+    state.tutorialExtraOcuController.text = '1';
+    probe.creationDraft['step'] = 6;
+    final before = _stats(state);
+    for (final english in [false, true]) {
+      state.linguaInglese = english;
+      probe.showTutorial();
+      await tester.pumpAndSettle();
+      final label = english ? 'Base total' : 'Totale base';
+      final summary = find.textContaining('$label · 7 / 6 / 6 / 7');
+      expect(summary, findsOneWidget);
+      final text = tester.widget<Text>(summary).data!;
+      expect(text, contains(english ? 'visible title' : 'Titolo visibile'));
+      expect(text, contains(english ? 'threshold skill' : 'Skill di soglia'));
+      expect(text, contains(english ? 'first reaches 6' : 'raggiunge 6'));
+      expect(_stats(state), before);
+      Navigator.of(tester.element(summary)).pop();
+      await tester.pumpAndSettle();
+    }
+    await closeFixture(tester, probe);
+  });
+
   testWidgets('Rito path selector updates the visible title and draft', (tester) async {
     final (state, probe) = await mountFight(tester);
     state.tutorialBackgroundId = 'benestante';

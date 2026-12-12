@@ -101,7 +101,13 @@ void main() {
     }
   });
 
-  test('23 approved packs bind all 69 exact PNG revisions', () {
+  test('23 approved packs keep all 69 originals and later desktop votes', () {
+    const revisedKnight =
+        'assets/oculum/home_art_authored/theme_cavaliere_non_ritorno_canon_20261212_d_70239712.webp';
+    expect(
+      _sha256(revisedKnight),
+      '702397122da8e1ef7fbd193742451da8af0c30a42a4d5a188c4defe8a3392946',
+    );
     const revisedGranScostumato =
         'assets/oculum/home_art_authored/theme_granscostumato_empatico_canon_20261118_v3.webp';
     expect(
@@ -125,13 +131,11 @@ void main() {
           'relic' => theme.relicIllustration,
           _ => null,
         };
-        expect(
-          binding,
-          id == 'granscostumato_empatico' && file['kind'] == 'desktop'
-              ? revisedGranScostumato
-              : oculumMonsterArtworkAsset(file['asset'] as String),
-          reason: "$id · ${file['kind']}",
-        );
+        expect(binding, switch ((id, file['kind'])) {
+          ('granscostumato_empatico', 'desktop') => revisedGranScostumato,
+          ('cavaliere_non_ritorno', 'desktop') => revisedKnight,
+          _ => oculumMonsterArtworkAsset(file['asset'] as String),
+        }, reason: "$id · ${file['kind']}");
       }
     }
   });

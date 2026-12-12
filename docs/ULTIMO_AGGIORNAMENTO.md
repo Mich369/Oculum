@@ -1,6 +1,9 @@
-# Occhio dei ricordi, Ventus e nuove origini — 12 dicembre 2026
+# Oculum 0.9.99.2 ridefinita — 12 dicembre 2026
 
-- Nelle diramazioni puoi filtrare anche le quest con ricevuta personale e le resurrezioni documentate dalla Pietra.
+- Oculum 0.9.99.2 ridefinita chiarisce i bonus del Rito e corregge il nucleo dell’Art iniziale sulle nuove schede.
+- Nuove tavole per la Serpe del Tuono Quieto, la Medusa dei Cumulonembi e il Cavaliere del Non Ritorno. La Serpe ha anche una variante.
+
+- Puoi filtrare le diramazioni per quest con ricevuta personale e resurrezioni documentate dalla Pietra. Il contatore distingue un solo passaggio dai risultati multipli.
 
 - La Mappa degli Occhi raccoglie diari, note, Fight e cicli Rebirth registrati nella campagna. Le fughe confermate lasciano occhi rossi anche dopo un cambio turno. Un colpo finale mortale aggiorna la mappa e conserva la fuga precedente. I testi automatici seguono la lingua dell’app.
 - Seleziona un avversario per vedere insieme il suo esito e la tua icona personale. Il diario distingue meglio le frasi in cui cambia il soggetto.

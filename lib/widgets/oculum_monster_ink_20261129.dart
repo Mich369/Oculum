@@ -89,6 +89,35 @@ const _november29MonsterArt = <String, _ApprovedInkArtwork>{
       ),
     },
   ),
+  'base_nuvole_02': (
+    base:
+        'assets/oculum/home_art_authored/theme_base_nuvole_02_canon_20261212_a_89c491dd.webp',
+    gradeTwoBase: null,
+    variants: {
+      'ink_crema_terracotta': (
+        color: OculumCreatureColor(
+          'ink_crema_terracotta',
+          'Crema e terracotta',
+          Color(0xffbf8766),
+          0,
+        ),
+        asset:
+            'assets/oculum/home_art_authored/theme_base_nuvole_02_canon_20261212_j_97f74bd6.webp',
+      ),
+    },
+  ),
+  'base_nuvole_05': (
+    base:
+        'assets/oculum/home_art_authored/theme_base_nuvole_05_canon_20261212_g_416d91c7.webp',
+    gradeTwoBase: null,
+    variants: {},
+  ),
+  'cavaliere_non_ritorno': (
+    base:
+        'assets/oculum/home_art_authored/theme_cavaliere_non_ritorno_canon_20261212_d_70239712.webp',
+    gradeTwoBase: null,
+    variants: {},
+  ),
   'eiva_bocca_tonante': (
     base:
         'assets/oculum/home_art_authored/theme_eiva_bocca_tonante_canon_20261129_f_1380531a.webp',

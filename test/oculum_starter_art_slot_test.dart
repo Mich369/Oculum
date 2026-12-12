@@ -1,0 +1,174 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum/main.dart';
+
+import 'oculum_escape_provoker_test.dart' show mountFight;
+import 'oculum_october27_resources_test.dart' show closeFixture;
+
+const _waterSkills = ['Getto Distruttivo', 'Raggio Segugio', 'Bolla Magica'];
+
+void _prepareNeris(dynamic state, OculumPerformanceProbe probe) {
+  state.tutorialGeneraMostro = false;
+  state.tutorialLevelController.text = '1';
+  state.tutorialGradeController.text = '0';
+  state.tutorialExtraOcuController.text = '1';
+  state.tutorialRaceId = 'mhunan';
+  state.tutorialFateId = 'avventura';
+  state.tutorialBackgroundId = 'povero_citta';
+  state.tutorialArtName = oculumStarterWaterArt().nome;
+  state.tutorialSubtraitPoints
+    ..clear()
+    ..addAll({'forza': 3, 'riflessi': 3, 'percezione': 3});
+  probe.creationDraft.addAll({
+    'wizardVersion': 2,
+    'name': 'Neris',
+    'element': 'acqua',
+    'skills': _waterSkills,
+  });
+}
+
+void _prepareBookPreset(
+  dynamic state,
+  OculumPerformanceProbe probe,
+  String id,
+) {
+  // The legacy preset path also accepts creatures with fewer than three skills.
+  probe.creationDraft.remove('wizardVersion');
+  state.tutorialGeneraMostro = true;
+  state.tutorialMonsterPresetId = id;
+  state.tutorialMonsterVariantId = id;
+  state.tutorialSubtraitPoints
+    ..clear()
+    ..addAll({'forza': 3, 'riflessi': 3, 'percezione': 3});
+}
+
+void main() {
+  testWidgets('the three chosen skills use Art 1 with a full core immediately', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    final arts = state.arti as List<CharacterArt>;
+    expect(arts.first.nome, 'Prima Art');
+    final integrity = state.artIntegrityListenable(0);
+    expect(probe.applyCreation(), isTrue);
+    expect(arts.map((art) => art.nome), [
+      'Oculum Art Acquatica',
+      'Seconda Art',
+      'Terza Art',
+    ]);
+    expect(arts.first.skills.map((skill) => skill.nome), _waterSkills);
+    expect(arts.first.integritaCorrente, 120);
+    expect(integrity.value, 120);
+    expect(state.artActivationAvailable(0), isTrue);
+    expect(arts.skip(1).every((art) => !art.sbloccata), isTrue);
+
+    final saved =
+        jsonDecode(jsonEncode(probe.snapshot())) as Map<String, dynamic>;
+    final beforeReload = arts.first.toJson();
+    probe.load(saved);
+    expect(arts.first.toJson(), beforeReload);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(3));
+    expect(arts.first.integritaCorrente, 120);
+    expect(integrity.value, 120);
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('personal edits and same-name Arts survive character creation', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    final arts = state.arti as List<CharacterArt>;
+    final customFirst = arts.first;
+    customFirst.skills.first.evo1 = 'Forma personale';
+    final namesake = oculumStarterWaterArt()
+      ..integritaCorrente = 0
+      ..openBuff = 'Bonus personale';
+    arts.add(namesake);
+    final before = jsonEncode(arts.map((art) => art.toJson()).toList());
+    expect(probe.applyCreation(), isTrue);
+    expect(arts.first, same(customFirst));
+    expect(arts[3], same(namesake));
+    expect(jsonEncode(arts.take(4).map((art) => art.toJson()).toList()), before);
+    expect(arts.last.integritaCorrente, 120);
+    expect(state.artIntegrityListenable(4).value, 120);
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(5));
+    expect(namesake.integritaCorrente, 0);
+    await closeFixture(tester, probe);
+  });
+
+  for (final field in ['evo1', 'openBuff']) {
+    testWidgets('a monster keeps Prima Art with only $field edited', (
+      tester,
+    ) async {
+      final (state, probe) = await mountFight(tester);
+      final arts = state.arti as List<CharacterArt>;
+      final first = arts.first;
+      if (field == 'evo1') {
+        first.skills.first.evo1 = 'Una sola forma personalizzata';
+      } else {
+        first.openBuff = 'Bonus personale';
+      }
+      final before = first.toJson();
+      _prepareBookPreset(state, probe, 'ventus');
+      expect(probe.applyCreation(), isTrue);
+      expect(arts, hasLength(4));
+      expect(arts.first, same(first));
+      expect(first.toJson(), before);
+      expect(arts.last.tipo, 'Art Mostro');
+
+      _prepareNeris(state, probe);
+      expect(probe.applyCreation(), isTrue);
+      expect(arts, hasLength(4));
+      expect(arts.last.nome, 'Oculum Art Acquatica');
+      expect(arts.first.toJson(), before);
+      await closeFixture(tester, probe);
+    });
+  }
+
+  for (final monster in ['nuvi', 'ventus']) {
+    testWidgets('Art 1 stays in place through Neris, $monster and Neris', (
+      tester,
+    ) async {
+      final (state, probe) = await mountFight(tester);
+      final arts = state.arti as List<CharacterArt>;
+      _prepareNeris(state, probe);
+      expect(probe.applyCreation(), isTrue);
+      final second = arts[1];
+      final third = arts[2];
+      _prepareBookPreset(state, probe, monster);
+      expect(probe.applyCreation(), isTrue);
+      expect(arts, hasLength(3));
+      expect(arts[1], same(second));
+      expect(arts[2], same(third));
+      expect(arts.first.sbloccata, isTrue);
+      if (monster == 'nuvi') {
+        expect(arts.first.nome, 'Prima Art');
+      } else {
+        expect(arts.first.tipo, 'Art Mostro');
+      }
+      expect(arts.first.integritaCorrente, greaterThan(0));
+      expect(state.artIntegrityListenable(0).value, arts.first.integritaCorrente);
+
+      final saved =
+          jsonDecode(jsonEncode(probe.snapshot())) as Map<String, dynamic>;
+      state.schedePersonaggio[state.schedaCorrente] = saved;
+      probe.load(saved);
+      _prepareNeris(state, probe);
+      expect(probe.applyCreation(), isTrue);
+      expect(arts.map((art) => art.nome), [
+        'Oculum Art Acquatica',
+        'Seconda Art',
+        'Terza Art',
+      ]);
+      expect(arts.first.integritaCorrente, 120);
+      expect(state.artIntegrityListenable(0).value, 120);
+      await closeFixture(tester, probe);
+    });
+  }
+}

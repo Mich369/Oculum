@@ -629,6 +629,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('Le guglie'), findsOneWidget);
         expect(
+          find.textContaining(english ? '1 entry ·' : '1 passaggio ·'),
+          findsOneWidget,
+        );
+        expect(
           find.textContaining(english ? 'Unknown date' : 'Data sconosciuta'),
           findsOneWidget,
         );

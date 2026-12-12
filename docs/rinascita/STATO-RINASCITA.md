@@ -1,6 +1,6 @@
 # Rinascita · Oculum normale
 
-La pubblicazione resta sospesa per i rinvii su lotti, nomi e contenuto della versione e per le prove mancanti. Il [file di stato](STATO-RINASCITA.json) è letto dal gate. Aggiornare entrambi i registri quando cambia un requisito. Ogni modifica va confrontata con il [capitolato](CAPITOLATO-RINASCITA.md), [AGENTS](../../AGENTS.md), le [regole confermate](../OCULUM_REGOLE_CONFERMATE.md), il [manuale](../manuale-consultazione.md), gli [arretrati](../DA_FARE_PATCH_E_SUCCESSIVI.md) e le ricevute più recenti.
+L’utente autorizza la pubblicazione di **Oculum 0.9.99.2 ridefinita** al completamento delle richieste. Restano obbligatorie le verifiche sulla candidata e la revisione indipendente. La prova a tre client richiede uno staging Supabase separato e una ricevuta firmata. Il 12 dicembre il preventivo per un nuovo progetto indicava 10 al mese. Sono autorizzati soltanto ambienti senza costi aggiuntivi. Nessun progetto creato. Il [file di stato](STATO-RINASCITA.json) è letto dal gate. Aggiornare entrambi i registri quando cambia un requisito. Ogni modifica va confrontata con il [capitolato](CAPITOLATO-RINASCITA.md), [AGENTS](../../AGENTS.md), le [regole confermate](../OCULUM_REGOLE_CONFERMATE.md), il [manuale](../manuale-consultazione.md), gli [arretrati](../DA_FARE_PATCH_E_SUCCESSIVI.md) e le ricevute più recenti.
 
 Le voci da verificare possono avere parti già implementate. La [checklist del catalogo](CHECKLIST-CATALOGO-CONDIVISO.md) conserva le prove storiche. Le [fonti sulla reputazione](REPUTAZIONE-LOCALE-FONTE.md) e gli [sconti](REPUTAZIONE-SCONTI-FONTE.md) restano materiali di progettazione. [Studio](STUDIO.md) descrive i comandi e il [registro QA](VERIFICHE-STUDIO.md) riporta i risultati.
 
@@ -9,7 +9,7 @@ Le voci da verificare possono avere parti già implementate. La [checklist del c
 | R00 | Metodo, memoria permanente e fonti | IN CORSO | Studio 1.0.3 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione. |
 | R01 | Rimozione definitiva dei minigiochi | IN CORSO | CHECKLIST-CATALOGO-CONDIVISO.md documenta estrazione e ID. Rimozione dei minigiochi ancora aperta. |
 | R02 | Direzione artistica, UI/UX e accessibilità | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
-| R03 | Rito di Creazione: tutorial e razze | IN CORSO | Verifica di regressione sul passaggio da mostro a personaggio. Il resto del Rito va verificato separatamente. |
+| R03 | Rito di Creazione: tutorial e razze | IN CORSO | Provata la creazione manuale Web con Neris. Verificare ancora sulla candidata il nucleo della prima Art, il riepilogo prima dei bonus e le Art personalizzate. |
 | R04 | Le cicatrici del passato: background, stili di vita e Titoli d'Azione | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R05 | Scheda 2.0 e accesso rapido | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R06 | Motore canonico e simulazioni | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |

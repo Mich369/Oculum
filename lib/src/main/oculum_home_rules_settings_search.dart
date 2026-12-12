@@ -2409,21 +2409,29 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         (art) => art.nome == tutorialArtName && art.tipo == 'Martial Art',
       ),
     );
-    const labels = {
+    final labels = {
       'base': 'Base',
       'background': 'Background',
-      'race': 'Razza',
-      'fate': 'Fato',
-      'allocated': 'Punti distribuiti',
-      'martial': 'Trasferimento Martial Art',
+      'race': t('Razza', 'Race'),
+      'fate': t('Fato', 'Fate'),
+      'allocated': t('Punti distribuiti', 'Allocated points'),
+      'martial': t('Trasferimento Martial Art', 'Martial Art transfer'),
     };
     String row(String label, Map<String, int> values) =>
         '$label · ${values['resilienza']} / ${values['volonta']} / ${values['materia']} / ${values['oculum']}';
     return [
-      'RES / VOL / MAT / OCU',
+      t('RES / VOL / MAT / OCU', 'Resilience / Will / Materia / Oculum'),
       for (final entry in calculation.sources.entries)
         row(labels[entry.key]!, entry.value),
-      row('Totale', calculation.stats),
+      row(t('Totale base', 'Base total'), calculation.stats),
+      t(
+        'La scheda mostra anche i bonus attivi del Titolo visibile e '
+        'della Skill di soglia. Ottieni questa Skill una sola volta, '
+        'quando la prima statistica base raggiunge 6.',
+        'Your sheet also shows active bonuses from your visible title and '
+        'threshold skill. You earn this skill only once, when a base stat '
+        'first reaches 6.',
+      ),
     ].join('\n');
   }
 
@@ -2460,6 +2468,30 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         smallInfoText(selected.descrizione),
       ],
     );
+  }
+
+  // Il nome è modificabile e può coincidere con quello di un'Art personale.
+  // Al secondo Rito riutilizza solo la copia generata rimasta intatta.
+  CharacterArt? _previousTutorialArt(Object? origin) {
+    if (origin is! Map) return null;
+    final index = readIntValue(origin['starterArtIndex'], fallback: -1);
+    if (index < 0 || index >= arti.length) return null;
+    final candidate = arti[index];
+    return origin['starterArtSignature'] ==
+            oculumRealtimeSheetContentSignature(candidate.toJson())
+        ? candidate
+        : null;
+  }
+
+  bool _hasEmptyFirstTutorialArt() {
+    if (arti.isEmpty) return false;
+    final first = arti.first;
+    if (first.integritaCorrente >= 0 &&
+        first.integritaCorrente != artIntegrityEffectiveMaximum(first)) {
+      return false;
+    }
+    final base = artiBase().first..integritaCorrente = first.integritaCorrente;
+    return jsonEncode(first.toJson()) == jsonEncode(base.toJson());
   }
 
   bool applicaSettaggioTutorial() {
@@ -2612,8 +2644,15 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           }
         : 0;
     final expIniziale = oculumStarterInitialExperience(Random());
+    final previousArt = _previousTutorialArt(
+      planarState['creationOrigin'] ?? planarState['creationMonsterArt'],
+    );
+    // Verifica il segnaposto prima che il nuovo livello cambi il suo massimo.
+    final useFirstSlot = _hasEmptyFirstTutorialArt();
 
     setState(() {
+      CharacterArt? nextArt = tutorialGeneraMostro ? null : art;
+      final additionalArts = <CharacterArt>[];
       oculumApplyStarterSubtraits(
         hiddenEyeStats,
         appliedTutorialSubtraitPoints,
@@ -2645,20 +2684,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       trattiRazziali.removeWhere(
         (tratto) => tratto.chiaveSistema.startsWith('tutorial_'),
       );
-      if (!fixedSoulFighterKit) {
-        arti.removeWhere(
-          (esistente) => oculumStarterArtChoices().any(
-            (starter) => starter.nome == esistente.nome,
-          ),
-        );
-        // Cambiare preset nel tutorial sostituisce solo la precedente Art
-        // generata dal Monster Book, senza rimuovere le Art personali.
-        arti.removeWhere(
-          (esistente) =>
-              esistente.tipo == 'Art Mostro' &&
-              esistente.descrizione.startsWith('Peculiarità del Monster Book'),
-        );
-      }
       // Gli equipaggiamenti dati dal Book al mostro sono marcati: riapplicare
       // il tutorial li sostituisce senza toccare l'inventario normale del player.
       inventario.removeWhere(
@@ -2821,22 +2846,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             );
           }
         } else {
-          // Usa la Prima Art di base solo quando è ancora un segnaposto.
-          final firstBaseIndex = arti.indexWhere(
-            (candidate) =>
-                candidate.nome == 'Prima Art' &&
-                candidate.tipo == 'Oculum Art' &&
-                candidate.descrizione ==
-                    'La prima manifestazione del potere personale.',
-          );
-          if (monsterArt != null) {
-            if (firstBaseIndex >= 0) {
-              arti[firstBaseIndex] = monsterArt;
-            } else {
-              arti.insert(0, monsterArt);
-            }
-          }
-          arti.addAll(oculumMonsterBookAdditionalArts(selectedMonster));
+          nextArt = monsterArt;
+          additionalArts.addAll(oculumMonsterBookAdditionalArts(selectedMonster));
         }
         final weakOpen =
             loadout?.weakOpen ??
@@ -2844,7 +2855,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                 ? oculumMonsterBookWeakOpen(selectedMonster, monsterArt)
                 : null);
         if (weakOpen != null && !arti.any(oculumIsMonsterWeakOpen)) {
-          arti.add(weakOpen);
+          additionalArts.add(weakOpen);
         }
         razzaController.clear();
         backgroundController.text =
@@ -2882,11 +2893,44 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
       }
       gradoController.text = grado.toString();
-      if (!tutorialGeneraMostro) {
-        arti.add(art);
-      } else {
-        planarState.remove('creationOrigin');
+      planarState.remove('creationMonsterArt');
+      if (tutorialGeneraMostro) planarState.remove('creationOrigin');
+      if (!fixedSoulFighterKit) {
+        var index = previousArt == null ? -1 : arti.indexOf(previousArt);
+        if (index < 0 && useFirstSlot) index = 0;
+        // Senza Art mantieni il primo posto attivo e i due successivi bloccati.
+        // Un'Art aggiunta dopo quelle personali può invece essere rimossa.
+        if (nextArt == null && index == 0) nextArt = artiBase().first;
+        if (nextArt == null) {
+          if (index > 0) arti.removeAt(index);
+        } else {
+          if (index < 0) {
+            index = arti.length;
+            arti.add(nextArt);
+          } else {
+            arti[index] = nextArt;
+          }
+          if (!tutorialGeneraMostro) {
+            // Come al caricamento, per tenere stabile l'impronta dopo il JSON.
+            final base = artiBase();
+            if (index < base.length) _fillEmptyArtOpenFields(nextArt, base[index]);
+          }
+          // Inizializza il nucleo prima di notificare la scheda.
+          ensureArtIntegrityValue(index);
+          final origin = tutorialGeneraMostro
+              ? <String, dynamic>{}
+              : planarState['creationOrigin'] as Map<String, dynamic>;
+          origin['starterArtIndex'] = index;
+          origin['starterArtSignature'] = oculumRealtimeSheetContentSignature(
+            nextArt.toJson(),
+          );
+          if (tutorialGeneraMostro) planarState['creationMonsterArt'] = origin;
+        }
       }
+      arti.addAll(additionalArts);
+      syncArtIntegrityNotifiers();
+      syncArtUnlockedNotifiers();
+      syncArtSkillLevelNotifiers();
       monsterStatPoints = 0;
       refullaHp();
 

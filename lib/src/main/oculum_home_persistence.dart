@@ -1162,6 +1162,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     ];
   }
 
+  void _fillEmptyArtOpenFields(CharacterArt art, CharacterArt baseArt) {
+    if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
+    if (art.openDescription.trim().isEmpty) {
+      art.openDescription = baseArt.openDescription;
+    }
+    if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
+    if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+  }
+
   void assicuraArtiBase() {
     final base = artiBase();
 
@@ -1193,13 +1202,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
       final index = arti.indexOf(art);
       if (index >= 0 && index < base.length && !oculumIsAnymareapArt(art)) {
-        final baseArt = base[index];
-        if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
-        if (art.openDescription.trim().isEmpty) {
-          art.openDescription = baseArt.openDescription;
-        }
-        if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
-        if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+        _fillEmptyArtOpenFields(art, base[index]);
       }
     }
   }
@@ -2748,6 +2751,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
       json[_oculumAnymareapGrantField] = true;
     }
+    // L'import può completare i campi Open e gli slot vuoti del mostro.
+    // Aggiorna l'impronta solo se al caricamento coincideva con il Rito.
+    final generatedMonsterArt = _previousTutorialArt(
+      runtime is Map ? runtime['creationMonsterArt'] : null,
+    );
     assicuraArtiBase();
     if (tipoSchedaController.text.toLowerCase().contains('mostro')) {
       for (final art in arti) {
@@ -2765,6 +2773,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
     syncArtSkillLevelNotifiers();
     syncArtUnlockedNotifiers();
     normalizzaOpenAttiveSingole();
+    if (generatedMonsterArt != null && runtime is Map) {
+      runtime['creationMonsterArt'] = {
+        'starterArtIndex': arti.indexOf(generatedMonsterArt),
+        'starterArtSignature': oculumRealtimeSheetContentSignature(
+          generatedMonsterArt.toJson(),
+        ),
+      };
+    }
 
     final diarioRaw = json['diarioPagine'];
     diarioPagine

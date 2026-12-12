@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "run": "mostri-69-20261129",
+  "source": "Scelte esplicite in chat del 12 dicembre 2026",
+  "surface": "desktop",
+  "choices": [
+    {
+      "id": "base_nuvole_02",
+      "name": "Serpe del Tuono Quieto",
+      "slot": "A",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "89c491dda760c3212cf909d156d3b028d55e3b7e48ab9ff1bf0b3abc7fc3a3d4",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_base_nuvole_02_canon_20261212_a_89c491dd.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "artwork/base_nuvole_02/MANIFEST.json",
+      "sourceWebP": "artwork/base_nuvole_02/A-4e8f1ca183fc5e11.webp"
+    },
+    {
+      "id": "base_nuvole_02",
+      "name": "Serpe del Tuono Quieto",
+      "slot": "J",
+      "role": "variant",
+      "visualVariantId": "ink_crema_terracotta",
+      "sha256": "97f74bd6ab866baef842cddc6bd7472844ba451d754def78d8e35a1432e6bb3a",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_base_nuvole_02_canon_20261212_j_97f74bd6.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "artwork/base_nuvole_02/MANIFEST.json",
+      "sourceWebP": "artwork/base_nuvole_02/J-a21061c69d3e27d2.webp"
+    },
+    {
+      "id": "base_nuvole_05",
+      "name": "Medusa dei Cumulonembi",
+      "slot": "G",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "416d91c701a044f32fcd846adf3d53cddb126531dd2586c4b3df8b6c8c56fd62",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_base_nuvole_05_canon_20261212_g_416d91c7.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "artwork/base_nuvole_05/MANIFEST.json",
+      "sourceWebP": "artwork/base_nuvole_05/G-ddae2ca92c065c84.webp"
+    },
+    {
+      "id": "cavaliere_non_ritorno",
+      "name": "Cavaliere del Non Ritorno",
+      "slot": "D",
+      "role": "base",
+      "visualVariantId": null,
+      "sha256": "702397122da8e1ef7fbd193742451da8af0c30a42a4d5a188c4defe8a3392946",
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_cavaliere_non_ritorno_canon_20261212_d_70239712.webp",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sourceManifest": "artwork/cavaliere_non_ritorno/MANIFEST.json",
+      "sourceWebP": "artwork/cavaliere_non_ritorno/D-e87c19e3c0bd04f6.webp",
+      "previousDesktop": {
+        "asset": "assets/oculum/home_art/theme_cavaliere_non_ritorno_canon_20261101.png",
+        "sha256": "f642ea131b33421e07f205aa817070670589b113b30afbde6d17972393da55de"
+      }
+    }
+  ]
+}

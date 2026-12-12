@@ -68,7 +68,11 @@ android {
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        // The release counter supplied by CI must not replace the display revision.
+        versionName = rootProject.file("../pubspec.yaml").useLines { lines ->
+            lines.single { it.startsWith("version:") }.substringAfter(':')
+                .substringBefore('#').trim().replace('+', '.')
+        }
     }
 
     signingConfigs {

@@ -668,10 +668,26 @@ class OculumMonsterTheme {
   int get seed => oculumMonsterArtSeed(monster.id);
   Color get accent => color.color;
   Color get surface => Color.lerp(const Color(0xff0d1013), accent, .055)!;
+
+  // Wide compositions from the 69-creature gallery. The two Serpe paintings
+  // place the head on opposite sides of the first coil.
+  Offset? get desktopSubjectFocus => switch (monster.id) {
+    'base_nuvole_02' when color.id == 'ink_crema_terracotta' => const Offset(
+      .38,
+      .20,
+    ),
+    'base_nuvole_02' => const Offset(.11, .55),
+    'base_nuvole_05' => const Offset(.55, .46),
+    'cavaliere_non_ritorno' => const Offset(.30, .30),
+    _ => null,
+  };
+
   // These approved compositions include a full lateral subject. Contain the
   // whole painting on tall phones instead of cropping away that subject.
   bool get preserveIllustrationFraming =>
       const {
+        'base_nuvole_02',
+        'base_nuvole_05',
         'divoramitu',
         'divoramitu_elite',
         'distruttor_caramella',

@@ -69,13 +69,17 @@ class OculumNarrativeBackground extends StatelessWidget {
                     monster.monster.planeIds.firstOrNull,
                   )
                 : storyImage);
+        // Never apply desktop focal points to a dedicated phone painting.
+        final desktopFocus = mobile && monster?.illustrationMobile != null
+            ? null
+            : monster?.desktopSubjectFocus;
         return IgnorePointer(
           child: ExcludeSemantics(
             child: RepaintBoundary(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (portrait)
+                  if (portrait || desktopFocus != null)
                     OculumFocalBackground(
                       image: ResizeImage.resizeIfNeeded(
                         viewport.width < 600 ? 960 : 1920,
@@ -85,15 +89,17 @@ class OculumNarrativeBackground extends StatelessWidget {
                       imageKey: ValueKey(
                         'narrative-background-${monster?.id ?? pack.id}',
                       ),
-                      focus: oculumNarrativeSubjectFocus(
-                        monster?.illustration != null
-                            ? monster?.monster.id
-                            : null,
-                        dedicatedMobile:
-                            monster?.illustrationMobile != null ||
-                            (monster == null &&
-                                pack.storySceneMobileAsset != null),
-                      ),
+                      focus:
+                          desktopFocus ??
+                          oculumNarrativeSubjectFocus(
+                            monster?.illustration != null
+                                ? monster?.monster.id
+                                : null,
+                            dedicatedMobile:
+                                monster?.illustrationMobile != null ||
+                                (monster == null &&
+                                    pack.storySceneMobileAsset != null),
+                          ),
                     )
                   else
                     Image.asset(

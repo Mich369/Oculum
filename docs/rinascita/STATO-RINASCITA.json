@@ -3,8 +3,8 @@
   "scope": "oculum-normal",
   "releaseHold": true,
   "releaseHoldReasons": [
-    "Rinvio esplicito su lotti, nomi e contenuto della versione da riconciliare.",
-    "Verifiche native, visive e multiplayer della nuova candidata da completare."
+    "L’utente ha autorizzato Oculum 0.9.99.2 ridefinita al completamento delle richieste. Restano da validare la candidata, la revisione indipendente e le prove di pubblicazione.",
+    "Tre client su staging Supabase separato con ricevuta firmata. Autorizzati soltanto ambienti senza costi aggiuntivi."
   ],
   "requiredEvidence": [
     "native-windows-normal",
@@ -34,7 +34,7 @@
       "id": "R03",
       "title": "Rito di Creazione: tutorial e razze",
       "status": "IN CORSO",
-      "note": "Verifica di regressione sul passaggio da mostro a personaggio. Il resto del Rito va verificato separatamente."
+      "note": "Provato il Rito manuale Web con una nuova scheda. Verificare anche la prima Art sulla candidata, il riepilogo prima dei bonus e il rispetto delle Art già personalizzate."
     },
     {
       "id": "R04",

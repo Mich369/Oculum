@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,89 @@ import 'package:pointycastle/digests/sha256.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'the four December gallery votes resolve by species and saved skin',
+    () async {
+      final choices =
+          (jsonDecode(
+                    File(
+                      'docs/theme-art/approved-monsters-20261212.json',
+                    ).readAsStringSync(),
+                  )['choices']
+                  as List)
+              .cast<Map<String, dynamic>>();
+      const votes = {
+        ('base_nuvole_02', 'A'): ('naturale', ui.Offset(.11, .55)),
+        ('base_nuvole_02', 'J'): ('ink_crema_terracotta', ui.Offset(.38, .20)),
+        ('base_nuvole_05', 'G'): ('naturale', ui.Offset(.55, .46)),
+        ('cavaliere_non_ritorno', 'D'): ('naturale', ui.Offset(.30, .30)),
+      };
+      expect(choices, hasLength(votes.length));
+      expect(
+        choices.map((row) => row['sha256']).toSet(),
+        hasLength(votes.length),
+      );
+      for (final vote in votes.entries) {
+        final (id, slot) = vote.key;
+        final (skin, focus) = vote.value;
+        final row = choices.singleWhere(
+          (row) => row['id'] == id && row['slot'] == slot,
+        );
+        final path = row['runtimeWebP'] as String;
+        final entry = monsterBookEntryById(id)!;
+        expect(entry.spriteAssetPath, isEmpty);
+        expect(row['name'], entry.nameIt);
+        final theme = oculumMonsterThemeById('monster/$id/$skin', grade: 2)!;
+        expect(theme.monster.id, id);
+        expect(theme.illustration, path);
+        expect(theme.desktopSubjectFocus, focus);
+        expect(theme.preserveIllustrationFraming, isTrue);
+        if (slot == 'J') {
+          expect(row['role'], 'variant');
+          expect(row['visualVariantId'], skin);
+          expect(theme.color.weight, 0);
+          expect(theme.illustrationMobile, isNull);
+          expect(theme.relicIllustration, isNull);
+          expect(oculumMonsterColors(entry).map((color) => color.weight), [
+            65,
+            25,
+            10,
+            0,
+          ]);
+        } else {
+          expect(row['role'], 'base');
+          expect(row['visualVariantId'], isNull);
+          expect(oculumCreatureRecognitionTheme(entry).illustration, path);
+        }
+        final data = await rootBundle.load(path);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final hash = SHA256Digest()
+            .process(bytes)
+            .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+            .join();
+        expect(hash, row['sha256']);
+        expect(
+          path,
+          endsWith('_${slot.toLowerCase()}_${hash.substring(0, 8)}.webp'),
+        );
+        final codec = await ui.instantiateImageCodec(bytes);
+        try {
+          final image = (await codec.getNextFrame()).image;
+          try {
+            expect([image.width, image.height], row['dimensions']);
+          } finally {
+            image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      }
+    },
+  );
+
   test(
     'both new creatures have their exact theme and no imposed Book portrait',
     () async {

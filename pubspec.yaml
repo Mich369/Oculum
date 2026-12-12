@@ -2,7 +2,7 @@ name: oculum
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.0+5
+version: 0.9.99+2
 
 
 environment:
