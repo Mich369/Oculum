@@ -381,24 +381,22 @@ extension _OculumPostea on _OculumHomePageState {
         effect,
       ], '${pawn.displayName} · turno ${pawn.turn}');
     } else {
-      unawaited(
-        realtimeService?.sendCombatEvent(
-          'combat_help',
-          permissionEnvelope({
-            'id':
-                'postea_heal:${pawn.id}:$onlineCombatEncounterId:${pawn.turn}',
-            'kind': 'help',
-            'status': 'pending',
-            'scope': permissionScope,
-            'encounterId': onlineCombatEncounterId,
-            'sourceTag': pawnSenderTag,
-            'sourceName': pawn.displayName,
-            'targetTag': pawn.ownerTag,
-            'helpMode': 'effects',
-            'effects': [effect.toJson()],
-          }),
-        ),
-      );
+      final request = permissionEnvelope({
+        'id': 'postea_heal:${pawn.id}:$onlineCombatEncounterId:${pawn.turn}',
+        'kind': 'help',
+        'status': 'pending',
+        'scope': permissionScope,
+        'encounterId': onlineCombatEncounterId,
+        'sourceTag': pawnSenderTag,
+        'sourceName': pawn.displayName,
+        'targetTag': pawn.ownerTag,
+        'helpMode': 'effects',
+        'effects': [effect.toJson()],
+      });
+      _rememberOnlineCombatFightInstances(request);
+      final fight = '${request['targetFightInstance'] ?? ''}';
+      if (fight.isNotEmpty) request['id'] = '${request['id']}:$fight';
+      unawaited(realtimeService?.sendCombatEvent('combat_help', request));
     }
     aggiungiLog(
       '[POSTEA] ${pawn.displayName} cura ${20 + pawn.posteaMedicine} Vita al proprietario.',

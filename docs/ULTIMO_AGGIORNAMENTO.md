@@ -1,4 +1,9 @@
-# Telefono, Monster Book e campagne — 10 dicembre 2026
+# Tutorial e aiuti in Fight — 12 dicembre 2026
+
+- Il passaggio da mostro a personaggio nel tutorial rimuove il vecchio collegamento al catalogo e conserva l’identificativo della scheda.
+- Una cura o un bonus tardivo riconducibile alla Fight precedente non altera lo scontro riavviato. La cura di Postea distingue i turni di Fight diverse.
+
+### Aggiornamenti precedenti inclusi
 
 - Due scene telefono dedicate per Frammenti discordanti e Cattedrale tempesta, con tazza, cubo e campane nei ritagli stretti. La composizione segue lo spazio disponibile dopo le barre dell'app, anche in orizzontale. Scelte delegate dall'utente; reliquie e immagini personali conservano le proprie impostazioni.
 - Frammenti discordanti e Cattedrale tempesta adottano la proposta B, Ombre d’inchiostro, scelta dall’utente. ID dei temi, immagini personali, scene telefono dedicate e reliquie conservano le proprie impostazioni.

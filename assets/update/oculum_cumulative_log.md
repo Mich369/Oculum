@@ -1,5 +1,10 @@
 # Registro cumulativo per i giocatori
 
+## Tutorial e aiuti in Fight — 12 dicembre 2026
+
+- Se usi il tutorial per passare da un mostro a un personaggio, la scheda lascia il riferimento al vecchio mostro del catalogo. L’identificativo della scheda e le personalizzazioni restano disponibili.
+- Dopo il riavvio di una Fight, le cure e i bonus riconosciuti come appartenenti alla Fight precedente non modificano la nuova. Postea può curare di nuovo nello stesso turno di un nuovo scontro.
+
 ## Due scene telefono complete — 10 dicembre 2026
 
 - Frammenti discordanti e Cattedrale tempesta hanno due scene verticali dedicate in Expressive Ink. Nei ritagli stretti restano visibili la tazza e il grande cubo di Frammenti discordanti e le due campane della Cattedrale, prima esclusi dal ritaglio centrale dello sfondo desktop.

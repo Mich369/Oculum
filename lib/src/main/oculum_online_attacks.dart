@@ -1626,6 +1626,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           'targetTag': tag,
           'targetName': '${target['name'] ?? '???'}',
         };
+        _rememberOnlineCombatFightInstances(request);
         attachPendingCombatTurnResources(request);
         onlineCombatRequests['${request['id']}'] = request;
         receiveCombatHelp(permissionEnvelope(request));
@@ -1756,6 +1757,26 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     syncSharedSheetToMasterEncounters(index);
   }
 
+  // Every mode that falls through to ordinary Help must pass the same
+  // restart guard, including older bonus packets with a non-empty mode.
+  bool _isGenericCombatHelp(Map<String, dynamic> payload) => !const {
+    _elementalSphereIceHelpMode,
+    _bunnysHelpMode,
+    _stat35ResGroupHealMode,
+    'reward_receipt',
+    'turn_resource',
+  }.contains(payload['helpMode']);
+
+  bool _genericCombatHelpFightIsCurrent(Map<String, dynamic> payload) {
+    bool closed(Map<String, dynamic> request) =>
+        request['closedForFightRestart'] == true ||
+        const {'closed', 'cancelled'}.contains(request['status']);
+    if (closed(payload) || !_onlineCombatFightIsCurrent(payload)) return false;
+    final existing = onlineCombatRequests['${payload['id'] ?? ''}'];
+    return existing == null ||
+        !closed(existing) && _onlineCombatFightIsCurrent(existing);
+  }
+
   void receiveCombatHelp(Map<String, dynamic> payload) {
     if (payload['helpMode'] == _elementalSphereIceHelpMode) {
       receiveElementalSphereIceAlly(payload);
@@ -1773,7 +1794,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       receiveRewardSupportReceipt(payload);
       return;
     }
-    if (!validPermissionSender(payload) ||
+    if (payload['helpMode'] == 'turn_resource' ||
+        !validPermissionSender(payload) ||
+        !_genericCombatHelpFightIsCurrent(payload) ||
         payload['encounterId'] != onlineCombatEncounterId) {
       return;
     }
@@ -2041,6 +2064,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'helperHp': hpCorrenti(),
         'helperMaxHp': maxHp(),
       };
+      _rememberOnlineCombatFightInstances(request);
       attachPendingCombatTurnResources(request);
       onlineCombatRequests['${request['id']}'] = request;
       receiveCombatHelp(permissionEnvelope(request));
@@ -5945,6 +5969,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     Map<String, dynamic> payload,
   ) {
     final requestId = '${payload['id'] ?? ''}';
+    if (event == 'combat_help' && _isGenericCombatHelp(payload)) {
+      // Reject stale help before its attached Action/Reaction can be posted.
+      if (!_genericCombatHelpFightIsCurrent(payload)) return;
+      // Older senders can omit the Fight identity. Bind only the local copy
+      // so retries retain it without mutating the transport's envelope.
+      payload = Map<String, dynamic>.of(payload);
+      _rememberOnlineCombatFightInstances(payload);
+    }
     if (event == 'combat_attack' || event == 'combat_defense') {
       final existing = onlineCombatRequests[requestId];
       if (!_onlineCombatFightIsCurrent(payload) ||

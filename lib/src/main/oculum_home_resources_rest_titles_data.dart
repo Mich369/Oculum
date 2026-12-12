@@ -1497,6 +1497,7 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
           ).toJson(),
         ],
       });
+      _rememberOnlineCombatFightInstances(request);
       attachPendingCombatTurnResources(request);
       onlineCombatRequests['${request['id']}'] = request;
       receiveCombatHelp(request);

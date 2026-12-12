@@ -2819,10 +2819,13 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovalRequired');
         schedePersonaggio[schedaCorrente].remove('monsterBookApproved');
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
-      } else if (tutorialGeneraMostro) {
+      } else {
+        // Reopening creation can replace a catalogue monster with a character.
+        // Its old source must not keep enabling catalogue combat automation.
         schedePersonaggio[schedaCorrente].remove('monsterBookSourceId');
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovalRequired');
         schedePersonaggio[schedaCorrente].remove('monsterBookApproved');
+        schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
       }
       gradoController.text = grado.toString();
       if (!tutorialGeneraMostro) {
