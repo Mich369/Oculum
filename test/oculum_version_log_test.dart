@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,49 @@ import 'package:oculum/services/oculum_update_log.dart';
 import 'package:oculum/widgets/oculum_update_log_dialog.dart';
 
 void main() {
+  testWidgets('cold startup keeps the notice and remembers it after closing', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final close = Completer<void>();
+    final displayed = <String>[];
+    Future<void> start() => oculumPresentVersionLog(
+      preferences: Future.value(prefs),
+      version: 'cold',
+      load: () => Future.delayed(const Duration(seconds: 5), () => 'Novità'),
+      show: (text) {
+        displayed.add(text);
+        return close.future;
+      },
+    );
+    final pending = start();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(displayed, ['Novità']);
+    expect(oculumShouldShowVersionLog(prefs, 'cold'), isTrue);
+    close.complete();
+    await pending;
+    await start();
+    expect(displayed, hasLength(1));
+    expect(oculumShouldShowVersionLog(prefs, 'cold'), isFalse);
+  });
+
+  test('unmounted and failed dialogs leave the notice available', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> start(bool fail) => oculumPresentVersionLog(
+      preferences: Future.value(prefs),
+      version: 'retry',
+      load: () async => 'Novità',
+      show: (_) => fail ? Future<void>.error(StateError('dialog')) : null,
+    );
+    await start(false);
+    expect(oculumShouldShowVersionLog(prefs, 'retry'), isTrue);
+    await expectLater(start(true), throwsStateError);
+    expect(oculumShouldShowVersionLog(prefs, 'retry'), isTrue);
+  });
+
   test('version notice persists once per build and save profile', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'server.dart';
 
 Future<void> main(List<String> args) async {
-  final server = await CallServer.start();
+  final server = await startPreview();
   stdout.writeln(server.url);
   stdout.writeln('Oculum | Salotto locale');
   stdout.writeln('Apri lo stesso indirizzo in altre finestre su questo PC.');

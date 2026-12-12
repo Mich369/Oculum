@@ -5,7 +5,8 @@ const $ = id => nodes.get(id);
 const stage = $('stage'), tiles = $('tiles'), dock = $('dock');
 const history = new Map(), unread = new Set(), drafts = new Map(), streams = new Map();
 let socket, self, rooms = [], users = [], selected, active, target, incoming, media, popup, pinned;
-let timeout, ringTimeout, browse = false;
+let timeout, ringTimeout, pendingOpen, browse = false;
+const pendingMessages = new Map();
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -107,17 +108,18 @@ function showCall(id, notify) {
   if (notify) send('ring', {room:id});
 }
 function reply(accepted) {
-  const id = incoming;
+  const ring = incoming;
   clearTimeout(ringTimeout);
   $('incoming').hidden = true;
+  $('caller').textContent = '';
   incoming = null;
-  if (accepted && room(id)?.active.length) showCall(id,false);
+  if (accepted && ring && room(ring.room)?.active.includes(ring.from)) showCall(ring.room,false);
 }
 function updateLobby(data) {
   users = data.users;
   rooms = data.rooms;
-  for (const map of [history, drafts, unread]) for (const key of map.keys()) if (!room(key)) map.delete(key);
-  if (incoming && !room(incoming)?.active.length) reply(false);
+  for (const map of [history, drafts, unread, pendingMessages]) for (const key of map.keys()) if (!room(key)) map.delete(key);
+  if (incoming && !room(incoming.room)?.active.includes(incoming.from)) reply(false);
   if (selected && !room(selected)) {
     selected = null;
     $('draft').value = '';
@@ -125,6 +127,11 @@ function updateLobby(data) {
     showMenu(true);
   }
   if (active && !room(active)?.active.includes(self)) cleanupCall();
+  if (pendingOpen && room(pendingOpen)) {
+    const id = pendingOpen;
+    pendingOpen = null;
+    openRoom(id);
+  }
   const joined = room(target);
   if (joined?.active.includes(self)) {
     active = target;
@@ -134,6 +141,11 @@ function updateLobby(data) {
       send: (to,payload) => media === client && send('signal',{room:current,to,payload}),
       onStream(id,stream) {
         if (media !== client) return;
+        if (id === self) {
+          const live = kind => !!stream?.getTracks().some(t => t.kind === kind && t.readyState === 'live');
+          setDeviceButton($('cam'), live('video'));
+          setDeviceButton($('mic'), live('audio'));
+        }
         stream ? streams.set(id,stream) : streams.delete(id);
         drawTiles();
       },
@@ -281,14 +293,19 @@ function handle(m) {
       break;
     case 'created':
       if (room(m.room)) openRoom(m.room);
-      else selected = m.room;
-      showMenu(false);
-      $('draft').value = '';
-      messages();
+      else pendingOpen = m.room;
       break;
     case 'lobby': updateLobby(m); break;
     case 'message': {
       if (!room(m.room)) return;
+      // Clear only the exact draft acknowledged by the relay. The author
+      // may already be typing a follow-up or have switched conversations.
+      const sent = pendingMessages.get(m.room);
+      if (m.from === self && sent?.trim() === m.text) {
+        pendingMessages.delete(m.room);
+        if (drafts.get(m.room) === sent) drafts.delete(m.room);
+        if (selected === m.room && $('draft').value === sent) $('draft').value = '';
+      }
       const list = history.get(m.room) || [];
       list.push({...m,author:user(m.from)});
       if (list.length > 200) list.shift();
@@ -300,8 +317,8 @@ function handle(m) {
     case 'ring':
       if (!room(m.room)?.active.includes(m.from) || active === m.room) return;
       reply(false);
-      incoming = m.room;
-      $('caller').textContent = user(m.from) + ' ti chiama · ' + nameOf(room(incoming));
+      incoming = {room:m.room, from:m.from};
+      $('caller').textContent = user(m.from) + ' ti chiama · ' + nameOf(room(m.room));
       $('incoming').hidden = false;
       ringTimeout = setTimeout(() => reply(false),30000);
       break;
@@ -310,8 +327,39 @@ function handle(m) {
         Promise.resolve(media.receive(m.from,m.payload)).catch(() => notice('Collegamento multimediale interrotto.'));
       }
       break;
-    case 'error': notice(m.message); break;
+    case 'error':
+      if (!self) endSession();
+      if (m.room) pendingMessages.delete(m.room);
+      notice(m.message);
+      break;
   }
+}
+function endSession() {
+  // Clear the page immediately, including when it enters the back-forward
+  // cache. A late frame or close from this socket must not affect a new login.
+  const previous = socket;
+  socket = null;
+  if (previous) {
+    previous.onmessage = previous.onopen = previous.onclose = null;
+    previous.close();
+  }
+  cleanupCall();
+  reply(false);
+  clearTimeout(timeout);
+  $('notice').hidden = true;
+  history.clear(); drafts.clear(); unread.clear(); pendingMessages.clear();
+  rooms = [];users = [];self = selected = pendingOpen = null;
+  for (const id of ['username','roomname','draft']) $(id).value = '';
+  for (const id of ['who','subject','members','topic','notice']) $(id).textContent = '';
+  for (const id of ['history','choices','people','rooms']) $(id).replaceChildren();
+  $('group').close();
+  $('exit').hidden = $('invite').hidden = true;
+  $('signin').hidden = false;
+  $('status').textContent = 'Disconnesso';
+  $('intro').textContent = 'La sessione è terminata. Entra per ricominciare.';
+  $('new').disabled = true;
+  showMenu(false);
+  view();
 }
 $('signin').onsubmit = e => {
   e.preventDefault();
@@ -320,28 +368,14 @@ $('signin').onsubmit = e => {
   socket = new WebSocket('ws://' + location.host + '/socket');
   socket.onopen = () => send('hello',{name});
   socket.onmessage = e => handle(JSON.parse(e.data));
-  socket.onclose = () => {
-    cleanupCall();
-    reply(false);
-    history.clear(); drafts.clear(); unread.clear();
-    rooms = [];users = [];self = selected = socket = null;
-    $('history').replaceChildren(); $('draft').value = '';
-    $('choices').replaceChildren();$('group').close();
-    $('people').replaceChildren(); $('rooms').replaceChildren();
-    $('exit').hidden = $('invite').hidden = true;
-    $('signin').hidden = false;
-    $('status').textContent = 'Disconnesso';
-    $('who').textContent = '';
-    $('intro').textContent = 'La sessione è terminata. Entra per ricominciare.';
-    $('new').disabled = true;
-    showMenu(false);
-    view();
-  };
+  socket.onclose = endSession;
 };
 $('compose').onsubmit = e => {
   e.preventDefault();
   const text = $('draft').value.trim();
-  if (text && selected && send('message',{room:selected,text})) $('draft').value = '';
+  const draft = $('draft').value;
+  if (!text || !selected || pendingMessages.has(selected)) return;
+  if (send('message',{room:selected,text})) pendingMessages.set(selected, draft);
 };
 $('new').onclick = () => {
   $('roomname').value = '';
@@ -368,7 +402,7 @@ $('create').onsubmit = e => {
 };
 $('cancel').onclick = () => $('group').close();
 $('invite').onclick = () => window.open('/','_blank','noopener');
-$('exit').onclick = () => {cleanupCall();socket?.close()};
+$('exit').onclick = endSession;
 $('back').onclick = () => showMenu(true);
 $('join').onclick = () => showCall(selected, !room(selected).active.length);
 $('accept').onclick = () => reply(true);
@@ -389,4 +423,4 @@ $('full').onclick = async () => {
 stage.addEventListener('fullscreenchange', () => {
   $('full').textContent = stage.ownerDocument.fullscreenElement ? 'Riduci' : 'Ingrandisci';
 });
-window.addEventListener('pagehide', () => { cleanupCall(); socket?.close(); });
+window.addEventListener('pagehide', endSession);

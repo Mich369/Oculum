@@ -8,7 +8,7 @@ Questa anteprima funziona sullo stesso PC con sessioni temporanee. Usa solo nomi
 4. Attiva solo i dispositivi che vuoi usare. Quando provi più sessioni sullo stesso PC usa cuffie per evitare il ritorno audio. «Fissa» ingrandisce un partecipante. «Griglia» mostra tutti. «Stacca» sposta la chiamata in una finestra ridimensionabile. Il browser può richiedere l’autorizzazione per aprirla.
 5. «Termina» chiude il tuo collegamento audio e video. «Esci» disconnette la sessione. Premi Invio nella console per fermare l’anteprima. La cronologia temporanea non viene salvata.
 
-Il Salotto non è ancora nel menu Amici della build 28e53079. I gruppi non persistono quando le sessioni terminano. Non è stato attivato alcun servizio di chiamata tra reti diverse. Restano da verificare account, inviti remoti, autorizzazioni e blocchi, riavvio del client, dispositivi reali e reti indipendenti. Nessuna registrazione audio o video.
+Su Windows puoi anche avviare il Salotto dal pannello Amici Oculum nella pagina Online. Usa il pulsante di riapertura dello stesso pannello per aggiungere una sessione. Il comando di arresto chiude tutte le sessioni collegate a quella finestra di Oculum. L’EXE separato avvia un Salotto indipendente. I gruppi non persistono quando le sessioni terminano. Non è stato attivato alcun servizio di chiamata tra reti diverse. Restano da verificare account, inviti remoti, autorizzazioni e blocchi, riavvio del client, dispositivi reali e reti indipendenti. Nessuna registrazione audio o video.
 
 ## Verifiche per lo sviluppo
 

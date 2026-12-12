@@ -38,6 +38,29 @@ Future<void> oculumRememberVersionLog(
   }
 }
 
+/// A cold Web start can take several seconds to read the bundled log.
+/// Bound the wait, and only persist the version after a dialog was displayed.
+Future<void> oculumPresentVersionLog({
+  required Future<SharedPreferences> preferences,
+  required String version,
+  required Future<String> Function() load,
+  required Future<void>? Function(String text) show,
+}) async {
+  if (version.isEmpty) return;
+  const readLimit = Duration(seconds: 12);
+  final prefs = await preferences.timeout(const Duration(seconds: 3));
+  if (!oculumShouldShowVersionLog(prefs, version)) return;
+  final text = await load().timeout(readLimit);
+  if (text.trim().isEmpty) return;
+  final closed = show(text);
+  if (closed == null) return;
+  await closed;
+  await oculumRememberVersionLog(
+    prefs,
+    version,
+  ).timeout(const Duration(seconds: 3));
+}
+
 String oculumReadableUpdateLog(String markdown) => markdown
     .replaceAllMapped(
       RegExp(r'\[([^\]]+)\]\([^\)]+\)'),

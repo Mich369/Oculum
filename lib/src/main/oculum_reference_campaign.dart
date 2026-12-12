@@ -1242,8 +1242,12 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
                           ),
                         ], minWidth: 260),
                         const SizedBox(height: 8),
-                        smallInfoText(
-                          '${visible.length} / ${inventario.length} ${t('oggetti', 'items')}',
+                        // The reference frame paints over the lower corners.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: smallInfoText(
+                            '${visible.length} / ${inventario.length} ${t('oggetti', 'items')}',
+                          ),
                         ),
                       ],
                     ),

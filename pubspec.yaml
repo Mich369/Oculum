@@ -50,6 +50,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - tools/oculum_calls/index.html
+    - tools/oculum_calls/style.css
+    - tools/oculum_calls/app.js
+    - tools/oculum_calls/media.js
     - assets/update/
     - assets/icon/oculum_eye.png
     - assets/oculum/obser.png

@@ -58,4 +58,24 @@ aside{display:none}body.browse aside{display:flex}body.browse #chat{display:none
 #stage button{font-size:12px;padding:8px}#tiles:has(.tile:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}
 .title,#history,#compose{padding:10px}.title{gap:7px}.title h1{font-size:18px}
 #welcome{padding:14px}#tiles{gap:5px}.avatar{font-size:24px}.tile button{padding:5px!important}.controls{gap:5px}#stage .stageHead{flex-wrap:wrap}#topic{max-width:32%}}
-@media(max-height:500px){#stage{height:56dvh}#history{min-height:0}#compose{padding:6px}.title{padding:6px 12px}#stage{gap:4px;padding:5px}#stage button{padding:6px}}
+@media(max-height:500px){
+  header{height:36px;padding:0 12px;gap:8px}header strong{font-size:14px}
+  main,#chat,#conversation{height:calc(100dvh - 36px)}
+  main{grid-template-columns:1fr}
+  aside{display:none}body.browse aside{display:flex}body.browse #chat{display:none}#back{display:block}
+  #compose,.title,#history{padding:5px;gap:6px}.title h1{font-size:16px;margin:0}
+  #compose input,#compose button,.title button{padding:6px 9px}
+  #stage{gap:4px;padding:5px;height:40dvh}#stage button{padding:6px;font-size:12px}
+  #stage .stageHead{flex-wrap:nowrap}#topic{min-width:0}#tiles{gap:4px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #conversation:has(#dock>#stage:not([hidden])){display:grid;grid-template-columns:minmax(0,55fr) minmax(0,45fr);grid-template-rows:auto minmax(0,1fr) auto}
+  #dock:has(#stage:not([hidden])){grid-column:1;grid-row:1/-1;min-width:0;min-height:0}
+  #dock #stage:not(:fullscreen){height:100%}
+  #conversation>*{min-width:0}
+}
+@media(max-height:290px){
+  header{display:none}main,#chat,#conversation{height:100dvh}
+  #tiles{grid-auto-rows:minmax(66px,1fr)}.tile button{padding:3px 6px!important}.avatar{font-size:22px}
+  .tile .label{bottom:2px;padding:1px 5px}
+}

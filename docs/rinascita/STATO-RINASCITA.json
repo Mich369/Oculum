@@ -112,7 +112,7 @@
       "id": "R16",
       "title": "Social, amicizie, profili e comunità",
       "status": "IN CORSO",
-      "note": "Chat party presente. Prototipo separato del Salotto locale con DM, gruppi, chiamate e webcam. Server 5/5, Playwright 11/11 con tre contesti e dispositivi virtuali. Aperti account, Amici, persistenza, moderazione, dispositivi e reti reali."
+      "note": "Chat party presente. Anteprima del Salotto in Amici su Windows, con messaggi privati, gruppi temporanei e chiamate fra finestre dello stesso PC. Server 9/9, Playwright 17/17 con tre contesti e dispositivi virtuali. Aperti account, inviti remoti, persistenza, moderazione, dispositivi e reti reali."
     },
     {
       "id": "R17",

@@ -2,12 +2,42 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
 import 'server.dart';
 
 typedef _Event = Map<String, dynamic>;
+
+// Use a real local client so fragmentation is explicit, rather than relying
+// on the platform WebSocket writer to choose message boundaries.
+Future<Socket> _wire(HttpClient http, Uri url) async {
+  final request = await http.getUrl(url.resolve('/socket'));
+  request.headers
+    ..set('Origin', url.origin)
+    ..set('Connection', 'Upgrade')
+    ..set('Upgrade', 'websocket')
+    ..set('Sec-WebSocket-Version', '13')
+    ..set('Sec-WebSocket-Key', base64Encode(List.generate(16, (i) => i)));
+  final response = await request.close();
+  expect(response.statusCode, HttpStatus.switchingProtocols);
+  final wire = await response.detachSocket();
+  addTearDown(wire.destroy);
+  return wire;
+}
+
+Uint8List _fragment(int opcode, List<int> bytes) {
+  final result = Uint8List(8 + bytes.length);
+  result[0] = opcode;
+  result[1] = 0xfe; // Client mask, followed by a 16-bit length.
+  ByteData.sublistView(result).setUint16(2, bytes.length);
+  result.setRange(4, 8, const [0x12, 0x34, 0x56, 0x78]);
+  for (var i = 0; i < bytes.length; i++) {
+    result[8 + i] = bytes[i] ^ result[4 + i % 4];
+  }
+  return result;
+}
 
 class _Peer {
   _Peer(this.ws) : _events = StreamIterator(ws);
@@ -47,7 +77,7 @@ void main() {
   late List<_Peer> peers;
 
   setUp(() async {
-    server = await CallServer.start();
+    server = await startPreview();
     socket = server.url.replace(scheme: 'ws', path: '/socket');
     http = HttpClient()..findProxy = (_) => 'DIRECT';
     peers = [];
@@ -79,6 +109,19 @@ void main() {
     return peer;
   }
 
+  test(
+    'Duplicate display names cannot impersonate another local session',
+    () async {
+      final first = await add('Milo');
+      final second = _Peer(await connect(server.url.origin));
+      second.send('hello', {'name': ' mILo '});
+      expect((await second.next('error'))['message'], contains('già in uso'));
+      await second.close();
+      await add('Mila');
+      expect(first.lobby['users'], hasLength(2));
+    },
+  );
+
   Future<String> create(_Peer owner, String kind, List<_Peer> invitees) async {
     owner.send('create', {
       'kind': kind,
@@ -94,6 +137,86 @@ void main() {
     peer.send(leave ? 'leave' : 'join', {'room': room});
     await lobbies();
   }
+
+  test(
+    'A fragmented hello at 64 KiB is accepted, one more byte closes it',
+    () async {
+      for (final n in [65536, 65537]) {
+        final wire = await _wire(http, server.url);
+        final hello = utf8.encode('{"type":"hello","name":"A"}'.padRight(n));
+        final first = _fragment(0x01, hello.sublist(0, 32768));
+        final last = _fragment(0x80, hello.sublist(32768));
+        wire.add(first.sublist(0, 3));
+        await wire.flush();
+        wire.add(first.sublist(3));
+        wire.add(last);
+        final reply = await wire
+            .expand((chunk) => chunk)
+            .take(4)
+            .toList()
+            .timeout(const Duration(seconds: 3));
+        if (n == 65536) {
+          expect(reply.first & 15, 1, reason: 'welcome');
+        } else {
+          expect(reply.first & 15, 8, reason: 'close');
+          expect(reply[2] * 256 + reply[3], WebSocketStatus.messageTooBig);
+        }
+        wire.destroy();
+      }
+      await add('Continua');
+    },
+  );
+
+  test(
+    'Oversized lengths close on the header without waiting for the payload',
+    () async {
+      for (final fragmented in [false, true]) {
+        final wire = await _wire(http, server.url);
+        if (fragmented) {
+          wire.add(_fragment(0x01, Uint8List(32768)));
+          wire.add(const [0x80, 0xfe, 0x80, 1]); // 32,769 more bytes.
+        } else {
+          final header = ByteData(10)
+            ..setUint8(0, 0x81)
+            ..setUint8(1, 0xff)
+            ..setUint64(2, 65537);
+          wire.add(header.buffer.asUint8List());
+        }
+        final reply = await wire
+            .expand((chunk) => chunk)
+            .take(4)
+            .toList()
+            .timeout(const Duration(seconds: 3));
+        expect(reply.first & 15, 8);
+        expect(reply[2] * 256 + reply[3], WebSocketStatus.messageTooBig);
+        wire.destroy();
+      }
+    },
+  );
+
+  test(
+    'Leave still clears active voice after rate limiting room changes',
+    () async {
+      final a = await add('A'), b = await add('B');
+      final first = await create(b, 'dm', [a]);
+      final second = await create(b, 'group', [a]);
+      for (var i = 0; i < 16; i++) {
+        await voice(a, i.isEven ? first : second);
+      }
+      a.send('join', {'room': first});
+      await a.next('error');
+      a.send('leave', {'room': first});
+      a.send('join', {'room': second});
+      a.send('message', {'room': second, 'text': 'In voce'});
+      expect(await a.next('message'), await b.next('message'));
+      expect(b.rooms.last['active'], [a.id]);
+      await voice(a, second, leave: true);
+      expect(b.rooms.last['active'], isEmpty);
+      a.send('leave', {'room': second});
+      a.send('message', {'room': second, 'text': 'Ok'});
+      expect(await a.next('message'), await b.next('message'));
+    },
+  );
 
   test(
     'HTTP serves only local UI assets, without caching or external origins',

@@ -19,11 +19,11 @@ $tool = Join-Path $FlutterRoot 'bin\cache\flutter_tools.snapshot'
 $packages = Join-Path $FlutterRoot 'packages\flutter_tools\.dart_tool\package_config.json'
 $commit = (& git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Missing source commit' }
-$dirty = @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock).Count -gt 0
+$dirty = @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls).Count -gt 0
 if ($dirty) { throw 'Commit the application sources before building this candidate' }
 
 function Get-SourceFingerprint {
-  $paths = @(& git ls-files --cached --others --exclude-standard -- lib assets windows android web pubspec.yaml pubspec.lock)
+  $paths = @(& git ls-files --cached --others --exclude-standard -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls)
   if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate application sources' }
   if (Test-Path -LiteralPath 'pubspec_overrides.yaml') { $paths += 'pubspec_overrides.yaml' }
   $records = @($paths | Sort-Object -Unique | ForEach-Object {
@@ -41,7 +41,7 @@ $lock = [IO.File]::Open((Join-Path $buildRoot 'distribution-build.lock'), [IO.Fi
 
 function Assert-UnchangedSource {
   if ((& git rev-parse HEAD).Trim() -ne $commit -or
-      @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock).Count -ne 0 -or
+      @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls).Count -ne 0 -or
       (Get-SourceFingerprint) -ne $fingerprint) {
     throw 'Application source changed during build; candidate was not certified'
   }

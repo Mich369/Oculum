@@ -133,6 +133,8 @@ class OculumBottomNav extends StatelessWidget {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => SafeArea(
         top: false,
         child: Container(
@@ -142,9 +144,11 @@ class OculumBottomNav extends StatelessWidget {
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             border: Border(top: BorderSide(color: Color(0xFF9E6B2F))),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // Scroll the heading with the destinations on short screens.
+          child: ListView(
+            primary: false,
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
             children: [
               Center(
                 child: Container(
@@ -175,66 +179,84 @@ class OculumBottomNav extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: codexItems.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.08,
-                ),
-                itemBuilder: (context, index) {
-                  final item = codexItems[index];
-                  final selected = item.pageIndex == currentIndex;
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        onChanged(item.pageIndex);
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? const Color(0xFF9E6B2F).withValues(alpha: .26)
-                              : Colors.black.withValues(alpha: .22),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: selected
-                                ? const Color(0xFF9E6B2F)
-                                : Colors.white.withValues(alpha: .08),
-                          ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 8.0;
+                  // Reserve room for the longest label at the requested scale.
+                  final minWidth =
+                      MediaQuery.textScalerOf(context).scale(11) * 7 + 10;
+                  final columns =
+                      ((constraints.maxWidth + gap) / (minWidth + gap))
+                          .floor()
+                          .clamp(1, 3);
+                  final width = (constraints.maxWidth + gap) / columns - gap;
+                  final height = (width / 1.08).clamp(76.0, 96.0).toDouble();
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final item in codexItems)
+                        SizedBox(
+                          width: width,
+                          child: _codexTile(sheetContext, item, height),
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              item.icon,
-                              color: selected
-                                  ? Colors.white
-                                  : const Color(0xFFE6D8BD),
-                              size: 23,
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFFE6D8BD),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    ],
                   );
                 },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _codexTile(
+    BuildContext context,
+    OculumBottomNavItem item,
+    double height,
+  ) {
+    final selected = item.pageIndex == currentIndex;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.pop(context);
+          onChanged(item.pageIndex);
+        },
+        child: Container(
+          constraints: BoxConstraints(minHeight: height),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFF9E6B2F).withValues(alpha: .26)
+                : Colors.black.withValues(alpha: .22),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF9E6B2F)
+                  : Colors.white.withValues(alpha: .08),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                item.icon,
+                color: selected ? Colors.white : const Color(0xFFE6D8BD),
+                size: 23,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                item.label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFE6D8BD),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
               ),
             ],
           ),
@@ -477,22 +499,24 @@ class _BottomNavButton extends StatelessWidget {
                     size: compact ? (selected ? 19 : 18) : (selected ? 22 : 20),
                   ),
                   SizedBox(height: compact ? 2 : 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: selected ? Colors.white : normalColor,
-                        fontSize: compact
-                            ? (verySmall ? 8.4 : 9.1)
-                            : (verySmall ? 9.5 : 10.5),
-                        fontWeight: selected
-                            ? FontWeight.w900
-                            : FontWeight.w700,
-                        letterSpacing: 0.05,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: selected ? Colors.white : normalColor,
+                          fontSize: compact
+                              ? (verySmall ? 8.4 : 9.1)
+                              : (verySmall ? 9.5 : 10.5),
+                          fontWeight: selected
+                              ? FontWeight.w900
+                              : FontWeight.w700,
+                          letterSpacing: 0.05,
+                        ),
                       ),
                     ),
                   ),

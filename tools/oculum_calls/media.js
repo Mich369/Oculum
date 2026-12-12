@@ -174,7 +174,21 @@ export class CallMedia {
   async #attach(peer) {
     for (const {sender, receiver} of peer.pc.getTransceivers()) {
       const track = this.#track(receiver.track.kind);
-      if (sender.track !== track) await sender.replaceTrack(track);
+      if (sender.track === track) continue;
+      try {
+        await sender.replaceTrack(track);
+      } catch (error) {
+        if (!this.#current(peer)) return;
+        this.#onError(error);
+        if (!track || this.#track(track.kind) !== track) continue;
+        // A partial broadcast is not a successful activation. Stop this
+        // capture immediately, then clear it on all senders. Do not await
+        // the repair inside the very peer queue that must execute it.
+        track.onended = null;
+        track.stop();
+        this.#local.removeTrack(track);
+        void this.#publish();
+      }
     }
   }
 

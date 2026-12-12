@@ -648,8 +648,7 @@ extension _OculumFightCreator on _OculumHomePageState {
                                         child: TextField(
                                           controller: teamName,
                                           decoration: const InputDecoration(
-                                            labelText:
-                                                'Nuova squadra (max 40 caratteri)',
+                                            labelText: 'Nuova squadra',
                                           ),
                                           maxLength: 40,
                                         ),
@@ -808,6 +807,13 @@ extension _OculumFightCreator on _OculumHomePageState {
                   ),
                   FilledButton(
                     key: const ValueKey('fight-creator-prepare'),
+                    // Enabling the action must not spend the surface reveal
+                    // transition blending its disabled and active text colors.
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                      animationDuration: Duration.zero,
+                    ),
                     onPressed: busy || assignments.isEmpty
                         ? null
                         : () {

@@ -43,6 +43,8 @@ import 'package:webview_flutter/webview_flutter.dart' as mobile_webview;
 import 'package:webview_windows/webview_windows.dart' as windows_webview;
 
 import 'services/oculum_auth_service.dart';
+import 'services/oculum_local_calls.dart';
+import 'widgets/oculum_local_calls_panel.dart';
 import 'services/oculum_secure_auth_storage.dart';
 import 'services/oculum_supabase_startup.dart';
 import 'services/oculum_progression_surge.dart';
@@ -4210,6 +4212,11 @@ class _OculumHomePageState extends State<OculumHomePage>
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb && Platform.isWindows) {
+      final auth = OculumAuthService.instance;
+      _localCallsOwner = auth.state.userId;
+      auth.addListener(_localCallsAccountChanged);
+    }
     installPosteaTransformResourceTracking();
     oculumSheetRelicSelections.addListener(onSheetRelicChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -4296,8 +4303,22 @@ class _OculumHomePageState extends State<OculumHomePage>
   // LIFECYCLE / BUILD
   // =====================================================
 
+  final _localCalls = OculumLocalCalls();
+  String? _localCallsOwner;
+
+  void _localCallsAccountChanged() {
+    final owner = OculumAuthService.instance.state.userId;
+    if (_localCallsOwner == owner) return;
+    _localCallsOwner = owner;
+    unawaited(_localCalls.stop());
+  }
+
   @override
   void dispose() {
+    if (!kIsWeb && Platform.isWindows) {
+      OculumAuthService.instance.removeListener(_localCallsAccountChanged);
+    }
+    _localCalls.dispose();
     disposeCampaignDirectory();
     cancelPendingSheetRollReview();
     oculumSheetRelicSelections.removeListener(onSheetRelicChanged);

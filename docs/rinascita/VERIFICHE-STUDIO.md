@@ -104,7 +104,17 @@ CodeRabbit ha indicato quattro casi minori. Il primo tentativo nella copia ridot
 
 Il prototipo in tools/oculum_calls usa HTTP e segnalazione WebSocket sul solo indirizzo di loopback e canali multimediali WebRTC. Cinque prove del server superate, incluse ammissione, separazione DM e gruppi, segnali, rifiuto di origini estranee e disconnessioni. Playwright ha usato tre contesti Chromium sullo stesso PC con dispositivi virtuali. Corrette la perdita del foglio di stile nella finestra separata e la sovrapposizione dello squillo al comando Invia. Giro finale 11/11 con 14 catture. Confermati audio remoto, video bidirezionale, scelta del partecipante, griglia, ingrandimento, distacco e rientro, chiusura delle tracce, rifiuto e chiamata privata. L’EXE separato in modalità senza browser ha servito i quattro file con esito HTTP 200 e si è chiuso con codice 0.
 
-È un banco locale esterno al gioco. Manca l’integrazione con Amici e gli account. Restano da verificare la moderazione e la persistenza dei gruppi, la connettività tra reti indipendenti e i dispositivi fisici. Nessun servizio multimediale attivato in produzione.
+Questa prima prova riguardava il programma autonomo, prima dell’integrazione del pannello in Amici. Restano da verificare la moderazione e la persistenza dei gruppi, la connettività tra reti indipendenti e i dispositivi fisici. Nessun servizio multimediale attivato in produzione.
+
+### Verifiche successive del 12 dicembre
+
+La candidata locale `cde266d5` ha superato l’avvio Windows normale in isolamento, la firma Android 100387, 6.380 verifiche di file e 6.372 membri dello ZIP. Le suite obbligatorie in locale hanno registrato 29 prove funzionali e 58 di sicurezza. Nel primo giro Web il tablet è arrivato al tutorial senza il registro e nel secondo è successo nella prova aggiuntiva in orizzontale. La ripetizione del giro ordinario a tre larghezze è riuscita. Il ritardo va verificato anche sulla candidata successiva. Le prove precedenti non valgono come attestazione della nuova build.
+
+La lettura del registro dispone ora di 12 secondi e il salvataggio della versione vista avviene dopo la chiusura del dialogo. Nove prove Flutter superate su registro e schermi bassi, compresi caricamento di cinque secondi e apertura interrotta.
+
+Il menu Web compatto tagliava l’ultima riga in cinque dei sei scenari di prova. Dopo la correzione, 16 test Flutter nel checkout principale coprono menu e destinazioni, adattamento Web, contrasto del comando di allenamento, contatore della squadra e inventario, pannello Salotto e ciclo di vita del server. I test del pannello usano un controller simulato. Quelli del controller aprono realmente il server su loopback con apertura browser simulata. I quattro file dell’interfaccia sono forniti dal bundle Flutter. Il pannello è limitato a Windows. Il cambio account e la chiusura del client interrompono il servizio. La navigazione fra pagine lo conserva.
+
+La revisione indipendente e CodeRabbit hanno portato a controlli aggiuntivi su sessioni, bozze, errori dei dispositivi, uscita e inquadrature. Le prove sul server condiviso sono passate 9/9 sia con Dart 3.11.5 sia con 3.13.1. Playwright ha completato 17 controlli con 16 catture, inclusi rifiuto della pubblicazione della webcam da un singolo destinatario, arresto esterno di microfono e webcam, ritorno alla griglia, conversazioni a 667×240 e 844×390, squillo obsoleto e arresto con dispositivi attivi. Il server ha terminato con codice 0. La prova usa tre contesti Chromium e dispositivi virtuali su un solo PC. L’EXE separato Salotto-r2 ha restituito quattro risposte HTTP 200 e lo ZIP è stato confrontato con i sorgenti della prova. Nessun account o traffico di segnalazione su Supabase.
 
 ### Sicurezza e prove aperte
 

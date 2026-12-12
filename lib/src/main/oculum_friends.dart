@@ -1169,6 +1169,10 @@ extension _OculumFriends on _OculumHomePageState {
             style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
+          if (!kIsWeb && Platform.isWindows) ...[
+            OculumLocalCallsPanel(controller: _localCalls, t: t),
+            const SizedBox(height: 12),
+          ],
           pendingOculumFriendRequestsPanel(),
           sentOculumFriendRequestsPanel(),
           const SizedBox(height: 12),
