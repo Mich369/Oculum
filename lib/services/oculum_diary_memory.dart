@@ -840,10 +840,11 @@ class DiaryMemoryBuilder {
         'escaped':
             r'(?:è|era|ha|sono) fuggit|è scappat|\b(?:escaped|fled|ran away)\b',
         'killed':
-            r'\b(?:ho|abbiamo) uccis|riuscit[oi] (?:a|ad) ucciderlo|\b(?:we|i) (?:killed|slew)\b',
-        'felled': r'(?:ho|abbiamo) abbatt|riuscit[oi] (?:a|ad) abbatterlo',
+            r'\b(?:ho|abbiamo) uccis|riuscit[oaie]\s+ad?\s+ucciderl[oa]\b|\b(?:we|i) (?:killed|slew)\b',
+        'felled':
+            r'(?:ho|abbiamo) abbatt|riuscit[oaie]\s+ad?\s+abbatterl[oa]\b',
         'defeated':
-            r'(?:ho|abbiamo) sconfitt|riuscit[oi] (?:a|ad) sconfiggerlo',
+            r'(?:ho|abbiamo) sconfitt|riuscit[oaie]\s+ad?\s+sconfiggerl[oa]\b',
         'fought': r'combatt|affrontat|lottato|\bfought\b',
         'met': r'incontrat|\bmet\b',
         'seen': r'avvistat|ho visto|abbiamo visto',
@@ -888,6 +889,13 @@ class DiaryMemoryBuilder {
     }
     // The elided Italian object "l’" is ambiguous until the participle.
     final ending = pronoun == 'lei' || pronoun == 'essa' ? 'a' : 'o';
+    // In "sono riuscita a ucciderlo", the participle describes the author.
+    // Only the object attached to the infinitive identifies the victim.
+    final infinitive = RegExp(
+      r'^(?:(?:io|noi)\s+)?(?:(?:sono|siamo)\s+)?riuscit[oaie]\s+ad?\s+'
+      r'(?:uccider|abbatter|sconfigger)l([oa])$',
+    ).firstMatch(text);
+    if (infinitive != null) return infinitive[1] == ending;
     final action = RegExp(
       r"^(?:(?:io|noi)\s+)?(?:l['’]|l([oa])\s+)(?:ho|abbiamo)\s+"
       r"(?:uccis|sconfitt|abbattut|incontrat|salvat|catturat|ferit|affrontat)([oa])$",
