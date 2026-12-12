@@ -2,9 +2,10 @@
 
 ## Tutorial e aiuti in Fight — 12 dicembre 2026
 
-- Se usi il tutorial per passare da un mostro a un personaggio, la scheda lascia il riferimento al vecchio mostro del catalogo. L’identificativo della scheda e le personalizzazioni restano disponibili.
+- Se usi il tutorial per passare da un mostro a un personaggio, la scheda perde il collegamento al vecchio mostro del catalogo. L’identificativo della scheda e le personalizzazioni restano disponibili.
 - Dopo il riavvio di una Fight, le cure e i bonus riconosciuti come appartenenti alla Fight precedente non modificano la nuova. Postea può curare di nuovo nello stesso turno di un nuovo scontro.
 - Se la cura di Postea o un trattamento arrivano prima dell’ordine dei turni, il mittente può riprovare l’invio senza duplicare gli effetti.
+- Le nuove cure inviate dopo la fine dello scontro funzionano anche se i token sono ancora sulla mappa. Le cure tardive legate allo scontro concluso restano escluse.
 - Sulla mappa locale compare un solo comando per incollare. Prima permette di inserire la mappa, poi di aggiungere un token. Fight Creator mostra «1 partecipante» quando è selezionata una sola scheda.
 
 ## Due scene telefono complete — 10 dicembre 2026

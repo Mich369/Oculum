@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show SimpleDialogOption;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
 import 'package:oculum/services/oculum_realtime_service.dart';
@@ -317,6 +318,132 @@ void main() {
     await closeFixture(tester, probe);
   });
 
+  testWidgets('new post-combat support skips retained Fight identities', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    for (final token in state.masterInitiativeTokens as List) {
+      token['fightInstanceId'] = 'previous-fight';
+    }
+    state.masterInitiativeGroups.first['combatEnded'] = true;
+    final transport = _SupportTransport();
+    _connect(state, transport);
+    state.activeStructuredEffects.add(<String, dynamic>{
+      'type': 'pending_target',
+      'source': 'Supporto personale',
+      'effect': (_help(state, probe, 'template')['effects'] as List).single,
+    });
+    await probe.deliverSupport(['ENEMY']);
+    final packet = transport.sent
+        .singleWhere((entry) => entry.$1 == 'combat_help')
+        .$2;
+    expect(packet, isNot(contains('sourceFightInstance')));
+    expect(packet, isNot(contains('targetFightInstance')));
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('incoming post-combat support heals once with retained tokens', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    for (final token in state.masterInitiativeTokens as List) {
+      token['fightInstanceId'] = 'previous-fight';
+    }
+    state.masterInitiativeGroups.first['combatEnded'] = true;
+    final transport = _SupportTransport();
+    _connect(state, transport);
+    final packet = _help(state, probe, 'new-after-fight')
+      ..remove('sourceFightInstance')
+      ..remove('targetFightInstance');
+    state.currentHpController.text = '${probe.maximumHp() - 10}';
+    final hp = probe.currentHp();
+    for (var delivery = 0; delivery < 2; delivery++) {
+      probe.receiveCombat('combat_help', Map<String, dynamic>.from(packet));
+      expect(probe.currentHp(), hp + 7);
+    }
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets(
+    'post-combat retry survives ended snapshots but stops on Fight restart',
+    (tester) async {
+      final (state, probe) = await mountFight(tester);
+      state.modalitaMaster = false;
+      state.sonoCoMaster = false;
+      state.isMasterHost = false;
+      final transport = _SupportTransport();
+      _connect(state, transport);
+      state.realtimeUsers.add(<String, dynamic>{
+        'sessionId': 'master',
+        'role': 'master',
+        'campaignId': state.activeCampaignId,
+      });
+      Map<String, dynamic> snapshot(bool ended) => {
+        'campaignId': state.activeCampaignId,
+        'encounterId': 'encounter_1',
+        'fightInstanceId': ended ? 'previous-fight' : 'next-fight',
+        'combatEnded': ended,
+        'fightStarted': !ended,
+        'round': 1,
+        'tokens': [
+          for (final token in state.masterInitiativeTokens as List)
+            {
+              ...Map<String, dynamic>.from(token as Map),
+              'fightInstanceId': ended ? 'previous-fight' : 'next-fight',
+            },
+        ],
+      };
+      state.realtimeVisibleInitiativeSnapshot = snapshot(true);
+      state.realtimeSelectedEncounterId = 'encounter_1';
+      state.activeStructuredEffects.add(<String, dynamic>{
+        'type': 'pending_target',
+        'source': 'Supporto personale',
+        'effect': (_help(state, probe, 'template')['effects'] as List).single,
+      });
+      await probe.deliverSupport(['ENEMY']);
+      List<Map<String, dynamic>> deliveries() => transport.sent
+          .where((entry) => entry.$1 == 'combat_help')
+          .map((entry) => entry.$2)
+          .toList();
+      final initial = deliveries().single;
+      expect(initial, isNot(contains('targetFightInstance')));
+      Future<void> update(int revision, bool ended) async {
+        probe.receiveInitiative({
+          'senderRole': 'master',
+          'sessionId': 'master',
+          'revision': revision,
+          'campaignId': state.activeCampaignId,
+          'snapshot': {
+            ...snapshot(ended),
+            if (revision > 1) 'encounters': [snapshot(ended)],
+          },
+        });
+        await tester.pump();
+        await probe.retryCombat();
+        await tester.pump();
+      }
+
+      // The first delivery was lost. Retrying on the same ended board must
+      // not attach the finished Fight identity to the pending support.
+      await update(1, true);
+      await update(2, true);
+      final retries = deliveries();
+      expect(retries.length, greaterThan(1));
+      for (final packet in retries.skip(1)) {
+        expect(packet['id'], initial['id']);
+        expect(packet, isNot(contains('sourceFightInstance')));
+        expect(packet, isNot(contains('targetFightInstance')));
+      }
+      await update(3, false);
+      expect(deliveries(), hasLength(retries.length));
+      expect(state.onlineCombatRequests[initial['id']]['status'], 'closed');
+      state.realtimeService = null;
+      await closeFixture(tester, probe);
+    },
+  );
+
   testWidgets('Dust shared from Resources carries both Fight identities', (
     tester,
   ) async {
@@ -471,8 +598,9 @@ void main() {
       final other = _SupportTransport();
       if (reason == 'session') _connect(state, other);
       if (reason == 'account') transport.authenticatedUserId = 'other';
-      if (reason == 'ended')
+      if (reason == 'ended') {
         state.masterInitiativeGroups.first['combatEnded'] = true;
+      }
       for (var i = 0; i < 8; i++) {
         await probe.retryCombat();
       }
@@ -486,24 +614,26 @@ void main() {
     });
   }
 
-  for (final reason in ['ended', 'missing']) {
+  for (final reason in ['ended', 'missing', 'ended-source-only']) {
     testWidgets(
       'Postea stamped support requires an active target Fight ($reason)',
       (tester) async {
         final (state, probe) = await mountFight(tester);
-        for (final token in state.masterInitiativeTokens as List) {
-          if (reason == 'ended') token['fightInstanceId'] = 'previous-fight';
-        }
-        if (reason == 'ended')
+        if (reason != 'missing') {
+          for (final token in state.masterInitiativeTokens as List) {
+            token['fightInstanceId'] = 'previous-fight';
+          }
           state.masterInitiativeGroups.first['combatEnded'] = true;
+        }
         final transport = _SupportTransport();
         _connect(state, transport);
         state.currentHpController.text = '${probe.maximumHp() - 10}';
         final hp = probe.currentHp();
-        probe.receiveCombat(
-          'combat_help',
-          _help(state, probe, 'postea_heal:late:1'),
-        );
+        final packet = _help(state, probe, 'postea_heal:late:1');
+        if (reason == 'ended-source-only') {
+          packet.remove('targetFightInstance');
+        }
+        probe.receiveCombat('combat_help', packet);
         expect(probe.currentHp(), hp);
         expect(transport.sent.where((e) => e.$1 == 'combat_ack'), isEmpty);
         state.realtimeService = null;
@@ -570,4 +700,118 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Medicina mantiene lo stesso naturale e la stessa azione al reinvio',
+    (tester) async {
+      final (state, probe) = await mountFight(tester);
+      final transport = _SupportTransport();
+      state.modalitaMaster = false;
+      state.isMasterHost = false;
+      state.sonoCoMaster = false;
+      state.realtimeSelectedEncounterId = 'encounter_1';
+      final remote = probe.snapshot()
+        ..['id'] = 'ENEMY'
+        ..['sheetTag'] = 'ENEMY'
+        ..['realtimeSharedSheet'] = true
+        ..['planarRuntime'] = <String, dynamic>{
+          'parasiteInfestation': {'sourceTag': 'PAR', 'reflexes': 10},
+        };
+      state.schedePersonaggio.add(remote);
+      probe.ensureSheetTags();
+      final targetTag = state.schedePersonaggio.last['sheetTag'];
+      state.masterInitiativeTokens[1]['id'] = targetTag;
+      state.masterInitiativeTokens[1]['sheetTag'] = targetTag;
+      _connect(state, transport);
+      state.realtimeUsers.first['activeSheetTag'] = targetTag;
+      state.realtimeVisibleInitiativeSnapshot = <String, dynamic>{
+        'encounterId': 'encounter_1',
+        'campaignId': state.activeCampaignId,
+        'fightStarted': true,
+        'round': 1,
+        'activeIndex': 0,
+        'tokens': [
+          for (final token in state.masterInitiativeTokens as List)
+            {
+              ...Map<String, dynamic>.from(token as Map),
+              'fightInstanceId': 'm1',
+              'side': 'party',
+              'actionUsed': false,
+            },
+        ],
+      };
+      final opened = probe.openCombatActionPanel(
+        OculumCombatAbilityRole.support,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final medicine = find.text('Medicina · cura infestazione');
+      await tester.ensureVisible(medicine);
+      await tester.tap(medicine);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await opened;
+      await tester.tap(find.byType(SimpleDialogOption).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      List<Map<String, dynamic>> sent() => transport.sent
+          .where((e) => e.$1 == 'combat_help' && e.$2['helpMode'] == 'effects')
+          .map((e) => e.$2)
+          .toList();
+      final initial = sent().single;
+      expect(initial['targetTag'], targetTag);
+      expect(initial['sourceTag'], probe.ownerTag());
+      expect(initial['sourceFightInstance'], 'm1');
+      expect(initial['targetFightInstance'], 'm1');
+      expect(initial['effects'].single['target'], 'parasite_medicine');
+      expect(initial['turnResourceSpends'], hasLength(1));
+      await probe.retryCombat();
+      expect(sent(), [initial, initial]);
+      state.realtimeService = null;
+      await closeFixture(tester, probe);
+    },
+  );
+
+  testWidgets('Medicina viene applicata una sola volta dopo lo snapshot', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    final transport = _SupportTransport();
+    _connect(state, transport);
+    final snapshot = probe.snapshot()
+      ..['planarRuntime'] = <String, dynamic>{
+        'parasiteInfestation': {'sourceTag': 'PAR', 'reflexes': 10},
+      };
+    state.schedePersonaggio[0] = snapshot;
+    probe.load(snapshot);
+    final packet = _help(state, probe, 'parasite_medicine:1')
+      ..['sourceFightInstance'] = 'm1'
+      ..['targetFightInstance'] = 'm1'
+      ..['effects'] = [
+        OculumStructuredEffect(
+          type: 'planar',
+          target: 'parasite_medicine',
+          duration: '1',
+          valueExpression: '20',
+          recipient: 'se_stesso',
+        ).toJson(),
+      ];
+    probe.receiveCombat('combat_help', packet);
+    expect(probe.snapshot()['planarRuntime']['parasiteInfestation'], isNotNull);
+    for (final token in state.masterInitiativeTokens as List) {
+      token['fightInstanceId'] = 'm1';
+    }
+    probe.receiveCombat('combat_help', packet);
+    probe.receiveCombat('combat_help', packet);
+    expect(probe.snapshot()['planarRuntime']['parasiteInfestation'], isNull);
+    expect(transport.sent.where((e) => e.$1 == 'combat_ack'), hasLength(2));
+    expect(
+      (state.logEventi as List).where(
+        (e) => e.toString().contains('[MEDICINA] Naturale 20'),
+      ),
+      hasLength(1),
+    );
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
 }

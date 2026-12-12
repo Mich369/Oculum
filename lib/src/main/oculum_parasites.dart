@@ -260,7 +260,7 @@ extension _OculumParasites on _OculumHomePageState {
         'targetName': nomeSchedaPersonaggio(selected),
         'encounterId': onlineCombatEncounterId,
       };
-      _rememberOnlineCombatFightInstances(packet);
+      _rememberGenericHelpFightInstances(packet);
       attachPendingCombatTurnResources(packet);
       await _sendDirectHelp(permissionEnvelope(packet));
     }

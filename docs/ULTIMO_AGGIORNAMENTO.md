@@ -2,6 +2,7 @@
 
 - Il passaggio da mostro a personaggio nel tutorial rimuove il vecchio collegamento al catalogo e conserva l’identificativo della scheda.
 - Una cura o un bonus tardivo riconducibile alla Fight precedente non altera lo scontro riavviato. La cura di Postea distingue i turni di Fight diverse.
+- Dopo lo scontro puoi curare anche se i token sono rimasti sulla mappa.
 - Sulla mappa locale compare un solo pulsante «Incolla token». Fight Creator usa il singolare per una sola scheda.
 
 ### Aggiornamenti precedenti inclusi

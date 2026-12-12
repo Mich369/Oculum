@@ -3412,6 +3412,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       return;
     }
     final encountersRaw = snapshotRaw['encounters'];
+    final incomingFights = encountersRaw is List
+        ? encountersRaw.whereType<Map>()
+        : [snapshotRaw];
     // Keep legacy requests tied to their old tokens before replacing any
     // encounter, including boards that the player is not currently viewing.
     for (final previousFight in [
@@ -3424,8 +3427,23 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       }
       final previousTokens = previousFight['tokens'];
       if (previousTokens is! List) continue;
+      final stillEnded =
+          previousFight['combatEnded'] == true &&
+          incomingFights.any(
+            (fight) =>
+                fight['combatEnded'] == true &&
+                fight['encounterId'] == previousFight['encounterId'] &&
+                fight['fightInstanceId'] == previousFight['fightInstanceId'],
+          );
       for (final request in onlineCombatRequests.values) {
         if (request['encounterId'] == previousFight['encounterId']) {
+          // A refresh of a finished board must not bind post-Fight help to
+          // retained tokens. On restart bind it as usual to stop old retries.
+          if (stillEnded &&
+              request['kind'] == 'help' &&
+              _isGenericCombatHelp(request)) {
+            continue;
+          }
           _rememberOnlineCombatFightInstances(
             request,
             tokens: previousTokens.whereType<Map>().map(
@@ -3438,10 +3456,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     final activeFightInstances = <String, String>{};
     final campaignId = payload['campaignId'];
     for (final fight in <Map>[
-      if (encountersRaw is List)
-        ...encountersRaw.whereType<Map>()
-      else
-        snapshotRaw,
+      ...incomingFights,
       // Conditions belong to the board the player actually had before this
       // packet, even if the Master already started the next fight in its slot.
       if (realtimeVisibleInitiativeSnapshot['campaignId'] == campaignId) ...[

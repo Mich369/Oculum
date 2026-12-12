@@ -1648,7 +1648,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           'targetTag': tag,
           'targetName': '${target['name'] ?? '???'}',
         };
-        _rememberOnlineCombatFightInstances(request);
+        _rememberGenericHelpFightInstances(request);
         attachPendingCombatTurnResources(request);
         onlineCombatRequests['${request['id']}'] = request;
         receiveCombatHelp(permissionEnvelope(request));
@@ -1789,6 +1789,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     'turn_resource',
   }.contains(payload['helpMode']);
 
+  void _rememberGenericHelpFightInstances(Map<String, dynamic> request) {
+    // Tokens can stay on the board after combat. Do not bind new support
+    // to their finished Fight, or erase stamps from delayed packets.
+    if (referenceTurnEncounter()['combatEnded'] == true) return;
+    _rememberOnlineCombatFightInstances(request);
+  }
+
   bool _genericCombatHelpFightIsCurrent(Map<String, dynamic> payload) {
     bool closed(Map<String, dynamic> request) =>
         request['closedForFightRestart'] == true ||
@@ -1797,13 +1804,17 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     // A stamped support must never land on pre-Fight tokens or on a board
     // whose Fight has ended. Unstamped legacy support still works outside it.
     final targetFight = '${payload['targetFightInstance'] ?? ''}';
+    if ((targetFight.isNotEmpty ||
+            '${payload['sourceFightInstance'] ?? ''}'.isNotEmpty) &&
+        referenceTurnEncounter()['combatEnded'] == true) {
+      return false;
+    }
     if (targetFight.isNotEmpty &&
-        (referenceTurnEncounter()['combatEnded'] == true ||
-            !(_onlineCombatFightTokens(payload) ?? const []).any(
-              (token) =>
-                  onlineCombatTokenTag(token) == payload['targetTag'] &&
-                  '${token['fightInstanceId'] ?? ''}' == targetFight,
-            ))) {
+        !(_onlineCombatFightTokens(payload) ?? const []).any(
+          (token) =>
+              onlineCombatTokenTag(token) == payload['targetTag'] &&
+              '${token['fightInstanceId'] ?? ''}' == targetFight,
+        )) {
       return false;
     }
     final existing = onlineCombatRequests['${payload['id'] ?? ''}'];
@@ -2151,7 +2162,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'helperHp': hpCorrenti(),
         'helperMaxHp': maxHp(),
       };
-      _rememberOnlineCombatFightInstances(request);
+      _rememberGenericHelpFightInstances(request);
       attachPendingCombatTurnResources(request);
       onlineCombatRequests['${request['id']}'] = request;
       receiveCombatHelp(permissionEnvelope(request));
@@ -6078,7 +6089,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       // Older senders can omit the Fight identity. Bind only the local copy
       // so retries retain it without mutating the transport's envelope.
       payload = Map<String, dynamic>.of(payload);
-      _rememberOnlineCombatFightInstances(payload);
+      _rememberGenericHelpFightInstances(payload);
     }
     if (event == 'combat_attack' || event == 'combat_defense') {
       final existing = onlineCombatRequests[requestId];

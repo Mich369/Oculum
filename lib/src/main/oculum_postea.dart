@@ -393,7 +393,7 @@ extension _OculumPostea on _OculumHomePageState {
         'helpMode': 'effects',
         'effects': [effect.toJson()],
       });
-      _rememberOnlineCombatFightInstances(request);
+      _rememberGenericHelpFightInstances(request);
       final fight = '${request['targetFightInstance'] ?? ''}';
       if (fight.isNotEmpty) request['id'] = '${request['id']}:$fight';
       unawaited(_sendDirectHelp(request));
