@@ -232,8 +232,9 @@ extension _OculumVentusFight on _OculumHomePageState {
       return false;
     }
     final tag = tokenOrSheet['sheetTag'] ?? tokenOrSheet['id'];
-    if (tag == null || tag == '')
+    if (tag == null || tag == '') {
       return tokenOrSheet['ventusIntangible'] == true;
+    }
     final boss = masterInitiativeTokens
         .where(
           (token) =>
