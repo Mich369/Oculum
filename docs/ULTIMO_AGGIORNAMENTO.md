@@ -1,5 +1,7 @@
 # Ventus, Dardi e nuove origini — 12 dicembre 2026
 
+- Corrette la gestione del turno dopo le cure, la squadra delle evocazioni e la fusione degli incontri con Ventus.
+
 - Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
 - Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.
 - Aggiunte 24 origini, incluse Lost Town alta e bassa. Le 29 origini con percorsi usano gli stessi bonus per difficoltà nelle nuove creazioni. Cambiare scelta evita l’accumulo dei bonus.

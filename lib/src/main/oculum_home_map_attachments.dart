@@ -6302,8 +6302,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       '${token['side'] ?? 'neutral'}',
       token: initiativeToken,
     )) {
+      // The editor has already saved the name and other permitted changes.
       token['side'] = initiativeToken['side'];
-      return;
     }
     final roll = readIntValue(initiativeToken['initiativeRoll']);
     final base = localMapTokenInitiativeBase(token);

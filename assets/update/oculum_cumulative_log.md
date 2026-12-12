@@ -2,6 +2,8 @@
 
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
+- In Fight, le cure e le modifiche della Vita mantengono il turno già svolto o saltato. Le evocazioni alleate conservano la squadra di chi le ha chiamate. Unendo due preparazioni con la stessa scheda di Ventus il boss compare una sola volta. Se il cambio di lato viene respinto, il nuovo nome del token resta sincronizzato.
+
 - Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
 - Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.
 - Aggiunte 24 origini, incluse Lost Town alta e bassa. Le 29 origini con percorsi usano gli stessi bonus per difficoltà nelle nuove creazioni. Cambiare scelta evita l’accumulo dei bonus.

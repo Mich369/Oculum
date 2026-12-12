@@ -606,6 +606,24 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     return _rejectVentusRosterChange();
   }
 
+  // An owner tag alone does not turn a regular sheet into a summon.
+  String? _initiativeSummonerTagAt(int index) {
+    final sheet = schedePersonaggio[index];
+    if (!readBoolValue(sheet['isSummon']) &&
+        !oculumNormalizeText(tipoSchedaPersonaggio(index)).contains('evocaz') &&
+        !readBoolValue(sheet['oculumShadowClone'])) {
+      return null;
+    }
+    return '${sheet['summonerTag'] ?? sheet['shadowCloneOwnerTag'] ?? ''}';
+  }
+
+  Map<String, dynamic>? _initiativeSummoner(String? tag) {
+    if (tag == null || tag.isEmpty) return null;
+    return masterInitiativeTokens
+        .where((participant) => combatTokenMatchesSheet(participant, tag))
+        .firstOrNull;
+  }
+
   bool _allowVentusSheetJoin(int index) {
     final sheet = schedePersonaggio[index];
     if (isVentusCoreToken(sheet)) return _rejectVentusRosterChange();
@@ -626,13 +644,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final existing = tokens
         .where((token) => combatTokenMatchesSheet(token, sheetTagAt(index)))
         .firstOrNull;
-    final owner =
-        '${sheet['summonerTag'] ?? sheet['shadowCloneOwnerTag'] ?? ''}';
-    final team =
-        existing?['fightTeamId'] ??
-        (owner.isNotEmpty && combatTokenMatchesSheet(activeBoss, owner)
-            ? 'enemy'
-            : sheetSideAt(index));
+    final owner = _initiativeSummoner(_initiativeSummonerTagAt(index));
+    final team = owner != null
+        ? combatParticipantTeamId({
+            'fightTeamId': owner['fightTeamId'],
+            'side': owner['side'] ?? sheetSideAt(index),
+          })
+        : existing?['fightTeamId'] ?? sheetSideAt(index);
     return _allowVentusLiveSide(tokens, '$team', token: existing);
   }
 
@@ -714,19 +732,27 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final incoming = masterInitiativeGroups.where(
       (g) => selected.contains('${g['id']}'),
     );
-    final combined = [
-      ...tokens,
-      for (final group in incoming)
-        for (final raw in (group['tokens'] as List? ?? []).whereType<Map>())
-          Map<String, dynamic>.from(raw),
-    ];
-    final bosses = combined.where(_isVentusBoss);
+    // Build the exact destination-first roster once, without mutating groups.
+    for (final group in incoming) {
+      for (final raw in (group['tokens'] as List? ?? []).whereType<Map>()) {
+        final token = Map<String, dynamic>.from(raw);
+        if (tags.add('${token['sheetTag'] ?? token['id']}')) {
+          tokens.add(token);
+        } else if (token['ventusInitializedFor'] != null &&
+            _isVentusBoss(token)) {
+          // A live duplicate would leave a second set of cores behind.
+          _rejectVentusRosterChange();
+          return;
+        }
+      }
+    }
+    final bosses = tokens.where(_isVentusBoss);
     if (bosses.isNotEmpty &&
         (bosses.length != 1 ||
             combatParticipantTeamId(bosses.first) != 'enemy' ||
             (destination['fightStarted'] == true) !=
                 (bosses.first['ventusInitializedFor'] != null) ||
-            combined.any(
+            tokens.any(
               (token) =>
                   !identical(token, bosses.first) &&
                   !masterInitiativeTokenIsTemporary(token) &&
@@ -758,10 +784,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
             if ('${team['id']}'.startsWith('team:') && teamIds.add(team['id']))
               team,
         ];
-      }
-      for (final raw in (group['tokens'] as List? ?? []).whereType<Map>()) {
-        final token = Map<String, dynamic>.from(raw);
-        if (tags.add('${token['sheetTag'] ?? token['id']}')) tokens.add(token);
       }
       group['tokens'] = <Map<String, dynamic>>[];
       group['published'] = false;
@@ -4190,6 +4212,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }) {
     if (!_allowVentusSheetJoin(index)) return;
     final tag = sheetTagAt(index);
+    final summoner = _initiativeSummonerTagAt(index);
     final sheetNotes = index == schedaCorrente
         ? notePersonaggioController.text.trim()
         : '${schedePersonaggio[index]['notePersonaggio'] ?? schedePersonaggio[index]['background'] ?? ''}'
@@ -4208,21 +4231,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       'type': tipoSchedaPersonaggio(index),
       'precisionBodyParts':
           schedaJsonAt(index)['precisionBodyParts'] ?? const [],
-      'isSummon':
-          readBoolValue(schedePersonaggio[index]['isSummon']) ||
-          oculumNormalizeText(
-            tipoSchedaPersonaggio(index),
-          ).contains('evocaz') ||
-          readBoolValue(schedePersonaggio[index]['oculumShadowClone']),
-      if (readBoolValue(schedePersonaggio[index]['isSummon']) ||
-          oculumNormalizeText(
-            tipoSchedaPersonaggio(index),
-          ).contains('evocaz') ||
-          readBoolValue(schedePersonaggio[index]['oculumShadowClone'])) ...{
+      'isSummon': summoner != null,
+      if (summoner != null) ...{
         'summonInstanceId':
             '${schedePersonaggio[index]['summonInstanceId'] ?? tag}',
-        'summonerTag':
-            '${schedePersonaggio[index]['summonerTag'] ?? schedePersonaggio[index]['shadowCloneOwnerTag'] ?? ''}',
+        'summonerTag': summoner,
         if (schedePersonaggio[index]['summonKind'] != null)
           'summonKind': schedePersonaggio[index]['summonKind'],
         'fateAllowsExp': readBoolValue(
@@ -4357,6 +4370,23 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final existingIndex = masterInitiativeTokens.indexWhere(
       (item) => '${item['sheetTag'] ?? ''}' == tag,
     );
+    final owner = _initiativeSummoner(summoner);
+    if (owner != null &&
+        (existingIndex < 0 ||
+            masterInitiativeTokens.any(
+              (t) => t['ventusInitializedFor'] != null,
+            ))) {
+      // A repeated roll during Ventus must not reset a summon to its sheet side.
+      token['side'] = owner['side'] ?? token['side'];
+      for (final key in [
+        'fightTeamId',
+        'fightTeamColorArgb',
+        'teamName',
+        'fightInstanceId',
+      ]) {
+        if (owner.containsKey(key)) token[key] = owner[key];
+      }
+    }
     if (existingIndex >= 0) {
       final previous = masterInitiativeTokens[existingIndex];
       token['tieBreaker'] = previous['tieBreaker'];
@@ -4413,25 +4443,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       masterInitiativeTokens[existingIndex] = {...previous, ...token};
     } else {
-      final summoner = '${token['summonerTag'] ?? ''}';
-      if (summoner.isNotEmpty) {
-        final owner = masterInitiativeTokens
-            .where(
-              (participant) => combatTokenMatchesSheet(participant, summoner),
-            )
-            .firstOrNull;
-        if (owner != null) {
-          token['side'] = owner['side'] ?? token['side'];
-          for (final key in [
-            'fightTeamId',
-            'fightTeamColorArgb',
-            'teamName',
-            'fightInstanceId',
-          ]) {
-            if (owner.containsKey(key)) token[key] = owner[key];
-          }
-        }
-      }
       masterInitiativeTokens.add(token);
     }
 

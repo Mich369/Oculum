@@ -983,6 +983,10 @@ class OculumPerformanceProbe {
       _state.sendRealtimeMasterVisiblePartyTokens();
   void resendTurnOrderForTest() => _state.sendRealtimeInitiativeSnapshot();
   void addOrdinaryEncounterForTest() => _state.addMasterInitiativeGroup();
+  Future<void> mergeEncountersForTest(String id) =>
+      _state.mergeMasterEncounters(id);
+  void mirrorMapTokenForTest(Map<String, dynamic> token) =>
+      _state.syncLocalMapTokenInitiativeMirror(token);
   void addInitiativeSheetForTest(int index) =>
       _state.addSheetToMasterInitiative(index, rollInitiative: false);
   Future<void> createPrivateSheetForTest() => _state.creaNuovaSchedaPersonaggio(
@@ -1571,6 +1575,8 @@ class OculumPerformanceProbe {
       _state._readSaveBlob(await _state._prefs(), key);
   Widget storyPage() => _state.backgroundAndSkillsPageEfficient();
   void hp(int index) => _state.applyMasterEnemyQuickHpAction(index, damage: 1);
+  void quickHealFromMaster(int index) =>
+      _state.applyMasterEnemyQuickHpAction(index, heal: 1);
   void turn() => _state.nextMasterInitiativeTurn();
   void setTurn({required int round, int? activeIndex}) =>
       _state.setMasterInitiativeTurn(round: round, activeIndex: activeIndex);

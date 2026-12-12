@@ -112,7 +112,7 @@
       "id": "R16",
       "title": "Social, amicizie, profili e comunità",
       "status": "IN CORSO",
-      "note": "Chat di stanza presente. Richieste chiamate audio, webcam facoltativa, conversazioni private e gruppi, finestra separata ridimensionabile e partecipante fissato. Richieste prove su reti indipendenti."
+      "note": "Chat party presente. Prototipo separato del Salotto locale con DM, gruppi, chiamate e webcam. Server 5/5, Playwright 11/11 con tre contesti e dispositivi virtuali. Aperti account, Amici, persistenza, moderazione, dispositivi e reti reali."
     },
     {
       "id": "R17",

@@ -94,6 +94,18 @@ Nel primo giro locale 41 prove riuscite e 2 errori. Bagnato è uno stato neutral
 
 Il giocatore ha ritirato Oculum Test dalle nuove distribuzioni. Rimangono le prove in profili isolati. Windows normale conserva EXE, runtime e ZIP. Il gate richiede le prove Windows normale, Android e tre client indipendenti. Le verifiche locali di layout e pubblicazione, anche negative, non attestano un download anonimo. Il canale vocale R16 è separato dalla candidata di gioco.
 
+### Revisione della candidata 28e53079
+
+Windows normale è arrivato al primo fotogramma offline su una cartella vuota con zero errori di framework. Verificati 6.380 file, i 6.372 membri dello ZIP e il certificato stabile dell’APK 100386. Non risultano pacchetti Test. L’analisi nella run 48960008169 ha segnalato una direttiva inutilizzata e un blocco senza parentesi graffe. Correzione in 9e339264. Le verifiche di una candidata non certificano la successiva.
+
+CodeRabbit ha indicato quattro casi minori. Il primo tentativo nella copia ridotta non aveva gli asset del banco di prova. Dopo aver fornito manifest, tema e icona, le prove precedenti alla correzione hanno registrato 5 successi e 4 errori. Cura rapida dopo un turno svolto, squadra dell’evocazione, modifica del nome con lato rifiutato e deduplicazione dello stesso Ventus sono ora coperti. Le stesse prove sono passate 9/9 dopo la correzione. L’ipotesi di una variante automatica di Ventus non si applica al catalogo, che esclude i mostri con tecniche canoniche. Le soglie delle tecniche originali restano invariate.
+
+### R16 · Salotto locale
+
+Il prototipo in tools/oculum_calls usa HTTP e segnalazione WebSocket sul solo indirizzo di loopback e canali multimediali WebRTC. Cinque prove del server superate, incluse ammissione, separazione DM e gruppi, segnali, rifiuto di origini estranee e disconnessioni. Playwright ha usato tre contesti Chromium sullo stesso PC con dispositivi virtuali. Corrette la perdita del foglio di stile nella finestra separata e la sovrapposizione dello squillo al comando Invia. Giro finale 11/11 con 14 catture. Confermati audio remoto, video bidirezionale, scelta del partecipante, griglia, ingrandimento, distacco e rientro, chiusura delle tracce, rifiuto e chiamata privata. L’EXE separato in modalità senza browser ha servito i quattro file con esito HTTP 200 e si è chiuso con codice 0.
+
+È un banco locale esterno al gioco. Manca l’integrazione con Amici e gli account. Restano da verificare la moderazione e la persistenza dei gruppi, la connettività tra reti indipendenti e i dispositivi fisici. Nessun servizio multimediale attivato in produzione.
+
 ### Sicurezza e prove aperte
 
 L'analisi dei metadati ha individuato vincoli per proprietario nei dati cloud, appartenenza nelle stanze e controlli su mittente, moderazione e destinatario negli eventi. Prima del rilascio verificare in staging il comportamento dei profili ospite, le eccezioni per le rimozioni e le autorizzazioni minime delle funzioni. Gli avvisi richiedono riscontro prima di cambiare regole.

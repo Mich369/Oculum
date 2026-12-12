@@ -8,6 +8,60 @@ import 'oculum_october27_resources_test.dart' show closeFixture;
 
 void main() {
   testWidgets(
+    'Ventus quick HP sync preserves acted and skipped until incapacitation',
+    (tester) async {
+      final (state, probe) = await mountFight(tester);
+      try {
+        const tag = 'VentusOcu:3690X123';
+        final sheets = state.schedePersonaggio as List;
+        final index = sheets.length;
+        sheets.add(<String, dynamic>{
+          ...probe.snapshot(),
+          'id': tag,
+          'sheetTag': tag,
+          'nome': 'Ventus',
+          'tipoScheda': 'Mostro Boss',
+          'monsterBookSourceId': 'ventus',
+          'ventusIntangible': false,
+          'currentHp': '1',
+          'derivedMaxHp': 2000,
+          'personaggioCaduto': false,
+          'feriteMorte': 0,
+          'scudo': '0',
+          'scudoOculum': '0',
+          'hpTemp': '0',
+        });
+        probe.ensureSheetTags();
+        final boss = (state.masterInitiativeTokens as List)[1]
+            as Map<String, dynamic>;
+        boss.addAll({
+          'sheetTag': sheets[index]['sheetTag'],
+          'monsterBookId': 'ventus',
+          'currentHp': 1,
+          'status': 'acted',
+        });
+
+        probe.quickHealFromMaster(index);
+        expect(boss['currentHp'], 2);
+        expect(boss['status'], 'acted');
+        boss['status'] = 'skipped';
+        probe.hp(index);
+        expect(boss['currentHp'], 1);
+        expect(boss['status'], 'skipped');
+
+        probe.hp(index);
+        expect(boss['currentHp'], 0);
+        expect(boss['status'], 'downed');
+        probe.quickHealFromMaster(index);
+        expect(boss['currentHp'], 1);
+        expect(boss['status'], 'ready');
+      } finally {
+        await closeFixture(tester, probe);
+      }
+    },
+  );
+
+  testWidgets(
     'Ventus fights alone with separately targetable cores and a single Open',
     (tester) async {
       final (state, probe) = await mountFight(tester);

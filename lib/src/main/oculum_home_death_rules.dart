@@ -408,7 +408,12 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       token['status'] = 'ready';
     } else if (!masterInitiativeTokenIsDead(token) &&
         token['status'] != 'fled') {
-      token['status'] = downed ? 'downed' : 'ready';
+      // Syncing vitals is not a new round. Incapacitation still takes priority.
+      if (downed) {
+        token['status'] = 'downed';
+      } else if (token['status'] != 'acted' && token['status'] != 'skipped') {
+        token['status'] = 'ready';
+      }
     }
     if (readIntValue(token['currentHp']) > 0 &&
         !masterInitiativeTokenIsDead(token)) {
