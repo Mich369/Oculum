@@ -10,6 +10,8 @@ Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum a
 
 Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
 
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
+
 ## Fayrek, boss iniziale del Regno Mezzano
 
 Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
@@ -65,8 +67,6 @@ Postea appartiene al Sole Errante. In questo futuro errante runico il Sole ha vi
 Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
 
 Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
-
-Il filtro Quest mostra le missioni completate per cui la ricevuta della scheda e il registro della cassa coincidono. I titoli personali restano nella lingua originale. Il filtro Resurrezione mostra i ritorni in vita della scheda confermati dalla Pietra. Una nuova morte conserva le precedenti conferme locali. Per i salvataggi più vecchi si vede solo ciò che la scheda documenta ancora. «Data sconosciuta» indica che manca il giorno dell’evento.
 
 Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
 

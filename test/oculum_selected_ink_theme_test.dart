@@ -11,7 +11,7 @@ import 'package:pointycastle/digests/sha256.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'the four December gallery votes resolve by species and saved skin',
+    'the six December gallery votes resolve by species and saved skin',
     () async {
       final choices =
           (jsonDecode(
@@ -26,6 +26,8 @@ void main() {
         ('base_nuvole_02', 'J'): ('ink_crema_terracotta', ui.Offset(.38, .20)),
         ('base_nuvole_05', 'G'): ('naturale', ui.Offset(.55, .46)),
         ('cavaliere_non_ritorno', 'D'): ('naturale', ui.Offset(.30, .30)),
+        ('deadly_sins', 'G'): ('naturale', ui.Offset(.73, .31)),
+        ('pupazzo_artigliato', 'G'): ('ardesia', ui.Offset(.47, .36)),
       };
       expect(choices, hasLength(votes.length));
       expect(

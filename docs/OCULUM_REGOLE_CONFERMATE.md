@@ -1,5 +1,9 @@
 # Oculum — registro delle regole confermate
 
+## Rito di Creazione · 12 dicembre 2026
+
+Conferma del giocatore per la 0.9.99.2 ridefinita. Ripetendo il Rito sulla stessa scheda con la stessa Art e le stesse Skill, riutilizzare l’Art in uso e conservare i danni al nucleo e i tempi di recupero. Preservare le personalizzazioni. Un punto già speso resta speso e il Rito non aggiunge una seconda copia per aggirare il recupero.
+
 ## Occhio dei ricordi · 12 dicembre 2026
 
 Implementazione delle fonti automatiche di R15. Le quest richiedono la ricevuta personale e la stessa missione nella cassa della campagna, con destinatario confermato. La Pietra richiede una finestra chiusa con l’uso corrispondente alla morte. La sola scadenza non basta. Lo storico privato conserva le conferme locali per morte e campagna, con il giorno registrato all’uso per i nuovi eventi. Nei vecchi dati una finestra già chiusa con la Pietra può fornire una prova senza data. Queste letture non assegnano premi e non ricostruiscono date mancanti.

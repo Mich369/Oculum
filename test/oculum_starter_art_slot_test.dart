@@ -77,6 +77,166 @@ void main() {
     await closeFixture(tester, probe);
   });
 
+  testWidgets('confirming the same Rito after spending one point keeps 119/120', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    final arts = state.arti as List<CharacterArt>;
+    final first = arts.first;
+    expect(first.integritaCorrente, 120);
+    first.integritaCorrente--;
+    state.notifyArtIntegrityChanged(0);
+    final spent = first.toJson();
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(3));
+    expect(arts.first, same(first));
+    expect(arts.first.toJson(), spent);
+    expect(state.artIntegrityListenable(0).value, 119);
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('a renamed and moved Art follows its Rito choices after reload', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    final arts = state.arti as List<CharacterArt>;
+    final first = arts.removeAt(0);
+    first.nome = 'Marea di Neris';
+    first.skills.first.nome = 'Getto del faro';
+    first.integritaCorrente = 119;
+    first.openSkillCooldown = OculumAbilityCooldown(amount: 5, remaining: 2);
+    arts.add(first);
+    final saved =
+        jsonDecode(jsonEncode(probe.snapshot())) as Map<String, dynamic>;
+    state.schedePersonaggio[state.schedaCorrente] = saved;
+    probe.load(saved);
+    final restored = arts.last;
+    expect(restored.starterArtChoice, isNotEmpty);
+    final before = restored.toJson();
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(3));
+    expect(arts.last, same(restored));
+    expect(arts.last.toJson(), before);
+    expect(restored.integritaCorrente, 119);
+    expect(restored.openSkillCooldown!.remaining, 2);
+    expect(restored.skills.first.nome, 'Getto del faro');
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('a moved starter retains cooldowns and edits through legacy JSON', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    final arts = state.arti as List<CharacterArt>;
+    final first = arts.first;
+    first.integritaCorrente = 119;
+    first.openBuff = 'Bonus personale';
+    first.openSkillCooldown = OculumAbilityCooldown(amount: 5, remaining: 2);
+    final skill = first.skills.first;
+    skill.evo1 = 'Forma personale';
+    skill.impostaLimitiOculumPerLivello(1, minimo: 2, massimo: 7);
+    skill.cooldownPerLivello.first.amount = 4;
+    expect(skill.cooldownPerLivello.first.activate(), isTrue);
+    arts.add(arts.removeAt(0));
+    final saved =
+        jsonDecode(jsonEncode(probe.snapshot())) as Map<String, dynamic>;
+    final origin = saved['planarRuntime']['creationOrigin'] as Map;
+    final signature = origin['starterArtSignature'];
+    origin.remove('starterArtChoice');
+    (saved['arti'] as List).last.remove('starterArtChoice');
+    state.schedePersonaggio[state.schedaCorrente] = saved;
+    probe.load(saved);
+    final restored = arts.last;
+    expect(restored.starterArtChoice, isEmpty);
+    state.livelloController.text = '2';
+    expect(
+      oculumArtMaximumValue(
+        level: int.parse(state.livelloController.text),
+        grade: 0,
+      ),
+      140,
+    );
+    final before = restored.toJson();
+    _prepareNeris(state, probe);
+    for (var i = 0; i < 2; i++) {
+      expect(probe.applyCreation(), isTrue);
+      expect(arts, hasLength(3));
+      expect(arts.last, same(restored));
+      expect(arts.last.toJson()..remove('starterArtChoice'), before);
+      expect(state.artIntegrityListenable(2).value, 119);
+      expect(arts.last.openSkillCooldown!.remaining, 2);
+      expect(arts.last.skills.first.cooldownPerLivello.first.remaining, 4);
+      expect(arts.last.skills.first.oculumMassimoPerLivello(1), 7);
+      final receipt = probe.snapshot()['planarRuntime']['creationOrigin'];
+      expect(receipt['starterArtIndex'], 2);
+      expect(receipt['starterArtSignature'], signature);
+    }
+    restored.skills.first.nome = 'Getto del faro';
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(3));
+    expect(arts.last, same(restored));
+    expect(arts.last.openSkillCooldown!.remaining, 2);
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('returning to a used choice after a different skill reuses it', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    final arts = state.arti as List<CharacterArt>;
+    final original = arts.first;
+    original.integritaCorrente = 119;
+    original.openSkillCooldown = OculumAbilityCooldown(amount: 5, remaining: 2);
+    final spent = original.toJson();
+    final otherSkills = [
+      ..._waterSkills.take(2),
+      oculumElementalDart('acqua').nome,
+    ];
+    probe.creationDraft['skills'] = otherSkills;
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(4));
+    final other = arts.last;
+    expect(other.skills.last.nome, otherSkills.last);
+    for (final selected in [_waterSkills, otherSkills, _waterSkills]) {
+      probe.creationDraft['skills'] = selected;
+      expect(probe.applyCreation(), isTrue);
+      expect(arts, hasLength(4));
+      expect(arts.first, same(original));
+      expect(arts.first.toJson(), spent);
+      expect(arts.last, same(other));
+    }
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('a different skill applies to a pristine starter in the same slot', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    _prepareNeris(state, probe);
+    expect(probe.applyCreation(), isTrue);
+    final arts = state.arti as List<CharacterArt>;
+    final original = arts.first;
+    final dart = oculumElementalDart('acqua').nome;
+    probe.creationDraft['skills'] = [..._waterSkills.take(2), dart];
+    expect(probe.applyCreation(), isTrue);
+    expect(arts, hasLength(3));
+    expect(arts.first, isNot(same(original)));
+    expect(arts.first.skills.map((skill) => skill.nome), [
+      ..._waterSkills.take(2),
+      dart,
+    ]);
+    await closeFixture(tester, probe);
+  });
+
   testWidgets('personal edits and same-name Arts survive character creation', (
     tester,
   ) async {

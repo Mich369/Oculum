@@ -108,6 +108,18 @@ void main() {
       _sha256(revisedKnight),
       '702397122da8e1ef7fbd193742451da8af0c30a42a4d5a188c4defe8a3392946',
     );
+    const revisedDeadlySins =
+        'assets/oculum/home_art_authored/theme_deadly_sins_canon_20261212_g_08eb31b9.webp';
+    expect(
+      _sha256(revisedDeadlySins),
+      '08eb31b903f5d8e21f2ea86f3cf59321cd5cb8ae0bf2f07c59e94d61facc1150',
+    );
+    const revisedPuppet =
+        'assets/oculum/home_art_authored/theme_pupazzo_artigliato_canon_20261212_g_f3b8b116.webp';
+    expect(
+      _sha256(revisedPuppet),
+      'f3b8b1164927e8b570220b0557b80c6fa655e8358330d71778dccb3c95a5b698',
+    );
     const revisedGranScostumato =
         'assets/oculum/home_art_authored/theme_granscostumato_empatico_canon_20261118_v3.webp';
     expect(
@@ -134,6 +146,8 @@ void main() {
         expect(binding, switch ((id, file['kind'])) {
           ('granscostumato_empatico', 'desktop') => revisedGranScostumato,
           ('cavaliere_non_ritorno', 'desktop') => revisedKnight,
+          ('deadly_sins', 'desktop') => revisedDeadlySins,
+          ('pupazzo_artigliato', 'desktop') => revisedPuppet,
           _ => oculumMonsterArtworkAsset(file['asset'] as String),
         }, reason: "$id · ${file['kind']}");
       }

@@ -2494,6 +2494,51 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     return jsonEncode(first.toJson()) == jsonEncode(base.toJson());
   }
 
+  // Gli effetti delle Skill ricevono nuovi ID quando si ricrea il catalogo.
+  // Confronta solo le scelte del Rito, indipendentemente dallo stato in gioco.
+  String _tutorialArtChoice(CharacterArt art) =>
+      oculumRealtimeSheetContentSignature({
+        'tipo': art.tipo,
+        'nome': art.nome,
+        'skills': art.skills.map((skill) => skill.nome).toList()..sort(),
+      });
+
+  Map<String, dynamic>? _retainedTutorialArt(String choice) {
+    final origin = planarState['creationOrigin'];
+    final receipt = origin is Map ? origin : const {};
+    final index = readIntValue(receipt['starterArtIndex'], fallback: -1);
+    final prior = receipt['starterArtChoice'];
+    final signature = receipt['starterArtSignature'];
+    final sameReceipt = index >= 0 &&
+        signature is String &&
+        (prior == null || prior == choice);
+
+    // Un contrassegno può provenire da un Rito ancora precedente.
+    // Non attribuire a un'Art usata la firma di quella scelta in seguito.
+    final matches = [
+      for (final (i, art) in arti.indexed)
+        if (art.starterArtChoice == choice) i,
+    ];
+    if (matches.isEmpty && (sameReceipt && prior == null || prior == choice)) {
+      // I vecchi salvataggi non avevano il contrassegno. Il massimo di
+      // integrità e gli ID degli effetti possono essere cambiati da allora.
+      for (final (i, art) in arti.indexed) {
+        if (art.starterArtChoice.isEmpty && _tutorialArtChoice(art) == choice) {
+          matches.add(i);
+        }
+      }
+    }
+    if (matches.isEmpty) return null;
+    final retained = sameReceipt && matches.contains(index)
+        ? index
+        : matches.singleOrNull;
+    // Se ci sono più copie preservale tutte senza renderle sostituibili.
+    return {
+      'starterArtIndex': retained ?? -1,
+      'starterArtSignature': sameReceipt && retained != null ? signature : '',
+    };
+  }
+
   bool applicaSettaggioTutorial() {
     if (!oculumStarterSubtraitAllocationValid(
       tutorialSubtraitPoints,
@@ -2644,6 +2689,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           }
         : 0;
     final expIniziale = oculumStarterInitialExperience(Random());
+    final artChoice = tutorialGeneraMostro ? '' : _tutorialArtChoice(art);
+    final retainedArt = tutorialGeneraMostro
+        ? null
+        : _retainedTutorialArt(artChoice);
     final previousArt = _previousTutorialArt(
       planarState['creationOrigin'] ?? planarState['creationMonsterArt'],
     );
@@ -2715,6 +2764,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           'raceId': razza.id,
           'fateId': fato.id,
           'statSources': character.sources,
+          'starterArtChoice': artChoice,
+          ...?retainedArt,
         };
         if (firstOrigin) {
           planarState['creationStartingObser'] = {
@@ -2895,7 +2946,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       gradoController.text = grado.toString();
       planarState.remove('creationMonsterArt');
       if (tutorialGeneraMostro) planarState.remove('creationOrigin');
-      if (!fixedSoulFighterKit) {
+      if (retainedArt != null) {
+        final index = retainedArt['starterArtIndex'] as int;
+        if (index >= 0 && arti[index].starterArtChoice.isEmpty) {
+          arti[index].starterArtChoice = artChoice;
+        }
+      } else if (!fixedSoulFighterKit) {
         var index = previousArt == null ? -1 : arti.indexOf(previousArt);
         if (index < 0 && useFirstSlot) index = 0;
         // Senza Art mantieni il primo posto attivo e i due successivi bloccati.
@@ -2911,6 +2967,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             arti[index] = nextArt;
           }
           if (!tutorialGeneraMostro) {
+            nextArt.starterArtChoice = artChoice;
             // Come al caricamento, per tenere stabile l'impronta dopo il JSON.
             final base = artiBase();
             if (index < base.length) _fillEmptyArtOpenFields(nextArt, base[index]);

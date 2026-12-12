@@ -679,6 +679,8 @@ class OculumMonsterTheme {
     'base_nuvole_02' => const Offset(.11, .55),
     'base_nuvole_05' => const Offset(.55, .46),
     'cavaliere_non_ritorno' => const Offset(.30, .30),
+    'deadly_sins' => const Offset(.73, .31),
+    'pupazzo_artigliato' => const Offset(.47, .36),
     _ => null,
   };
 

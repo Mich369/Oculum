@@ -3517,6 +3517,7 @@ class CharacterArt {
     required this.tipo,
     required this.descrizione,
     required this.skills,
+    this.starterArtChoice = '',
     this.sbloccata = true,
     this.openName = '',
     this.openDescription = '',
@@ -3574,6 +3575,8 @@ class CharacterArt {
   String tipo;
   String descrizione;
   List<ArtSkill> skills;
+  // Solo per le Art create dal Rito. Non cambia con le modifiche alla scheda.
+  String starterArtChoice;
   bool sbloccata;
   String openName;
   String openDescription;
@@ -3616,6 +3619,7 @@ class CharacterArt {
       'tipo': tipo,
       'descrizione': descrizione,
       'skills': skills.map((x) => x.toJson()).toList(),
+      if (starterArtChoice.isNotEmpty) 'starterArtChoice': starterArtChoice,
       'sbloccata': sbloccata,
       'openName': openName,
       'openDescription': openDescription,
@@ -3667,6 +3671,7 @@ class CharacterArt {
 
   factory CharacterArt.fromJson(Map<String, dynamic> json) {
     return CharacterArt(
+      starterArtChoice: '${json['starterArtChoice'] ?? ''}',
       nome: oculumCleanMojibakeText('${json['nome'] ?? ''}'),
       tipo: oculumCleanMojibakeText('${json['tipo'] ?? ''}'),
       descrizione: oculumCleanMojibakeText('${json['descrizione'] ?? ''}'),

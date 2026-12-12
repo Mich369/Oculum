@@ -118,6 +118,18 @@ const _november29MonsterArt = <String, _ApprovedInkArtwork>{
     gradeTwoBase: null,
     variants: {},
   ),
+  'deadly_sins': (
+    base:
+        'assets/oculum/home_art_authored/theme_deadly_sins_canon_20261212_g_08eb31b9.webp',
+    gradeTwoBase: null,
+    variants: {},
+  ),
+  'pupazzo_artigliato': (
+    base:
+        'assets/oculum/home_art_authored/theme_pupazzo_artigliato_canon_20261212_g_f3b8b116.webp',
+    gradeTwoBase: null,
+    variants: {},
+  ),
   'eiva_bocca_tonante': (
     base:
         'assets/oculum/home_art_authored/theme_eiva_bocca_tonante_canon_20261129_f_1380531a.webp',

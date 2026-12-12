@@ -13,6 +13,8 @@ Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei
 Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
 
 Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
 ''',
     contentEn: r'''
 Fight Ventus alone. Target his body or each of four flying cores separately. Every initial core has 100 HP plus half the highest current HP in the party, rounded up. While any core survives, his body is intangible. Exposed Ventus takes 75% less physical damage, including slashing, piercing and blunt damage. Cores keep their own defenses. After the four are destroyed, the Master can use Open once in turn order to summon a fifth core. This restores intangibility. Its HP equals 50 plus the highest maximum HP in the party at the time of summoning. The Master handles the tornado pull on the map.
@@ -20,6 +22,8 @@ Fight Ventus alone. Target his body or each of four flying cores separately. Eve
 Each element has a separate dart. Add the amount spent to the damage roll once, multiplying by 1 for 1–3 Oculum, 1.5 rounded up for 4–6, or 2 for 7–30. If the hit costs the target HP, a natural 20, 19–20 or 18–20 respectively applies the elemental condition for 1d4 turns. Edit costs, effects, threshold and duration on the sheet.
 
 New backgrounds grant +5 per stat on Easy, +4 on Normal, +3 on Hard and +2 on Oculum. Wealthy Solari live in upper Lost Town. Ducts carry spent Oculum down to the poor districts where toxic fumes accumulate. Existing sheets retain their saved values.
+
+The creation summary shows base stats. The sheet includes active Title and threshold Skill bonuses. Repeating creation on the same sheet with the same Art and Skills keeps the existing Art, including its damage and cooldowns. A core at 119/120 stays at 119/120.
 ''',
   ),
   ManualSection(
