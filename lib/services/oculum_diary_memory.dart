@@ -796,15 +796,29 @@ class DiaryMemoryBuilder {
         r"\bma\b|\bperò(?=\s)|;|,|\be\b|\bbut\b|\band\b(?=\s+(?:i|we|they|he|she|not|never|[a-z]+n['’]t|(?:did|do|does|have|has|had|was|were)\s+not)\b)",
       ),
     );
-    // Stop an inferred reference at a new subject, but keep shared adjectives
-    // ("Lui era ferito e ostile", as opposed to "e lei era morta").
-    for (final (index, clause) in clauses.indexed) {
-      if (resolvedPronoun != null &&
-          index > 0 &&
-          RegExp(
-            r'^\s*(?:lui|lei|esso|essa|io|tu|noi|voi|loro|he|she|i|you|we|they|it)\b',
-          ).hasMatch(clause)) {
-        break;
+    for (final clause in clauses) {
+      // Keep shared adjectives and explicit references to the original actor.
+      // "He fled and I killed him" refers back, "and she died" does not.
+      final subject = resolvedPronoun == null
+          ? null
+          : RegExp(
+              r'^\s*(lui|lei|esso|essa|io|tu|noi|voi|loro|he|she|i|you|we|they|it)\b',
+            ).firstMatch(clause);
+      if (subject != null && subject[1] != resolvedPronoun) {
+        final object = switch (resolvedPronoun) {
+          'he' => 'him',
+          'she' => 'her',
+          _ => null,
+        };
+        final refersBack = object != null
+            ? RegExp(
+                '^\\s*(?:i|we) (?:killed|slew|fought|met) $object'
+                r'\s*[.!?]*\s*$',
+              ).hasMatch(clause)
+            : RegExp(
+                r"^\s*(?:io|noi)\s+(?:l['’]|(?:lo|la)\s+)(?:ho|abbiamo)\s+",
+              ).hasMatch(clause);
+        if (!refersBack) break;
       }
       if (RegExp(
         r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|[a-z]+n['’]t)\b",
@@ -823,12 +837,9 @@ class DiaryMemoryBuilder {
           ? target
                 .allMatches(plain)
                 .any((m) => passive.matchAsPrefix(plain, m.end) != null)
-          : index == 0 &&
-                passive.matchAsPrefix(
-                      plain.trimLeft(),
-                      resolvedPronoun.length,
-                    ) !=
-                    null;
+          : subject != null &&
+                subject[1] == resolvedPronoun &&
+                passive.matchAsPrefix(plain, subject.end) != null;
       if (victim) {
         result.add('died');
       }

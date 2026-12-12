@@ -229,6 +229,29 @@ void main() {
     expect(states('Arven è morto.'), {'died'});
     expect(states('Arven è stato ucciso.'), {'died'});
     expect(states('Ho incontrato Arven. Lui era morto.'), {'met', 'died'});
+    expect(states("Ho incontrato Arven. Lui è fuggito e io l'ho ucciso."), {
+      'met',
+      'escaped',
+      'killed',
+    });
+    expect(states('Ho incontrato Arven. Lui era ferito e lui era morto.'), {
+      'met',
+      'injured',
+      'died',
+    });
+    expect(states('I met Arven. He fled and I killed him.'), {
+      'met',
+      'escaped',
+      'killed',
+    });
+    expect(states('I met Arven. He fled and I killed someone else.'), {
+      'met',
+      'escaped',
+    });
+    expect(states('I met Arven. She fled and I killed him.'), {
+      'met',
+      'escaped',
+    });
     expect(states('Ho incontrato Arven. Lui era ferito e lei era morta.'), {
       'met',
       'injured',
@@ -253,6 +276,10 @@ void main() {
       'hostile',
     });
     expect(states('I met Arven. He was killed.'), {'met', 'died'});
+    expect(states('I met Arven. She fled and I killed her friend.'), {
+      'met',
+      'escaped',
+    });
     expect(states('I met Arven. I killed the man he feared.'), {'met'});
     final item = DiaryMemoryBuilder(english: true).build([
       const DiaryDocument(
