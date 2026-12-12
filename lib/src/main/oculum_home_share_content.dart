@@ -417,7 +417,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: equipped,
-                          activeThumbColor: tertiaryColor,
                           title: Text(
                             t('Arriva equipaggiato', 'Arrives equipped'),
                           ),
@@ -428,7 +427,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: openActive,
-                          activeThumbColor: tertiaryColor,
                           title: Text(t('Open attiva', 'Open active')),
                           onChanged: edited.evoluto
                               ? (value) {
@@ -632,7 +630,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: equipped,
-                          activeThumbColor: tertiaryColor,
                           title: Text(
                             t('Arriva equipaggiata', 'Arrives equipped'),
                           ),
@@ -823,7 +820,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: weapon,
-                          activeThumbColor: tertiaryColor,
                           title: Text(t('Danneggia', 'Deals damage')),
                           onChanged: (value) {
                             setDialogState(() {
@@ -855,7 +851,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: equipped,
-                          activeThumbColor: tertiaryColor,
                           title: Text(
                             t('Arriva equipaggiata', 'Arrives equipped'),
                           ),
@@ -993,7 +988,6 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           value: unlocked,
-                          activeThumbColor: tertiaryColor,
                           title: Text(
                             t('Arriva sbloccata', 'Arrives unlocked'),
                           ),

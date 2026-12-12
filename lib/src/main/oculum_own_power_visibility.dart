@@ -50,7 +50,6 @@ extension _OculumOwnPowerVisibility on _OculumHomePageState {
 
   Widget ownPowerVisibilitySetting() => SwitchListTile(
     value: showOwnTotalPower,
-    activeThumbColor: tertiaryColor,
     title: Text(t('Mostra la mia Potenza Totale', 'Show my Total Power')),
     subtitle: Text(
       t(

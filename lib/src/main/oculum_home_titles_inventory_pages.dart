@@ -3831,7 +3831,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 children: [
                   SwitchListTile(
                     value: buffs[i].attivo,
-                    activeThumbColor: tertiaryColor,
                     title: Text(
                       buffs[i].attivo
                           ? t('Buff attivo', 'Buff active')
@@ -4362,7 +4361,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     const SizedBox(height: 8),
                     SwitchListTile(
                       value: titolo.sempreVisibile,
-                      activeThumbColor: tertiaryColor,
                       title: Text(
                         t('Titolo sempre visibile', 'Always visible title'),
                       ),
@@ -4668,7 +4666,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   Divider(color: tertiaryColor.withValues(alpha: 0.5)),
                   SwitchListTile(
                     value: titolo.evoluto,
-                    activeThumbColor: tertiaryColor,
                     title: Text(t('Evoluto', 'Evolved')),
                     subtitle: Text(
                       t(
@@ -5230,7 +5227,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                       const SizedBox(height: 14),
                       SwitchListTile(
                         value: nuovoTitoloEvoluto,
-                        activeThumbColor: tertiaryColor,
                         title: Text(
                           t(
                             'Titolo Evoluto con Open',
@@ -6503,7 +6499,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ),
           SwitchListTile(
             value: nuovoItemEquipaggiato,
-            activeThumbColor: tertiaryColor,
             title: Text(t('Equipaggiata', 'Equipped')),
             subtitle: Text(
               t(
@@ -7258,7 +7253,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: item.equipaggiata,
-                    activeThumbColor: tertiaryColor,
                     title: Text(t('Equipaggiata', 'Equipped')),
                     subtitle: Text(
                       t(
@@ -7829,7 +7823,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
               ),
               SwitchListTile(
                 value: nuovoItemEquipaggiato,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Equipaggiata', 'Equipped')),
                 subtitle: Text(
                   t(
@@ -8425,7 +8418,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   inventoryProtectionWearKindEditor(inventario[i]),
                 SwitchListTile(
                   value: inventario[i].equipaggiata,
-                  activeThumbColor: tertiaryColor,
                   title: Text(
                     inventario[i].craftData['titleItem'] == true
                         ? 'Evocata · nessuna Azione o Reazione'

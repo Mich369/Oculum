@@ -5505,7 +5505,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: temiOldSchool,
-              activeThumbColor: tertiaryColor,
               secondary: const Icon(Icons.history_edu),
               title: Text(t('Old School Style', 'Old School Style')),
               subtitle: Text(
@@ -5680,7 +5679,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: modalitaDesktop ? tertiaryColor : primaryColor,
           child: SwitchListTile(
             value: modalitaDesktop,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Modalità Desktop', 'Desktop Mode'),
               style: TextStyle(
@@ -5717,7 +5715,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: primaryColor,
           child: SwitchListTile(
             value: linguaInglese,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Lingua', 'Language'),
               style: TextStyle(
@@ -5815,7 +5812,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                   '__legacy_old_school_toggle__')
                 SwitchListTile(
                   value: modalitaVeloce,
-                  activeThumbColor: tertiaryColor,
                   title: Text(t('Modalità veloce', 'Fast mode')),
                   subtitle: Text(
                     t(
@@ -5831,7 +5827,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: temiOldSchool,
-                activeThumbColor: tertiaryColor,
                 secondary: const Icon(Icons.history_edu),
                 title: Text(
                   t('Torna al vecchio design', 'Return to the previous design'),
@@ -6070,7 +6065,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: modalitaLeggera,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Modalita leggera', 'Lightweight mode')),
                 subtitle: Text(
                   t(
@@ -6479,7 +6473,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: usaBarraVita,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Vita come barra', 'HP as bar')),
                 onChanged: (value) {
                   setState(() => usaBarraVita = value);
@@ -6489,7 +6482,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraDannoCuraScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Mostra Danno / Cura', 'Show Damage / Healing')),
                 onChanged: (value) {
                   setState(() => mostraDannoCuraScheda = value);
@@ -6499,7 +6491,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraSempreColpito,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Mostra sempre Colpito', 'Always show Hit')),
                 subtitle: Text(
                   t(
@@ -6515,7 +6506,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraValoriEditabiliScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Valori principali a tendina', 'Main values dropdown'),
                 ),
@@ -6527,7 +6517,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraStrumentiManualeRapidi,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Strumenti rapidi manuale', 'Manual quick tools'),
                 ),
@@ -6539,7 +6528,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraBorsaCompatta,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Borsa rapida a tendina', 'Quick bag dropdown')),
                 onChanged: (value) {
                   setState(() => mostraBorsaCompatta = value);
@@ -6549,7 +6537,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraPartyScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Sezione Party', 'Party section')),
                 onChanged: (value) {
                   setState(() => mostraPartyScheda = value);
@@ -6559,7 +6546,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraTastiRapidiIndice,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Tasti rapidi a indice', 'Quick index buttons')),
                 onChanged: (value) {
                   setState(() => mostraTastiRapidiIndice = value);
@@ -6629,7 +6615,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: modalitaMaster,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Modalita Master', 'Master Mode')),
                 subtitle: Text(
                   t(
@@ -6660,7 +6645,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: coMasterCanSetCoMaster,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'I Co-Master possono nominare altri Co-Master',
@@ -6683,7 +6667,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterKickRequiresConfirmation,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Conferma prima di kickare', 'Confirm before kicking'),
                 ),
@@ -6701,7 +6684,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterEnemyFullSheetVisibility,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Mostra dettagli schede nemiche',
@@ -6739,7 +6721,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterPublicDiceVisible,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Dadi Master visibili a tutti',
@@ -6831,7 +6812,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterAskPublicDiceConfirmation,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Chiedi prima del tiro pubblico', 'Ask before public roll'),
                 ),
@@ -6888,7 +6868,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: scalaExpAutomatica,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('EXP scala automaticamente', 'EXP scales automatically'),
                 ),
@@ -6906,7 +6885,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: sottraiStatsDaExpAggiunta,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Sottrai stats dall’EXP aggiunta',

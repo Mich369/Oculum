@@ -3726,7 +3726,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       value: rollInitiative,
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      activeThumbColor: tertiaryColor,
                       title: Text(
                         t('Tira subito iniziativa', 'Roll initiative now'),
                         style: const TextStyle(
@@ -9165,7 +9164,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: relayAutoReconnect,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Riconnessione automatica', 'Auto reconnect'),
                   style: const TextStyle(
@@ -10615,7 +10613,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                   'This evolution activates without spending Oculum. Its Art Integrity cost is unchanged.',
                 ),
               ),
-              activeThumbColor: tertiaryColor,
             ),
           ],
           if (onMasteryGrowthEnabledChanged != null) ...[

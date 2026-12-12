@@ -5884,7 +5884,6 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: realtimeWantsMasterRole,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Entra come Master della campagna', 'Join as campaign Master'),
               style: const TextStyle(

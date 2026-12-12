@@ -7,6 +7,7 @@
 - Se la cura di Postea o un trattamento arrivano prima dell’ordine dei turni, il mittente può riprovare l’invio senza duplicare gli effetti.
 - Le nuove cure inviate dopo la fine dello scontro funzionano anche se i token sono ancora sulla mappa. Le cure tardive legate allo scontro concluso restano escluse.
 - Sulla mappa locale compare un solo comando per incollare. Prima permette di inserire la mappa, poi di aggiungere un token. Fight Creator mostra «1 partecipante» quando è selezionata una sola scheda.
+- Il cursore di 46 interruttori, compreso quello dei permessi dei token, riprende il contrasto del tema. Le scelte salvate restano invariate.
 
 ## Due scene telefono complete — 10 dicembre 2026
 

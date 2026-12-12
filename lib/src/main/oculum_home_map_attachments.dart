@@ -7303,7 +7303,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: mapPlayersCanManageOwnToken,
-          activeThumbColor: tertiaryColor,
           title: Text(
             t(
               'I player possono mettere/togliere il proprio token',
