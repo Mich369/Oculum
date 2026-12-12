@@ -805,20 +805,7 @@ class DiaryMemoryBuilder {
               r'^\s*(lui|lei|esso|essa|io|tu|noi|voi|loro|he|she|i|you|we|they|it)\b',
             ).firstMatch(clause);
       if (subject != null && subject[1] != resolvedPronoun) {
-        final object = switch (resolvedPronoun) {
-          'he' => 'him',
-          'she' => 'her',
-          _ => null,
-        };
-        final refersBack = object != null
-            ? RegExp(
-                '^\\s*(?:i|we) (?:killed|slew|fought|met) $object'
-                r'\s*[.!?]*\s*$',
-              ).hasMatch(clause)
-            : RegExp(
-                r"^\s*(?:io|noi)\s+(?:l['’]|(?:lo|la)\s+)(?:ho|abbiamo)\s+",
-              ).hasMatch(clause);
-        if (!refersBack) break;
+        if (!_actsOnPreviousActor(clause, resolvedPronoun)) break;
       }
       if (RegExp(
         r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|[a-z]+n['’]t)\b",
@@ -878,5 +865,25 @@ class DiaryMemoryBuilder {
       result.removeWhere((s) => s == 'escaped');
     }
     return result.isEmpty ? ['mentioned'] : result.toSet().toList();
+  }
+
+  bool _actsOnPreviousActor(String clause, String? pronoun) {
+    final text = clause.trim().replaceFirst(RegExp(r'[.!?]+$'), '');
+    if (pronoun == 'he' || pronoun == 'she') {
+      final object = pronoun == 'he' ? 'him' : 'her';
+      return RegExp(
+        '^(?:i|we) (?:killed|slew|fought|met) $object'
+        r'$',
+      ).hasMatch(text);
+    }
+    // The elided Italian object "l’" is ambiguous until the participle.
+    final ending = pronoun == 'lei' || pronoun == 'essa' ? 'a' : 'o';
+    final action = RegExp(
+      r"^(?:io|noi)\s+(?:l['’]|l([oa])\s+)(?:ho|abbiamo)\s+"
+      r"(?:uccis|sconfitt|abbattut|incontrat|salvat|catturat|ferit|affrontat)([oa])$",
+    ).firstMatch(text);
+    return action != null &&
+        action[2] == ending &&
+        (action[1] == null || action[1] == ending);
   }
 }
