@@ -412,7 +412,8 @@ extension _OculumFightCreator on _OculumHomePageState {
                             children: [
                               Chip(
                                 label: Text(
-                                  'Totale ${summary.total} · ${summary.count} partecipanti',
+                                  'Totale ${summary.total} · ${summary.count} '
+                                  '${summary.count == 1 ? 'partecipante' : 'partecipanti'}',
                                 ),
                                 key: const ValueKey('fight-creator-total'),
                               ),

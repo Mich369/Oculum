@@ -20,6 +20,9 @@ class _SupportTransport extends OculumRealtimeService {
   @override
   bool get isConnected => true;
 
+  @override
+  String? authenticatedUserId = 'local-account';
+
   final sent = <(String, Map<String, dynamic>)>[];
 
   @override
@@ -394,9 +397,177 @@ void main() {
     expect(both, hasLength(2));
     expect(both.last.$2['targetFightInstance'], isNot('first-postea-fight'));
     expect(both.last.$2['id'], isNot(first.single.$2['id']));
+    await probe.retryCombat();
+    expect(
+      transport.sent.where((e) => e.$1 == 'combat_help').map((e) => e.$2),
+      [first.single.$2, both.last.$2, both.last.$2],
+    );
     expect(healer.id, 'preserved-healer-id');
     expect(healer.ownerTag, 'ENEMY');
     state.realtimeService = null;
     await closeFixture(tester, probe);
   });
+
+  testWidgets('Postea retries pending help until an authenticated target ACK', (
+    tester,
+  ) async {
+    final (state, probe) = await mountFight(tester);
+    for (final token in state.masterInitiativeTokens as List) {
+      token['fightInstanceId'] = 'outbound-new';
+    }
+    final transport = _SupportTransport();
+    _connect(state, transport);
+    final healer = OculumPawnGuardian(
+      id: 'early-healer',
+      ownerTag: 'ENEMY',
+      posteaType: 'healer',
+      hp: 100,
+    );
+    state.pawnGuardians.add(healer);
+    await probe.advancePawn(healer.id, 1);
+    List<Map<String, dynamic>> deliveries() => transport.sent
+        .where((entry) => entry.$1 == 'combat_help')
+        .map((entry) => entry.$2)
+        .toList();
+    final initial = deliveries().single;
+    final ack = {
+      'id': initial['id'],
+      'sourceTag': initial['sourceTag'],
+      'targetTag': initial['targetTag'],
+      'encounterId': initial['encounterId'],
+      'scope': probe.permissionScope,
+      'campaignId': state.activeCampaignId,
+      'sessionId': 'enemy-session',
+      'senderTag': 'ENEMY',
+      'senderRole': 'player',
+      'phase': 'help',
+    };
+    probe.receiveCombat('combat_ack', {...ack, 'sessionId': 'invalid'});
+    await probe.retryCombat();
+    expect(deliveries(), [initial, initial]);
+    probe.receiveCombat('combat_ack', ack);
+    await probe.retryCombat();
+    expect(deliveries(), hasLength(2));
+    state.realtimeService = null;
+    await closeFixture(tester, probe);
+  });
+
+  for (final reason in ['session', 'account', 'ended', 'limit']) {
+    testWidgets('Postea stops resending on $reason', (tester) async {
+      final (state, probe) = await mountFight(tester);
+      for (final token in state.masterInitiativeTokens as List) {
+        token['fightInstanceId'] = 'outbound-new';
+      }
+      final transport = _SupportTransport();
+      _connect(state, transport);
+      final healer = OculumPawnGuardian(
+        id: 'keep-local',
+        ownerTag: 'ENEMY',
+        posteaType: 'healer',
+        hp: 100,
+      );
+      state.pawnGuardians.add(healer);
+      await probe.advancePawn(healer.id, 1);
+      final other = _SupportTransport();
+      if (reason == 'session') _connect(state, other);
+      if (reason == 'account') transport.authenticatedUserId = 'other';
+      if (reason == 'ended')
+        state.masterInitiativeGroups.first['combatEnded'] = true;
+      for (var i = 0; i < 8; i++) {
+        await probe.retryCombat();
+      }
+      expect(other.sent.where((e) => e.$1 == 'combat_help'), isEmpty);
+      expect(
+        transport.sent.where((e) => e.$1 == 'combat_help'),
+        hasLength(reason == 'limit' ? 7 : 1),
+      );
+      state.realtimeService = null;
+      await closeFixture(tester, probe);
+    });
+  }
+
+  for (final reason in ['ended', 'missing']) {
+    testWidgets(
+      'Postea stamped support requires an active target Fight ($reason)',
+      (tester) async {
+        final (state, probe) = await mountFight(tester);
+        for (final token in state.masterInitiativeTokens as List) {
+          if (reason == 'ended') token['fightInstanceId'] = 'previous-fight';
+        }
+        if (reason == 'ended')
+          state.masterInitiativeGroups.first['combatEnded'] = true;
+        final transport = _SupportTransport();
+        _connect(state, transport);
+        state.currentHpController.text = '${probe.maximumHp() - 10}';
+        final hp = probe.currentHp();
+        probe.receiveCombat(
+          'combat_help',
+          _help(state, probe, 'postea_heal:late:1'),
+        );
+        expect(probe.currentHp(), hp);
+        expect(transport.sent.where((e) => e.$1 == 'combat_ack'), isEmpty);
+        state.realtimeService = null;
+        await closeFixture(tester, probe);
+      },
+    );
+  }
+
+  for (final firstSnapshot in [false, true]) {
+    testWidgets(
+      'Postea retry after initiative heals once (first: $firstSnapshot)',
+      (tester) async {
+        final (state, probe) = await mountFight(tester);
+        state.modalitaMaster = false;
+        state.sonoCoMaster = false;
+        state.isMasterHost = false;
+        final transport = _SupportTransport();
+        _connect(state, transport);
+        state.realtimeUsers.add(<String, dynamic>{
+          'sessionId': 'master',
+          'role': 'master',
+          'campaignId': state.activeCampaignId,
+        });
+        Map<String, dynamic> snapshot(String epoch) => {
+          'campaignId': state.activeCampaignId,
+          'encounterId': 'encounter_1',
+          'fightStarted': true,
+          'round': 1,
+          'tokens': [
+            for (final token in state.masterInitiativeTokens as List)
+              {
+                ...Map<String, dynamic>.from(token as Map),
+                'fightInstanceId': epoch,
+              },
+          ],
+        };
+        if (!firstSnapshot) {
+          state.realtimeVisibleInitiativeSnapshot = snapshot('old');
+          state.realtimeSelectedEncounterId = 'encounter_1';
+        }
+        final packet =
+            _help(state, probe, 'postea_heal:early:encounter_1:1:new')
+              ..['sourceFightInstance'] = 'new'
+              ..['targetFightInstance'] = 'new';
+        state.currentHpController.text = '${probe.maximumHp() - 10}';
+        final hp = probe.currentHp();
+        probe.receiveCombat('combat_help', packet);
+        expect(probe.currentHp(), hp);
+        expect(transport.sent.where((e) => e.$1 == 'combat_ack'), isEmpty);
+        probe.receiveInitiative({
+          'senderRole': 'master',
+          'sessionId': 'master',
+          'revision': 1,
+          'campaignId': state.activeCampaignId,
+          'snapshot': snapshot('new'),
+        });
+        await tester.pump();
+        probe.receiveCombat('combat_help', packet);
+        probe.receiveCombat('combat_help', packet);
+        expect(probe.currentHp(), hp + 7);
+        expect(transport.sent.where((e) => e.$1 == 'combat_ack'), hasLength(2));
+        state.realtimeService = null;
+        await closeFixture(tester, probe);
+      },
+    );
+  }
 }

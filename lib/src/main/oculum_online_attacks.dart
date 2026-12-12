@@ -2,6 +2,28 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 
+class _PendingDirectHelp {
+  _PendingDirectHelp(OculumRealtimeService service, this.packet)
+    : session = service.roomSessionId,
+      account = service.authenticatedUserId;
+
+  final String session;
+  final String? account;
+  final Map<String, dynamic> packet;
+  final age = Stopwatch()..start();
+  int retries = 0;
+  bool inFlight = false;
+
+  Future<void> send(OculumRealtimeService service) async {
+    inFlight = true;
+    try {
+      await service.sendCombatEvent('combat_help', packet);
+    } finally {
+      inFlight = false;
+    }
+  }
+}
+
 final _blackDragonShadowFlameEffect = RegExp(
   r'^realm_black_dragon_shield_0_forma_[123]_0$',
 );
@@ -1772,9 +1794,74 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         request['closedForFightRestart'] == true ||
         const {'closed', 'cancelled'}.contains(request['status']);
     if (closed(payload) || !_onlineCombatFightIsCurrent(payload)) return false;
+    // A stamped support must never land on pre-Fight tokens or on a board
+    // whose Fight has ended. Unstamped legacy support still works outside it.
+    final targetFight = '${payload['targetFightInstance'] ?? ''}';
+    if (targetFight.isNotEmpty &&
+        (referenceTurnEncounter()['combatEnded'] == true ||
+            !(_onlineCombatFightTokens(payload) ?? const []).any(
+              (token) =>
+                  onlineCombatTokenTag(token) == payload['targetTag'] &&
+                  '${token['fightInstanceId'] ?? ''}' == targetFight,
+            ))) {
+      return false;
+    }
     final existing = onlineCombatRequests['${payload['id'] ?? ''}'];
     return existing == null ||
         !closed(existing) && _onlineCombatFightIsCurrent(existing);
+  }
+
+  // A direct heal can reach the player before the Master's initiative update.
+  // Retry only the original outbound packet: the receiving client must never
+  // guess the order of opaque Fight IDs or queue untrusted inbound effects.
+  Future<void> _sendDirectHelp(Map<String, dynamic> packet) async {
+    final service = realtimeService;
+    if (service == null) return;
+    final id = packet['id'] as String;
+    if (service.isConnected &&
+        '${packet['targetFightInstance'] ?? ''}'.isNotEmpty) {
+      if (_pendingDirectHelps.containsKey(id)) return;
+      if (_pendingDirectHelps.length >= 32) {
+        _pendingDirectHelps.remove(_pendingDirectHelps.keys.first);
+      }
+      final pending = _PendingDirectHelp(service, packet);
+      _pendingDirectHelps[id] = pending;
+      return pending.send(service);
+    }
+    await service.sendCombatEvent('combat_help', packet);
+  }
+
+  void _retryDirectHelps() {
+    for (final id in _pendingDirectHelps.keys.toList()) {
+      final pending = _pendingDirectHelps[id];
+      if (pending == null) continue;
+      final service = realtimeService;
+      final packet = pending.packet;
+      if (!mounted ||
+          service == null ||
+          !service.isConnected ||
+          pending.session != service.roomSessionId ||
+          pending.account != service.authenticatedUserId ||
+          pending.age.elapsed >= const Duration(seconds: 45) ||
+          pending.retries >= 6 ||
+          packet['scope'] != permissionScope ||
+          packet['senderRole'] != realtimeLocalRole()) {
+        _pendingDirectHelps.remove(id);
+        continue;
+      }
+      if (pending.inFlight ||
+          packet['encounterId'] != onlineCombatEncounterId ||
+          packet['sourceTag'] != sheetTagAt(schedaCorrente)) {
+        continue;
+      }
+      if (!_genericCombatHelpFightIsCurrent(packet)) {
+        _pendingDirectHelps.remove(id);
+        continue;
+      }
+      pending.retries++;
+      // Slow acknowledgements must not block attack or defense dispatch.
+      unawaited(pending.send(service));
+    }
   }
 
   void receiveCombatHelp(Map<String, dynamic> payload) {
@@ -5599,7 +5686,22 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         payload['encounterId'] != onlineCombatEncounterId) {
       return;
     }
-    final request = onlineCombatRequests['${payload['id']}'];
+    final id = '${payload['id']}';
+    final direct = _pendingDirectHelps[id];
+    if (direct != null && payload['phase'] == 'help') {
+      final packet = direct.packet;
+      if (direct.session == realtimeService?.roomSessionId &&
+          direct.account == realtimeService?.authenticatedUserId &&
+          packet['scope'] == permissionScope &&
+          packet['encounterId'] == payload['encounterId'] &&
+          packet['sourceTag'] == payload['sourceTag'] &&
+          packet['targetTag'] == payload['targetTag'] &&
+          packet['targetTag'] == payload['senderTag']) {
+        _pendingDirectHelps.remove(id);
+      }
+      return;
+    }
+    final request = onlineCombatRequests[id];
     if (request == null ||
         request['scope'] != permissionScope ||
         request['sourceTag'] != payload['sourceTag'] ||
@@ -5758,6 +5860,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     onlineCombatReplayInFlight = true;
     try {
+      if (retryOnly) _retryDirectHelps();
       await flushPendingCombatTurnResources(retryOnly: true);
       await replayRewardSupportReceipts();
       final tag = sheetTagAt(schedaCorrente);

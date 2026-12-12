@@ -8559,7 +8559,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                   label: Text(t('Importa', 'Import')),
                 ),
                 OutlinedButton.icon(
-                  onPressed: incollaImmagineMappa,
+                  onPressed: hasLocalImage
+                      ? incollaTokenImmagineMappa
+                      : incollaImmagineMappa,
                   icon: Icon(
                     hasLocalImage ? Icons.hexagon : Icons.content_paste,
                   ),
@@ -8568,11 +8570,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                         ? t('Incolla token', 'Paste token')
                         : t('Incolla', 'Paste'),
                   ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: incollaTokenImmagineMappa,
-                  icon: const Icon(Icons.hexagon),
-                  label: Text(t('Incolla token', 'Paste token')),
                 ),
                 OutlinedButton.icon(
                   onPressed: resetMapView,

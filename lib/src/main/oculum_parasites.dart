@@ -262,10 +262,7 @@ extension _OculumParasites on _OculumHomePageState {
       };
       _rememberOnlineCombatFightInstances(packet);
       attachPendingCombatTurnResources(packet);
-      await realtimeService?.sendCombatEvent(
-        'combat_help',
-        permissionEnvelope(packet),
-      );
+      await _sendDirectHelp(permissionEnvelope(packet));
     }
     programmaSalvataggio();
   }

@@ -1121,6 +1121,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       realtimeUsers = [];
       realtimeSharedSheets.clear();
       realtimeInitiativeSession = '';
+      _pendingDirectHelps.clear();
       realtimeInitiativeRevision = 0;
       realtimeInitiativeServerSequence = 0;
       realtimeHiddenEncounterIds.clear();
@@ -1154,6 +1155,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
   Future<void> disconnectRealtimeOculum() async {
     onlinePermissionRetryTimer?.cancel();
+    _pendingDirectHelps.clear();
     final service = realtimeService;
     realtimeAutoReconnectEnabled = false;
     realtimeReconnectAttempt = 0;
@@ -3349,6 +3351,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
     final snapshotRaw = payload['snapshot'];
     if (oculumInitiativePayloadClosesFight(payload)) {
+      _pendingDirectHelps.clear();
       final closingEncounter = snapshotRaw is Map
           ? '${snapshotRaw['encounterId'] ?? onlineCombatEncounterId}'
           : onlineCombatEncounterId;

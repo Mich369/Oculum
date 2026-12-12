@@ -2463,6 +2463,8 @@ class _OculumHomePageState extends State<OculumHomePage>
   final Map<String, Map<String, dynamic>> onlinePermissionRequests = {};
   final Map<String, Completer<bool>> onlineUtilitySpendWaiters = {};
   final Map<String, Map<String, dynamic>> onlineCombatRequests = {};
+  // Only locally emitted, unacknowledged one-shot supports. Never persisted.
+  final Map<String, _PendingDirectHelp> _pendingDirectHelps = {};
   final List<Map<String, dynamic>> pendingOnlineCombatTurnResourceSpends = [];
   final Set<String> appliedOnlineCombatTurnResourceSpendIds = {};
   final Map<String, Map<String, dynamic>> combatDiscoveries = {};

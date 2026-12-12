@@ -396,7 +396,7 @@ extension _OculumPostea on _OculumHomePageState {
       _rememberOnlineCombatFightInstances(request);
       final fight = '${request['targetFightInstance'] ?? ''}';
       if (fight.isNotEmpty) request['id'] = '${request['id']}:$fight';
-      unawaited(realtimeService?.sendCombatEvent('combat_help', request));
+      unawaited(_sendDirectHelp(request));
     }
     aggiungiLog(
       '[POSTEA] ${pawn.displayName} cura ${20 + pawn.posteaMedicine} Vita al proprietario.',
