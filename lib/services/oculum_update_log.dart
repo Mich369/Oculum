@@ -68,4 +68,5 @@ String oculumReadableUpdateLog(String markdown) => markdown
     )
     .replaceAll(RegExp(r'^#{1,6}\s+', multiLine: true), '')
     .replaceAll('`', '')
+    .replaceAll('→', '->')
     .trim();

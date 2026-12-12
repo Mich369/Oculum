@@ -275,7 +275,11 @@ async function play() {
     const original = RTCRtpSender.prototype.replaceTrack;
     let cameras = 0;
     RTCRtpSender.prototype.replaceTrack = function(track) {
-      if (track?.kind === 'video' && ++cameras === 2) {
+      if (track?.kind === 'video' && ++cameras === 1) {
+        window.firstSender = this;
+        return original.call(this, track).then(() => {window.initialTrack = track;});
+      }
+      if (track?.kind === 'video' && cameras === 2) {
         RTCRtpSender.prototype.replaceTrack = original;
         window.failedCamera = track;
         return Promise.reject(new DOMException('Rejected camera', 'InvalidModificationError'));
@@ -288,6 +292,8 @@ async function play() {
   await a.locator('#cam:enabled').waitFor();
   assert.equal(await a.locator('#cam').getAttribute('aria-pressed'), 'false');
   assert.equal(await a.evaluate(() => window.failedCamera.readyState), 'ended');
+  await a.waitForFunction(() => window.initialTrack === window.failedCamera &&
+    window.firstSender.track === null);
   for (const page of pages) {
     await waitTrack(page, 'Elda', 'video', false);
     await waitTrack(page, 'Elda', 'audio', true);

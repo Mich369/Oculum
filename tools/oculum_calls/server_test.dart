@@ -150,18 +150,33 @@ void main() {
         await wire.flush();
         wire.add(first.sublist(3));
         wire.add(last);
-        final reply = await wire
-            .expand((chunk) => chunk)
-            .take(4)
-            .toList()
-            .timeout(const Duration(seconds: 3));
-        if (n == 65536) {
-          expect(reply.first & 15, 1, reason: 'welcome');
-        } else {
-          expect(reply.first & 15, 8, reason: 'close');
-          expect(reply[2] * 256 + reply[3], WebSocketStatus.messageTooBig);
+        final bytes = StreamIterator<int>(wire.expand<int>((chunk) => chunk));
+        Future<int> readByte() async {
+          if (!await bytes.moveNext().timeout(const Duration(seconds: 3))) {
+            throw StateError('Incomplete WebSocket frame');
+          }
+          return bytes.current;
         }
-        wire.destroy();
+
+        try {
+          final firstByte = await readByte();
+          final length = await readByte();
+          expect(length, lessThan(126), reason: 'Short unmasked control reply');
+          final payload = [for (var i = 0; i < length; i++) await readByte()];
+          if (n == 65536) {
+            expect(firstByte, 0x81);
+            expect(jsonDecode(utf8.decode(payload))['type'], 'welcome');
+          } else {
+            expect(firstByte, 0x88);
+            expect(
+              payload[0] * 256 + payload[1],
+              WebSocketStatus.messageTooBig,
+            );
+          }
+        } finally {
+          wire.destroy();
+          await bytes.cancel();
+        }
       }
       await add('Continua');
     },

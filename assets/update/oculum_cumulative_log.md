@@ -4,7 +4,7 @@
 
 - In Fight, le cure e le modifiche della Vita mantengono il turno già svolto o saltato. Le evocazioni alleate conservano la squadra di chi le ha chiamate. Unendo due preparazioni con la stessa scheda di Ventus il boss compare una sola volta. Se il cambio di lato viene respinto, il nuovo nome del token resta sincronizzato.
 
-- Su Windows, in Online → Amici Oculum, puoi aprire il Salotto locale nel browser e arrestarlo. Prova chat, gruppi temporanei da 2 a 6 persone e chiamate fra finestre dello stesso PC. Microfono e webcam partono spenti. Puoi fissare una persona o staccare la finestra. Le sessioni usano nomi di prova, separati dagli account.
+- Su Windows puoi aprire e arrestare il Salotto locale dalla sezione Amici Oculum della pagina Online. Il Salotto si apre nel browser. Prova chat, gruppi temporanei da 2 a 6 persone e chiamate fra finestre dello stesso PC. Microfono e webcam partono spenti. Puoi fissare una persona o staccare la finestra. Le sessioni usano nomi di prova, separati dagli account.
 - Nel menu compatto puoi raggiungere anche Mappa, Ricette e Online. Il conteggio degli oggetti è più leggibile e il pulsante di allenamento mostra subito quando è attivo.
 - Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
 - Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.

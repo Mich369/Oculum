@@ -152,6 +152,12 @@ void main() {
       expect(bundled, contains(oculumCumulativeLogBaseline));
       expect(bundled, contains('Sfinimento'));
       expect(bundled, contains('231 oggetti'));
+      // The bundled Poppins and Cinzel fonts lack the Unicode right arrow.
+      expect(oculumReadableUpdateLog(bundled).contains('→'), isFalse);
+      expect(
+        oculumReadableUpdateLog('Online → Amici Oculum'),
+        'Online -> Amici Oculum',
+      );
       expect(
         oculumReadableUpdateLog(
           '[Registro](https://example.com)\n## Novità\n`valore`',
