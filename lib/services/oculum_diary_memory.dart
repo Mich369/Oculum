@@ -804,8 +804,11 @@ class DiaryMemoryBuilder {
           : RegExp(
               r'^\s*(lui|lei|esso|essa|io|tu|noi|voi|loro|he|she|i|you|we|they|it)\b',
             ).firstMatch(clause);
-      if (subject != null && subject[1] != resolvedPronoun) {
-        if (!_actsOnPreviousActor(clause, resolvedPronoun)) break;
+      final directObject =
+          resolvedPronoun != null &&
+          _actsOnPreviousActor(clause, resolvedPronoun);
+      if (subject != null && subject[1] != resolvedPronoun && !directObject) {
+        break;
       }
       if (RegExp(
         r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|[a-z]+n['’]t)\b",
@@ -858,6 +861,13 @@ class DiaryMemoryBuilder {
         ...additionalStates,
       };
       for (final rule in rules.entries) {
+        // A witness is not the victim of an action in a subordinate clause.
+        // A pronoun alone can establish a passive death, never an author's kill.
+        if (resolvedPronoun != null &&
+            !directObject &&
+            const {'killed', 'felled', 'defeated'}.contains(rule.key)) {
+          continue;
+        }
         if (RegExp(rule.value).hasMatch(clause)) result.add(rule.key);
       }
     }
@@ -867,7 +877,7 @@ class DiaryMemoryBuilder {
     return result.isEmpty ? ['mentioned'] : result.toSet().toList();
   }
 
-  bool _actsOnPreviousActor(String clause, String? pronoun) {
+  bool _actsOnPreviousActor(String clause, String pronoun) {
     final text = clause.trim().replaceFirst(RegExp(r'[.!?]+$'), '');
     if (pronoun == 'he' || pronoun == 'she') {
       final object = pronoun == 'he' ? 'him' : 'her';
@@ -879,7 +889,7 @@ class DiaryMemoryBuilder {
     // The elided Italian object "l’" is ambiguous until the participle.
     final ending = pronoun == 'lei' || pronoun == 'essa' ? 'a' : 'o';
     final action = RegExp(
-      r"^(?:io|noi)\s+(?:l['’]|l([oa])\s+)(?:ho|abbiamo)\s+"
+      r"^(?:(?:io|noi)\s+)?(?:l['’]|l([oa])\s+)(?:ho|abbiamo)\s+"
       r"(?:uccis|sconfitt|abbattut|incontrat|salvat|catturat|ferit|affrontat)([oa])$",
     ).firstMatch(text);
     return action != null &&

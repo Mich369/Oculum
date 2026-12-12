@@ -276,6 +276,23 @@ void main() {
       'hostile',
     });
     expect(states('I met Arven. He was killed.'), {'met', 'died'});
+    expect(
+      states(
+        'I met Arven. He fled and he watched while I killed someone else.',
+      ),
+      {'met', 'escaped'},
+    );
+    expect(
+      states(
+        'Ho incontrato Arven. Lui è fuggito e lui ha visto che ho ucciso un altro.',
+      ),
+      {'met', 'escaped'},
+    );
+    expect(states('Ho incontrato Arven. Lui è fuggito e l’ho ucciso.'), {
+      'met',
+      'escaped',
+      'killed',
+    });
     expect(states('Ho incontrato Arven. Lui è fuggito e io l’ho uccisa.'), {
       'met',
       'escaped',
