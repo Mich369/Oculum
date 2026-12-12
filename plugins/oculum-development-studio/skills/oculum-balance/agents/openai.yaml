@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Balance"
+  short_description: "Controlla formule e invarianti autoriali"
+  default_prompt: "Usa $oculum-balance per verificare i valori contro le regole confermate."

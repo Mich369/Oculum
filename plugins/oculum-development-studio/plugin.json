@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "oculum-development-studio",
+  "version": "1.0.1",
+  "description": "Nove workflow e verifiche locali per Oculum normale: continuità, regole, bug, gioco, bilanciamento, arte, mappe, online e release.",
+  "repository": "https://github.com/Mich369/Oculum",
+  "keywords": ["oculum", "flutter", "quality-assurance"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Oculum Development Studio",
+        "shortDescription": "Sviluppo e prove verificabili di Oculum normale",
+        "longDescription": "Skill e runner locali, con evidenze distinte per sorgenti, test, UI, pacchetti, sessioni reali e pubblicazione.",
+        "developerName": "Oculum",
+        "category": "Developer Tools",
+        "capabilities": ["Read", "Write"],
+        "defaultPrompt": ["Usa Oculum Development Studio per verificare lo stato di Oculum normale e riprendere gli arretrati autorizzati."]
+      }
+    }
+  }
+}

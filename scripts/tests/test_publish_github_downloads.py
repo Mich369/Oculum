@@ -21,6 +21,28 @@ def mirror_asset(entry):
 
 
 class DownloadPublicationTests(unittest.TestCase):
+    def test_direct_publish_checks_exact_release_gate_before_any_mutation(self):
+        run = dict(id=42, workflow_id=7, status="completed", conclusion="success",
+                   head_sha="a" * 40, head_branch="main", repository={"full_name": publisher.REPO},
+                   head_repository={"full_name": publisher.REPO})
+        workflow = dict(name="Build distribution", path=".github/workflows/build_distribution.yml")
+        artifacts = [dict(name=name, id=index, expired=False, size_in_bytes=10, digest="sha256:" + "b" * 64)
+                     for index, name in enumerate(publisher.PUBLIC_ARTIFACTS, start=1)]
+        gate = publisher.oculum_release_gate
+        with patch.object(publisher, "api", side_effect=[run, workflow, {"artifacts": artifacts}] * 2), \
+                patch.object(publisher, "gh") as gh, patch.object(publisher, "release") as release, \
+                patch.object(gate, "GitHub") as github, \
+                patch.object(gate, "select_source", return_value=(run, run["head_sha"])) as select, \
+                patch.object(gate, "verify_publication", side_effect=gate.GateError("active hold")) as verify:
+            with self.assertRaisesRegex(gate.GateError, "active hold"):
+                publisher.main(["42", "--incremental-windows"])
+            select.assert_called_once_with(github.return_value, 42)
+            verify.assert_called_once_with(github.return_value, run, run["head_sha"], selected=artifacts)
+            publisher.main(["--dry-run", "42"])
+            verify.assert_called_once()
+            gh.assert_not_called()
+            release.assert_not_called()
+
     def test_windows_bootstrap_contains_only_compiled_scripts(self):
         scripts = {name: (name + "\n").encode() for name in publisher.WINDOWS_BOOTSTRAP_SCRIPTS}
         with TemporaryDirectory() as directory:
@@ -182,11 +204,13 @@ class DownloadPublicationTests(unittest.TestCase):
             return None
 
         with patch.object(publisher, "api", side_effect=api), \
+                patch.object(publisher, "require_release_gate") as eligibility, \
                 patch.object(publisher, "gh", side_effect=gh), \
                 patch.object(publisher, "release", side_effect=release), \
                 patch.object(publisher, "read_update_notes", return_value=["Bug fix", "Nuovi mostri"]), \
                 patch.object(publisher, "verify_anonymous_download") as check_anonymous:
             publisher.publish("42")
+        eligibility.assert_called_once()
         self.assertEqual(downloads, list(range(1, 13)))
         self.assertEqual(len(assets), 12)
         self.assertEqual(check_anonymous.call_count, 12)
@@ -307,11 +331,13 @@ class DownloadPublicationTests(unittest.TestCase):
             updated.append(Path(args[args.index("--notes-file") + 1]).read_text(encoding="utf-8"))
 
         with patch.object(publisher, "api", side_effect=api), \
+                patch.object(publisher, "require_release_gate") as eligibility, \
                 patch.object(publisher, "gh", side_effect=gh), \
                 patch.object(publisher, "release", side_effect=lambda name: released if name == tag else channel), \
                 patch.object(publisher, "read_update_notes", return_value=[]), \
                 patch.object(publisher, "verify_anonymous_download") as check_anonymous:
             publisher.publish("42")
+        eligibility.assert_called_once()
         self.assertEqual(len(assets), 12)
         self.assertEqual(check_anonymous.call_count, 12)
         self.assertEqual(len(updated), 1)

@@ -225,6 +225,7 @@ class AndroidReleaseTests(unittest.TestCase):
 
         with patch.object(publisher, "resolve_run_id", return_value="42"), \
                 patch.object(publisher, "api", side_effect=api), \
+                patch.object(publisher, "require_release_gate") as eligibility, \
                 patch.object(publisher, "gh", side_effect=gh), \
                 patch.object(publisher, "release", side_effect=release), \
                 patch.object(publisher, "read_compiled_windows_bootstrap", return_value=scripts), \
@@ -236,6 +237,7 @@ class AndroidReleaseTests(unittest.TestCase):
                 patch.object(publisher, "build_opener") as opener:
             opener.return_value.open.side_effect = response_for
             publisher.publish("42", incremental_updates=True, android_incremental_updates=True)
+        eligibility.assert_called_once()
         self.assertEqual(prepare.call_count, int(changed is not None))
         self.assertEqual(previous_downloads, ["Oculum-Android.zip"] if changed else [])
         self.assertEqual(len(wire), 6 if changed == "broken_range" else 4)
@@ -294,6 +296,7 @@ class AndroidReleaseTests(unittest.TestCase):
 
         with patch.object(publisher, "resolve_run_id", return_value="42"), \
                 patch.object(publisher, "api", side_effect=api), \
+                patch.object(publisher, "require_release_gate") as eligibility, \
                 patch.object(publisher, "gh", side_effect=gh), \
                 patch.object(publisher, "release", side_effect=release), \
                 patch.object(publisher, "download_verified_archive", side_effect=download), \
@@ -302,6 +305,7 @@ class AndroidReleaseTests(unittest.TestCase):
                 patch.object(publisher, "verify_public_android_incremental") as checked, \
                 patch.object(publisher, "verify_anonymous_download") as checked_full:
             publisher.publish("42", android_incremental_updates=enabled)
+        eligibility.assert_called_once()
         self.assertEqual(checked_full.call_count, len(publisher.PUBLIC_ARTIFACTS))
         self.assertEqual(prepare.call_count, int(enabled))
         self.assertEqual(checked.call_count, int(enabled))

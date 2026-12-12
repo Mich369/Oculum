@@ -1,4 +1,5 @@
 name: Play Oculum on GitHub Pages
+run-name: Play Oculum build ${{ inputs.source_run_id || github.event.workflow_run.display_title || 'latest' }}
 on:
   workflow_dispatch:
     inputs:
@@ -7,12 +8,15 @@ on:
         type: string
         required: false
   workflow_run:
-    workflows: [Build distribution]
+    workflows: [Oculum Release QA]
     types: [completed]
     branches: [main]
 permissions:
   contents: read
   actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
   pages: write
   id-token: write
 concurrency:
@@ -22,32 +26,35 @@ jobs:
   web:
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    env:
+      OCULUM_QA_STAGING_URL: ${{ vars.OCULUM_QA_STAGING_URL }}
+      OCULUM_QA_VERIFY_KEY: ${{ vars.OCULUM_QA_VERIFY_KEY }}
+      OCULUM_QA_ONLINE_RECEIPT: ${{ vars.OCULUM_QA_ONLINE_RECEIPT }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Select the newest verified main build
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Require reviewed exact build and automatic QA evidence
         id: verified
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: python3 -B scripts/oculum_release_gate.py publication --source-run-id "$SOURCE_RUN_ID" --require-latest
+      - name: Bind Pages to the gated source commit
+        env:
+          SOURCE_SHA: ${{ steps.verified.outputs.sha }}
         run: |
-          run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build_distribution.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          [[ "$run" =~ ^[1-9][0-9]*$ ]] || { echo 'No successful main build'; exit 1; }
-          if [[ -n "$SOURCE_RUN_ID" && "$SOURCE_RUN_ID" != "$run" ]]; then
-            echo 'The requested build is no longer the newest verified main build.'
-            exit 1
-          fi
-          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -er --arg repo "$GITHUB_REPOSITORY" '
-            select(.status == "completed" and .conclusion == "success" and .head_branch == "main"
-              and .head_repository.full_name == $repo and .path == ".github/workflows/build_distribution.yml"
-              and (.event == "push" or .event == "workflow_dispatch")) | .head_sha')"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Build origin is unverified'; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "OCULUM_SOURCE_COMMIT=$sha" >> "$GITHUB_ENV"
+          echo "OCULUM_SOURCE_COMMIT=$SOURCE_SHA" >> "$GITHUB_ENV"
+          cp scripts/oculum_release_gate.py "$RUNNER_TEMP/oculum-release-gate.py"
+          cp scripts/qa_oculum_online.cjs "$RUNNER_TEMP/qa_oculum_online.cjs"
       - uses: actions/checkout@v6
         with:
           ref: ${{ steps.verified.outputs.sha }}
+          persist-credentials: false
       - name: Load Pages tooling from this workflow revision
         if: hashFiles('web/oculum_resource_worker.js') != ''
         env:
@@ -132,5 +139,10 @@ jobs:
           done
           echo "::error::GitHub Pages artifact $PAGES_ARTIFACT_ID is not indexed for run $GITHUB_RUN_ID."
           exit 1
+      - name: Recheck release hold and evidence immediately before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ steps.verified.outputs.run_id }}
+        run: python3 -B "$RUNNER_TEMP/oculum-release-gate.py" publication --source-run-id "$SOURCE_RUN_ID" --sha "$OCULUM_SOURCE_COMMIT" --require-latest
       - uses: actions/deploy-pages@v4
         id: deployment

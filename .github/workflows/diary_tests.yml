@@ -66,13 +66,15 @@ jobs:
           if-no-files-found: ignore
 
       - name: Optional live Supabase delivery verification
-        if: github.event_name == 'workflow_dispatch' && inputs.live_realtime
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.live_realtime
         shell: pwsh
         env:
-          OCULUM_SUPABASE_URL: ${{ secrets.OCULUM_SUPABASE_URL }}
-          OCULUM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.OCULUM_SUPABASE_PUBLISHABLE_KEY }}
+          OCULUM_QA_STAGING_URL: ${{ vars.OCULUM_QA_STAGING_URL }}
+          OCULUM_QA_STAGING_PUBLISHABLE_KEY: ${{ secrets.OCULUM_QA_STAGING_PUBLISHABLE_KEY }}
         run: |
+          python -B scripts/oculum_release_gate.py staging-config
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter test --no-pub test/oculum_realtime_live_delivery_test.dart `
             "--dart-define=OculumLiveRealtimeTest=true" `
-            "--dart-define=OculumSupabaseUrl=$env:OCULUM_SUPABASE_URL" `
-            "--dart-define=OculumSupabasePublishableKey=$env:OCULUM_SUPABASE_PUBLISHABLE_KEY"
+            "--dart-define=OculumSupabaseUrl=$env:OCULUM_QA_STAGING_URL" `
+            "--dart-define=OculumSupabasePublishableKey=$env:OCULUM_QA_STAGING_PUBLISHABLE_KEY"

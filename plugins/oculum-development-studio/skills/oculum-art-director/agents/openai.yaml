@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Art Director"
+  short_description: "Verifica canone, scelte e integrità degli asset"
+  default_prompt: "Usa $oculum-art-director per controllare arte approvata e superfici."

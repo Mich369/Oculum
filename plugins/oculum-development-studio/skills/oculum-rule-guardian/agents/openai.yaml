@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Rule Guardian"
+  short_description: "Traccia regole, codice e conferme dell'utente"
+  default_prompt: "Usa $oculum-rule-guardian per verificare la provenienza di una regola."

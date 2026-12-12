@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Bug Hunter"
+  short_description: "Riproduce bug e verifica regressioni mirate"
+  default_prompt: "Usa $oculum-bug-hunter per riprodurre e correggere un bug di Oculum."

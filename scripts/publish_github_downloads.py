@@ -4,6 +4,7 @@ Only metadata is merged into the central download page; old releases survive.
 The optional Android index reads only the signed, expected APK member of a
 verified archive. The publisher never runs artifact content. Tokens stay in GH_TOKEN.
 """
+import argparse
 import hashlib
 import base64
 from http.client import HTTPException
@@ -14,7 +15,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 from time import sleep, time_ns
 from urllib.error import HTTPError, URLError
@@ -23,9 +23,10 @@ from urllib.request import Request, build_opener, urlopen
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 try:
-    from scripts import oculum_incremental_publish
+    from scripts import oculum_incremental_publish, oculum_release_gate
 except ModuleNotFoundError:
     import oculum_incremental_publish
+    import oculum_release_gate
 try:
     from scripts import oculum_android_incremental_publish, verify_android_signing
 except ImportError:
@@ -545,14 +546,24 @@ def resolve_run_id(run_id):
     raise ValueError("No successful trusted Build distribution available to publish")
 
 
-def publish(run_id, *, incremental_updates=False, android_incremental_updates=False):
+def require_release_gate(run, selected):
+    """Recheck the same source, policy, review and sealed QA even outside Actions."""
+    github = oculum_release_gate.GitHub(REPO)
+    candidate, commit = oculum_release_gate.select_source(github, run["id"])
+    if commit != run["head_sha"]:
+        raise ValueError("Source commit changed before publication")
+    oculum_release_gate.verify_publication(github, candidate, commit, selected=selected)
+
+
+def publish(run_id, *, incremental_updates=False, android_incremental_updates=False, dry_run=False):
     run_id = resolve_run_id(run_id)
     run = api(f"actions/runs/{run_id}")
     workflow = api(f"actions/workflows/{run['workflow_id']}")
     validate_run(run, workflow)
+    if type(run.get("id")) is not int or str(run["id"]) != run_id:
+        raise ValueError("Unexpected source run ID")
     if android_incremental_updates:
-        if (run["head_branch"] != PUBLIC_BRANCH or type(run.get("id")) is not int
-                or str(run["id"]) != run_id or resolve_run_id(None) != run_id):
+        if run["head_branch"] != PUBLIC_BRANCH or resolve_run_id(None) != run_id:
             raise ValueError("Android incremental publishing requires the latest verified main build")
         if type(run.get("run_number")) is not int or not 0 < run["run_number"] < (2 ** 31) - 100000:
             raise ValueError("Latest main build lacks a valid Android run number")
@@ -571,6 +582,11 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
     tag = f"oculum-build-{run_id}"
     entries = [archive_entry(artifact, tag) for artifact in selected]
     expected = {entry["name"] + ".zip": entry for entry in entries}
+    if dry_run:
+        print(f"Preview only for {tag} at {run['head_sha']} (eligibility not checked): " +
+              ", ".join(sorted(expected)))
+        return
+    require_release_gate(run, selected)
     bootstrap_scripts = read_compiled_windows_bootstrap(run["head_sha"]) if incremental_updates else {}
     existing = release(tag)
     present = set()
@@ -724,6 +740,16 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
     print(f"Published {len(entries)} verified public artifacts for run {run_id}")
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("run_id", help="Build distribution run ID; pass an empty string for latest main")
+    parser.add_argument("--incremental-windows", action="store_true")
+    parser.add_argument("--incremental-android", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="Preview artifact names only, without publishing")
+    args = parser.parse_args(argv)
+    publish(args.run_id, incremental_updates=args.incremental_windows,
+            android_incremental_updates=args.incremental_android, dry_run=args.dry_run)
+
+
 if __name__ == "__main__":
-    publish(sys.argv[1], incremental_updates="--incremental-windows" in sys.argv[2:],
-            android_incremental_updates="--incremental-android" in sys.argv[2:])
+    main()

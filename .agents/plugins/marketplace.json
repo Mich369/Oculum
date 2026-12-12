@@ -1,0 +1,20 @@
+{
+  "name": "oculum-local",
+  "interface": {
+    "displayName": "Oculum normale"
+  },
+  "plugins": [
+    {
+      "name": "oculum-development-studio",
+      "source": {
+        "source": "local",
+        "path": "./plugins/oculum-development-studio"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

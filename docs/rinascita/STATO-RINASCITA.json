@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "scope": "oculum-normal",
+  "releaseHold": true,
+  "releaseHoldReasons": [
+    "Rinvio esplicito su lotti, nomi e contenuto della versione da riconciliare.",
+    "Verifiche native, visive e multiplayer della nuova candidata da completare."
+  ],
+  "requiredEvidence": [
+    "native-windows-normal",
+    "native-windows-test",
+    "android-signature",
+    "online-three-clients"
+  ],
+  "requirements": [
+    {
+      "id": "R00",
+      "title": "Metodo, memoria permanente e fonti",
+      "status": "IN CORSO",
+      "note": "AGENTS.md, STUDIO.md e registro persistente. Verificare nuovamente gli strumenti a ogni sessione."
+    },
+    {
+      "id": "R01",
+      "title": "Rimozione definitiva dei minigiochi",
+      "status": "IN CORSO",
+      "note": "CHECKLIST-CATALOGO-CONDIVISO.md documenta estrazione e ID. Rimozione dei minigiochi ancora aperta."
+    },
+    {
+      "id": "R02",
+      "title": "Direzione artistica, UI/UX e accessibilità",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R03",
+      "title": "Rito di Creazione: tutorial e razze",
+      "status": "IN CORSO",
+      "note": "Verifica di regressione sul passaggio da mostro a personaggio. Il resto del Rito va verificato separatamente."
+    },
+    {
+      "id": "R04",
+      "title": "Le cicatrici del passato: background, stili di vita e Titoli d'Azione",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R05",
+      "title": "Scheda 2.0 e accesso rapido",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R06",
+      "title": "Motore canonico e simulazioni",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R07",
+      "title": "Parser, editor e laboratorio Skill",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R08",
+      "title": "Fight Creator e turnistica",
+      "status": "IN CORSO",
+      "note": "Regressioni sul riavvio di Fight, sulle cure e su Postea. Restano le prove in stanza."
+    },
+    {
+      "id": "R09",
+      "title": "VTT professionale e regola assoluta top-down",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R10",
+      "title": "Grande Atlante di mappe, scene e Fight",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R11",
+      "title": "Ambienti interagibili",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R12",
+      "title": "Monster Book e Monster Book Party",
+      "status": "IN CORSO",
+      "note": "Verifiche storiche del catalogo, bottino e scoperte in CHECKLIST-CATALOGO-CONDIVISO.md."
+    },
+    {
+      "id": "R13",
+      "title": "IA tattica e Boss",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R14",
+      "title": "Occhi dei Caduti",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R15",
+      "title": "Occhio dei Ricordi 2.0, diario e Fato",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R16",
+      "title": "Social, amicizie, profili e comunità",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R17",
+      "title": "Multiplayer, account e campagne",
+      "status": "IN CORSO",
+      "note": "Diagnostica in lettura. Restano tre client indipendenti in staging e prove di riconnessione."
+    },
+    {
+      "id": "R18",
+      "title": "Musica e comunicazione",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R19",
+      "title": "Progressione e Titoli",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R20",
+      "title": "Economia, mercanti, crafting e professioni",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R21",
+      "title": "NUOVA REGOLA: reputazione locale e sconti progressivi",
+      "status": "DA VERIFICARE",
+      "note": "Riferimenti OCULUM 3 e 4. Consolidamento a 36 e prezzo minimo di 1 Obser restano proposte."
+    },
+    {
+      "id": "R22",
+      "title": "Esplorazione e Master Screen",
+      "status": "DA VERIFICARE",
+      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+    },
+    {
+      "id": "R23",
+      "title": "Artwork e manuale vivente",
+      "status": "IN CORSO",
+      "note": "Preservare canone e scelte esistenti. Inventario e verifica visiva per superficie ancora aperti."
+    },
+    {
+      "id": "R24",
+      "title": "Prestazioni, architettura, salvataggi e sicurezza",
+      "status": "IN CORSO",
+      "note": "Avvisi Supabase registrati in VERIFICHE-STUDIO.md. Restano misure di carico e prove su dispositivo."
+    },
+    {
+      "id": "R25",
+      "title": "CONTROLLO BUG E BUG FIX PROFONDO OBBLIGATORIO PRIMA DI OGNI VERSIONE",
+      "status": "IN CORSO",
+      "note": "Revisione, test e gate in lavorazione. Esiti e limiti in VERIFICHE-STUDIO.md."
+    },
+    {
+      "id": "R26",
+      "title": "Build e distribuzione professionale",
+      "status": "IN CORSO",
+      "note": "Ultima base locale precedente 1c7a8683, Android 100384. Nessuna promozione automatica."
+    },
+    {
+      "id": "R27",
+      "title": "Sequenza operativa e definizione di completamento",
+      "status": "IN CORSO",
+      "note": "Tenere aperti i requisiti fino alla verifica di tutti i criteri del capitolato."
+    }
+  ]
+}

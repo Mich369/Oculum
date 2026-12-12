@@ -38,6 +38,10 @@ jobs:
           flutter-version: '3.47.9'
           cache: true
       - run: flutter pub get
+      - name: Test fail-closed release eligibility
+        run: python -B -m unittest discover -s scripts/tests -p test_oculum_release_gate.py
+      - name: Test Oculum Development Studio commands
+        run: python -B -m unittest discover -s plugins/oculum-development-studio/tests
       - name: Verify shared monster catalogue source paths
         run: python -m unittest scripts.tests.test_rinascita_shared_catalogue_paths scripts.tests.test_artwork_c_vote_links.RuntimeRetirementRulesTest
       - name: Verify public downloads and isolated Windows updater
@@ -55,7 +59,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s scripts/tests -p test_android_signing.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - run: flutter analyze --no-pub
+      - name: Analyze Oculum
+        run: flutter analyze --no-pub
       - name: Verify manual build and publication command
         shell: pwsh
         run: ./scripts/tests/test_publish_oculum_github.ps1
@@ -66,10 +71,8 @@ jobs:
           test/oculum_resistances_turns_integrity_test.dart
           test/oculum_all_themes_test.dart
           test/oculum_theme_identity_gallery_test.dart
-      - name: Verify authenticated online transport and combat
-        if: github.event_name != 'pull_request'
-        timeout-minutes: 10
-        run: flutter test --no-pub --concurrency=1 --dart-define=OculumLiveRealtimeTest=true --dart-define=OculumLiveSupabaseTest=true test/oculum_supabase_live_connection_test.dart test/oculum_cloud_live_isolation_test.dart test/oculum_realtime_live_delivery_test.dart test/oculum_combat_live_application_test.dart
+      # Authenticated tests write synthetic data. Release QA runs them only on
+      # an explicitly configured staging project, never on a PR or production.
       - name: Verify diary link suggestions
         run: flutter test --no-pub test/oculum_diary_memory_test.dart
       - name: Verify diary typing latency regression
@@ -114,7 +117,27 @@ jobs:
           cache: true
       - run: flutter pub get
       # Each runner executes one widget test process at a time.
-      - run: flutter test --no-pub --concurrency=1 --total-shards=4 --shard-index=${{ matrix.shard }}
+      - name: Run full Flutter suite shard
+        run: flutter test --no-pub --concurrency=1 --total-shards=4 --shard-index=${{ matrix.shard }}
+
+  independent-review:
+    name: Independent release review
+    needs: [validate, flutter-tests]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      statuses: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require actual CodeRabbit review of this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/oculum_release_gate.py review --sha "$GITHUB_SHA"
 
   build-windows:
     needs: [validate, flutter-tests]
@@ -206,6 +229,11 @@ jobs:
     name: Package Windows folders
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
       - name: Download normal Windows package
         uses: actions/download-artifact@v7
         with:
@@ -229,8 +257,8 @@ jobs:
           if (!(Test-Path -LiteralPath $testArchive -PathType Leaf)) {
             throw 'The Windows Test ZIP is missing from its successful build artifact.'
           }
-          $normalRoot = 'build/distribution/windows-folders/Windows'
-          $testRoot = 'build/distribution/windows-folders/Windows Test'
+          $normalRoot = 'build/distribution/windows-folders/windows'
+          $testRoot = 'build/distribution/windows-folders/windows-test'
           New-Item -ItemType Directory -Force -Path $normalRoot, $testRoot | Out-Null
           Expand-Archive -LiteralPath $normalArchive -DestinationPath $normalRoot -Force
           Expand-Archive -LiteralPath $testArchive -DestinationPath $testRoot -Force
@@ -247,11 +275,26 @@ jobs:
             }
           }
 
+      - name: Bootstrap both extracted Windows editions in isolated profiles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/smoke_local_app_candidate.ps1 -CandidateRoot build/distribution/windows-folders -ExpectedCommit $env:GITHUB_SHA
+          $reports = @(Get-ChildItem -Path 'build/native-app-smoke-*/NATIVE-BOOTSTRAP-VERIFIED.json')
+          if ($reports.Count -ne 1) { throw 'Expected both native bootstrap results in one fresh report' }
+          $proof = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
+          if ($proof.sourceCommit -ne $env:GITHUB_SHA -or $proof.editions.Count -ne 2) { throw 'Native bootstrap provenance mismatch' }
+          foreach ($edition in @('normal', 'test')) {
+            $items = @($proof.editions | Where-Object { $_.edition -eq $edition })
+            if ($items.Count -ne 1 -or $items[0].firstFrameSeen -ne $true -or $items[0].frameworkErrorCount -ne 0 -or $items[0].offline -ne $true) {
+              throw "Native bootstrap failed for $edition"
+            }
+          }
       - name: Upload unpacked normal Windows folder
         uses: actions/upload-artifact@v6
         with:
           name: Oculum-Windows-Folder
-          path: build/distribution/windows-folders/Windows/
+          path: build/distribution/windows-folders/windows/
           if-no-files-found: error
           retention-days: 30
 
@@ -259,13 +302,14 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Oculum-Test-Windows-Folder
-          path: build/distribution/windows-folders/Windows Test/
+          path: build/distribution/windows-folders/windows-test/
           if-no-files-found: error
           retention-days: 30
 
   build-macos:
     needs: [validate, flutter-tests]
-    if: ${{ !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
+    # Signing credentials and notarization are never available to PR code.
+    if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
     name: Build macOS
     runs-on: macos-latest
 
@@ -438,7 +482,6 @@ jobs:
 
       - name: Analyze code
         run: flutter analyze
-        continue-on-error: true
 
       - name: Build Linux release
         shell: bash
@@ -480,7 +523,7 @@ jobs:
   # â”€â”€ Android â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   build-android:
     needs: [validate, flutter-tests]
-    if: ${{ !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
+    if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
     name: Build Android
     runs-on: ubuntu-latest
     env:

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Playtester"
+  short_description: "Prova UI e percorsi con dati QA isolati"
+  default_prompt: "Usa $oculum-playtester per verificare la candidata su tre viewport."
