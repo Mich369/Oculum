@@ -1,0 +1,61 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--bg:#101819;--panel:#172426;--line:#354445;--copper:#efb67e;--muted:#a9bfba;--text:#f1eee8;--green:#99dac2}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+body,main,#chat,#conversation{height:100dvh;overflow:hidden}
+header,.row,.controls,footer{display:flex;align-items:center;gap:12px}
+header{height:64px;border-bottom:1px solid var(--line);padding:0 24px;gap:18px}
+header strong{letter-spacing:.23em;font:600 19px Georgia;letter-spacing:.22em;color:var(--copper)}
+.eye,.seal{color:var(--copper);font-size:27px}
+header small{margin-left:auto}small,.hint{color:var(--muted);font-size:13px}
+main,#chat,#conversation{height:calc(100dvh - 64px)}
+main{display:grid;grid-template-columns:clamp(240px,23vw,300px) 1fr}
+aside{padding:18px 14px;background:var(--panel);display:flex;flex-direction:column;border-right:1px solid var(--line);overflow:auto}
+h2{font-size:12px;font-weight:650;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:18px 5px 12px}
+h1{font:500 clamp(24px,3vw,34px)/1.2 Georgia;margin:0 0 6px}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:11px;padding:10px 14px;background:#243536;min-width:0}
+input{background:#0e1719;flex:auto;width:100%}button{cursor:pointer;line-height:1.35;font-weight:550;transition:background .15s}
+button:hover{background:#364746;border-color:#78978a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.primary{color:#2c1b10;background:var(--copper);border-color:transparent}.primary:hover{background:#f8cc9d}
+.end{background:#803836;border-color:#ae5d56}.end:hover{background:#9e4642}
+.row{justify-content:space-between}#people button,nav button{display:block;width:100%;text-align:left;background:none;border-color:transparent;margin:3px 0;overflow-wrap:anywhere}
+nav button.active,#people button:hover,nav button:hover{background:#344745}#people button::before{content:'●';color:var(--green);font-size:11px;padding-right:10px}
+nav button.live::after{content:'  ◉';color:var(--green)}
+nav button.unread{border-left:3px solid var(--copper)}
+footer{margin-top:auto;justify-content:space-between;border-top:1px solid var(--line);padding:16px 6px 0;overflow-wrap:anywhere}
+#welcome{margin:auto;max-width:510px;padding:24px;text-align:center}#chat{display:grid;min-width:0;overflow:auto;background:radial-gradient(ellipse at 60% 15%,#203133 0%,transparent 65%)}
+.seal{font-size:54px;margin-bottom:12px}#signin{margin:24px 0;text-align:left}label{display:block;margin-bottom:8px}#conversation{display:flex;flex-direction:column;min-width:0}
+.title{padding:12px 22px;border-bottom:1px solid var(--line);background:#142123}.title>div{flex:1;min-width:0}
+.title h1{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.title small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#history{flex:1;min-height:44px;overflow:auto;padding:14px 22px}
+#history article{padding:6px 0;overflow-wrap:anywhere}#history strong{color:var(--copper);font-size:14px}#history small{margin-left:10px;font-size:11px}#history p{margin:2px 0 5px;white-space:pre-wrap}
+#compose{padding:12px 20px 20px}
+#stage{background:#0a1214;padding:12px;display:flex;flex-direction:column;height:min(54dvh,520px);overflow:auto;gap:10px}
+#stage:fullscreen,body.detached #stage{width:100%;height:100dvh}
+#stage .stageHead{gap:6px}#topic{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stage button{font-size:13px;padding:8px 11px}#stage button[aria-pressed=true]{background:var(--green);color:#112521}
+#tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(75px,1fr);flex:1;gap:8px;min-height:0;overflow:auto}
+#tiles:has(.tile:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
+#tiles.single{grid-template-columns:1fr!important}
+#tiles:not(.single)>.tile:nth-child(3):last-child{grid-column:1/-1;width:calc(50% - 4px);justify-self:center}
+.tile{display:grid;position:relative;place-items:center;isolation:isolate;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at top,#364e51,#1d2b2e)}
+.tile:nth-child(2n){background:radial-gradient(ellipse at top,#5b4136,#2a2120)}
+.tile video{position:absolute;width:100%;height:100%;object-fit:contain;inset:0;z-index:1}
+.avatar{font:36px Georgia;color:var(--copper)}
+.tile .label{position:absolute;bottom:6px;left:8px;background:#0c1416d9;padding:3px 9px;border-radius:6px;font-size:12px;max-width:90%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;z-index:2}
+.tile button{position:absolute;right:6px;top:6px;background:#112121db;z-index:2}
+.controls{justify-content:center;flex-wrap:wrap;gap:6px}
+#mediaNote:empty{display:none}#mediaNote{text-align:center;color:#ffb89b}
+dialog,#incoming,#notice{background:#1b292b;color:inherit;border:1px solid #536464;padding:22px;border-radius:16px;box-shadow:0 18px 88px #0006;max-width:min(420px,95vw)}
+dialog::backdrop{background:#050a0cc9}fieldset{margin:20px 0;max-height:40dvh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+#choices input{width:auto;margin-right:10px}#incoming,#notice{position:fixed;right:14px;bottom:16px;z-index:5}#incoming{bottom:calc(84px + env(safe-area-inset-bottom));max-width:calc(100vw - 28px);overflow-wrap:anywhere}
+#incoming .row{margin-top:16px}
+@media(max-height:500px){#incoming{bottom:64px;padding:12px}#incoming .row{margin-top:6px}}#notice{bottom:auto;top:16px}
+#back{display:none}
+@media(max-width:720px){main{grid-template-columns:1fr}header{height:50px;padding:0 12px;gap:8px}header strong{font-size:14px}header small{font-size:11px}#chat,#conversation,main{height:calc(100dvh - 50px)}
+aside{display:none}body.browse aside{display:flex}body.browse #chat{display:none}#back{display:block}#stage{padding:7px;gap:6px;height:50dvh}
+#stage button{font-size:12px;padding:8px}#tiles:has(.tile:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.title,#history,#compose{padding:10px}.title{gap:7px}.title h1{font-size:18px}
+#welcome{padding:14px}#tiles{gap:5px}.avatar{font-size:24px}.tile button{padding:5px!important}.controls{gap:5px}#stage .stageHead{flex-wrap:wrap}#topic{max-width:32%}}
+@media(max-height:500px){#stage{height:56dvh}#history{min-height:0}#compose{padding:6px}.title{padding:6px 12px}#stage{gap:4px;padding:5px}#stage button{padding:6px}}
