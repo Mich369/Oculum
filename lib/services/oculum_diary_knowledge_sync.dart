@@ -12,6 +12,7 @@ Map<String, dynamic> diaryPublicSheet(Map<String, dynamic> sheet) =>
     Map<String, dynamic>.from(sheet)
       ..remove('diaryEntityRoles')
       ..remove('eyeMemoryDeaths')
+      ..remove('eyeMemoryEscapes')
       ..remove('diaryKnowledgeSync');
 Uint8List _knowledgeRandom(int count) {
   final random = Random.secure();
@@ -321,13 +322,17 @@ class DiaryKnowledgeSync {
                     (recipientTag == null ||
                         command['recipientTag'] == recipientTag) &&
                     (command['entityId'] == entity.id ||
-                        diaryKey('${command['originalName']}') ==
-                            diaryKey(entity.name) ||
-                        entity.aliases.any(
-                          (alias) =>
-                              diaryKey(alias) ==
-                              diaryKey('${command['originalName']}'),
-                        )),
+                        (!entity.id.startsWith('combat-dead:') &&
+                            !'${command['entityId']}'.startsWith(
+                              'combat-dead:',
+                            ) &&
+                            (diaryKey('${command['originalName']}') ==
+                                    diaryKey(entity.name) ||
+                                entity.aliases.any(
+                                  (alias) =>
+                                      diaryKey(alias) ==
+                                      diaryKey('${command['originalName']}'),
+                                )))),
               )
               .toList()
             ..sort(
@@ -347,7 +352,8 @@ class DiaryKnowledgeSync {
         final localNameAt = nameHistory.isEmpty
             ? null
             : DateTime.tryParse('${nameHistory.last['at']}');
-        if (command['role'] != null &&
+        if (!(entity.id.startsWith('combat-dead:') && entity.kind == 'dead') &&
+            command['role'] != null &&
             (localRoleAt == null || !localRoleAt.isAfter(receivedAt))) {
           role = command['role'];
         }

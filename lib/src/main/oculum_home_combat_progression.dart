@@ -962,6 +962,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         token.remove(key);
       }
       token['fightInstanceId'] = fightInstanceId;
+      token.remove('eyeMemoryEscapeFightId');
       resetCynervailPhaseForToken(token);
       for (final key in const [
         'rewardPowerTurnMaxima',

@@ -119,13 +119,21 @@ class DiaryRoleLedger {
     if (_records.containsKey(entity.id)) return _records[entity.id];
     if (entity.id.startsWith('combat-dead:')) return null;
     final sameName = _records.values
-        .where((r) => diaryKey('${r['name']}') == diaryKey(entity.name))
+        .where(
+          (r) =>
+              !'${r['entityId']}'.startsWith('combat-dead:') &&
+              diaryKey('${r['name']}') == diaryKey(entity.name),
+        )
         .toList();
     return sameName.length == 1 ? sameName.single : null;
   }
 
-  String roleOf(DiaryEntity entity) =>
-      '${_record(entity)?['role'] ?? entity.kind}';
+  String roleOf(DiaryEntity entity) {
+    if (entity.id.startsWith('combat-dead:') && entity.kind == 'dead') {
+      return 'dead';
+    }
+    return '${_record(entity)?['role'] ?? entity.kind}';
+  }
 
   String statusOf(DiaryEntity entity) =>
       '${_record(entity)?['status'] ?? 'suggested'}';
@@ -295,7 +303,15 @@ class DiaryRoleLedger {
           [...catalogue, ...memory.entities.values],
         );
         final sourceId = 'diary:${document.id}';
-        memory.entities[sourceId] = parsed.entities[sourceId]!;
+        // Punctuation alone is still a valid personal note, even when there
+        // are no sentences from which to derive relationships.
+        memory.entities[sourceId] =
+            parsed.entities[sourceId] ??
+            DiaryEntity(
+              sourceId,
+              '${document.diary} · ${document.title}',
+              'diary',
+            );
         final fullEvidence = DiaryEvidence(document, 0, note.length);
         memory.relations.add(
           DiaryRelation(subject.id, sourceId, 'mentioned', fullEvidence),
@@ -321,7 +337,9 @@ class DiaryRoleLedger {
               !seen.add('${other.id}:${relation.evidence.start}')) {
             continue;
           }
-          memory.entities[other.id] = other;
+          if (!other.id.startsWith('combat-dead:')) {
+            memory.entities[other.id] = other;
+          }
           final evidence = relation.evidence;
           memory.relations.add(
             DiaryRelation(subject.id, other.id, 'mentioned', evidence),

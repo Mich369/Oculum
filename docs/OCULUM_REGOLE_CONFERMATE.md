@@ -1,5 +1,11 @@
 # Oculum — registro delle regole confermate
 
+## Occhio dei ricordi · 12 dicembre 2026
+
+L’utente richiede le diramazioni della trama scritte o automatiche nella lingua scelta, occhi rossi per le fughe e occhio morto per chi viene ucciso. Importanza dei legami e Potenza totale del possessore regolano la dimensione grafica. Rimane il requisito del colpo finale con morte effettiva. La memoria non cambia statistiche, Drop, EXP o Ispirazioni.
+
+L’app conserva la prova della fuga alla chiusura della Fight, distinta dal trasferimento in Role e dall’allenamento. Una morte successiva dello stesso avversario aggiorna la mappa senza cancellare la fuga. Nessuna deduzione di una morte dalle frasi del diario, da un KO o dal solo nome.
+
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
 Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.

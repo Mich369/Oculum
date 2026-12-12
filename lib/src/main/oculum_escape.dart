@@ -71,6 +71,7 @@ extension _OculumEscape on _OculumHomePageState {
     setState(() {
       member['outsideFight'] = true;
       member['status'] = 'fled';
+      member.remove('eyeMemoryEscapeFightId');
       member['outsideFirstPending'] = true;
       member['outsideCritical'] = false;
       if (encounterId == selectedMasterInitiativeGroupId) {
@@ -1954,6 +1955,7 @@ extension _OculumEscape on _OculumHomePageState {
       final token = escapeToken(source);
       if (token == null || token['outsideFight'] != true) return;
       token['outsideFight'] = false;
+      token.remove('eyeMemoryEscapeFightId');
       token['status'] = 'ready';
       token.remove('outsideNormal');
       token.remove('outsideFast');
@@ -1984,6 +1986,7 @@ extension _OculumEscape on _OculumHomePageState {
     token.addAll({
       'outsideFight': true,
       'status': 'fled',
+      'eyeMemoryEscapeFightId': token['fightInstanceId'],
       'outsideFirstPending': true,
       'outsideCritical': critical,
     });

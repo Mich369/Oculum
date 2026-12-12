@@ -7,9 +7,11 @@ class DiaryDocument {
     required this.title,
     required this.text,
     required this.day,
+    this.isFightReceipt = false,
   });
   final String id, author, diary, title, text;
   final int day;
+  final bool isFightReceipt;
 }
 
 class DiaryEntity {
@@ -91,6 +93,23 @@ class DiaryCombatDeath {
   final int day;
 }
 
+/// One confirmed encounter from the viewpoint of a participating sheet.
+/// The legacy combat-dead: prefix is the stable key even before a death.
+class DiaryCombatEscape {
+  const DiaryCombatEscape({
+    required this.id,
+    required this.observer,
+    required this.opponentTag,
+    required this.opponentName,
+    required this.opponentFled,
+    required this.day,
+  });
+
+  final String id, observer, opponentTag, opponentName;
+  final bool opponentFled;
+  final int day;
+}
+
 /// String IDs deliberately allow future states without an enum/save migration.
 const diaryStateLabels = <String, String>{
   'seen': 'Avvistato',
@@ -123,17 +142,109 @@ const diaryStateLabels = <String, String>{
   'resonates': 'Risuona con',
 };
 
+const _englishStates = <String, String>{
+  'seen': 'Sighted',
+  'met': 'Met',
+  'spoken': 'Spoke to',
+  'allied': 'Ally',
+  'hostile': 'Hostile',
+  'fought': 'Fought',
+  'injured': 'Injured',
+  'defeated': 'Defeated',
+  'felled': 'Felled',
+  'killed': 'Killed',
+  'escaped': 'Escaped',
+  'defeated_us': 'Defeated us',
+  'we_escaped': 'We escaped',
+  'captured': 'Captured',
+  'summoned': 'Summoned',
+  'saved': 'Saved',
+  'betrayed': 'Betrayed',
+  'lost': 'Lost',
+  'missing': 'Missing',
+  'unknown': 'Unknown',
+  'uncertain': 'Uncertain',
+  'visited': 'Visited',
+  'observed_at': 'Seen at',
+  'written': 'Written in',
+  'mentioned': 'Mentioned',
+  'discovered': 'Discovered',
+  'died': 'Died',
+  'resonates': 'Resonates with',
+};
+
+String diaryStateLabel(String state, {required bool english}) =>
+    (english ? _englishStates : diaryStateLabels)[state] ?? state;
+
 class DiaryMemory {
   DiaryMemory(this.entities, this.relations);
   final Map<String, DiaryEntity> entities;
   final List<DiaryRelation> relations;
   final Set<String> _combatDeaths = {};
+  final Set<String> _combatEscapes = {};
   int _indexedLength = -1;
   final Map<String, List<DiaryRelation>> _backlinks = {};
   final Map<String, Set<String>> _connections = {};
   void invalidateRelationIndex() => _indexedLength = -1;
 
-  void addCombatDeaths(Iterable<DiaryCombatDeath> deaths) {
+  void addCombatEscapes(
+    Iterable<DiaryCombatEscape> escapes, {
+    bool english = false,
+  }) {
+    for (final event in escapes) {
+      if (event.id.trim().isEmpty ||
+          event.opponentTag.trim().isEmpty ||
+          event.opponentName.trim().isEmpty ||
+          event.observer.trim().isEmpty ||
+          !_combatEscapes.add(event.id)) {
+        continue;
+      }
+      final author = 'character:${diaryKey(event.observer)}';
+      final opponent = 'combat-dead:${diaryKey(event.opponentTag)}';
+      entities.putIfAbsent(
+        author,
+        () => DiaryEntity(author, event.observer, 'character'),
+      );
+      final previous = entities[opponent];
+      if (previous == null ||
+          (previous.kind == 'enemy' &&
+              previous.name == '???' &&
+              event.opponentName != '???')) {
+        entities[opponent] = DiaryEntity(opponent, event.opponentName, 'enemy');
+      }
+      final text = event.opponentFled
+          ? (english
+                ? '${event.opponentName} fled the fight against ${event.observer}.'
+                : '${event.opponentName} ha abbandonato lo scontro con ${event.observer}.')
+          : (english
+                ? '${event.observer} escaped from ${event.opponentName}.'
+                : '${event.observer} ha preso la fuga davanti a ${event.opponentName}.');
+      final source = DiaryDocument(
+        id: 'combat-escape:${event.id}',
+        author: event.observer,
+        isFightReceipt: true,
+        diary: english ? 'Fight memories' : 'Memorie del Fight',
+        title: event.opponentFled
+            ? (english ? 'Enemy escaped' : 'Nemico in fuga')
+            : (english ? 'Our escape' : 'La nostra fuga'),
+        text: text,
+        day: event.day,
+      );
+      relations.add(
+        DiaryRelation(
+          author,
+          opponent,
+          event.opponentFled ? 'escaped' : 'we_escaped',
+          DiaryEvidence(source, 0, text.length),
+        ),
+      );
+    }
+  }
+
+  void addCombatDeaths(
+    Iterable<DiaryCombatDeath> deaths, {
+    bool english = false,
+  }) {
     for (final death in deaths) {
       if (death.id.isEmpty ||
           death.victimTag.isEmpty ||
@@ -148,17 +259,23 @@ class DiaryMemory {
         killerId,
         () => DiaryEntity(killerId, death.killerName, 'character'),
       );
-      entities.putIfAbsent(
-        victimId,
-        () => DiaryEntity(victimId, death.victimName, 'dead'),
-      );
-      final text =
-          '${death.killerName} ha dato il colpo finale a ${death.victimName}.';
+      final previous = entities[victimId];
+      entities[victimId] = DiaryEntity(victimId, death.victimName, 'dead', [
+        ...?previous?.aliases,
+        if (previous != null &&
+            previous.name != death.victimName &&
+            previous.name != '???')
+          previous.name,
+      ]);
+      final text = english
+          ? '${death.killerName} dealt the final blow to ${death.victimName}.'
+          : '${death.killerName} ha dato il colpo finale a ${death.victimName}.';
       final source = DiaryDocument(
         id: 'combat-death:${death.id}',
+        isFightReceipt: true,
         author: death.killerName,
-        diary: 'Memorie del Fight',
-        title: 'Colpo finale',
+        diary: english ? 'Fight memories' : 'Memorie del Fight',
+        title: english ? 'Final blow' : 'Colpo finale',
         text: text,
         day: death.day,
       );
@@ -216,8 +333,9 @@ class DiaryMemory {
 String diaryKey(String value) => value.trim().toLowerCase();
 
 class DiaryMemoryBuilder {
-  DiaryMemoryBuilder({this.additionalStates = const {}});
+  DiaryMemoryBuilder({this.additionalStates = const {}, this.english = false});
   final Map<String, String> additionalStates;
+  final bool english;
 
   DiaryMemory build(
     List<DiaryDocument> documents,
@@ -391,7 +509,7 @@ class DiaryMemoryBuilder {
           )) {
             final event = DiaryEntity(
               'event:${d.id}:${sentence.start}',
-              '${states.map((s) => diaryStateLabels[s] ?? s).join(' · ')} — ${target.name}',
+              '${states.map((s) => diaryStateLabel(s, english: english)).join(' · ')} — ${target.name}',
               'event',
             );
             add(author, event, 'mentioned', evidence);
@@ -423,25 +541,32 @@ class DiaryMemoryBuilder {
 
   List<String> _states(String text) {
     if (RegExp(
-      r'non so|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo',
+      r'non so|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo|\b(?:maybe|perhaps|might|allegedly|rumou?red|if|dreamed)\b',
     ).hasMatch(text)) {
       return ['uncertain'];
     }
     final result = <String>[];
     // Split contrastive/coordinate clauses so a negated fight does not erase a meeting.
-    for (final clause in text.split(RegExp(r'\bma\b|\bperò\b|;|,|\be\b'))) {
-      if (RegExp(r'\bnon\b|\bmai\b|senza|nessun').hasMatch(clause)) continue;
+    for (final clause in text.split(
+      RegExp(r'\bma\b|\bperò\b|;|,|\be\b|\bbut\b'),
+    )) {
+      if (RegExp(
+        r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|didn't|didn’t)\b",
+      ).hasMatch(clause))
+        continue;
       final rules = <String, String>{
-        'we_escaped': r'(?:abbiamo|ho|siamo|sono).*(?:scapp|fugg)|dovuto scapp',
+        'we_escaped':
+            r'(?:abbiamo|ho|siamo|sono).*(?:scapp|fugg)|dovuto scapp|\b(?:we|i) (?:escaped|fled|ran away)\b',
         'defeated_us': r'(?:ci|mi) ha sconfitt|ci hanno sconfitt',
-        'escaped': r'(?:è|era|ha|sono) fuggit|è scappat',
+        'escaped':
+            r'(?:è|era|ha|sono) fuggit|è scappat|\b(?:escaped|fled|ran away)\b',
         'killed':
-            r'(?:ho|abbiamo) uccis|riuscit[oi] (?:a|ad) ucciderlo|è stat[oa] uccis[oa]',
+            r'(?:ho|abbiamo) uccis|riuscit[oi] (?:a|ad) ucciderlo|è stat[oa] uccis[oa]|\b(?:(?:we|i) (?:killed|slew)|was killed)\b',
         'felled': r'(?:ho|abbiamo) abbatt|riuscit[oi] (?:a|ad) abbatterlo',
         'defeated':
             r'(?:ho|abbiamo) sconfitt|riuscit[oi] (?:a|ad) sconfiggerlo',
-        'fought': r'combatt|affrontat|lottato',
-        'met': r'incontrat',
+        'fought': r'combatt|affrontat|lottato|\bfought\b',
+        'met': r'incontrat|\bmet\b',
         'seen': r'avvistat|ho visto|abbiamo visto',
         'spoken': r'parlato|dialogato',
         'allied': r'alleat|alleanza',

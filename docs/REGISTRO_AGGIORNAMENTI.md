@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Occhio dei ricordi — 12 dicembre 2026
+
+- Apri **Diramazioni della trama** dalla Mappa degli Occhi. Cerca nei ricordi, segui un nome e distingui le fonti scritte dagli esiti del Fight. Le frasi automatiche seguono la lingua italiana o inglese. I diari conservano le tue parole.
+- L’occhio rosso ricorda la fuga. Se dai il colpo finale e la morte viene confermata, sulla mappa compare l’occhio morto. La fuga rimane nel ramo precedente. Il peso dei legami e la Potenza totale cambiano la dimensione degli occhi.
+- Le note composte soltanto da segni di punteggiatura si riaprono correttamente. Le creature omonime conservano ricordi distinti quando la Fight ne ha registrato l’identità.
+
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
 - In Fight, le cure e le modifiche della Vita mantengono il turno già svolto o saltato. Le evocazioni alleate conservano la squadra di chi le ha chiamate. Unendo due preparazioni con la stessa scheda di Ventus il boss compare una sola volta. Se il cambio di lato viene respinto, il nuovo nome del token resta sincronizzato.

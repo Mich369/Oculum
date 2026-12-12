@@ -851,6 +851,51 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     }
   }
 
+  void recordEyeMemoryEscapes(int index, String observer, Map reward) {
+    final data = reward['eyeMemoryEscapes'];
+    if (data is! Map ||
+        data['opponents'] is! List ||
+        observer.isEmpty ||
+        campaignHasForgottenCharacter(observer)) {
+      return;
+    }
+    final teams = data['teams'];
+    if (teams is! Map || !teams.containsKey(observer)) return;
+    final left =
+        data['observers'] is List &&
+        (data['observers'] as List).contains(observer);
+    final sheet = schedePersonaggio[index];
+    final old = sheet['eyeMemoryEscapes'];
+    final rows = <dynamic>[if (old is List) ...old];
+    final seen = rows.whereType<Map>().map((r) => r['id']).toSet();
+    for (final entry in (data['opponents'] as List).whereType<Map>()) {
+      final tag = '${entry['tag'] ?? ''}'.trim();
+      final name = '${entry['name'] ?? ''}'.trim();
+      final fled = entry['fled'] == true;
+      if ((!fled && !left) ||
+          entry['team'] == teams[observer] ||
+          entry['team'] == 'neutral' ||
+          tag.isEmpty ||
+          name.isEmpty ||
+          oculumSameSheetIdentity(tag, observer) ||
+          campaignHasForgottenCharacter(tag)) {
+        continue;
+      }
+      final id = jsonEncode([reward['id'], observer, tag]);
+      if (!seen.add(id)) continue;
+      rows.add({
+        'id': id,
+        'opponentTag': tag,
+        'opponentName': name,
+        'opponentFled': fled,
+        'day': max(0, readIntValue(data['day'])),
+      });
+    }
+    if (rows.length > (old is List ? old.length : 0)) {
+      sheet['eyeMemoryEscapes'] = rows;
+    }
+  }
+
   void openEyeMemory({bool campaign = false}) {
     final wholeCampaign =
         campaign && (modalitaMaster || isMasterHost || realtimeIsMasterRole);
@@ -861,6 +906,8 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
       ),
     ];
     final combatMemories = <DiaryCombatDeath>[];
+    final escapes = <DiaryCombatEscape>[];
+    final english = linguaInglese;
     final count = wholeCampaign ? max(1, schedePersonaggio.length) : 1;
     for (int index = 0; index < count; index++) {
       final sheetIndex = wholeCampaign ? index : schedaCorrente;
@@ -869,6 +916,23 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ? schedePersonaggio[sheetIndex]
           : <String, dynamic>{};
       final owner = nomeSchedaPersonaggio(sheetIndex);
+      final escaped = sheet['eyeMemoryEscapes'];
+      if (escaped is List) {
+        for (final row in escaped.whereType<Map>()) {
+          final tag = '${row['opponentTag'] ?? ''}';
+          if (campaignHasForgottenCharacter(tag)) continue;
+          escapes.add(
+            DiaryCombatEscape(
+              id: '${row['id'] ?? ''}',
+              observer: owner,
+              opponentTag: tag,
+              opponentName: '${row['opponentName'] ?? ''}',
+              opponentFled: row['opponentFled'] == true,
+              day: readIntValue(row['day']),
+            ),
+          );
+        }
+      }
       for (final row
           in (sheet['eyeMemoryDeaths'] as List? ?? const []).whereType<Map>()) {
         final victim = '${row['victimTag'] ?? ''}';
@@ -952,7 +1016,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     final inspirationSheet = schedaCorrente;
     final memoryFuture =
         Future<DiaryMemory>.microtask(() {
-          final memory = DiaryMemoryBuilder().build(
+          final memory = DiaryMemoryBuilder(english: english).build(
             documents,
             catalogue,
             campaign: wholeCampaign ? author : null,
@@ -960,6 +1024,8 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           memory.mentionCount('');
           return memory;
         }).then((memory) {
+          memory.addCombatEscapes(escapes, english: english);
+          memory.addCombatDeaths(combatMemories, english: english);
           roleLedger.apply(memory, catalogue: catalogue);
           diaryKnowledgeSync.apply(
             memory,
@@ -967,7 +1033,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
             recipientTag: recipientTag,
             personal: roleLedger,
           );
-          memory.addCombatDeaths(combatMemories);
           routeMemory = memory;
           if (!routeClosed && mounted) openedEyeMemory = memory;
           if (!wholeCampaign &&
@@ -1034,6 +1099,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 final memory = snapshot.requireData;
                 return OculumEyeMemoryPage(
                   memory: memory,
+                  english: english,
                   ownerTotalPower: ownerPower,
                   statusOf: roleLedger.statusOf,
                   statusHistory: roleLedger.statusHistoryFor,

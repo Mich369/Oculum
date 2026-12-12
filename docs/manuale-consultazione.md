@@ -62,6 +62,10 @@ Postea appartiene al Sole Errante. In questo futuro errante runico il Sole ha vi
 
 ## Mappa degli Occhi · Colpo finale
 
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
+
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 
 La Potenza totale attuale del possessore ingrandisce i nodi sulla mappa fino al limite grafico. La dimensione è un effetto visivo e non aggiunge punti agli Occhi dei Caduti evocabili.

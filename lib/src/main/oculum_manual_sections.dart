@@ -140,11 +140,19 @@ Postea belongs to the Wandering Sun. In this runic future the Sun defeated the M
     titleIt: 'Mappa degli Occhi · Colpo finale',
     titleEn: 'Eyes Map · Final blow',
     contentIt: r'''
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
+
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 
 La Potenza totale attuale del possessore ingrandisce i nodi sulla mappa fino al limite grafico. La dimensione è un effetto visivo e non aggiunge punti agli Occhi dei Caduti evocabili.
 ''',
     contentEn: r'''
+Open Story branches in the Eyes Map. Read journals, notes and automatic outcomes together, filter by source or follow a name. Automatic accounts use the app language. Written sources retain their original wording.
+
+A red eye marks an opponent's escape or your escape from them, confirmed when the Fight ends. Moving a token to Role or training does not count. A later confirmed kill changes the eye on the map while the earlier branch keeps its red eye. Different opponents with the same name keep separate identities.
+
 When a Fight ends, if a death is confirmed and the blow that reduced Health to 0 was recorded, the attacker's Eyes Map shows the victim's name with a dead eye. The “Killed” link opens the memory of the final blow. A knockout alone does not create that memory.
 
 The owner's current Total Power increases the size of the nodes up to a visual limit. The scaling does not add stats to summonable Fallen Eyes.

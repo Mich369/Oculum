@@ -1040,7 +1040,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
           !closesWholeFight) {
         continue;
       }
-      recordEyeMemoryDeaths(reward['eyeMemoryDeaths']);
+      if (reward['trainingMode'] != true) {
+        recordEyeMemoryDeaths(reward['eyeMemoryDeaths']);
+      }
       var importedFallenEye = false;
       final rawEyes = reward['fallenEyesByParticipant'];
       if (rawEyes is Map) {
@@ -1077,6 +1079,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         if (schedePersonaggio[i]['realtimeSharedSheet'] == true) continue;
         final tag = sheetTagAt(i);
         if (!(reward['participants'] as List? ?? []).contains(tag)) continue;
+        if (closesWholeFight && reward['trainingMode'] != true) {
+          recordEyeMemoryEscapes(i, tag, reward);
+        }
         if (grantsMarionettista &&
             _grantMarionettistaHelp(i) &&
             i != schedaCorrente) {
@@ -1663,6 +1668,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     var amount = 0;
     final defeated = <Map<String, dynamic>>[];
     final eyeMemoryDeaths = <Map<String, dynamic>>[];
+    final escapedObservers = <String>{};
+    final observerTeams = <String, String>{};
+    final memoryEnemies = <Map<String, dynamic>>[];
     final participants = <String>{};
     final countedEnemies = <String>{};
     var marionettistaKilled = false;
@@ -1681,9 +1689,35 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         );
         if (death != null) eyeMemoryDeaths.add(death);
       }
+      // The Role folder also uses "fled" for administrative transfers.
+      final verifiedEscape =
+          token['status'] == 'fled' &&
+          token['outsideFight'] == true &&
+          fightInstanceId.isNotEmpty &&
+          token['eyeMemoryEscapeFightId'] == fightInstanceId;
       if (token['side'] != 'enemy') {
-        participants.add(publicInitiativeSourceTag(token));
+        final observer = publicInitiativeSourceTag(token);
+        participants.add(observer);
+        if (token['status'] != 'fled' || verifiedEscape) {
+          observerTeams[observer] = combatParticipantTeamId(token);
+        }
+        if (verifiedEscape) escapedObservers.add(observer);
         continue;
+      }
+      if (!trainingMode &&
+          token['forgottenByBalena'] != true &&
+          (token['status'] != 'fled' || verifiedEscape) &&
+          !const {'dead', 'expired', 'downed'}.contains(token['status']) &&
+          !oculumEncounterEnemyIsSummon(token)) {
+        final tag = publicInitiativeSourceTag(token);
+        if (tag.isNotEmpty && !campaignHasForgottenCharacter(tag)) {
+          memoryEnemies.add({
+            'tag': tag,
+            'team': combatParticipantTeamId(token),
+            'name': oculumPublicEncounterIdentity(token)['name'],
+            'fled': verifiedEscape,
+          });
+        }
       }
       final corruptionIndex = localSheetIndexForOculumTag(
         publicInitiativeSourceTag(token),
@@ -2806,6 +2840,17 @@ extension _OculumEncounterRewards on _OculumHomePageState {
           : amount,
       'defeated': defeated,
       if (eyeMemoryDeaths.isNotEmpty) 'eyeMemoryDeaths': eyeMemoryDeaths,
+      if (!trainingMode &&
+          (escapedObservers.isNotEmpty ||
+              memoryEnemies.any((e) => e['fled'] == true)))
+        'eyeMemoryEscapes': {
+          'day': currentWorldCalendarDay,
+          'observers': escapedObservers.toList(),
+          'teams': observerTeams,
+          'opponents': memoryEnemies
+              .where((e) => escapedObservers.isNotEmpty || e['fled'] == true)
+              .toList(),
+        },
       'participants': participants.toList(),
       'participantLevels': participantLevels,
       'participantPowers': permanentPowers,

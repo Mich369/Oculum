@@ -1,4 +1,6 @@
-# Ventus, Dardi e nuove origini — 12 dicembre 2026
+# Occhio dei ricordi, Ventus e nuove origini — 12 dicembre 2026
+
+- La Mappa degli Occhi raccoglie frasi dei diari, note e ricordi di Fight nelle Diramazioni della trama. Le fughe confermate lasciano occhi rossi. Un colpo finale mortale aggiorna la mappa e conserva la fuga precedente. I testi automatici seguono la lingua dell’app.
 
 - Corrette la gestione del turno dopo le cure, la squadra delle evocazioni e la fusione degli incontri con Ventus.
 

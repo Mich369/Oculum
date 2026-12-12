@@ -1712,6 +1712,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'lastDamageTitleItemIds',
         'lastDamagePowerRecord',
         'eyeMemoryDeaths',
+        'eyeMemoryEscapes',
         'skullFormOriginal',
         'skullFormHitsRemaining',
         'skullFormName',

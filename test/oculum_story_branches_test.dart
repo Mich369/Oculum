@@ -1,0 +1,315 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum/pages/oculum_eye_memory_page.dart';
+import 'package:oculum/services/oculum_diary_memory.dart';
+import 'package:oculum/services/oculum_diary_roles.dart';
+import 'package:oculum/services/oculum_diary_knowledge_sync.dart';
+import 'package:oculum/widgets/oculum_memory_eye.dart';
+
+void main() {
+  const first = DiaryCombatEscape(
+    id: 'run-1',
+    observer: 'Senka',
+    opponentTag: 'npc-a',
+    opponentName: 'Volpe',
+    opponentFled: true,
+    day: 1,
+  );
+  const second = DiaryCombatEscape(
+    id: 'run-2',
+    observer: 'Senka',
+    opponentTag: 'npc-b',
+    opponentName: 'Volpe',
+    opponentFled: false,
+    day: 1,
+  );
+  const death = DiaryCombatDeath(
+    id: 'death-1',
+    killerName: 'Senka',
+    victimTag: 'NPC-A',
+    victimName: 'Volpe',
+    day: 2,
+  );
+  DiaryMemory sample(bool english) =>
+      DiaryMemoryBuilder(english: english).build([
+          const DiaryDocument(
+            id: 'a',
+            author: 'Senka',
+            diary: 'Diario',
+            title: 'Il patto',
+            text: 'Ho incontrato [[png:Arven]] nel [[luogo:Bosco Nero]].',
+            day: 3,
+          ),
+        ], [])
+        ..addCombatEscapes([first, second, first], english: english)
+        ..addCombatDeaths([death, death], english: english);
+  test(
+    'Revealed names, private aliases and confirmed deaths survive reopening independently',
+    () {
+      final m = DiaryMemory({}, [])
+        ..addCombatEscapes([
+          const DiaryCombatEscape(
+            id: 'hidden',
+            observer: 'Senka',
+            opponentTag: 'npc-a',
+            opponentName: '???',
+            opponentFled: true,
+            day: 1,
+          ),
+          first,
+          second,
+        ]);
+      const key = 'combat-dead:npc-a';
+      expect(m.entities[key]!.name, 'Volpe');
+      expect(m.backlinks(key).first.evidence.quote, contains('???'));
+      final ledger = DiaryRoleLedger();
+      ledger.rename(m.entities[key]!, 'La Rossa', DateTime(2026, 12, 12));
+      final reopened = sample(false);
+      ledger.apply(reopened);
+      expect(reopened.entities[key]!.name, 'La Rossa');
+      expect(reopened.entities[key]!.kind, 'dead');
+      expect(reopened.entities['combat-dead:npc-b']!.name, 'Volpe');
+      final sync = DiaryKnowledgeSync();
+      sync.received.add({
+        'entityId': key,
+        'originalName': 'Volpe',
+        'displayName': 'Fox',
+        'role': 'enemy',
+        'revision': 1,
+      });
+      sync.apply(reopened);
+      expect(reopened.entities[key]!.kind, 'dead');
+      expect(reopened.entities['combat-dead:npc-b']!.name, 'Volpe');
+    },
+  );
+  test('A typed note cannot reclassify a confirmed death', () {
+    final m = DiaryMemory({}, [])..addCombatDeaths([death]);
+    final ledger = DiaryRoleLedger();
+    final author = m.entities['character:senka']!;
+    expect(
+      ledger.change(
+        author,
+        'party',
+        DateTime(2026, 12, 12),
+        note: 'Avvistato [[png:Volpe]].',
+      ),
+      isTrue,
+    );
+    ledger.apply(m);
+    expect(m.entities['combat-dead:npc-a']!.kind, 'dead');
+  });
+  test(
+    'A note containing only punctuation survives reopening without a parsed sentence',
+    () {
+      final m = sample(false);
+      final ledger = DiaryRoleLedger();
+      const tag = 'combat-dead:npc-b';
+      expect(
+        ledger.change(
+          m.entities[tag]!,
+          'npc',
+          DateTime(2026, 12, 12),
+          note: '???',
+        ),
+        isTrue,
+      );
+      ledger.apply(m);
+      ledger.apply(m);
+      expect(
+        m.backlinks(tag).where((r) => r.evidence.quote == '???'),
+        hasLength(1),
+      );
+    },
+  );
+  test(
+    'Same tag links escape and death without merging namesakes or replaying rewards',
+    () {
+      final m = sample(true);
+      expect(m.entities['combat-dead:npc-a']!.kind, 'dead');
+      expect(m.entities['combat-dead:npc-b']!.kind, 'enemy');
+      final events = m.backlinks('combat-dead:npc-a');
+      expect(events.map((e) => e.state), ['escaped', 'killed']);
+      expect(events.last.evidence.quote, contains('final blow'));
+      expect(m.backlinks('combat-dead:npc-b').single.state, 'we_escaped');
+      expect(
+        m.relations.where((r) => r.evidence.document.isFightReceipt),
+        hasLength(3),
+      );
+      expect(
+        diaryPublicSheet({
+          'eyeMemoryEscapes': [1],
+          'eyeMemoryDeaths': [2],
+          'day': 2,
+        }),
+        {'day': 2},
+      );
+      m.addCombatEscapes([first]);
+      expect(m.entities['combat-dead:npc-a']!.kind, 'dead');
+    },
+  );
+  test(
+    'A written account in either language never creates a confirmed death',
+    () {
+      for (final text in [
+        'I killed Arven.',
+        'Ho ucciso Arven.',
+        'Maybe Arven was killed.',
+        'I did not kill Arven.',
+        'Arven fled.',
+      ]) {
+        final m = DiaryMemoryBuilder(english: true).build(
+          [
+            DiaryDocument(
+              id: 'd',
+              author: 'Senka',
+              diary: 'Journal',
+              title: 'A',
+              text: text,
+              day: 2,
+            ),
+          ],
+          [const DiaryEntity('a', 'Arven', 'npc')],
+        );
+        expect(m.entities['a']!.kind, 'npc');
+        expect(
+          m.relations.any((r) => r.evidence.document.isFightReceipt),
+          isFalse,
+        );
+        if (text.startsWith('Maybe') || text.contains('not')) {
+          expect(m.relations.any((r) => r.state == 'killed'), isFalse);
+        }
+        if (text.endsWith('fled.')) {
+          expect(m.relations.any((r) => r.state == 'escaped'), isTrue);
+        }
+      }
+    },
+  );
+  testWidgets(
+    'Branches expose all sources, keep escaped eyes red and open the original page',
+    (tester) async {
+      const label = String.fromEnvironment('OculumBenchmarkLabel');
+      if (label.isNotEmpty) {
+        final font = FontLoader('Poppins')
+          ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'));
+        await font.load();
+        final icons = File(
+          'build/unit_test_assets/fonts/MaterialIcons-Regular.otf',
+        );
+        if (icons.existsSync()) {
+          await (FontLoader('MaterialIcons')..addFont(
+                Future.value(ByteData.sublistView(icons.readAsBytesSync())),
+              ))
+              .load();
+        }
+      }
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      for (final width in [360, 768, 1280]) {
+        final english = width == 768;
+        tester.view.physicalSize = Size(
+          width.toDouble(),
+          width == 360 ? 800 : 960,
+        );
+        final capture = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: capture,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData.dark().copyWith(
+                textTheme: ThemeData.dark().textTheme.apply(
+                  fontFamily: 'Poppins',
+                ),
+              ),
+              home: OculumEyeMemoryPage(
+                memory: sample(english),
+                author: 'Senka',
+                ownerTotalPower: 120,
+                english: english,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(const ValueKey('eye-story-all')));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(english ? '4 entries' : '4 passaggi'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widgetList<OculumMemoryEye>(find.byType(OculumMemoryEye))
+              .any((e) => e.role == 'fled'),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+        final firstFox = find.widgetWithText(ActionChip, 'Volpe').first;
+        expect(
+          tester
+              .widget<OculumMemoryEye>(
+                find.descendant(
+                  of: firstFox,
+                  matching: find.byType(OculumMemoryEye),
+                ),
+              )
+              .role,
+          'fled',
+        );
+        if (label.isNotEmpty) {
+          await tester.runAsync(() async {
+            final image =
+                await (capture.currentContext!.findRenderObject()!
+                        as RenderRepaintBoundary)
+                    .toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            final dir = Directory(
+              'output/ui/${label.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}',
+            )..createSync(recursive: true);
+            File(
+              '${dir.path}/branches-$width.png',
+            ).writeAsBytesSync(bytes!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+        await tester.tap(firstFox);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(english ? '2 entries' : '2 passaggi'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(InputChip).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Fight'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(english ? '3 entries' : '3 passaggi'),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.widgetWithText(
+            ChoiceChip,
+            english ? 'Journals & notes' : 'Diari e note',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Il patto'), findsOneWidget);
+        await tester.tap(
+          find.text(english ? 'Written source' : 'Fonte scritta'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(SelectableText), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+}
