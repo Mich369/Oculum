@@ -278,6 +278,27 @@ void main() {
     expect(states('I met Arven. He was killed.'), {'met', 'died'});
     expect(states('Arven è riuscita a ucciderla.'), {'mentioned'});
     expect(states('Arven è riuscito a sconfiggerlo.'), {'mentioned'});
+    expect(states('Arven sono riuscito a sconfiggerlo.'), {'defeated'});
+    expect(states('Sono riuscito a ucciderlo davanti ad Arven.'), {
+      'mentioned',
+    });
+    expect(states('Davanti ad Arven sono riuscito a ucciderlo.'), {
+      'mentioned',
+    });
+    expect(states('Ho incontrato Arven. Sono riuscito a ucciderlo ieri.'), {
+      'met',
+      'killed',
+    });
+    expect(
+      states(
+        'Ho incontrato Arven. Lui è fuggito e sono riuscito ad abbatterlo nel bosco.',
+      ),
+      {'met', 'escaped', 'felled'},
+    );
+    expect(states('Ho incontrato Arven. Sono riuscito a sconfiggerlo oggi.'), {
+      'met',
+      'defeated',
+    });
     expect(states('Arven è riuscita ad abbatterla.'), {'mentioned'});
     expect(
       states('Ho incontrato Arven. Lui è fuggito e sono riuscito a ucciderlo.'),

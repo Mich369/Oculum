@@ -783,6 +783,13 @@ class DiaryMemoryBuilder {
     return DiaryMemory(nodes, relations);
   }
 
+  // The auxiliary and participle identify the author, even when the object
+  // comes first. The object suffix ends at a word boundary, before time/place.
+  static final _authorOutcome = RegExp(
+    r'\b(?:(?:io|noi)\s+)?(?:sono\s+riuscit[oa]|siamo\s+riuscit[ie])\s+ad?\s+'
+    r'(uccider|abbatter|sconfigger)l([oa])\b',
+  );
+
   List<String> _states(String text, RegExp target, String? resolvedPronoun) {
     if (RegExp(
       r'\bnon so\b|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo|\b(?:maybe|perhaps|might|allegedly|rumou?red|if|dreamed)\b',
@@ -833,15 +840,19 @@ class DiaryMemoryBuilder {
       if (victim) {
         result.add('died');
       }
-      // The object in "sono riuscito ad abbatterlo" points backwards.
-      // A person named in this clause may instead be the one acting.
-      if (!target.hasMatch(plain) &&
-          (resolvedPronoun == null || directObject)) {
-        final outcome = RegExp(
-          r'\b(?:sono\s+riuscit[oa]|siamo\s+riuscit[ie])\s+ad?\s+'
-          r'(uccider|abbatter|sconfigger)l[oa]\s*[.!?]*\s*$',
-        ).firstMatch(plain);
-        if (outcome != null) {
+      if (resolvedPronoun == null || directObject) {
+        final outcome = _authorOutcome.firstMatch(plain);
+        final named = target.firstMatch(plain);
+        // A named topic must lead straight into the author action.
+        // "Davanti ad Arven" on either side only identifies a witness.
+        if (outcome != null &&
+            (named == null ||
+                (named.end <= outcome.start &&
+                    plain.substring(0, named.start).trim().isEmpty &&
+                    plain
+                        .substring(named.end, outcome.start)
+                        .trim()
+                        .isEmpty))) {
           result.add(switch (outcome[1]) {
             'uccider' => 'killed',
             'abbatter' => 'felled',
@@ -904,11 +915,8 @@ class DiaryMemoryBuilder {
     final ending = pronoun == 'lei' || pronoun == 'essa' ? 'a' : 'o';
     // In "sono riuscita a ucciderlo", the participle describes the author.
     // Only the object attached to the infinitive identifies the victim.
-    final infinitive = RegExp(
-      r'^(?:(?:io|noi)\s+)?(?:(?:sono|siamo)\s+)?riuscit[oaie]\s+ad?\s+'
-      r'(?:uccider|abbatter|sconfigger)l([oa])$',
-    ).firstMatch(text);
-    if (infinitive != null) return infinitive[1] == ending;
+    final infinitive = _authorOutcome.matchAsPrefix(text);
+    if (infinitive != null) return infinitive[2] == ending;
     final action = RegExp(
       r"^(?:(?:io|noi)\s+)?(?:l['’]|l([oa])\s+)(?:ho|abbiamo)\s+"
       r"(?:uccis|sconfitt|abbattut|incontrat|salvat|catturat|ferit|affrontat)([oa])$",
