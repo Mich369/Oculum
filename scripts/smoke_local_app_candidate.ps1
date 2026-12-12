@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$CandidateRoot,
-  [string]$ExpectedCommit = ''
+  [string]$ExpectedCommit = '',
+  [switch]$NormalOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,16 +14,26 @@ $manifestPath = Join-Path $candidate 'BUILD-VERIFICATE.json'
 if (Test-Path -LiteralPath $manifestPath) {
   $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
   if ($ExpectedCommit -and $manifest.commit -ne $ExpectedCommit) { throw 'Wrong candidate source commit' }
+  if ($manifest.PSObject.Properties['normalOnly'] -and
+      ($manifest.normalOnly -isnot [bool] -or $manifest.normalOnly -ne [bool]$NormalOnly)) {
+    throw 'Candidate Windows editions do not match the requested smoke check'
+  }
 } elseif ($ExpectedCommit -match '^[0-9a-f]{40}$') {
-  # Bootstrap can run after the two Windows builds while Android/ZIP work
+  # Bootstrap can run after the selected Windows builds while Android/ZIP work
   # continues. It never certifies package integrity or creates a manifest.
   $manifest = @{ commit = $ExpectedCommit }
 } else { throw 'A candidate manifest or explicit source commit is required' }
+if ($NormalOnly) {
+  foreach ($extra in @('windows-test', 'pc\Oculum-Test-Windows.zip', 'Oculum-Test-Windows.zip', 'windows\Oculum-Test.exe')) {
+    if (Test-Path -LiteralPath (Join-Path $candidate $extra)) { throw "Unexpected Test package: $extra" }
+  }
+}
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
 $qaRoot = Join-Path $projectRoot "build\native-app-smoke-$stamp"
 New-Item -ItemType Directory -Path $qaRoot | Out-Null
 $results = @()
 foreach ($edition in @(@('normal', 'windows\oculum.exe', ''), @('test', 'windows-test\Oculum-Test.exe', 'test'))) {
+  if ($NormalOnly -and $edition[0] -eq 'test') { continue }
   $root = Join-Path $qaRoot $edition[0]
   New-Item -ItemType Directory -Path $root | Out-Null
   [IO.File]::WriteAllText((Join-Path $root 'OCULUM_SMOKE_STORAGE_ROOT'), "oculum-smoke-storage-v1`n", [Text.UTF8Encoding]::new($false))
@@ -69,6 +80,7 @@ foreach ($edition in @(@('normal', 'windows\oculum.exe', ''), @('test', 'windows
 }
 @{
   sourceCommit = $manifest.commit
+  normalOnly = [bool]$NormalOnly
   candidate = $candidate
   scope = 'Native offline bootstrap with empty isolated storage; no live profile, full saved-campaign load or online flow certified'
   editions = $results

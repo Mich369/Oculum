@@ -1,5 +1,6 @@
 import 'widgets/oculum_element_theme_registry.dart';
 import 'dart:async';
+import 'game/oculum_monster_effect_gate.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
@@ -42,6 +43,8 @@ import 'package:webview_flutter/webview_flutter.dart' as mobile_webview;
 import 'package:webview_windows/webview_windows.dart' as windows_webview;
 
 import 'services/oculum_auth_service.dart';
+import 'services/oculum_local_calls.dart';
+import 'widgets/oculum_local_calls_panel.dart';
 import 'services/oculum_secure_auth_storage.dart';
 import 'services/oculum_supabase_startup.dart';
 import 'services/oculum_progression_surge.dart';
@@ -112,11 +115,11 @@ import 'game/oculum_name_search.dart';
 export 'game/oculum_anatomical_parts.dart';
 export 'game/oculum_hp_rules.dart';
 export 'game/oculum_sleep_rules.dart';
-import 'pages/oculum_dungeon/monster_book.dart';
+import 'catalog/monsters/monster_book.dart';
 import 'pages/oculum_dungeon_game.dart';
 import 'pages/hero_path_page.dart';
-import 'game/hero_path/oculus_rules.dart';
-export 'game/hero_path/oculus_rules.dart' show oculusPowerDieForTitleLevel;
+import 'game/oculus_rules.dart';
+export 'game/oculus_rules.dart' show oculusPowerDieForTitleLevel;
 import 'src/main/oculum_network_probe.dart';
 import 'src/main/oculum_web_download_stub.dart'
     if (dart.library.js_interop) 'src/main/oculum_web_download_web.dart';
@@ -131,6 +134,7 @@ part 'src/main/oculum_spine_hedgehog.dart';
 part 'src/main/oculum_performance_probe.dart';
 part 'src/main/oculum_models.dart';
 part 'src/main/oculum_skill_effects.dart';
+part 'src/main/oculum_ventus_fight.dart';
 part 'src/main/oculum_ability_text_parser.dart';
 part 'src/main/oculum_skill_draft_recognizer.dart';
 part 'src/main/oculum_combat_ability_bar.dart';
@@ -164,6 +168,7 @@ part 'src/main/oculum_home_secondary_pages.dart';
 part 'src/main/oculum_dodge_dialog.dart';
 part 'src/main/oculum_vtt.dart';
 part 'src/main/oculum_vtt_integration.dart';
+part 'src/main/oculum_vtt_monster_effects.dart';
 part 'src/main/oculum_vtt_ui.dart';
 part 'src/main/oculum_vtt_panels.dart';
 part 'src/main/oculum_home_map_attachments.dart';
@@ -178,6 +183,7 @@ part 'src/main/oculum_monster_dossier.dart';
 part 'src/main/oculum_equipment_abilities.dart';
 part 'src/main/oculum_equipment_wear.dart';
 part 'src/main/oculum_enemy_ability_variants.dart';
+part 'src/main/oculum_elemental_darts.dart';
 part 'src/main/oculum_authored_materials.dart';
 part 'src/main/oculum_crafting_expansion.dart';
 part 'src/main/oculum_crafting_drop.dart';
@@ -653,7 +659,10 @@ Future<void> preloadOculumStartupServices({
   final existing = _oculumStartupServicesFuture;
   if (existing != null) return existing;
 
-  final future = _preloadOculumStartupServices(onProgress: onProgress);
+  final future = _preloadOculumStartupServices(onProgress: onProgress)
+      .whenComplete(() {
+        _oculumStartupServicesFuture = null;
+      });
   _oculumStartupServicesFuture = future;
   return future;
 }
@@ -680,11 +689,8 @@ Future<void> _preloadOculumStartupServices({
     await SharedPreferences.getInstance();
   });
 
-  await step(0.56, 'Preparazione testi e pagine...', () async {
+  await step(0.56, 'Preparazione testi e pagine...', () {
     oculumManualSections.length;
-    await rootBundle.load('AssetManifest.json').catchError((_) {
-      return ByteData(0);
-    });
   });
 
   await step(0.70, 'Preparazione interfaccia...', () {});
@@ -1969,6 +1975,10 @@ class _OculumHomePageState extends State<OculumHomePage>
   OculumVttState vttState = OculumVttState.empty();
   OculumVttTool vttTool = OculumVttTool.pan;
   String vttFogAudience = 'party';
+  MonsterEffectGate? monsterEffectGate;
+  final monsterFx = <({String room, String scene, String token, String source, String asset, int serial})>[];
+  int monsterFxSerial = 0;
+  final movedFxTokens = <String>{};
   final ValueNotifier<int> vttCanvasRevision = ValueNotifier<int>(0);
   bool vttCanvasFrameRefreshScheduled = false;
   final List<Offset> vttDraftPoints = <Offset>[];
@@ -2457,6 +2467,8 @@ class _OculumHomePageState extends State<OculumHomePage>
   final Map<String, Map<String, dynamic>> onlinePermissionRequests = {};
   final Map<String, Completer<bool>> onlineUtilitySpendWaiters = {};
   final Map<String, Map<String, dynamic>> onlineCombatRequests = {};
+  // Only locally emitted, unacknowledged one-shot supports. Never persisted.
+  final Map<String, _PendingDirectHelp> _pendingDirectHelps = {};
   final List<Map<String, dynamic>> pendingOnlineCombatTurnResourceSpends = [];
   final Set<String> appliedOnlineCombatTurnResourceSpendIds = {};
   final Map<String, Map<String, dynamic>> combatDiscoveries = {};
@@ -4200,6 +4212,11 @@ class _OculumHomePageState extends State<OculumHomePage>
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb && Platform.isWindows) {
+      final auth = OculumAuthService.instance;
+      _localCallsOwner = auth.state.userId;
+      auth.addListener(_localCallsAccountChanged);
+    }
     installPosteaTransformResourceTracking();
     oculumSheetRelicSelections.addListener(onSheetRelicChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -4286,8 +4303,22 @@ class _OculumHomePageState extends State<OculumHomePage>
   // LIFECYCLE / BUILD
   // =====================================================
 
+  final _localCalls = OculumLocalCalls();
+  String? _localCallsOwner;
+
+  void _localCallsAccountChanged() {
+    final owner = OculumAuthService.instance.state.userId;
+    if (_localCallsOwner == owner) return;
+    _localCallsOwner = owner;
+    unawaited(_localCalls.stop());
+  }
+
   @override
   void dispose() {
+    if (!kIsWeb && Platform.isWindows) {
+      OculumAuthService.instance.removeListener(_localCallsAccountChanged);
+    }
+    _localCalls.dispose();
     disposeCampaignDirectory();
     cancelPendingSheetRollReview();
     oculumSheetRelicSelections.removeListener(onSheetRelicChanged);
@@ -5648,9 +5679,13 @@ class _OculumHomePageState extends State<OculumHomePage>
                           ),
                         ),
                         Positioned.fill(
-                          child: OculumNarrativeBackground(
-                            sheetId: currentSheetScrollId(),
-                            senkaMaskActive: senkaMaskActive,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: gradoController,
+                            builder: (_, value, _) => OculumNarrativeBackground(
+                              sheetId: currentSheetScrollId(),
+                              monsterGrade: readIntValue(value.text),
+                              senkaMaskActive: senkaMaskActive,
+                            ),
                           ),
                         ),
                         Positioned.fill(child: corruptionBackdrop()),

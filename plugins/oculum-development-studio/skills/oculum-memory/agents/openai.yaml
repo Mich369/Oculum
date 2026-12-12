@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Memory"
+  short_description: "Riprende contesto, scelte e arretrati verificati"
+  default_prompt: "Usa $oculum-memory per riprendere gli arretrati di Oculum normale."

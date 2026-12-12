@@ -1162,6 +1162,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     ];
   }
 
+  void _fillEmptyArtOpenFields(CharacterArt art, CharacterArt baseArt) {
+    if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
+    if (art.openDescription.trim().isEmpty) {
+      art.openDescription = baseArt.openDescription;
+    }
+    if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
+    if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+  }
+
   void assicuraArtiBase() {
     final base = artiBase();
 
@@ -1193,13 +1202,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
       final index = arti.indexOf(art);
       if (index >= 0 && index < base.length && !oculumIsAnymareapArt(art)) {
-        final baseArt = base[index];
-        if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
-        if (art.openDescription.trim().isEmpty) {
-          art.openDescription = baseArt.openDescription;
-        }
-        if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
-        if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+        _fillEmptyArtOpenFields(art, base[index]);
       }
     }
   }
@@ -1712,6 +1715,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'lastDamageTitleItemIds',
         'lastDamagePowerRecord',
         'eyeMemoryDeaths',
+        'eyeMemoryEscapes',
+        'eyeMemoryResurrections',
         'skullFormOriginal',
         'skullFormHitsRemaining',
         'skullFormName',
@@ -2235,6 +2240,19 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
     linguaInglese = readBoolValue(json['linguaInglese']);
     tutorialCompletato = readBoolValue(json['tutorialCompletato']);
+    // Restore only the Rito selectors. Existing characters keep their own
+    // stats, money, editable story and title until explicit confirmation.
+    final runtime = json['planarRuntime'];
+    final draft = runtime is Map ? runtime['creationDraft'] : null;
+    final savedOrigin = draft is Map ? draft['backgroundId'] : null;
+    final savedDifficulty = draft is Map ? draft['difficultyId'] : null;
+    tutorialBackgroundId = sceltaTutorial(
+      oculumStarterBackgrounds,
+      '${savedOrigin ?? ''}',
+    ).id;
+    tutorialDifficultyId = oculumStarterBackgroundBonuses.containsKey(savedDifficulty)
+        ? '$savedDifficulty'
+        : 'normale';
     homeArtworkChoice =
         oculumHomeArtworkChoices.containsKey(json['homeArtworkChoice'])
         ? '${json['homeArtworkChoice']}'
@@ -2733,6 +2751,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
       json[_oculumAnymareapGrantField] = true;
     }
+    // L'import può completare i campi Open e gli slot vuoti del mostro.
+    // Aggiorna l'impronta solo se al caricamento coincideva con il Rito.
+    final generatedMonsterArt = _previousTutorialArt(
+      runtime is Map ? runtime['creationMonsterArt'] : null,
+    );
     assicuraArtiBase();
     if (tipoSchedaController.text.toLowerCase().contains('mostro')) {
       for (final art in arti) {
@@ -2750,6 +2773,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
     syncArtSkillLevelNotifiers();
     syncArtUnlockedNotifiers();
     normalizzaOpenAttiveSingole();
+    if (generatedMonsterArt != null && runtime is Map) {
+      runtime['creationMonsterArt'] = {
+        'starterArtIndex': arti.indexOf(generatedMonsterArt),
+        'starterArtSignature': oculumRealtimeSheetContentSignature(
+          generatedMonsterArt.toJson(),
+        ),
+      };
+    }
 
     final diarioRaw = json['diarioPagine'];
     diarioPagine
@@ -3461,6 +3492,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
     'schedePersonaggio',
     'activeCampaignId',
     'campaigns',
+    'monsterBookPartyDiscoveries',
+    'partyChestCampaigns',
     'oculumFriends',
     'oculumFriendRequests',
     'oculumSentFriendRequests',
@@ -3487,6 +3520,25 @@ extension _OculumHomePersistence on _OculumHomePageState {
           ),
         ),
       );
+  }
+
+  void _restorePartyKnowledgeFromSave(Map<String, dynamic> data) {
+    for (final pair in [
+      (monsterBookPartyDiscoveries, 'monsterBookPartyDiscoveries'),
+      (partyChestCampaigns, 'partyChestCampaigns'),
+    ]) {
+      pair.$1.clear();
+      final raw = data[pair.$2];
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          if (entry.value is Map) {
+            // Preserve legacy/custom IDs and all saved fields verbatim.
+            pair.$1['${entry.key}'] =
+                oculumCopyJsonTree(entry.value) as Map<String, dynamic>;
+          }
+        }
+      }
+    }
   }
 
   List<Map<String, dynamic>> _sheetsFromSaveData(Map<String, dynamic> data) {
@@ -4856,6 +4908,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'pawnDamageReceipts': pawnDamageReceipts,
       'pawnPendingDamage': pawnPendingDamage,
       'campaigns': campagneOculum,
+      'monsterBookPartyDiscoveries': oculumCopyJsonTree(
+        monsterBookPartyDiscoveries,
+      ),
+      'partyChestCampaigns': oculumCopyJsonTree(partyChestCampaigns),
       'oculumFriends': amiciOculum,
       'oculumFriendRequests': pendingOculumFriendRequests,
       'oculumSentFriendRequests': sentOculumFriendRequests,
@@ -5086,6 +5142,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       setState(() {
         extraTopLevelSaveFields.clear();
         restoreMonsterBookCustomization(const {});
+        _restorePartyKnowledgeFromSave(const {});
         schedePersonaggio
           ..clear()
           ..add(statoVuotoPersonaggio());
@@ -5124,6 +5181,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       if (!mounted) return;
       setState(() {
         _memorizzaCampiTopLevelSconosciuti(data);
+        _restorePartyKnowledgeFromSave(data);
         masterBlindSpots.clear();
         if (data['masterBlindSpots'] is Map) {
           for (final entry in (data['masterBlindSpots'] as Map).entries) {
@@ -8130,6 +8188,18 @@ extension _OculumHomePersistence on _OculumHomePageState {
         matchedMonster = monsterById('${matchedMonster!.id}_empatico');
         if (matchedMonster != null) {
           nome = nextGeneratedSheetName(matchedMonster.nameIt);
+        }
+      }
+      if (matchedMonster?.id == oculumMudBoarCycleId) {
+        final form = oculumMudBoarVariantForRoll(
+          Random.secure().nextInt(100) + 1,
+        );
+        if (form != oculumMudBoarCycleId) {
+          final rare = monsterById(form);
+          if (rare != null) {
+            matchedMonster = rare;
+            nome = nextGeneratedSheetName(rare.nameIt);
+          }
         }
       }
       if (matchedMonster?.id == 'uomo_maschera') {

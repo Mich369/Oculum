@@ -9,12 +9,16 @@ on:
         required: true
         default: true
         type: boolean
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [Oculum Release QA]
+    types: [completed]
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
 
 concurrency:
   group: oculum-macos-${{ github.ref }}
@@ -22,11 +26,14 @@ concurrency:
 
 jobs:
   build-macos:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha)
     name: Verifica e crea Oculum macOS
     runs-on: macos-latest
     # The full image-heavy suite plus native packaging exceeds 45 minutes.
     # Preserve all tests and leave enough time for the actual macOS bundle.
     timeout-minutes: 90
+    outputs:
+      app_name: ${{ steps.package.outputs.app_name }}
 
     steps:
       - name: Checkout del commit richiesto
@@ -63,7 +70,7 @@ jobs:
       - name: Analisi statica
         run: flutter analyze
 
-      # The distribution workflow runs the authenticated Supabase/realtime
+      # The release QA workflow runs the authenticated Supabase/realtime
       # integration suite once. Avoid a second live probe while that suite is
       # exercising the same project in parallel.
       - name: Test Flutter
@@ -76,6 +83,7 @@ jobs:
           OCULUM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.OCULUM_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           flutter build macos --release \
+            "--dart-define=OculumSourceCommit=${{ github.sha }}" \
             "--dart-define=OculumSupabaseUrl=${OCULUM_SUPABASE_URL}" \
             "--dart-define=OculumSupabasePublishableKey=${OCULUM_SUPABASE_PUBLISHABLE_KEY}" \
             "--dart-define=OculumOAuthRedirectUrl=com.mich.oculum://login-callback"
@@ -125,12 +133,44 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Aggiorna release macOS latest
-        if: ${{ github.event_name == 'push' || inputs.publish_release }}
+  publish-macos:
+    name: Publish gated macOS latest
+    needs: build-macos
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_run' || inputs.publish_release)
+    runs-on: ubuntu-latest
+    env:
+      OCULUM_QA_STAGING_URL: ${{ vars.OCULUM_QA_STAGING_URL }}
+      OCULUM_QA_VERIFY_KEY: ${{ vars.OCULUM_QA_VERIFY_KEY }}
+      OCULUM_QA_ONLINE_RECEIPT: ${{ vars.OCULUM_QA_ONLINE_RECEIPT }}
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Require release gate before any macOS publication
         env:
           GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/oculum_release_gate.py publication --sha "$GITHUB_SHA" --require-latest
+      - uses: actions/download-artifact@v7
+        with:
+          name: Oculum-macOS
+          path: build/distribution/
+      - name: Verify the exact macOS archive before upload
+        run: sha256sum --strict --check build/distribution/Oculum-macOS.sha256
+
+      - name: Aggiorna release macOS latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_NAME: ${{ needs.build-macos.outputs.app_name }}
         run: |
-          NOTES="Build macOS aggiornata dal commit $GITHUB_SHA. Bundle verificato: ${{ steps.package.outputs.app_name }}."
+          python3 -B scripts/oculum_release_gate.py publication --sha "$GITHUB_SHA" --require-latest
+          NOTES="Build macOS aggiornata dal commit $GITHUB_SHA. Bundle verificato: $APP_NAME."
           if gh release view oculum-macos-latest >/dev/null 2>&1; then
             gh release upload oculum-macos-latest \
               build/distribution/Oculum-macOS.zip \

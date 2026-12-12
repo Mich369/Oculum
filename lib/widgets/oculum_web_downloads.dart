@@ -96,7 +96,7 @@ class _OculumWebDownloadsState extends State<OculumWebDownloads> {
             child: SizedBox(
               width: 250,
               child: Text(
-                'I download appariranno quando macOS, Windows, Windows Test, Linux e Android avranno completato la build.',
+                'I download appariranno quando macOS, Windows, Linux e Android avranno completato la build.',
                 style: TextStyle(fontSize: 12),
               ),
             ),

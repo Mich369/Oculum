@@ -2,6 +2,24 @@
 
 Esportato dal manuale interno dell’app. Per le correzioni più recenti consultare prima [il registro delle regole confermate](OCULUM_REGOLE_CONFERMATE.md). Non modificare questa copia: aggiornare il sorgente e riesportare.
 
+## Ventus, Dardi elementali e nuove origini
+
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
+
+## Fayrek, boss iniziale del Regno Mezzano
+
+Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
+
+Il Tronco grezzo è un enorme pezzo di legno spezzato e ancora coperto di corteccia. Fayrek lo porta già equipaggiato. Pesa 16 kg e aggiunge +2 Danni fisici agli attacchi con l’arma. Lo puoi modificare o togliere dall’equipaggiamento nella Borsa.
+
+Morso cremisi infligge Danni +2 fisici a un bersaglio in mischia. Guardia ferina dà +2 Difesa per un turno. Ogni tecnica costa 1 Oculum. Puoi regolare valori, costi e durata negli editor della scheda.
+
 ## Varianti Expressive Ink e Oculum di Aberion
 
 Le forme scelte hanno la propria scheda, tecnica e tavola. Il Costrutto Minore difensivo ha +6 CM e +3 Resistenza ogni 12 livelli completi. Il Costrutto rapido ha più Materia, meno Vita e meno Movimento, con una tecnica che prepara una Reazione veloce. La Campana di Oculum combatte a raggi, la Larva velenosa applica Avvelenato e la Tartaruga Incantatrice usa l’acqua per proteggere e curare.
@@ -10,13 +28,15 @@ Chikar lascia 1d6+3 kg di carne pregiata per il riparto quando muore davvero nel
 
 Le forme di Ferrynox e Anfravyre hanno tecniche diverse secondo l’ambiente. Apri le tecniche e gli editor della scheda per cambiare i valori delle Skill, i costi, le durate e i recuperi secondo il tuo Fight.
 
+Il Cinghiale del Fango Bipede è una forma a fango rosso con due zoccoli e due braccia. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario e il Master può selezionarlo direttamente per un Fight.
+
 ## Passkey e cartelle delle campagne
 
 Puoi avviare Oculum, giocare e salvare in locale senza accedere. Se usi un account verificato e il dispositivo supporta le passkey, in Impostazioni apri Account Oculum e scegli Aggiungi una passkey. Per entrare successivamente usa Accedi con passkey. Il sistema presenta le opzioni disponibili, come impronta, volto oppure PIN. Annullare chiude il tentativo e conserva la sessione e i salvataggi.
 
 Un ospite online collega prima Google o conferma l’email sul profilo in uso. Così mantiene la stessa identità online e le schede associate. Poi può aggiungere una passkey.
 
-In Master, Sessione, Apri campagna, le campagne locali sono in alto. Sul dispositivo che contiene le campagne, usa **Collega campagne al tuo account** e scegli quali titoli rendere visibili allo stesso account. Puoi farlo anche a stanza chiusa. Su PC e telefono, **Altri dispositivi** mostra i nomi delle campagne collegate. Per importarne una, scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
+In Master, Sessione, Apri campagna, le campagne locali sono in alto. Sul dispositivo che contiene le campagne, usa Collega campagne al tuo account e scegli quali titoli rendere visibili allo stesso account. Puoi farlo anche a stanza chiusa. Su PC e telefono, Altri dispositivi mostra i nomi delle campagne collegate. Per importarne una, scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
 
 ## Ricette dai mostri e fusione dal Fabbro
 
@@ -43,6 +63,14 @@ Nelle scene pronte tutte le celle sono inizialmente accessibili. Il Master può 
 Postea appartiene al Sole Errante. In questo futuro errante runico il Sole ha vinto definitivamente sulla Luna. A Postea si praticano veri giochi d’azzardo e il banco è tenuto da diavoli convertiti al Sole.
 
 ## Mappa degli Occhi · Colpo finale
+
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
+
+Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
 
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 

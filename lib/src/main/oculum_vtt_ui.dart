@@ -777,6 +777,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 else
                   for (final token in localMapTokens)
                     localMapTokenWidget(token, boardWidth, boardHeight),
+                ..._monsterFxLayers(scene,tokens,boardWidth,boardHeight),
                 Positioned.fill(
                   child: IgnorePointer(
                     child: CustomPaint(

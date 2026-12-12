@@ -76,6 +76,20 @@ void main() {
       await tester.tap(find.widgetWithText(ActionChip, 'Quercia Sepolta'));
       await tester.pumpAndSettle();
       Future<void> photo(String name) async {
+        final asset = oculumMemoryEyeAsset(ledger.eyeOf(enemy))!;
+        final context = tester.element(find.byType(OculumEyeMemoryPage));
+        await tester.runAsync(() => precacheImage(AssetImage(asset), context));
+        await tester.pumpAndSettle();
+        final rendered = find.descendant(
+          of: find.byWidgetPredicate(
+            (w) => w is OculumMemoryEye && w.role == ledger.eyeOf(enemy),
+          ),
+          matching: find.byType(RawImage),
+        );
+        expect(rendered, findsWidgets);
+        for (final image in tester.widgetList<RawImage>(rendered)) {
+          expect(image.image, isNotNull);
+        }
         const label = String.fromEnvironment(
           'OculumBenchmarkLabel',
           defaultValue: 'eye-notes-preview',

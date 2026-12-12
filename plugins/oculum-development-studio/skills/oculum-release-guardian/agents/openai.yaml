@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Release Guardian"
+  short_description: "Verifica candidata, prove e gate di release"
+  default_prompt: "Usa $oculum-release-guardian per verificare una candidata esatta."

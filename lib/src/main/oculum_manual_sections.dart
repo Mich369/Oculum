@@ -5,6 +5,46 @@ part of '../../main.dart';
 
 const List<ManualSection> oculumManualSections = [
   ManualSection(
+    titleIt: 'Ventus, Dardi elementali e nuove origini',
+    titleEn: 'Ventus, elemental darts and new origins',
+    contentIt: r'''
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
+''',
+    contentEn: r'''
+Fight Ventus alone. Target his body or each of four flying cores separately. Every initial core has 100 HP plus half the highest current HP in the party, rounded up. While any core survives, his body is intangible. Exposed Ventus takes 75% less physical damage, including slashing, piercing and blunt damage. Cores keep their own defenses. After the four are destroyed, the Master can use Open once in turn order to summon a fifth core. This restores intangibility. Its HP equals 50 plus the highest maximum HP in the party at the time of summoning. The Master handles the tornado pull on the map.
+
+Each element has a separate dart. Add the amount spent to the damage roll once, multiplying by 1 for 1–3 Oculum, 1.5 rounded up for 4–6, or 2 for 7–30. If the hit costs the target HP, a natural 20, 19–20 or 18–20 respectively applies the elemental condition for 1d4 turns. Edit costs, effects, threshold and duration on the sheet.
+
+New backgrounds grant +5 per stat on Easy, +4 on Normal, +3 on Hard and +2 on Oculum. Wealthy Solari live in upper Lost Town. Ducts carry spent Oculum down to the poor districts where toxic fumes accumulate. Existing sheets retain their saved values.
+
+The creation summary shows base stats. The sheet includes active Title and threshold Skill bonuses. Repeating creation on the same sheet with the same Art and Skills keeps the existing Art, including its damage and cooldowns. A core at 119/120 stays at 119/120.
+''',
+  ),
+  ManualSection(
+    titleIt: 'Fayrek, boss iniziale del Regno Mezzano',
+    titleEn: 'Fayrek, early boss of the Middle Realm',
+    contentIt: r'''
+Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
+
+Il Tronco grezzo è un enorme pezzo di legno spezzato e ancora coperto di corteccia. Fayrek lo porta già equipaggiato. Pesa 16 kg e aggiunge +2 Danni fisici agli attacchi con l’arma. Lo puoi modificare o togliere dall’equipaggiamento nella Borsa.
+
+Morso cremisi infligge Danni +2 fisici a un bersaglio in mischia. Guardia ferina dà +2 Difesa per un turno. Ogni tecnica costa 1 Oculum. Puoi regolare valori, costi e durata negli editor della scheda.
+''',
+    contentEn: r'''
+Fayrek is a hulking crimson biped nearly as tall as a tree, with a wolf’s muzzle and ears and long aye-aye fingers. Find it in the Monster Book and the Middle Realm Fight Creator. Its default is level 1, Grade 0, with 29 total power. Its starting stats are 11 Resilience, 6 Will, 9 Matter, and 2 Oculum.
+
+Fayrek starts with a Rough Log equipped. The bark-covered, splintered log weighs 16 kg and grants +2 Physical Damage when used as a weapon. You can edit or unequip it from the bag.
+
+Crimson Bite deals Damage +2 physical damage to one creature in melee. Feral Guard grants +2 Defense for one turn. Each technique costs 1 Oculum. The sheet editors let you adjust effects, costs, and duration.
+''',
+  ),
+  ManualSection(
     titleIt: 'Varianti Expressive Ink e Oculum di Aberion',
     titleEn: 'Expressive Ink variants and Aberion Oculum',
     contentIt: r'''
@@ -13,6 +53,8 @@ Le forme scelte hanno la propria scheda, tecnica e tavola. Il Costrutto Minore d
 Chikar lascia 1d6+3 kg di carne pregiata per il riparto quando muore davvero nello scontro. Un KO, un’evocazione o un allenamento non danno questa porzione. Aberion può aggiungere fino a 10 Oculum a ogni colpo lanciato con una tecnica pagata in Oculum. La scelta vale per quel colpo, consuma le unità immesse e aggiunge 1,5 Danni per unità, arrotondati per difetto. Per esempio, 2 Oculum aggiungono 3 Danni e 10 aggiungono 15.
 
 Le forme di Ferrynox e Anfravyre hanno tecniche diverse secondo l’ambiente. Apri le tecniche e gli editor della scheda per cambiare i valori delle Skill, i costi, le durate e i recuperi secondo il tuo Fight.
+
+Il Cinghiale del Fango Bipede è una forma a fango rosso con due zoccoli e due braccia. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario e il Master può selezionarlo direttamente per un Fight.
 ''',
     contentEn: r'''
 The selected forms have their own sheets, techniques and art. The defensive Minor Construct has +6 CM and +3 Resistance per 12 completed levels. The quick form has more Matter, lower Health and less Movement, with a technique that adds a quick Reaction. The Oculum Bell fires energy rays, the venomous Larva applies Poisoned, and the spellcasting Turtle protects and heals using water.
@@ -20,6 +62,8 @@ The selected forms have their own sheets, techniques and art. The defensive Mino
 Chikar drops 1d6+3 kg of fine meat for distribution when its death is confirmed. Knockouts, summons and training do not award the portion. Aberion can spend up to 10 additional Oculum on each strike from an Oculum-paid technique. The choice applies to that strike, consumes the additional units and adds 1.5 Damage per unit, rounded down. For example, 2 Oculum add 3 Damage and 10 add 15.
 
 Ferrynox and Anfravyre forms have different techniques according to their environment. Use the sheet's editors to change skills, costs, durations and cooldowns for your Fight.
+
+The Bipedal Mud Boar has red mud, two hooves and two arms. It appears in 1% of ordinary Mud Boar generations, and the Master can select it directly for a Fight.
 ''',
   ),
   ManualSection(
@@ -100,11 +144,23 @@ Postea belongs to the Wandering Sun. In this runic future the Sun defeated the M
     titleIt: 'Mappa degli Occhi · Colpo finale',
     titleEn: 'Eyes Map · Final blow',
     contentIt: r'''
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
+
+Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
+
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 
 La Potenza totale attuale del possessore ingrandisce i nodi sulla mappa fino al limite grafico. La dimensione è un effetto visivo e non aggiunge punti agli Occhi dei Caduti evocabili.
 ''',
     contentEn: r'''
+Open Story branches in the Eyes Map. Read journals, notes and automatic outcomes together, filter by source or follow a name. Automatic accounts use the app language. Written sources retain their original wording.
+
+A red eye marks an opponent's escape or your escape from them, confirmed when the Fight ends. Moving a token to Role or training does not count. A later confirmed kill changes the eye on the map while the earlier branch keeps its red eye. Different opponents with the same name keep separate identities.
+
 When a Fight ends, if a death is confirmed and the blow that reduced Health to 0 was recorded, the attacker's Eyes Map shows the victim's name with a dead eye. The “Killed” link opens the memory of the final blow. A knockout alone does not create that memory.
 
 The owner's current Total Power increases the size of the nodes up to a visual limit. The scaling does not add stats to summonable Fallen Eyes.

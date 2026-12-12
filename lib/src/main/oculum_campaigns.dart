@@ -13,6 +13,41 @@ final _campaignDirectoryRoomCleanup = Expando<VoidCallback>();
 final _campaignDirectoryRenameTimers = Expando<Map<String, Timer>>();
 final _campaignDirectoryPendingLinks = Expando<Set<String>>();
 
+Map<String, dynamic> _recoveredCampaignCopy(
+  Map<String, dynamic> source, {
+  required String id,
+  required String name,
+}) {
+  final recovered = Map<String, dynamic>.from(
+    oculumCopyJsonTree(source) as Map,
+  );
+  final sourceId = '${source['id'] ?? ''}';
+  if (sourceId.isNotEmpty && sourceId != id) {
+    final discoveries = recovered['monsterBookPartyDiscoveries'];
+    if (discoveries is Map) {
+      final prefix = '$sourceId:';
+      recovered['monsterBookPartyDiscoveries'] = {
+        for (final entry in discoveries.entries)
+          if (entry.key is String && (entry.key as String).startsWith(prefix))
+            '$id:${(entry.key as String).substring(prefix.length)}': entry.value
+          else
+            entry.key: entry.value,
+      };
+    }
+    final chests = recovered['partyChestCampaigns'];
+    if (chests is Map && chests.containsKey(sourceId)) {
+      recovered['partyChestCampaigns'] = {
+        for (final entry in chests.entries)
+          (entry.key == sourceId ? id : entry.key): entry.value,
+      };
+    }
+  }
+  return recovered
+    ..remove(_campaignDirectoryOwnerKey)
+    ..['id'] = id
+    ..['name'] = name;
+}
+
 Map<String, dynamic> _campaignMonsterBookJson(
   Map<String, dynamic> campaign,
   List<Map<String, dynamic>> sheets,
@@ -449,15 +484,12 @@ extension _OculumCampaigns on _OculumHomePageState {
       );
       return;
     }
-    final recovered = Map<String, dynamic>.from(matches.single);
     final recoveryId = generateCampaignId();
-    recovered
-      ..remove(_campaignDirectoryOwnerKey)
-      ..['id'] = recoveryId
-      ..['name'] = t(
-        '${row.campaignName} (Copia)',
-        '${row.campaignName} (Copy)',
-      );
+    final recovered = _recoveredCampaignCopy(
+      Map<String, dynamic>.from(matches.single),
+      id: recoveryId,
+      name: t('${row.campaignName} (Copia)', '${row.campaignName} (Copy)'),
+    );
     setState(() => campagneOculum.add(recovered));
     await salvaDatiSoloLocale();
     if (!mounted) return;
@@ -578,6 +610,17 @@ extension _OculumCampaigns on _OculumHomePageState {
           .map((entry) => entry.toJson())
           .toList(growable: false),
       'monsterBookRemovedIds': monsterBookRemovedIds.toList()..sort(),
+      'monsterBookPartyDiscoveries': {
+        for (final entry in monsterBookPartyDiscoveries.entries)
+          if (entry.key.startsWith('$activeCampaignId:'))
+            entry.key: oculumCopyJsonTree(entry.value),
+      },
+      'partyChestCampaigns': {
+        if (partyChestCampaigns.containsKey(activeCampaignId))
+          activeCampaignId: oculumCopyJsonTree(
+            partyChestCampaigns[activeCampaignId],
+          ),
+      },
       'worldClock': worldClockCampaignJson(),
       'pawnGuardians': pawnGuardians.map((pawn) => pawn.toJson()).toList(),
       'pawnDamageReceipts': pawnDamageReceipts,
@@ -787,6 +830,7 @@ extension _OculumCampaigns on _OculumHomePageState {
     }
     sheetSidebarRevision.value++;
     activeCampaignId = '${campaign['id'] ?? generateCampaignId()}';
+    _restoreCampaignPartyKnowledge(campaign);
     final boundOwner = campaign[_campaignDirectoryOwnerKey];
     _campaignDirectoryOwner[this] =
         boundOwner is String && boundOwner.isNotEmpty ? boundOwner : null;
@@ -966,6 +1010,31 @@ extension _OculumCampaigns on _OculumHomePageState {
     assicuraTagSchede();
   }
 
+  void _restoreCampaignPartyKnowledge(Map<String, dynamic> campaign) {
+    final discoveries = campaign['monsterBookPartyDiscoveries'];
+    if (discoveries is Map) {
+      for (final entry in discoveries.entries) {
+        final key = '${entry.key}';
+        if (key.startsWith('$activeCampaignId:') && entry.value is Map) {
+          // Root state may have been updated after this campaign snapshot.
+          monsterBookPartyDiscoveries.putIfAbsent(
+            key,
+            () => oculumCopyJsonTree(entry.value) as Map<String, dynamic>,
+          );
+        }
+      }
+    }
+    final chests = campaign['partyChestCampaigns'];
+    if (chests is Map && chests[activeCampaignId] is Map) {
+      partyChestCampaigns.putIfAbsent(
+        activeCampaignId,
+        () =>
+            oculumCopyJsonTree(chests[activeCampaignId])
+                as Map<String, dynamic>,
+      );
+    }
+  }
+
   void ensureCampaignsReady() {
     if (activeCampaignId.isEmpty) {
       activeCampaignId = generateCampaignId();
@@ -1027,6 +1096,7 @@ extension _OculumCampaigns on _OculumHomePageState {
 
   Future<void> deleteActiveCampaignPermanently() async {
     ensureCampaignsReady();
+    final deletedCampaignId = activeCampaignId;
     final name = activeCampaignName();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1056,15 +1126,23 @@ extension _OculumCampaigns on _OculumHomePageState {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true ||
+        !mounted ||
+        activeCampaignId != deletedCampaignId) {
+      return;
+    }
     final directoryOwner = _campaignDirectoryOwner[this];
 
     salvaSchedaCorrenteInMemoria();
     saveActiveCampaignInMemory();
     setState(() {
       campagneOculum.removeWhere(
-        (campaign) => '${campaign['id'] ?? ''}' == activeCampaignId,
+        (campaign) => '${campaign['id'] ?? ''}' == deletedCampaignId,
       );
+      monsterBookPartyDiscoveries.removeWhere(
+        (key, _) => key.startsWith('$deletedCampaignId:'),
+      );
+      partyChestCampaigns.remove(deletedCampaignId);
       if (campagneOculum.isEmpty) {
         activeCampaignId = generateCampaignId();
         _campaignDirectoryOwner[this] = null;

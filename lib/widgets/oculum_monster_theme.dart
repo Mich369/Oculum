@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../pages/oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
+import 'oculum_approved_theme_art.dart';
 import 'oculum_optimized_monster_art_assets.dart';
+
+part 'oculum_monster_ink_20261129.dart';
 
 /// Maps a canonical stock artwork key to its bundled lossless derivative.
 /// The original key remains valid in saved sheets, themes and campaigns.
@@ -30,13 +33,24 @@ int oculumMonsterArtSeed(String value) =>
     value.codeUnits.fold(17, (seed, unit) => (seed * 31 + unit) & 0x7fffffff);
 
 /// Pending variant art may use its labelled base form without changing stats.
-OculumMonsterTheme oculumCreatureRecognitionTheme(MonsterBookEntry entry) {
-  final exact = OculumMonsterTheme(entry, oculumMonsterColors(entry).first);
+OculumMonsterTheme oculumCreatureRecognitionTheme(
+  MonsterBookEntry entry, {
+  int grade = 0,
+}) {
+  final exact = OculumMonsterTheme(
+    entry,
+    oculumMonsterColors(entry).first,
+    grade: grade,
+  );
   if (exact.illustration != null) return exact;
   final baseId = entry.id.replaceFirst(RegExp(r'_variante_[a-z]+$'), '');
   final base = baseId == entry.id ? null : monsterBookEntryById(baseId);
   if (base == null) return exact;
-  final fallback = OculumMonsterTheme(base, oculumMonsterColors(base).first);
+  final fallback = OculumMonsterTheme(
+    base,
+    oculumMonsterColors(base).first,
+    grade: grade,
+  );
   return fallback.illustration == null ? exact : fallback;
 }
 
@@ -170,6 +184,9 @@ List<OculumCreatureColor> oculumMonsterColors(MonsterBookEntry monster) {
         Color(0xffbda5c7),
         0,
       ),
+    ...?_november29MonsterArt[id]?.variants.values.map(
+      (variant) => variant.color,
+    ),
   ];
 }
 
@@ -538,7 +555,8 @@ const _forestDemonErratoDesktopIds = {
 
 @immutable
 class OculumMonsterTheme {
-  const OculumMonsterTheme(this.monster, this.color);
+  const OculumMonsterTheme(this.monster, this.color, {this.grade = 0});
+  final int grade;
   // BEGIN APPROVED-GALLERY-1205-DESKTOPS-20261118
   static const _november18ApprovedDesktopIds = <String>{
     'habitat_caramella_rospo_di_crema_variante_veterana',
@@ -650,10 +668,28 @@ class OculumMonsterTheme {
   int get seed => oculumMonsterArtSeed(monster.id);
   Color get accent => color.color;
   Color get surface => Color.lerp(const Color(0xff0d1013), accent, .055)!;
+
+  // Wide compositions from the 69-creature gallery. The two Serpe paintings
+  // place the head on opposite sides of the first coil.
+  Offset? get desktopSubjectFocus => switch (monster.id) {
+    'base_nuvole_02' when color.id == 'ink_crema_terracotta' => const Offset(
+      .38,
+      .20,
+    ),
+    'base_nuvole_02' => const Offset(.11, .55),
+    'base_nuvole_05' => const Offset(.55, .46),
+    'cavaliere_non_ritorno' => const Offset(.30, .30),
+    'deadly_sins' => const Offset(.73, .31),
+    'pupazzo_artigliato' => const Offset(.47, .36),
+    _ => null,
+  };
+
   // These approved compositions include a full lateral subject. Contain the
   // whole painting on tall phones instead of cropping away that subject.
   bool get preserveIllustrationFraming =>
       const {
+        'base_nuvole_02',
+        'base_nuvole_05',
         'divoramitu',
         'divoramitu_elite',
         'distruttor_caramella',
@@ -874,8 +910,9 @@ class OculumMonsterTheme {
   };
 
   String? get illustration => oculumMonsterArtworkAsset(
-    _selectedInkAlternativeAssets[(monster.id, color.id)] ??
-        desktopIllustrationForId(monster.id),
+    _november29MonsterArt[monster.id]?.variants[color.id]?.asset ??
+        _selectedInkAlternativeAssets[(monster.id, color.id)] ??
+        desktopIllustrationForId(monster.id, grade: grade),
   );
 
   static const _selectedInkDesktopIds = {
@@ -917,11 +954,24 @@ class OculumMonsterTheme {
     'anfravyre_variante_pietra_nera',
   };
 
-  static String? desktopIllustrationForId(
+  static String? desktopIllustrationForId(String monsterId, {int grade = 0}) =>
+      switch (_november29MonsterArt[monsterId]) {
+        final art? when grade >= 2 => art.gradeTwoBase ?? art.base,
+        final art? => art.base,
+        null =>
+          oculumApprovedMonsterStoryAssets[monsterId] ??
+              _legacyDesktopIllustrationForId(monsterId),
+      };
+
+  static String? _legacyDesktopIllustrationForId(
     String monsterId,
   ) => switch (monsterId) {
     final id when _selectedInkDesktopIds.contains(id) =>
       'assets/oculum/home_art_authored/theme_${id}_ink_20261128.webp',
+    'fayrek' =>
+      'assets/oculum/home_art_authored/theme_fayrek_canon_20261129_a_d1ff4573.webp',
+    oculumBipedMudBoarId =>
+      'assets/oculum/home_art_authored/theme_ciclo_cinghiale_fango_variante_bipede_canon_20261129_a_baa6a58b.webp',
     'baby_forest_demon_variante_rituale' =>
       'assets/oculum/home_art_authored/theme_baby_forest_demon_variante_rituale_canon_20261118_ink_f.webp',
     'granscostumato_empatico' =>
@@ -1411,14 +1461,16 @@ class OculumMonsterTheme {
         };
 }
 
-OculumMonsterTheme? oculumMonsterThemeById(String key) {
+OculumMonsterTheme? oculumMonsterThemeById(String key, {int grade = 0}) {
   final parts = key.split('/');
   if (parts.length != 3 || parts.first != 'monster') return null;
   final monster = monsterBookEntryById(parts[1]);
   if (monster == null) return null;
   final colors = oculumMonsterColors(monster);
   final color = colors.where((c) => c.id == parts[2]).firstOrNull;
-  return color == null ? null : OculumMonsterTheme(monster, color);
+  return color == null
+      ? null
+      : OculumMonsterTheme(monster, color, grade: grade);
 }
 
 /// Artwork and access are separate. Owning a creature never unlocks its theme

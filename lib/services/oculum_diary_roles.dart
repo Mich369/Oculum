@@ -119,13 +119,21 @@ class DiaryRoleLedger {
     if (_records.containsKey(entity.id)) return _records[entity.id];
     if (entity.id.startsWith('combat-dead:')) return null;
     final sameName = _records.values
-        .where((r) => diaryKey('${r['name']}') == diaryKey(entity.name))
+        .where(
+          (r) =>
+              !'${r['entityId']}'.startsWith('combat-dead:') &&
+              diaryKey('${r['name']}') == diaryKey(entity.name),
+        )
         .toList();
     return sameName.length == 1 ? sameName.single : null;
   }
 
-  String roleOf(DiaryEntity entity) =>
-      '${_record(entity)?['role'] ?? entity.kind}';
+  String roleOf(DiaryEntity entity) {
+    if (entity.id.startsWith('combat-dead:') && entity.kind == 'dead') {
+      return 'dead';
+    }
+    return '${_record(entity)?['role'] ?? entity.kind}';
+  }
 
   String statusOf(DiaryEntity entity) =>
       '${_record(entity)?['status'] ?? 'suggested'}';
@@ -157,8 +165,14 @@ class DiaryRoleLedger {
     return true;
   }
 
-  String eyeOf(DiaryEntity entity) =>
-      '${_record(entity)?['eyeRole'] ?? roleOf(entity)}';
+  String? personalEyeOf(DiaryEntity entity) {
+    final chosen = _record(entity)?['eyeRole'];
+    return chosen is String && diaryEyeChoices.containsKey(chosen)
+        ? chosen
+        : null;
+  }
+
+  String eyeOf(DiaryEntity entity) => personalEyeOf(entity) ?? roleOf(entity);
 
   bool changeEye(DiaryEntity entity, String? eyeRole) {
     if (eyeRole != null && !diaryEyeChoices.containsKey(eyeRole)) return false;
@@ -295,7 +309,15 @@ class DiaryRoleLedger {
           [...catalogue, ...memory.entities.values],
         );
         final sourceId = 'diary:${document.id}';
-        memory.entities[sourceId] = parsed.entities[sourceId]!;
+        // Punctuation alone is still a valid personal note, even when there
+        // are no sentences from which to derive relationships.
+        memory.entities[sourceId] =
+            parsed.entities[sourceId] ??
+            DiaryEntity(
+              sourceId,
+              '${document.diary} · ${document.title}',
+              'diary',
+            );
         final fullEvidence = DiaryEvidence(document, 0, note.length);
         memory.relations.add(
           DiaryRelation(subject.id, sourceId, 'mentioned', fullEvidence),
@@ -321,7 +343,9 @@ class DiaryRoleLedger {
               !seen.add('${other.id}:${relation.evidence.start}')) {
             continue;
           }
-          memory.entities[other.id] = other;
+          if (!other.id.startsWith('combat-dead:')) {
+            memory.entities[other.id] = other;
+          }
           final evidence = relation.evidence;
           memory.relations.add(
             DiaryRelation(subject.id, other.id, 'mentioned', evidence),
@@ -334,10 +358,24 @@ class DiaryRoleLedger {
             RegExp(r'\[\[([^\]\n]+)\]\]'),
             (m) => m[1]!.split('|').first.split(':').last.trim(),
           );
-          final names = [
-            other.name,
-            ...other.aliases,
-          ].map(RegExp.escape).join('|');
+          // A note may name a killer without identifying which namesake.
+          // Keep the mentions in that case, without assigning a kill.
+          final names = [other.name, ...other.aliases]
+              .where((name) {
+                final key = diaryKey(name);
+                return key.isNotEmpty &&
+                    !parsed.entities.values.any(
+                      (candidate) =>
+                          candidate.id != other.id &&
+                          (diaryKey(candidate.name) == key ||
+                              candidate.aliases.any(
+                                (alias) => diaryKey(alias) == key,
+                              )),
+                    );
+              })
+              .map(RegExp.escape)
+              .join('|');
+          if (names.isEmpty) continue;
           final subjectNames = [
             subject.name,
             ...subject.aliases,

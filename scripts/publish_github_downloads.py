@@ -4,6 +4,7 @@ Only metadata is merged into the central download page; old releases survive.
 The optional Android index reads only the signed, expected APK member of a
 verified archive. The publisher never runs artifact content. Tokens stay in GH_TOKEN.
 """
+import argparse
 import hashlib
 import base64
 from http.client import HTTPException
@@ -14,7 +15,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 from time import sleep, time_ns
 from urllib.error import HTTPError, URLError
@@ -23,9 +23,10 @@ from urllib.request import Request, build_opener, urlopen
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 try:
-    from scripts import oculum_incremental_publish
+    from scripts import oculum_incremental_publish, oculum_release_gate
 except ModuleNotFoundError:
     import oculum_incremental_publish
+    import oculum_release_gate
 try:
     from scripts import oculum_android_incremental_publish, verify_android_signing
 except ImportError:
@@ -39,17 +40,20 @@ MARKER = "<!-- OCULUM_DOWNLOADS:"
 WORKFLOWS = {"Build distribution"}
 WORKFLOW_PATHS = {".github/workflows/build_distribution.yml"}
 PUBLIC_ARTIFACTS = (
-    "Oculum-macOS", "Oculum-Windows", "Oculum-Test-Windows",
+    "Oculum-macOS", "Oculum-Windows",
     "Oculum-Linux", "Oculum-Android", "Oculum-Web", "Oculum-iOS-unsigned",
-    "Oculum-Windows-Folder", "Oculum-Test-Windows-Folder",
+    "Oculum-Windows-Folder",
 )
 EXTRA_PUBLIC_ARTIFACTS = ("Oculum-Android-AAB", "Oculum-UI-Catture",
                           "Oculum-Verifica-Mostri")
 LEGACY_ARCHIVES = {"Oculum-Windows-Folders"}
 WINDOWS_RUNTIMES = {
     "Oculum-Windows-Folder.zip": ("normal", "Oculum-Windows"),
-    "Oculum-Test-Windows-Folder.zip": ("test", "Oculum-Test-Windows"),
 }
+# Old immutable releases can still be checked with their own Test identity.
+# Neither the uploader nor the new Windows bootstrap consumes these names.
+LEGACY_TEST_ARCHIVES = {"Oculum-Test-Windows.zip", "Oculum-Test-Windows-Folder.zip"}
+LEGACY_TEST_MANIFEST = oculum_incremental_publish.windows_manifest_asset_name("test")
 WINDOWS_MANIFEST_NAMES = {oculum_incremental_publish.windows_manifest_asset_name(edition)
                           for edition, _ in WINDOWS_RUNTIMES.values()}
 MAX_INCREMENTAL_MANIFEST_BYTES = 12 * 1024 ** 2
@@ -132,6 +136,8 @@ def select_release_archives(artifacts):
         name = artifact.get("name")
         if name in PUBLIC_ARTIFACTS:
             continue
+        if f"{name}.zip" in LEGACY_TEST_ARCHIVES:
+            raise ValueError(f"Historical Test artifact cannot be published in a new build: {name}")
         if name not in (*EXTRA_PUBLIC_ARTIFACTS, *LEGACY_ARCHIVES) or name in seen:
             raise ValueError("Unreviewed or duplicate archive: " + str(name))
         seen.add(name)
@@ -159,6 +165,8 @@ def verified_release_assets(released, tag, commit, expected):
     verified = set()
     for asset in released.get("assets", []):
         name = asset.get("name")
+        if name == LEGACY_TEST_MANIFEST and LEGACY_TEST_ARCHIVES.issubset(expected):
+            continue
         if name in WINDOWS_MANIFEST_NAMES or name in ANDROID_INCREMENTAL_ASSETS or name == WINDOWS_BOOTSTRAP_ASSET:
             continue  # verified separately before any incremental option is advertised
         entry = expected.get(name)
@@ -372,7 +380,12 @@ def read_incremental_release_assets(released, tag, revision, run_id, expected):
     """Bind each public index to its exact verified runtime archive and edition."""
     by_name = {asset["name"]: asset for asset in released.get("assets", [])}
     found = []
-    for archive, (edition, artifact) in WINDOWS_RUNTIMES.items():
+    runtimes = dict(WINDOWS_RUNTIMES)
+    if LEGACY_TEST_MANIFEST in by_name:
+        if not LEGACY_TEST_ARCHIVES.issubset(expected):
+            raise ValueError("Historical Test manifest has no matching Test packages")
+        runtimes["Oculum-Test-Windows-Folder.zip"] = ("test", "Oculum-Test-Windows")
+    for archive, (edition, artifact) in runtimes.items():
         filename = oculum_incremental_publish.windows_manifest_asset_name(edition)
         asset = by_name.get(filename)
         if asset is None:
@@ -545,14 +558,79 @@ def resolve_run_id(run_id):
     raise ValueError("No successful trusted Build distribution available to publish")
 
 
-def publish(run_id, *, incremental_updates=False, android_incremental_updates=False):
+def newer_main_candidate(run):
+    # Pending and failed runs also suspend promotion. An immutable mirror of
+    # a successful older run remains useful to clients recovering that version.
+    query = urlencode({"branch": PUBLIC_BRANCH, "per_page": 100})
+    latest = api(f"actions/workflows/{run['workflow_id']}/runs?{query}")
+    return any(
+        type(candidate.get("id")) is int and candidate["id"] > run["id"]
+        and candidate.get("head_branch") == PUBLIC_BRANCH
+        and candidate.get("event") in {"push", "workflow_dispatch"}
+        and candidate.get("head_repository", {}).get("full_name") == REPO
+        for candidate in latest["workflow_runs"]
+    )
+
+
+class _PublicationEvidence:
+    """Keep only the last immutable QA archive in memory for this publication."""
+
+    def __init__(self, github):
+        self.github = github
+        self._archive_url = self._archive = None
+
+    def __getattr__(self, name):
+        return getattr(self.github, name)
+
+    def request(self, endpoint, *, raw=False, graphql=None):
+        # verify_qa re-reads the live run, attempt, artifact ID, expiry and
+        # digest, then hashes these bytes again. Never cache eligibility,
+        # review threads, policy or metadata. A new artifact ID forces a GET.
+        if raw and graphql is None and re.fullmatch(
+                rf"repos/{re.escape(REPO)}/actions/artifacts/[1-9][0-9]*/zip", endpoint):
+            if self._archive_url != endpoint:
+                self._archive = self.github.request(endpoint, raw=True)
+                self._archive_url = endpoint
+            return self._archive
+        return self.github.request(endpoint, raw=raw, graphql=graphql)
+
+
+def require_release_gate(run, selected):
+    """Recheck the same source, policy, review and sealed QA even outside Actions."""
+    github = _PublicationEvidence(oculum_release_gate.GitHub(REPO))
+
+    def verify():
+        candidate, commit = oculum_release_gate.select_source(github, run["id"])
+        if commit != run["head_sha"]:
+            raise ValueError("Source commit changed before publication")
+        oculum_release_gate.verify_publication(github, candidate, commit, selected=selected)
+
+    def before_write(tag, previous):
+        # Version tags and each upload are public immediately. Recheck all
+        # evidence after lengthy transfers even if the channel never changes.
+        verify()
+        if tag == CHANNEL:
+            # Do not overwrite another publisher's work during Android uploads
+            # or range verification. Compare only the mutable catalogue state.
+            latest = release(CHANNEL)
+            if (newer_main_candidate(run) or (latest is None) != (previous is None) or
+                    any((latest or {}).get(k) != (previous or {}).get(k) for k in ("id", "body", "updated_at"))):
+                raise ValueError("Public channel or main candidate changed during publication")
+        oculum_release_gate.load_release_policy(github, run["head_sha"])
+
+    verify()
+    return before_write
+
+
+def publish(run_id, *, incremental_updates=False, android_incremental_updates=False, dry_run=False):
     run_id = resolve_run_id(run_id)
     run = api(f"actions/runs/{run_id}")
     workflow = api(f"actions/workflows/{run['workflow_id']}")
     validate_run(run, workflow)
+    if type(run.get("id")) is not int or str(run["id"]) != run_id:
+        raise ValueError("Unexpected source run ID")
     if android_incremental_updates:
-        if (run["head_branch"] != PUBLIC_BRANCH or type(run.get("id")) is not int
-                or str(run["id"]) != run_id or resolve_run_id(None) != run_id):
+        if run["head_branch"] != PUBLIC_BRANCH or resolve_run_id(None) != run_id:
             raise ValueError("Android incremental publishing requires the latest verified main build")
         if type(run.get("run_number")) is not int or not 0 < run["run_number"] < (2 ** 31) - 100000:
             raise ValueError("Latest main build lacks a valid Android run number")
@@ -571,6 +649,16 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
     tag = f"oculum-build-{run_id}"
     entries = [archive_entry(artifact, tag) for artifact in selected]
     expected = {entry["name"] + ".zip": entry for entry in entries}
+    if dry_run:
+        print(f"Preview only for {tag} at {run['head_sha']} (eligibility not checked): " +
+              ", ".join(sorted(expected)))
+        return
+    before_write = require_release_gate(run, selected)
+
+    def write_release(action, target, *arguments, previous=None):
+        before_write(target, previous)
+        gh("release", action, target, *arguments)
+
     bootstrap_scripts = read_compiled_windows_bootstrap(run["head_sha"]) if incremental_updates else {}
     existing = release(tag)
     present = set()
@@ -600,7 +688,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             if android_archive_path.name in present:
                 android_archive_path.unlink()
         if not existing:
-            gh("release", "create", tag, "--repo", REPO, "--target", run["head_sha"],
+            write_release("create", tag, "--repo", REPO, "--target", run["head_sha"],
                "--title", f"{run['name']} — {run['head_sha'][:7]}", "--prerelease",
                "--latest=false", "--notes", f"Verified build: {run['html_url']}")
         for artifact, entry in zip(selected, entries, strict=True):
@@ -616,7 +704,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             if path != android_archive_path or android is None:
                 download_verified_archive(artifact, entry, path)
             if filename not in present:
-                gh("release", "upload", tag, str(path), "--repo", REPO)
+                write_release("upload", tag, str(path), "--repo", REPO)
             if make_index:
                 edition, _ = incremental
                 try:
@@ -630,7 +718,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
                 else:
                     manifest_path = root / oculum_incremental_publish.windows_manifest_asset_name(edition)
                     manifest_path.write_bytes(oculum_incremental_publish.serialize_windows_range_manifest(manifest))
-                    gh("release", "upload", tag, str(manifest_path), "--repo", REPO)
+                    write_release("upload", tag, str(manifest_path), "--repo", REPO)
             path.unlink()
         published = release(tag)
         if verified_release_assets(published, tag, run["head_sha"], expected) != set(expected):
@@ -641,11 +729,11 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             print(f"Incremental index could not be verified; complete packages retained: {error}")
             incremental_entries = []
         bootstrap = None
-        if bootstrap_scripts and len(incremental_entries) == len(WINDOWS_RUNTIMES):
+        if bootstrap_scripts and [item["edition"] for item in incremental_entries] == ["normal"]:
             bootstrap_path = root / WINDOWS_BOOTSTRAP_ASSET
             bootstrap = build_windows_bootstrap_zip(bootstrap_path, bootstrap_scripts, tag)
             if not any(asset["name"] == WINDOWS_BOOTSTRAP_ASSET for asset in published["assets"]):
-                gh("release", "upload", tag, str(bootstrap_path), "--repo", REPO)
+                write_release("upload", tag, str(bootstrap_path), "--repo", REPO)
                 published = release(tag)
             item, = [asset for asset in published["assets"] if asset["name"] == WINDOWS_BOOTSTRAP_ASSET]
             if (item["state"], item["size"], item["digest"], item["browser_download_url"]) != (
@@ -655,23 +743,9 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
         asset_ids = {asset["name"]: asset.get("id") for asset in published["assets"]}
         for entry in entries:
             verify_anonymous_download(entry, asset_ids[entry["name"] + ".zip"])
-        if run["head_branch"] != PUBLIC_BRANCH:
-            print(f"Archived {len(entries)} verified artifacts for {run['head_branch']}; public channel unchanged")
-            return
-        # The listing can lag the completion event. A missing or older listed
-        # run cannot invalidate the requested run's verified release.
-        branch_query = urlencode({"branch": run["head_branch"], "status": "success", "per_page": 1})
-        latest = api(f"actions/workflows/{workflow_id}/runs?{branch_query}")
-        newer_run_exists = any(
-            type(candidate.get("id")) is int and candidate["id"] > run["id"]
-            and candidate.get("status") == "completed" and candidate.get("conclusion") == "success"
-            and candidate.get("event") not in {"pull_request", "pull_request_target"}
-            and candidate.get("head_repository", {}).get("full_name") == REPO
-            for candidate in latest.get("workflow_runs", [])
-        )
         current = release(CHANNEL)
         catalog = read_catalog(current.get("body") or "") if current else {}
-        if newer_run_exists or not can_promote_channel(catalog, run_id):
+        if newer_main_candidate(run) or not can_promote_channel(catalog, run_id):
             print("Archived verified build without rolling back the public channel")
             return
         if verified_android is not None:
@@ -683,7 +757,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             already_present = matching_android_assets(published, android_entry)
             for filename in (ANDROID_APK_ASSET, ANDROID_MANIFEST_ASSET):
                 if filename not in already_present:
-                    gh("release", "upload", tag, str(root / filename), "--repo", REPO)
+                    write_release("upload", tag, str(root / filename), "--repo", REPO)
             published = release(tag)
             if (verified_release_assets(published, tag, run["head_sha"], expected) != set(expected)
                     or matching_android_assets(published, android_entry) != ANDROID_INCREMENTAL_ASSETS):
@@ -716,14 +790,24 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
         note_file = root / "downloads.md"
         note_file.write_text(published_notes, encoding="utf-8")
         if current:
-            gh("release", "edit", CHANNEL, "--repo", REPO, "--notes-file", str(note_file))
+            write_release("edit", CHANNEL, "--repo", REPO, "--notes-file", str(note_file), previous=current)
         else:
-            gh("release", "create", CHANNEL, "--repo", REPO, "--target", run["head_sha"],
+            write_release("create", CHANNEL, "--repo", REPO, "--target", run["head_sha"],
                "--title", "Oculum — download pubblici", "--notes-file", str(note_file),
                "--latest=false")
     print(f"Published {len(entries)} verified public artifacts for run {run_id}")
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("run_id", help="Build distribution run ID; pass an empty string for latest main")
+    parser.add_argument("--incremental-windows", action="store_true")
+    parser.add_argument("--incremental-android", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="Preview artifact names only, without publishing")
+    args = parser.parse_args(argv)
+    publish(args.run_id, incremental_updates=args.incremental_windows,
+            android_incremental_updates=args.incremental_android, dry_run=args.dry_run)
+
+
 if __name__ == "__main__":
-    publish(sys.argv[1], incremental_updates="--incremental-windows" in sys.argv[2:],
-            android_incremental_updates="--incremental-android" in sys.argv[2:])
+    main()

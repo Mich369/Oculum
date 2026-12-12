@@ -55,6 +55,7 @@ bool oculumMonsterHasFixedProgressionSkills(MonsterBookEntry entry) =>
       'demonietto_del_gelo',
       'coboldo_di_brina',
       oculumGoblinKingId,
+      oculumVentusId,
       oculumMutantRatId,
       oculumOculiathId,
       oculumLesserOculiathId,

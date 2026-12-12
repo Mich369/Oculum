@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oculum · Salotto</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+<header><span class="eye" aria-hidden="true">◉</span><strong>OCULUM</strong><span>Salotto</span><small id="status">Solo su questo PC</small></header>
+<main>
+<aside id="rail"><div class="row"><h2>Conversazioni</h2><button id="new" aria-label="Crea gruppo" title="Crea gruppo" disabled>＋</button></div>
+<nav id="rooms"></nav><h2>In linea</h2><div id="people"></div><footer><span id="who"></span><button id="exit" hidden>Esci</button></footer></aside>
+<section id="chat">
+<div id="welcome">
+<div class="seal">◉</div><h1>Il salotto del party</h1>
+<p id="intro">Conversa in privato o riunisci il gruppo. Microfono e webcam restano spenti finché li attivi.</p>
+<form id="signin"><label for="username">Nome per questa sessione</label><div class="row"><input id="username" maxlength="24" autocomplete="off" placeholder="Il tuo nome" required><button class="primary">Entra</button></div></form>
+<button id="invite" hidden>Apri un’altra sessione locale</button>
+<p class="hint">Prova locale su questo PC. I messaggi restano in memoria per la sessione. Usa nomi e contenuti di prova.</p>
+</div>
+<div id="conversation" hidden><div class="row title"><button id="back" aria-label="Conversazioni">‹</button><div><h1 id="subject"></h1><small id="members"></small></div><button id="join" class="primary">Chiama</button></div>
+<div id="dock"></div>
+<div id="history" role="log" aria-live="polite"></div>
+<form id="compose" class="row"><input id="draft" maxlength="1500" placeholder="Scrivi un messaggio" aria-label="Messaggio" autocomplete="off" required><button class="primary">Invia</button></form></div>
+</section>
+</main>
+<section id="stage" hidden><div class="row stageHead"><strong id="topic"></strong><button id="grid" hidden>Griglia</button><button id="pop">Stacca</button><button id="full">Ingrandisci</button></div>
+<div id="tiles"></div><div class="controls"><button id="mic" aria-pressed="false">Attiva microfono</button><button id="cam" aria-pressed="false">Attiva webcam</button><button id="ring">Richiama</button><button id="hang" class="end">Termina</button></div><small id="mediaNote" role="status"></small></section>
+<dialog id="group"><form id="create"><h1>Nuovo gruppo</h1><label for="roomname">Nome del gruppo</label><input id="roomname" maxlength="36" placeholder="Compagnia di Lost Town" required><fieldset><legend>Scegli fino a cinque persone</legend><div id="choices"></div></fieldset><div class="row"><button id="cancel" type="button">Annulla</button><button class="primary">Crea gruppo</button></div></form></dialog>
+<div id="incoming" hidden role="alertdialog"><strong id="caller"></strong><div class="row"><button id="refuse">Rifiuta</button><button id="accept" class="primary">Rispondi</button></div></div>
+<div id="notice" role="status" hidden></div></body></html>

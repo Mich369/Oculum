@@ -851,6 +851,51 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     }
   }
 
+  void recordEyeMemoryEscapes(int index, String observer, Map reward) {
+    final data = reward['eyeMemoryEscapes'];
+    if (data is! Map ||
+        data['opponents'] is! List ||
+        observer.isEmpty ||
+        campaignHasForgottenCharacter(observer)) {
+      return;
+    }
+    final teams = data['teams'];
+    if (teams is! Map || !teams.containsKey(observer)) return;
+    final left =
+        data['observers'] is List &&
+        (data['observers'] as List).contains(observer);
+    final sheet = schedePersonaggio[index];
+    final old = sheet['eyeMemoryEscapes'];
+    final rows = <dynamic>[if (old is List) ...old];
+    final seen = rows.whereType<Map>().map((r) => r['id']).toSet();
+    for (final entry in (data['opponents'] as List).whereType<Map>()) {
+      final tag = '${entry['tag'] ?? ''}'.trim();
+      final name = '${entry['name'] ?? ''}'.trim();
+      final fled = entry['fled'] == true;
+      if ((!fled && !left) ||
+          entry['team'] == teams[observer] ||
+          entry['team'] == 'neutral' ||
+          tag.isEmpty ||
+          name.isEmpty ||
+          oculumSameSheetIdentity(tag, observer) ||
+          campaignHasForgottenCharacter(tag)) {
+        continue;
+      }
+      final id = jsonEncode([reward['id'], observer, tag]);
+      if (!seen.add(id)) continue;
+      rows.add({
+        'id': id,
+        'opponentTag': tag,
+        'opponentName': name,
+        'opponentFled': fled,
+        'day': max(0, readIntValue(data['day'])),
+      });
+    }
+    if (rows.length > (old is List ? old.length : 0)) {
+      sheet['eyeMemoryEscapes'] = rows;
+    }
+  }
+
   void openEyeMemory({bool campaign = false}) {
     final wholeCampaign =
         campaign && (modalitaMaster || isMasterHost || realtimeIsMasterRole);
@@ -861,6 +906,14 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
       ),
     ];
     final combatMemories = <DiaryCombatDeath>[];
+    final escapes = <DiaryCombatEscape>[];
+    final personalRecords =
+        <({String owner, String tag, Map<String, dynamic> sheet})>[];
+    final campaignId = activeCampaignId;
+    final questCampaign = permissionCampaignId;
+    // Reading the board must not initialise a chest or settle any rewards.
+    final questRewards = partyChestCampaigns[questCampaign]?['questRewards'];
+    final english = linguaInglese;
     final count = wholeCampaign ? max(1, schedePersonaggio.length) : 1;
     for (int index = 0; index < count; index++) {
       final sheetIndex = wholeCampaign ? index : schedaCorrente;
@@ -869,6 +922,27 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ? schedePersonaggio[sheetIndex]
           : <String, dynamic>{};
       final owner = nomeSchedaPersonaggio(sheetIndex);
+      final tag = sheet['sheetTag'];
+      if (tag is String && tag.trim().isNotEmpty && tag != '---') {
+        personalRecords.add((owner: owner, tag: tag, sheet: sheet));
+      }
+      final escaped = sheet['eyeMemoryEscapes'];
+      if (escaped is List) {
+        for (final row in escaped.whereType<Map>()) {
+          final tag = '${row['opponentTag'] ?? ''}';
+          if (campaignHasForgottenCharacter(tag)) continue;
+          escapes.add(
+            DiaryCombatEscape(
+              id: '${row['id'] ?? ''}',
+              observer: owner,
+              opponentTag: tag,
+              opponentName: '${row['opponentName'] ?? ''}',
+              opponentFled: row['opponentFled'] == true,
+              day: readIntValue(row['day']),
+            ),
+          );
+        }
+      }
       for (final row
           in (sheet['eyeMemoryDeaths'] as List? ?? const []).whereType<Map>()) {
         final victim = '${row['victimTag'] ?? ''}';
@@ -952,7 +1026,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     final inspirationSheet = schedaCorrente;
     final memoryFuture =
         Future<DiaryMemory>.microtask(() {
-          final memory = DiaryMemoryBuilder().build(
+          final memory = DiaryMemoryBuilder(english: english).build(
             documents,
             catalogue,
             campaign: wholeCampaign ? author : null,
@@ -960,6 +1034,28 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           memory.mentionCount('');
           return memory;
         }).then((memory) {
+          memory.addCombatEscapes(escapes, english: english);
+          memory.addCombatDeaths(combatMemories, english: english);
+          for (final record in personalRecords) {
+            final runtime = record.sheet['planarRuntime'];
+            memory.addRebirthHistory(
+              history: runtime is Map ? runtime['rebirthHistory'] : null,
+              campaign: campaignId,
+              ownerTag: record.tag,
+              owner: record.owner,
+              english: english,
+            );
+            memory.addStoryReceipts(
+              sheet: record.sheet,
+              questRewards: questRewards,
+              englishElementName: oculumElementDisplayEn,
+              campaign: campaignId,
+              questCampaign: questCampaign,
+              ownerTag: record.tag,
+              owner: record.owner,
+              english: english,
+            );
+          }
           roleLedger.apply(memory, catalogue: catalogue);
           diaryKnowledgeSync.apply(
             memory,
@@ -967,7 +1063,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
             recipientTag: recipientTag,
             personal: roleLedger,
           );
-          memory.addCombatDeaths(combatMemories);
           routeMemory = memory;
           if (!routeClosed && mounted) openedEyeMemory = memory;
           if (!wholeCampaign &&
@@ -1034,6 +1129,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 final memory = snapshot.requireData;
                 return OculumEyeMemoryPage(
                   memory: memory,
+                  english: english,
                   ownerTotalPower: ownerPower,
                   statusOf: roleLedger.statusOf,
                   statusHistory: roleLedger.statusHistoryFor,
@@ -1058,6 +1154,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   roleHistory: roleLedger.historyFor,
                   nameHistory: roleLedger.nameHistoryFor,
                   eyeRole: roleLedger.eyeOf,
+                  personalEye: roleLedger.personalEyeOf,
                   onEyeChanged: canEditRoles || masterCanEditKnowledge
                       ? (entity, eyeRole) async {
                           if (!roleLedger.changeEye(entity, eyeRole)) return;
@@ -3831,7 +3928,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 children: [
                   SwitchListTile(
                     value: buffs[i].attivo,
-                    activeThumbColor: tertiaryColor,
                     title: Text(
                       buffs[i].attivo
                           ? t('Buff attivo', 'Buff active')
@@ -4362,7 +4458,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     const SizedBox(height: 8),
                     SwitchListTile(
                       value: titolo.sempreVisibile,
-                      activeThumbColor: tertiaryColor,
                       title: Text(
                         t('Titolo sempre visibile', 'Always visible title'),
                       ),
@@ -4668,7 +4763,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   Divider(color: tertiaryColor.withValues(alpha: 0.5)),
                   SwitchListTile(
                     value: titolo.evoluto,
-                    activeThumbColor: tertiaryColor,
                     title: Text(t('Evoluto', 'Evolved')),
                     subtitle: Text(
                       t(
@@ -5230,7 +5324,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                       const SizedBox(height: 14),
                       SwitchListTile(
                         value: nuovoTitoloEvoluto,
-                        activeThumbColor: tertiaryColor,
                         title: Text(
                           t(
                             'Titolo Evoluto con Open',
@@ -6503,7 +6596,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ),
           SwitchListTile(
             value: nuovoItemEquipaggiato,
-            activeThumbColor: tertiaryColor,
             title: Text(t('Equipaggiata', 'Equipped')),
             subtitle: Text(
               t(
@@ -7258,7 +7350,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: item.equipaggiata,
-                    activeThumbColor: tertiaryColor,
                     title: Text(t('Equipaggiata', 'Equipped')),
                     subtitle: Text(
                       t(
@@ -7829,7 +7920,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
               ),
               SwitchListTile(
                 value: nuovoItemEquipaggiato,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Equipaggiata', 'Equipped')),
                 subtitle: Text(
                   t(
@@ -8425,7 +8515,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   inventoryProtectionWearKindEditor(inventario[i]),
                 SwitchListTile(
                   value: inventario[i].equipaggiata,
-                  activeThumbColor: tertiaryColor,
                   title: Text(
                     inventario[i].craftData['titleItem'] == true
                         ? 'Evocata · nessuna Azione o Reazione'

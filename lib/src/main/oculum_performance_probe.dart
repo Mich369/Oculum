@@ -649,6 +649,8 @@ class OculumPerformanceProbe {
   void shopType(String type) => _state.selectMerchantShop(type);
   Future<void> buyShopOffer(Map<String, dynamic> offer) =>
       _state.buyMerchantOffer(offer);
+  String shopRecommendation(Map<String, dynamic> offer) =>
+      _state.merchantRecommendation(offer);
   int get dustPrice => _state.merchantDustPrice;
   int shopCost(Map<String, dynamic> offer) => _state.merchantOfferCost(offer);
   List<Map<String, dynamic>> shopOffers() => _state.recommendedMerchantStock();
@@ -823,6 +825,12 @@ class OculumPerformanceProbe {
   Future<void> readRecipeBook(InventoryItem item) =>
       _state.readRecipeBook(item);
   bool recipeKnown(OculumRecipe recipe) => _state.recipeKnown(recipe);
+  Future<double?> requestMaterialWeight() => _state._chiediKg(
+    title: 'Raccogli materiali',
+    label: 'Quanto prendi/spendi (kg)',
+  );
+  Future<void> craftRecipe(OculumRecipe recipe, {int quantity = 1}) =>
+      _state._craftRecipe(recipe, quantity: quantity);
   void retainRecipes() => _state.retainPartyRecipeKnowledge();
   void recordPersonalKills(Iterable<Map> enemies, String id, {int? power}) =>
       _state.recordPersonalProgressionKills(enemies, id, ownerPower: power);
@@ -975,6 +983,10 @@ class OculumPerformanceProbe {
       _state.sendRealtimeMasterVisiblePartyTokens();
   void resendTurnOrderForTest() => _state.sendRealtimeInitiativeSnapshot();
   void addOrdinaryEncounterForTest() => _state.addMasterInitiativeGroup();
+  Future<void> mergeEncountersForTest(String id) =>
+      _state.mergeMasterEncounters(id);
+  void mirrorMapTokenForTest(Map<String, dynamic> token) =>
+      _state.syncLocalMapTokenInitiativeMirror(token);
   void addInitiativeSheetForTest(int index) =>
       _state.addSheetToMasterInitiative(index, rollInitiative: false);
   Future<void> createPrivateSheetForTest() => _state.creaNuovaSchedaPersonaggio(
@@ -1169,6 +1181,18 @@ class OculumPerformanceProbe {
   Map<String, dynamic> campaignSnapshot() => _state.currentCampaignSnapshot();
   void loadCampaign(Map<String, dynamic> data) =>
       _state.loadCampaignSnapshot(data);
+  Future<void> recoverCampaignCopy(
+    String accountId,
+    OculumOtherDeviceCampaign campaign,
+    Map<String, dynamic> payload,
+  ) => _state._addRecoveredCampaignCopy(
+    accountId,
+    campaign,
+    payload,
+    () => true,
+  );
+  Future<void> deleteCampaignPermanently() =>
+      _state.deleteActiveCampaignPermanently();
   int currentTemporaryHp() => _state.hpTemp();
   void increaseBaseStat(String key, int amount) =>
       _state.aumentaStatBaseEAttuale(key, amount);
@@ -1551,6 +1575,8 @@ class OculumPerformanceProbe {
       _state._readSaveBlob(await _state._prefs(), key);
   Widget storyPage() => _state.backgroundAndSkillsPageEfficient();
   void hp(int index) => _state.applyMasterEnemyQuickHpAction(index, damage: 1);
+  void quickHealFromMaster(int index) =>
+      _state.applyMasterEnemyQuickHpAction(index, heal: 1);
   void turn() => _state.nextMasterInitiativeTurn();
   void setTurn({required int round, int? activeIndex}) =>
       _state.setMasterInitiativeTurn(round: round, activeIndex: activeIndex);
@@ -1563,6 +1589,7 @@ class OculumPerformanceProbe {
   void quickEditDodge(int delta) => _state.modificaSchivateOculumRapide(delta);
   void activateInitiative(int index) =>
       _state.setMasterInitiativeActiveIndex(index);
+  void rerollNpcsForTest() => _state.rollMasterInitiativeTokens(npcOnly: true);
   void normalizeInitiative() => _state.normalizeMasterInitiativeTokens();
   void normalizeOpenCycles() => _state.normalizzaOpenAttiveSingole();
   int initiative() => _state.iniziativa();

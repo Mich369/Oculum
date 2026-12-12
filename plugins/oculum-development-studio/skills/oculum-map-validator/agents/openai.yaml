@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Map Validator"
+  short_description: "Controlla tavole, metadati hex e geometria"
+  default_prompt: "Usa $oculum-map-validator per verificare le mappe e i limiti delle prove."

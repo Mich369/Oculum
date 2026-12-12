@@ -1,7 +1,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$Name,
   [Parameter(Mandatory = $true)][ValidateRange(100299, 2100000000)][int]$AndroidBuildNumber,
-  [string]$FlutterRoot = 'C:\Users\michy\flutter'
+  [string]$FlutterRoot = 'C:\Users\michy\flutter',
+  [switch]$NormalOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,11 +19,11 @@ $tool = Join-Path $FlutterRoot 'bin\cache\flutter_tools.snapshot'
 $packages = Join-Path $FlutterRoot 'packages\flutter_tools\.dart_tool\package_config.json'
 $commit = (& git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Missing source commit' }
-$dirty = @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock).Count -gt 0
+$dirty = @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls).Count -gt 0
 if ($dirty) { throw 'Commit the application sources before building this candidate' }
 
 function Get-SourceFingerprint {
-  $paths = @(& git ls-files --cached --others --exclude-standard -- lib assets windows android web pubspec.yaml pubspec.lock)
+  $paths = @(& git ls-files --cached --others --exclude-standard -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls)
   if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate application sources' }
   if (Test-Path -LiteralPath 'pubspec_overrides.yaml') { $paths += 'pubspec_overrides.yaml' }
   $records = @($paths | Sort-Object -Unique | ForEach-Object {
@@ -40,7 +41,7 @@ $lock = [IO.File]::Open((Join-Path $buildRoot 'distribution-build.lock'), [IO.Fi
 
 function Assert-UnchangedSource {
   if ((& git rev-parse HEAD).Trim() -ne $commit -or
-      @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock).Count -ne 0 -or
+      @(& git status --porcelain -- lib assets windows android web pubspec.yaml pubspec.lock tools/oculum_calls).Count -ne 0 -or
       (Get-SourceFingerprint) -ne $fingerprint) {
     throw 'Application source changed during build; candidate was not certified'
   }
@@ -74,11 +75,13 @@ function Copy-Edition([string]$Folder, [string]$Executable) {
 try {
   Build-Edition 'windows' @('build', 'windows', '--release', '--no-pub', '--dart-define=OculumSaveProfile=')
   Copy-Edition 'windows' 'oculum.exe'
-  Build-Edition 'windows-test' @('build', 'windows', '--release', '--no-pub', '--dart-define=OculumSaveProfile=test')
-  Copy-Edition 'windows-test' 'Oculum-Test.exe'
-  if ((Get-FileHash -LiteralPath (Join-Path $destination 'windows/data/app.so')).Hash -eq
-      (Get-FileHash -LiteralPath (Join-Path $destination 'windows-test/data/app.so')).Hash) {
-    throw 'Normal and Test editions must use different save profiles'
+  if (!$NormalOnly) {
+    Build-Edition 'windows-test' @('build', 'windows', '--release', '--no-pub', '--dart-define=OculumSaveProfile=test')
+    Copy-Edition 'windows-test' 'Oculum-Test.exe'
+    if ((Get-FileHash -LiteralPath (Join-Path $destination 'windows/data/app.so')).Hash -eq
+        (Get-FileHash -LiteralPath (Join-Path $destination 'windows-test/data/app.so')).Hash) {
+      throw 'Normal and Test editions must use different save profiles'
+    }
   }
   # Reuse the existing identity. Gradle and the independent verifier both
   # enforce the pinned certificate; no key or credential file is generated.
@@ -102,6 +105,7 @@ try {
   Copy-Item -LiteralPath $apkSource -Destination (Join-Path $phonePackages 'Oculum-Android-release.apk')
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   foreach ($edition in @(@('windows', 'Oculum-Windows.zip'), @('windows-test', 'Oculum-Test-Windows.zip'))) {
+    if ($NormalOnly -and $edition[0] -eq 'windows-test') { continue }
     [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $destination $edition[0]),
       (Join-Path $pcPackages $edition[1]), [IO.Compression.CompressionLevel]::Fastest, $false)
   }
@@ -113,6 +117,7 @@ try {
     commit = $commit
     buildOrigin = 'local'
     sourceDirty = $false
+    normalOnly = [bool]$NormalOnly
     buildId = $fingerprint.ToLowerInvariant()
     sourceTreeSha256 = $fingerprint
     localDependencyOverridesPresent = (Test-Path -LiteralPath 'pubspec_overrides.yaml')
@@ -128,8 +133,10 @@ try {
     })
   }
   $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $destination 'BUILD-VERIFICATE.json') -Encoding utf8
+  $auditOptions = @()
+  if ($NormalOnly) { $auditOptions += '--normal-only' }
   & python (Join-Path $PSScriptRoot 'audit_local_app_candidate.py') $destination --commit $commit `
-    --report (Join-Path $buildRoot "$Name-PACKAGES-VERIFIED.json")
+    --report (Join-Path $buildRoot "$Name-PACKAGES-VERIFIED.json") @auditOptions
   if ($LASTEXITCODE -ne 0) { throw 'Candidate package integrity failed' }
   Write-Output "LOCAL CANDIDATE VERIFIED: $destination"
 } finally {

@@ -153,12 +153,19 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         .trim()
         .replaceAll(',', '.');
     final parsed = double.tryParse(normalized);
-    if (parsed == null || parsed < 0 || (!allowZero && parsed == 0)) {
+    if (parsed == null ||
+        !parsed.isFinite ||
+        parsed < 0 ||
+        (!allowZero && parsed == 0)) {
       return null;
     }
     final grams = isGrams ? parsed : parsed * 1000;
-    if ((grams - grams.round()).abs() > 0.001) return null;
-    return grams.round();
+    if (!grams.isFinite) return null;
+    final rounded = grams.round();
+    if ((grams - rounded).abs() > 0.001 || (!allowZero && rounded == 0)) {
+      return null;
+    }
+    return rounded;
   }
 
   Future<double?> _chiediKg({
@@ -928,6 +935,8 @@ extension _OculumHomeRecipes on _OculumHomePageState {
 
   Future<void> _craftRecipe(OculumRecipe recipe, {int quantity = 1}) async {
     if (!recipeKnown(recipe)) return;
+    final origin = currentSheetScrollId();
+    final scope = permissionScope;
     final safeQuantity = max(1, quantity);
     final missing = _missingRecipeIngredients(recipe, quantity: safeQuantity);
     final oculumRequired = max(0, recipe.oculumCost) * safeQuantity;
@@ -988,8 +997,27 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     }
 
     final check = await _resolveRecipeCheck(recipe, safeQuantity);
-    if (check == null) return;
-    if (!recipeKnown(recipe)) return;
+    if (check == null ||
+        !mounted ||
+        currentSheetScrollId() != origin ||
+        permissionScope != scope ||
+        !recipeKnown(recipe)) {
+      return;
+    }
+    if (_missingRecipeIngredients(recipe, quantity: safeQuantity).isNotEmpty ||
+        leggiNumero(currentOculumController) < oculumRequired) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Materiali o Oculum cambiati durante il tiro. Riapri l’anteprima e riprova.',
+              'Materials or Oculum changed during the roll. Reopen the preview and try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     final succeeded = oculumCraftingCheckSucceeds(
       naturalRoll: check.natural,
       total: check.total,

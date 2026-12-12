@@ -1,9 +1,10 @@
 name: Publish public downloads
+run-name: Publish public downloads build ${{ inputs.run_id || github.event.workflow_run.display_title || 'latest' }}
 on:
   workflow_run:
-    workflows: [Build distribution]
+    workflows: [Oculum Release QA]
     types: [completed]
-    branches-ignore: ['codex/oculum-preflight-*']
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
@@ -22,51 +23,60 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.event != 'pull_request_target' && github.event.workflow_run.head_repository.full_name == github.repository)
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      OCULUM_QA_STAGING_URL: ${{ vars.OCULUM_QA_STAGING_URL }}
+      OCULUM_QA_VERIFY_KEY: ${{ vars.OCULUM_QA_VERIFY_KEY }}
+      OCULUM_QA_ONLINE_RECEIPT: ${{ vars.OCULUM_QA_ONLINE_RECEIPT }}
     permissions:
       actions: read
       contents: write
+      checks: read
+      statuses: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s scripts/tests -p test_publish_github_downloads.py
       - run: python -m unittest discover -s scripts/tests -p '*android_incremental_publish.py'
-      - name: Select the source run and Android update policy
+      - name: Require reviewed exact build and automatic QA evidence
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.run_id }}
+        run: python -B scripts/oculum_release_gate.py publication --source-run-id "$SOURCE_RUN_ID"
+      - name: Select Android update policy after the release gate
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id || '' }}
-          ALLOW_ANDROID: ${{ (github.event_name == 'workflow_dispatch' && inputs.android_incremental_updates) || github.event.workflow_run.head_branch == 'main' }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          ALLOW_ANDROID: ${{ github.event_name != 'workflow_dispatch' || inputs.android_incremental_updates }}
         run: |
-          run_id="$SOURCE_RUN_ID"
-          latest=""
-          if [[ -z "$run_id" || "$ALLOW_ANDROID" == true ]]; then
-            latest="$(python -c 'from scripts.publish_github_downloads import resolve_run_id; print(resolve_run_id(None))')"
-            run_id="${run_id:-$latest}"
-          fi
-          [[ "$run_id" =~ ^[1-9][0-9]*$ ]]
+          [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           android=false
-          if [[ "$ALLOW_ANDROID" == true && "$run_id" == "$latest" ]]; then
-            revision="$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .head_sha)"
-            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-            if probe="$(gh api "repos/$GH_REPO/contents/lib/services/oculum_android_incremental.dart?ref=$revision" --silent 2>&1)"; then
-              android=true
-            elif [[ "$probe" != *'HTTP 404'* ]]; then
-              echo "$probe" >&2
-              exit 1
+          if [[ "$ALLOW_ANDROID" == true ]]; then
+            latest="$(python -c 'from scripts.publish_github_downloads import resolve_run_id; print(resolve_run_id(None))')"
+            if [[ "$SOURCE_RUN_ID" == "$latest" ]]; then
+              if probe="$(gh api "repos/$GH_REPO/contents/lib/services/oculum_android_incremental.dart?ref=$SOURCE_SHA" --silent 2>&1)"; then
+                android=true
+              elif [[ "$probe" != *'HTTP 404'* ]]; then
+                echo "$probe" >&2
+                exit 1
+              fi
             fi
           fi
-          printf 'run_id=%s\nandroid=%s\n' "$run_id" "$android" >> "$GITHUB_OUTPUT"
+          printf 'android=%s\n' "$android" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
-        if: steps.source.outputs.android == 'true'
+        if: steps.policy.outputs.android == 'true'
         with:
           distribution: temurin
           java-version: '17'
@@ -75,8 +85,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
-          ANDROID_INCREMENTAL: ${{ steps.source.outputs.android }}
+          ANDROID_INCREMENTAL: ${{ steps.policy.outputs.android }}
         run: |
+          # The publisher rechecks the full gate against its exact artifact list.
           options=(--incremental-windows)
           if [[ "$ANDROID_INCREMENTAL" == true ]]; then
             options+=(--incremental-android)

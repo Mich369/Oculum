@@ -6030,6 +6030,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     if (!canManageShared && !mapPlayersCanManageOwnToken) return const [];
     final indexes = <int>[];
     for (var i = 0; i < schedePersonaggio.length; i++) {
+      if (isVentusCoreToken(schedePersonaggio[i]) &&
+          schedePersonaggio[i]['summonExpired'] == true) {
+        continue;
+      }
       if (canManageShared || sheetIsOwnLocalSheetAt(i)) {
         indexes.add(i);
       }
@@ -6293,6 +6297,14 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     if (initiativeIndex < 0) return;
 
     final initiativeToken = masterInitiativeTokens[initiativeIndex];
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      '${token['side'] ?? 'neutral'}',
+      token: initiativeToken,
+    )) {
+      // The editor has already saved the name and other permitted changes.
+      token['side'] = initiativeToken['side'];
+    }
     final roll = readIntValue(initiativeToken['initiativeRoll']);
     final base = localMapTokenInitiativeBase(token);
     final level = localMapTokenLevel(token);
@@ -6358,6 +6370,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       return;
     }
 
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      '${token['side'] ?? 'neutral'}',
+    )) {
+      return;
+    }
     setState(() {
       var mapTokenId = '${token['id'] ?? ''}'.trim();
       if (mapTokenId.isEmpty) {
@@ -7303,7 +7321,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: mapPlayersCanManageOwnToken,
-          activeThumbColor: tertiaryColor,
           title: Text(
             t(
               'I player possono mettere/togliere il proprio token',
@@ -7836,6 +7853,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           (localMapTokenAxis(token, 'y') +
                   allowedDelta.dy / max(1.0, canvasHeight))
               .clamp(0.0, 1.0);
+      if (allowedDelta != Offset.zero) movedFxTokens.add("${token['id']}");
       consumeLocalMapTokenMovement(
         token,
         allowedDelta,
@@ -7908,6 +7926,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
     notifyVttCanvasChanged(save: true, publish: carried);
     for (final token in group) {
+      if (movedFxTokens.remove("${token['id']}") && vttUsesLocalMasterRoomState) {
+        _showMonsterEffect(token, token, false);
+      }
       if (modalitaMaster && realtimeService?.isConnected == true) {
         unawaited(sendAuthoritativeVttTokenPosition(token));
       }
@@ -8555,7 +8576,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                   label: Text(t('Importa', 'Import')),
                 ),
                 OutlinedButton.icon(
-                  onPressed: incollaImmagineMappa,
+                  onPressed: hasLocalImage
+                      ? incollaTokenImmagineMappa
+                      : incollaImmagineMappa,
                   icon: Icon(
                     hasLocalImage ? Icons.hexagon : Icons.content_paste,
                   ),
@@ -8564,11 +8587,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                         ? t('Incolla token', 'Paste token')
                         : t('Incolla', 'Paste'),
                   ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: incollaTokenImmagineMappa,
-                  icon: const Icon(Icons.hexagon),
-                  label: Text(t('Incolla token', 'Paste token')),
                 ),
                 OutlinedButton.icon(
                   onPressed: resetMapView,

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "run": "20261212-ventus",
+  "choices": [
+    {
+      "id": "ventus",
+      "name": "Ventus",
+      "surface": "desktop",
+      "slot": "1",
+      "role": "base",
+      "decision": "Opzione 1 approvata dall’utente per Oculum normale.",
+      "sourceFormat": "PNG",
+      "sourceSha256": "fdb0f8d9603d9fb5c01ca9c9411719526ad79a7635e6c5683250f98e2d58d0f3",
+      "dimensions": [1536, 1024],
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_ventus_canon_20261212.webp",
+      "encoding": "VP8L",
+      "bytes": 1975954,
+      "sha256": "0aee3ac48641d7895e161c8d83c2c76b2c8873ae1505aa889460f1faecab5ed7",
+      "pixelFormat": "RGBA8",
+      "pixelSha256": "05b87ea5f4467f5c192534dcfec60791c06b05c3652594826e5100cd829f1d28",
+      "rgbaBytesCompared": 6291456,
+      "identicalDecodedPixels": true,
+      "bookPortrait": false
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Oculum Multiplayer Inspector"
+  short_description: "Diagnostica online e istanze Fight in lettura"
+  default_prompt: "Usa $oculum-multiplayer-inspector per verificare le regressioni online."

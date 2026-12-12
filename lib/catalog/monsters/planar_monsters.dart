@@ -677,6 +677,7 @@ MonsterConcreteTechnique? oculumPlanarTechnique(String rawId) =>
     _mutantRatTechniques[rawId] ??
     _acuagoblinTechniques[rawId] ??
     _goblinKingTechniques[rawId] ??
+    _ventusTechniques[rawId] ??
     _oculiathTechniques[rawId] ??
     _solarObserverAndBiterTechniques[rawId] ??
     _bunnysTechniques[rawId] ??

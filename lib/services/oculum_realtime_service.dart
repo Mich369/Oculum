@@ -918,6 +918,7 @@ class OculumRealtimeService {
     required double x,
     required double y,
     required double movementUsedMeters,
+    bool suppressFx = false,
   }) {
     return _send('vtt_token_patch', <String, dynamic>{
       'playerName': _displayName,
@@ -929,6 +930,7 @@ class OculumRealtimeService {
       'x': x,
       'y': y,
       'movementUsedMeters': movementUsedMeters,
+      if (suppressFx) 'suppressFx': true,
       'sentAt': _nowIso(),
     });
   }
@@ -1830,6 +1832,7 @@ class OculumRealtimeService {
       _applyVerifiedEvent(id, event, {
         ...Map<String, dynamic>.from(record['payload'] as Map),
         'serverSequence': record['sequence'],
+        'historicalFx': false,
       });
     } catch (_) {
       if (!isConnected || _generation != generation || _channel != channel) {
@@ -1864,6 +1867,7 @@ class OculumRealtimeService {
         final event = '${record['event']}';
         final payload = Map<String, dynamic>.from(record['payload'] as Map);
         payload['serverSequence'] = record['sequence'];
+        payload['historicalFx'] = true;
         if (event == 'initiative_shared') {
           payload['restoredSnapshot'] = true;
         }

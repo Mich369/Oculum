@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'oculus_rules.dart';
+import '../oculus_rules.dart';
 
 class HeroActor {
   HeroActor({

@@ -57,7 +57,12 @@ class _OculumMemoryEyeState extends State<OculumMemoryEye> {
                       ? Duration.zero
                       : const Duration(milliseconds: 140),
                   builder: (context, value, _) => CustomPaint(
-                    painter: _OculumGazePainter(widget.color, value),
+                    painter: _OculumGazePainter(
+                      widget.role == 'fled'
+                          ? const Color(0xffff514d)
+                          : widget.color,
+                      value,
+                    ),
                   ),
                 ),
               ),

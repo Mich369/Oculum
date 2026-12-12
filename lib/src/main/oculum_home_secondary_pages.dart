@@ -3726,7 +3726,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       value: rollInitiative,
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      activeThumbColor: tertiaryColor,
                       title: Text(
                         t('Tira subito iniziativa', 'Roll initiative now'),
                         style: const TextStyle(
@@ -4439,6 +4438,22 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       : t('Inizia fight', 'Start fight'),
                 ),
               ),
+              for (final boss in masterInitiativeTokens.where(
+                (token) => token['ventusInitializedFor'] != null,
+              ))
+                if (canUseFightCreator)
+                  OutlinedButton.icon(
+                    key: const ValueKey('ventus-fifth-core'),
+                    onPressed: canSummonVentusFifthCore(boss)
+                        ? () => summonVentusFifthCore(boss)
+                        : null,
+                    icon: const Icon(Icons.air),
+                    label: Text(
+                      boss['ventusFifthUsed'] == true
+                          ? 'Ventus · Quinto nucleo usato'
+                          : 'Ventus · Evoca quinto nucleo',
+                    ),
+                  ),
               if (swordBreakerLocalPickupAvailable)
                 OutlinedButton.icon(
                   onPressed: showSwordBreakerPickup,
@@ -6866,6 +6881,14 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     bool critical = false,
   }) {
     if (index < 0 || index >= schedePersonaggio.length) return;
+    if ((damage > 0 || critical || ko) &&
+        isVentusBodyProtected(schedePersonaggio[index])) {
+      return;
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) &&
+        sheetCurrentHpForDeathAt(index) == 0) {
+      return;
+    }
     final maxHpEnemy = masterDashboardEnemyMaxHpAt(index);
     var hp = sheetIntValueAt(index, 'currentHp', fallback: maxHpEnemy);
     var tempHp = sheetIntValueAt(index, 'hpTemp');
@@ -6937,6 +6960,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         schedePersonaggio[index],
         maximumHp: maxHpEnemy,
       );
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) ||
+        schedePersonaggio[index]['ventusIntangible'] != null) {
+      syncMasterInitiativeTokenDeathFromSheet(index);
+      sendRealtimeInitiativeSnapshotIfPublished();
     }
     aggiungiLog(risultato);
     programmaSalvataggio();
@@ -9165,7 +9193,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: relayAutoReconnect,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Riconnessione automatica', 'Auto reconnect'),
                   style: const TextStyle(
@@ -10523,20 +10550,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ).compareTo(quickCommandSortIndex(b.key)),
       );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: active
-            ? colore.withValues(alpha: 0.10)
-            : Colors.black.withValues(alpha: 0.30),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
-          width: active ? 1.6 : 1.1,
-        ),
-      ),
-      child: Column(
+    final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (onAutomaticCostChanged != null)
@@ -10615,7 +10629,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                   'This evolution activates without spending Oculum. Its Art Integrity cost is unchanged.',
                 ),
               ),
-              activeThumbColor: tertiaryColor,
             ),
           ],
           if (onMasteryGrowthEnabledChanged != null) ...[
@@ -10757,7 +10770,21 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           ],
           ?structuredEffects,
         ],
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: active
+            ? colore.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.30),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
+          width: active ? 1.6 : 1.1,
+        ),
       ),
+      child: Material(type: MaterialType.transparency, child: content),
     );
   }
 
@@ -13150,7 +13177,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Widget artOverviewPanel() {
     final intro = gothicPanel(
       borderColor: tertiaryColor,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 12),
       child: smallInfoText(
         t(
           'Art in uso e Art incorporate. Il tipo riconosciuto determina cambio, costi e bonus; le descrizioni originali restano modificabili.',

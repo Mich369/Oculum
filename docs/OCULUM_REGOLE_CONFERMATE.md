@@ -1,5 +1,37 @@
 # Oculum — registro delle regole confermate
 
+## Rito di Creazione · 12 dicembre 2026
+
+Conferma del giocatore per la 0.9.99.2 ridefinita. Ripetendo il Rito sulla stessa scheda con la stessa Art e le stesse Skill, riutilizzare l’Art in uso e conservare i danni al nucleo e i tempi di recupero. Preservare le personalizzazioni. Un punto già speso resta speso e il Rito non aggiunge una seconda copia per aggirare il recupero.
+
+## Occhio dei ricordi · 12 dicembre 2026
+
+Implementazione delle fonti automatiche di R15. Le quest richiedono la ricevuta personale e la stessa missione nella cassa della campagna, con destinatario confermato. La Pietra richiede una finestra chiusa con l’uso corrispondente alla morte. La sola scadenza non basta. Lo storico privato conserva le conferme locali per morte e campagna, con il giorno registrato all’uso per i nuovi eventi. Nei vecchi dati una finestra già chiusa con la Pietra può fornire una prova senza data. Queste letture non assegnano premi e non ricostruiscono date mancanti.
+
+L’utente richiede le diramazioni della trama scritte o automatiche nella lingua scelta, occhi rossi per le fughe e occhio morto per chi viene ucciso. Importanza dei legami e Potenza totale del possessore regolano la dimensione grafica. Rimane il requisito del colpo finale con morte effettiva. La memoria non cambia statistiche, Drop, EXP o Ispirazioni.
+
+L’app conserva la prova della fuga alla chiusura della Fight, distinta dal trasferimento in Role e dall’allenamento. Una morte successiva dello stesso avversario aggiorna la mappa senza cancellare la fuga. Nessuna deduzione di una morte dalle frasi del diario, da un KO o dal solo nome.
+
+Il ricordo resta associato allo scontro di origine quando il Master ritira l’iniziativa o unisce Fight attive. Il filtro Rebirth legge esclusivamente i cicli registrati per quella campagna. Mantiene separati i cicli anche nello stesso giorno e lascia senza data le voci prive del giorno di calendario.
+
+## Ventus, Dardi e nuove origini — 12 dicembre 2026
+
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il giocatore ha confermato i due massimi separati dei nuclei, il 75% fisico sul corpo, il bonus al danno del Dardo, le soglie naturali, la durata dopo perdita di Vita e la stessa tabella per tutte le nuove creazioni. Ha delegato gli abbinamenti mancanti fra elemento e stato. Le scelte iniziali comprendono Vento e Acqua con Rallentato, Nuvola con Vista appannata, Sonoro con Assordato, Fulmine con Elettrizzato. Le tecniche adattate, il profilo base di Ventus e il comando del quinto nucleo una volta per Fight sono impostazioni di questa implementazione. La tavola con i quattro nuclei è la scelta 1. Il Monster Book resta senza ritratto.
+
+## Fayrek — 29 novembre 2026
+
+L’utente ha confermato il nome Fayrek. È un boss iniziale del Regno Mezzano. Ha un corpo rosso massiccio ispirato all’aye-aye, muso e orecchie da lupo e una statura quasi pari a un albero. Combatte con un grande tronco di legno non lavorato e tiene la mano libera a pugno nella tavola. Al livello 1 deve avere 29 PT, di cui 28 derivano dalle statistiche di base.
+
+Il preset usa Resilienza 11, Volontà 6, Materia 9 e Oculum 2. Il Tronco grezzo parte equipaggiato come arma fisica con Danni +2 e peso 16 kg. È modificabile dalla Borsa.
+
+L’utente assegna la precedente tavola del cinghiale rosso al Cinghiale del Fango Bipede, come variante molto rara. Il preset applica l’1% alle generazioni della forma ordinaria.
+
 ## Varianti scelte dei mostri — 28 novembre 2026
 
 - Armadillo Corazzato G e I sono due forme più forti. Costrutto Minore D è la tavola base. La forma difensiva I da cava ha +6 CM e +3 Resistenza per ogni 12 livelli. La forma Rapida J ha più Materia, meno Vita e meno Movimento. Le Skill restano modificabili con i normali editor.

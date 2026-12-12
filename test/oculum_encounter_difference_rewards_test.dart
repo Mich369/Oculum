@@ -714,6 +714,177 @@ void main() {
       await closeFixture(tester, p);
     },
   );
+  for (final side in ['enemy', 'party']) {
+    testWidgets('a settled escape by $side survives replay without a kill', (
+      tester,
+    ) async {
+      final (state, p) = await mount(tester);
+      for (final token in state.masterInitiativeTokens) {
+        final escaped = token['side'] == side;
+        token['status'] = escaped ? 'fled' : 'active';
+        token['outsideFight'] = escaped;
+        if (escaped) token['eyeMemoryEscapeFightId'] = token['fightInstanceId'];
+        token['nameRevealed'] = side == 'enemy';
+      }
+      p.recordCurrentEncounter();
+      await confirm(
+        tester,
+        p.finishEncounter('encounter_1', random: Random(9)),
+      );
+      final group = state.masterInitiativeGroups.first as Map;
+      final reward = Map<String, dynamic>.from(
+        (group['rewards'] as List).single as Map,
+      );
+      expect(reward['eyeMemoryDeaths'], isNull);
+      p.encounterRewards([reward, reward]);
+      final memory = (p.snapshot()['eyeMemoryEscapes'] as List).single as Map;
+      expect(memory['opponentTag'], 'E');
+      expect(memory['opponentFled'], side == 'enemy');
+      expect(memory['opponentName'], side == 'enemy' ? 'NPC manuale' : '???');
+      await closeFixture(tester, p);
+    });
+  }
+  for (final change in [
+    'turn',
+    'merge',
+    'stale merge',
+    'closed merge',
+    'ended destination',
+  ]) {
+    testWidgets('a confirmed escape survives $change only in an active Fight', (
+      tester,
+    ) async {
+      final (state, p) = await mount(tester);
+      try {
+        final tokens = (state.masterInitiativeTokens as List)
+            .cast<Map<String, dynamic>>();
+        final enemy = tokens.last
+          ..['status'] = 'fled'
+          ..['outsideFight'] = true
+          ..['eyeMemoryEscapeFightId'] = 'reward-unique';
+        final groups = (state.masterInitiativeGroups as List)
+            .cast<Map<String, dynamic>>();
+        groups.first['fightStarted'] = true;
+        if (change == 'turn') {
+          tokens.first['initiativeTotal'] = 100;
+          enemy['initiativeTotal'] = 1;
+          p.activateInitiative(1);
+          expect(enemy['status'], 'fled');
+          p.sortInitiative();
+          expect(tokens[state.masterInitiativeActiveIndex as int]['id'], 'E');
+          p.resetEncounter();
+          expect(enemy['status'], 'fled');
+          p.setTurn(round: 4, activeIndex: 1);
+          expect(enemy['status'], 'fled');
+          p.rerollNpcsForTest();
+          expect(tokens.singleWhere((t) => t['id'] == 'E')['status'], 'fled');
+        } else {
+          tokens.removeLast();
+          if (change == 'ended destination') {
+            groups.first['combatEnded'] = true;
+            groups.first['fightStarted'] = false;
+          }
+          enemy['fightInstanceId'] = 'origin';
+          enemy['eyeMemoryEscapeFightId'] = change == 'stale merge'
+              ? 'old'
+              : 'origin';
+          final source = groups[1]
+            ..['name'] = 'Origine'
+            ..['fightStarted'] = change != 'closed merge'
+            ..['combatEnded'] = change == 'closed merge'
+            ..['tokens'] = <Map<String, dynamic>>[enemy];
+          final merge = p.mergeEncountersForTest('encounter_1');
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.tap(find.text('Origine'));
+          await tester.pump();
+          await tester.tap(find.text('Unisci'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          await merge;
+          if (change == 'ended destination') {
+            expect(source['tokens'], hasLength(1));
+            expect(
+              (source['tokens'] as List).single['eyeMemoryEscapeFightId'],
+              'origin',
+            );
+            expect(groups.first['combatEnded'], isTrue);
+            return;
+          }
+          expect(source['tokens'], isEmpty);
+        }
+        p.recordCurrentEncounter();
+        await confirm(
+          tester,
+          p.finishEncounter('encounter_1', random: Random(9)),
+        );
+        final reward = Map<String, dynamic>.from(
+          (groups.first['rewards'] as List).single as Map,
+        );
+        expect(reward['eyeMemoryDeaths'], isNull);
+        p.encounterRewards([reward, reward]);
+        if (change.startsWith('stale') || change.startsWith('closed')) {
+          expect(p.snapshot()['eyeMemoryEscapes'], isNull);
+        } else {
+          final escape = (p.snapshot()['eyeMemoryEscapes'] as List?) ?? [];
+          expect(escape, hasLength(1));
+          expect(escape.single['opponentTag'], 'E');
+        }
+      } finally {
+        await closeFixture(tester, p);
+      }
+    });
+  }
+  testWidgets(
+    'an enemy-side token on our team cannot create a hostile escape',
+    (tester) async {
+      final (state, p) = await mount(tester);
+      for (final token in state.masterInitiativeTokens) {
+        token['fightTeamId'] = 'team:blue';
+        if (token['side'] == 'enemy') {
+          token['status'] = 'fled';
+          token['outsideFight'] = true;
+          token['eyeMemoryEscapeFightId'] = token['fightInstanceId'];
+        }
+      }
+      p.recordCurrentEncounter();
+      await confirm(
+        tester,
+        p.finishEncounter('encounter_1', random: Random(9)),
+      );
+      final group = state.masterInitiativeGroups.first as Map;
+      p.encounterRewards([
+        Map<String, dynamic>.from((group['rewards'] as List).single as Map),
+      ]);
+      expect(p.snapshot()['eyeMemoryEscapes'], isNull);
+      await closeFixture(tester, p);
+    },
+  );
+  testWidgets(
+    'Role transfers and stale escape markers are not Fight memories',
+    (tester) async {
+      final (state, p) = await mount(tester);
+      for (final token in state.masterInitiativeTokens) {
+        token['status'] = 'fled';
+        token['outsideFight'] = true;
+        if (token['side'] == 'enemy') {
+          token['eyeMemoryEscapeFightId'] = 'old-fight';
+        }
+      }
+      p.recordCurrentEncounter();
+      await confirm(
+        tester,
+        p.finishEncounter('encounter_1', random: Random(9)),
+      );
+      final group = state.masterInitiativeGroups.first as Map;
+      expect(
+        ((group['rewards'] as List).single as Map)['eyeMemoryEscapes'],
+        isNull,
+      );
+      expect(p.snapshot()['eyeMemoryEscapes'], isNull);
+      await closeFixture(tester, p);
+    },
+  );
   testWidgets(
     'only the recorded final hitter remembers a confirmed death once',
     (tester) async {

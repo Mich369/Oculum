@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "source": "OCULUM 2.md",
+      "sha256": "23b337620e5eea61e31114f675958a78c86065806f4d6ab6b09f2adfd63a341e",
+      "bytes": 60282,
+      "document": "CAPITOLATO-RINASCITA.md"
+    },
+    {
+      "source": "OCULUM 3.txt",
+      "sha256": "4ebf85b7e3440da65218439df5feb930550e453a48f2a09569144a93cb5f1a06",
+      "bytes": 2388,
+      "document": "REPUTAZIONE-LOCALE-FONTE.md"
+    },
+    {
+      "source": "OCULUM 4.txt",
+      "sha256": "c10999954b83d0567fe214a07eed8a407c1a20ef609d73b847ab79b78f899505",
+      "bytes": 2059,
+      "document": "REPUTAZIONE-SCONTI-FONTE.md"
+    }
+  ]
+}

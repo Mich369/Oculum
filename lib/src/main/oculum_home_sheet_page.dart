@@ -2925,7 +2925,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
           SwitchListTile(
             key: const ValueKey('sheet_rebirth_toggle'),
             value: rebirthato,
-            activeThumbColor: tertiaryColor,
             title: Text(
               'Rebirth',
               style: TextStyle(
@@ -3032,7 +3031,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: puoEssereOsservato,
-              activeThumbColor: tertiaryColor,
               title: Text(
                 t('Puo essere osservato', 'Can be observed'),
                 style: TextStyle(
@@ -6867,7 +6865,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
           const SizedBox(height: 10),
           SwitchListTile(
             value: usaBarraVita,
-            activeThumbColor: tertiaryColor,
             title: Text(t('Mostra barra vita', 'Show HP bar')),
             subtitle: Text(
               usaBarraVita
@@ -8440,7 +8437,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
             dense: dense,
             contentPadding: EdgeInsets.zero,
             value: rebirthato,
-            activeThumbColor: tertiaryColor,
             title: const Text('Rebirth'),
             subtitle: dense
                 ? null

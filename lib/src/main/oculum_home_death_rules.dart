@@ -233,7 +233,13 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   int sheetCurrentHpForDeathAt(int index) {
     if (index == schedaCorrente) return hpCorrenti();
     if (index < 0 || index >= schedePersonaggio.length) return 1;
-    return max(0, readIntValue(schedePersonaggio[index]['currentHp']));
+    final sheet = schedePersonaggio[index];
+    final savedHp = sheet['currentHp'];
+    if (savedHp != null) return max(0, readIntValue(savedHp));
+    final downed =
+        readBoolValue(sheet['personaggioCaduto']) ||
+        readIntValue(sheet['feriteMorte']) >= deathWoundLimit;
+    return downed ? 0 : sheetMaxHpForDeathAt(index);
   }
 
   int sheetCurrentOculumForDeathAt(int index) {
@@ -279,6 +285,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   bool masterInitiativeTokenCanAct(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return false;
     if (token['lavastrelloNest'] == true) return false;
     if (token['mechaOccupied'] == true) return false;
     return !readBoolValue(token['shadowCloneExpired']) &&
@@ -338,6 +345,11 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     if (tokenIndex < 0 && participant == null) return;
 
     final token = participant ?? masterInitiativeTokens[tokenIndex];
+    if (isVentusCoreToken(token)) {
+      token['currentHp'] = sheetCurrentHpForDeathAt(index);
+      syncVentusCoreLife(token);
+      return;
+    }
     final sheetWindow = schedePersonaggio[index][_resurrectionWindowKey];
     if (sheetWindow != null) token[_resurrectionWindowKey] = sheetWindow;
     final isCurrent = index == schedaCorrente;
@@ -396,7 +408,12 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       token['status'] = 'ready';
     } else if (!masterInitiativeTokenIsDead(token) &&
         token['status'] != 'fled') {
-      token['status'] = downed ? 'downed' : 'ready';
+      // Syncing vitals is not a new round. Incapacitation still takes priority.
+      if (downed) {
+        token['status'] = 'downed';
+      } else if (token['status'] != 'acted' && token['status'] != 'skipped') {
+        token['status'] = 'ready';
+      }
     }
     if (readIntValue(token['currentHp']) > 0 &&
         !masterInitiativeTokenIsDead(token)) {
@@ -618,6 +635,10 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void applyMasterInitiativeTokenVitalsToSource(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) {
+      syncVentusCoreLife(token);
+      return;
+    }
     resolveLavastrelloNestDestroyed(token);
     confirmCombatDeathMetadata(token);
     final hp = max(0, readIntValue(token['currentHp']));

@@ -1,6 +1,9 @@
 part of 'monster_book.dart';
 
 const _chikarCycleId = 'ciclo_cinghiale_fango_variante_chikar';
+const oculumMudBoarCycleId = 'ciclo_cinghiale_fango';
+const oculumBipedMudBoarId = 'ciclo_cinghiale_fango_variante_bipede';
+const oculumBipedMudBoarChancePercent = 1;
 const _aberionBlueCycleId = 'ciclo_uomo_cactus_variante_aberion_blu';
 const _aberionCycleId = 'ciclo_uomo_cactus_variante_aberion';
 const _coloredHeronCycleId = 'ciclo_airone_guado_quieto_variante_colorato';
@@ -10,12 +13,18 @@ const _waterTurtleCycleId =
     'ciclo_tartaruga_pioggia_chiara_variante_incantatrice';
 
 const _chikarFurrow = 'cycle_chikar_furrow';
+const _bipedBoarTusk = 'cycle_biped_boar_tusk';
 const _blueAberionThorns = 'cycle_aberion_blue_thorns';
 const _aberionRoots = 'cycle_aberion_grasping_roots';
 const _heronFan = 'cycle_colored_heron_fan';
 const _heronMoonShelter = 'cycle_lunar_heron_shelter';
 const _solidTurtleGuard = 'cycle_solid_turtle_guard';
 const _waterTurtleWeave = 'cycle_water_turtle_weave';
+
+String oculumMudBoarVariantForRoll(int roll) =>
+    roll >= 1 && roll <= oculumBipedMudBoarChancePercent
+    ? oculumBipedMudBoarId
+    : oculumMudBoarCycleId;
 
 MonsterBookEntry _cycleArtVariant({
   required String baseId,
@@ -30,6 +39,7 @@ MonsterBookEntry _cycleArtVariant({
   Map<String, int> stats = const {},
   String? openName,
   String? openKind,
+  Map<String, dynamic> rules = const {},
 }) {
   final base = oculumCycleMonsterEntries.firstWhere(
     (entry) => entry.id == baseId,
@@ -49,6 +59,7 @@ MonsterBookEntry _cycleArtVariant({
       'canonicalVariantOf': baseId,
       'authoredSkillPool': true,
       'signatureSkillId': signature,
+      ...rules,
       'cycleOpenName': ?openName,
       'cycleOpenKind': ?openKind,
     },
@@ -59,7 +70,26 @@ MonsterBookEntry _cycleArtVariant({
 /// stable entry for the chooser, saved sheets, turns and authored techniques.
 final List<MonsterBookEntry> oculumCycleArtVariantEntries = List.unmodifiable([
   _cycleArtVariant(
-    baseId: 'ciclo_cinghiale_fango',
+    baseId: oculumMudBoarCycleId,
+    id: oculumBipedMudBoarId,
+    italian: 'Cinghiale del Fango Bipede',
+    english: 'Bipedal Mud Boar',
+    descriptionIt:
+        'Variante molto rara del Cinghiale del Fango. Si regge su due zoccoli, '
+        'ha due braccia ferine e zanne ricurve. Il fango rosso cola dalle '
+        'setole e dalle spalle. Vive presso i guadi del Regno Mezzano e '
+        'della Foresta Elementale, dove difende il terreno con le sue zanne.',
+    descriptionEn:
+        'A very rare Mud Boar form. It stands on two hooves and has two '
+        'feral arms and curved tusks. Red mud drips from its bristles. It '
+        'guards fords of the Middle Realm and the Elemental Forest.',
+    signature: _bipedBoarTusk,
+    techniques: [_bipedBoarTusk, 'cycle_boar_earth', 'cycle_boar_rock'],
+    openName: 'Il guado si richiude',
+    rules: {'spawnChancePercent': oculumBipedMudBoarChancePercent},
+  ),
+  _cycleArtVariant(
+    baseId: oculumMudBoarCycleId,
     id: _chikarCycleId,
     italian: 'Chikar',
     english: 'Chikar',
@@ -158,6 +188,20 @@ final List<MonsterBookEntry> oculumCycleArtVariantEntries = List.unmodifiable([
 ]);
 
 final _cycleArtVariantTechniques = <String, MonsterConcreteTechnique>{
+  _bipedBoarTusk: _planarMove(
+    'Zanna d’argilla',
+    'Cala le zanne su un bersaglio in mischia e infligge Danni di Fango.',
+    'fango',
+    'danno',
+    [
+      for (final bonus in const [3, 5, 7])
+        [MonsterTechniqueEffect('danno', 'danni+$bonus')],
+    ],
+    level: 3,
+    minimums: const [1, 2, 3],
+    maximums: const [1, 2, 3],
+    cd: const [2, 2, 2],
+  ),
   _chikarFurrow: _planarMove(
     'Carica del solco',
     'Guadagna Movimento per un turno e potenzia il prossimo attacco di Fango.',

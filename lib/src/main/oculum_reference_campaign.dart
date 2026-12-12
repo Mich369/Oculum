@@ -170,7 +170,10 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
     final selection = oculumThemePresentationForSheet(
       currentSheetScrollId(),
     ).artPackId;
-    final monster = oculumMonsterThemeById(selection);
+    final monster = oculumMonsterThemeById(
+      selection,
+      grade: sheetIntValueAt(schedaCorrente, 'grado'),
+    );
     if (monster != null) {
       return monster.illustration ??
           'assets/oculum/theme_stories/webp/plane_${monster.monster.planeIds.firstOrNull ?? 'mezzano'}.webp';
@@ -1239,8 +1242,12 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
                           ),
                         ], minWidth: 260),
                         const SizedBox(height: 8),
-                        smallInfoText(
-                          '${visible.length} / ${inventario.length} ${t('oggetti', 'items')}',
+                        // The reference frame paints over the lower corners.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: smallInfoText(
+                            '${visible.length} / ${inventario.length} ${t('oggetti', 'items')}',
+                          ),
                         ),
                       ],
                     ),

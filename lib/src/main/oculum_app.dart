@@ -280,16 +280,17 @@ class OculumApp extends StatelessWidget {
             final compactPhone = media.size.shortestSide < 600;
             final tablet =
                 media.size.shortestSide >= 600 && media.size.width < 1100;
+            final baseScale = compactPhone
+                ? 0.84
+                : tablet
+                ? 0.92
+                : 0.95;
             return MediaQuery(
               data: media.copyWith(
                 disableAnimations: media.disableAnimations || !graphics,
-                textScaler: TextScaler.linear(
-                  compactPhone
-                      ? 0.84
-                      : tablet
-                      ? 0.92
-                      : 0.95,
-                ),
+                textScaler: kIsWeb
+                    ? OculumWebLayoutScope.textScalerOf(contentContext, baseScale)
+                    : TextScaler.linear(baseScale),
               ),
               child: child ?? const SizedBox.shrink(),
             );

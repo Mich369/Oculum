@@ -18,6 +18,11 @@ import re
 import stat
 import uuid
 
+try:
+    from .artwork_catalogue_visibility import catalogue_source_directory
+except ImportError:
+    from artwork_catalogue_visibility import catalogue_source_directory
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BATCH = ROOT / 'output/artwork/expressive_ink_giro_20261117_1205'
@@ -43,6 +48,10 @@ PAYLOAD = re.compile(
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def catalogue_alias_path(root):
+    return catalogue_source_directory(root) / 'monster_name_aliases.dart'
 
 
 def sha(content):
@@ -241,7 +250,7 @@ def prepare():
     for _, _, _, _, _, content, target, _, _ in checked:
         tx.plan(target, content)
 
-    alias_path = ROOT / 'lib/pages/oculum_dungeon/monster_name_aliases.dart'
+    alias_path = catalogue_alias_path(ROOT)
     aliases = tx.read(alias_path).decode('utf-8-sig')
     alias_eol = '\r\n' if '\r\n' in aliases else '\n'
     aliases = aliases.replace('\r\n', '\n')

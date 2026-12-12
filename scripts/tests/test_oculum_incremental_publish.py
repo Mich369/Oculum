@@ -13,6 +13,8 @@ import warnings
 import zipfile
 import zlib
 
+from scripts import publish_github_downloads as downloads
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -123,6 +125,30 @@ class WindowsIncrementalPublishTests(unittest.TestCase):
         self.assert_disjoint_payload_bytes(manifest, files)
         with self.assertRaisesRegex(ValueError, "Missing normal Windows runtime"):
             self.index("normal")
+
+    def test_archived_test_index_requires_its_own_historical_packages(self):
+        self.make_archive("test", "Windows Test/")
+        raw = PUBLISH.serialize_windows_range_manifest(self.index("test"))
+        tag = f"oculum-build-{RUN_ID}"
+        filename = PUBLISH.windows_manifest_asset_name("test")
+        asset = {
+            "name": filename, "state": "uploaded", "size": len(raw),
+            "digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
+            "browser_download_url": f"https://github.com/{downloads.REPO}/releases/download/{tag}/{filename}",
+        }
+        released = {"tag_name": tag, "target_commitish": COMMIT, "draft": False, "assets": [asset]}
+        expected = {"Oculum-Windows-Folder.zip": self.package()}
+        with patch.object(downloads, "urlopen", return_value=BytesIO(raw)) as fetch:
+            with self.assertRaisesRegex(ValueError, "Release asset"):
+                downloads.verified_release_assets(released, tag, COMMIT, expected)
+            with self.assertRaisesRegex(ValueError, "matching Test packages"):
+                downloads.read_incremental_release_assets(released, tag, COMMIT, RUN_ID, expected)
+            fetch.assert_not_called()
+            expected["Oculum-Test-Windows-Folder.zip"] = self.package("test")
+            expected["Oculum-Test-Windows.zip"] = {"name": "Oculum-Test-Windows"}
+            rows = downloads.read_incremental_release_assets(released, tag, COMMIT, RUN_ID, expected)
+            self.assertEqual([(row["artifact"], row["edition"]) for row in rows],
+                             [("Oculum-Test-Windows", "test")])
 
     def test_skips_intermediate_builds_and_only_requests_changed_or_missing_files(self):
         old_files = dict(ASSETS)

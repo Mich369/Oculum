@@ -135,6 +135,9 @@ const Set<String> oculumRealtimeMetadataKeys = <String>{
   'encounterPlayerIdentities',
   'diaryEntityRoles',
   'eyeMemoryDeaths',
+  'eyeMemoryEscapes',
+  'eyeMemoryResurrections',
+  _resurrectionWindowKey,
   'diaryKnowledgeSync',
   ...oculumRealtimePrivateMerchantFields,
 };
@@ -1121,6 +1124,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       realtimeUsers = [];
       realtimeSharedSheets.clear();
       realtimeInitiativeSession = '';
+      _pendingDirectHelps.clear();
       realtimeInitiativeRevision = 0;
       realtimeInitiativeServerSequence = 0;
       realtimeHiddenEncounterIds.clear();
@@ -1154,6 +1158,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
   Future<void> disconnectRealtimeOculum() async {
     onlinePermissionRetryTimer?.cancel();
+    _pendingDirectHelps.clear();
     final service = realtimeService;
     realtimeAutoReconnectEnabled = false;
     realtimeReconnectAttempt = 0;
@@ -1786,6 +1791,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
   }
 
   void sendRealtimeHpChanged() {
+    if (schedaCorrente >= 0 &&
+        schedaCorrente < schedePersonaggio.length &&
+        isVentusCoreToken(schedePersonaggio[schedaCorrente])) {
+      syncCurrentSheetDeathStateToInitiative();
+    }
     final service = realtimeService;
     if (service?.isConnected != true) return;
 
@@ -2412,6 +2422,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'claimedEncounterRewardIds',
       'diaryEntityRoles',
       'eyeMemoryDeaths',
+      'eyeMemoryEscapes',
+      'eyeMemoryResurrections',
+      _resurrectionWindowKey,
       'diaryKnowledgeSync',
       _oculumMasterOnlyDraft,
     ]) {
@@ -3084,6 +3097,20 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             if (readIntValue(tokens[i]['colorArgb']) != 0)
               'colorArgb': readIntValue(tokens[i]['colorArgb']),
             'status': '${tokens[i]['status'] ?? 'ready'}',
+            if (tokens[i]['ventusInitializedFor'] != null) ...{
+              'ventusIntangible': tokens[i]['ventusIntangible'] == true,
+              'ventusLiveCores': tokens[i]['ventusLiveCores'],
+              'ventusFifthUsed': tokens[i]['ventusFifthUsed'] == true,
+            },
+            if (isVentusCoreToken(tokens[i])) ...{
+              'encounterObject': true,
+              'isSummon': true,
+              'summonKind': 'ventus_core',
+              'ventusCoreOf': tokens[i]['ventusCoreOf'],
+              'ventusCoreSlot': tokens[i]['ventusCoreSlot'],
+              'ventusCoreMaxHp': tokens[i]['ventusCoreMaxHp'],
+              'ventusDestroyed': tokens[i]['ventusDestroyed'] == true,
+            },
             if (_isGoblinRoyalGuard(tokens[i])) ...{
               'isSummon': true,
               'summonKind': oculumGoblinGuardianKind,
@@ -3160,11 +3187,15 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             'reportedTurn': max(0, readIntValue(tokens[i]['reportedTurn'])),
             'actionUsed': readBoolValue(tokens[i]['actionUsed']),
             'reactionMax': max(
-              tokens[i]['senkaClone'] == true ? 0 : 1,
+              tokens[i]['senkaClone'] == true || isVentusCoreToken(tokens[i])
+                  ? 0
+                  : 1,
               readIntValue(tokens[i]['reactionMax'], fallback: 1),
             ),
             'reactionFastMax': max(
-              tokens[i]['senkaClone'] == true || _isGoblinRoyalGuard(tokens[i])
+              tokens[i]['senkaClone'] == true ||
+                      isVentusCoreToken(tokens[i]) ||
+                      _isGoblinRoyalGuard(tokens[i])
                   ? 0
                   : 1,
               readIntValue(tokens[i]['reactionFastMax'], fallback: 1),
@@ -3349,6 +3380,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
     final snapshotRaw = payload['snapshot'];
     if (oculumInitiativePayloadClosesFight(payload)) {
+      _pendingDirectHelps.clear();
       final closingEncounter = snapshotRaw is Map
           ? '${snapshotRaw['encounterId'] ?? onlineCombatEncounterId}'
           : onlineCombatEncounterId;
@@ -3409,13 +3441,51 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       return;
     }
     final encountersRaw = snapshotRaw['encounters'];
+    final incomingFights = encountersRaw is List
+        ? encountersRaw.whereType<Map>()
+        : [snapshotRaw];
+    // Keep legacy requests tied to their old tokens before replacing any
+    // encounter, including boards that the player is not currently viewing.
+    for (final previousFight in [
+      realtimeVisibleInitiativeSnapshot,
+      ...realtimeEncounterSnapshots,
+    ]) {
+      if (previousFight['campaignId'] != null &&
+          previousFight['campaignId'] != payload['campaignId']) {
+        continue;
+      }
+      final previousTokens = previousFight['tokens'];
+      if (previousTokens is! List) continue;
+      final stillEnded =
+          previousFight['combatEnded'] == true &&
+          incomingFights.any(
+            (fight) =>
+                fight['combatEnded'] == true &&
+                fight['encounterId'] == previousFight['encounterId'] &&
+                fight['fightInstanceId'] == previousFight['fightInstanceId'],
+          );
+      for (final request in onlineCombatRequests.values) {
+        if (request['encounterId'] == previousFight['encounterId']) {
+          // A refresh of a finished board must not bind post-Fight help to
+          // retained tokens. On restart bind it as usual to stop old retries.
+          if (stillEnded &&
+              request['kind'] == 'help' &&
+              _isGenericCombatHelp(request)) {
+            continue;
+          }
+          _rememberOnlineCombatFightInstances(
+            request,
+            tokens: previousTokens.whereType<Map>().map(
+              (token) => Map<String, dynamic>.from(token),
+            ),
+          );
+        }
+      }
+    }
     final activeFightInstances = <String, String>{};
     final campaignId = payload['campaignId'];
     for (final fight in <Map>[
-      if (encountersRaw is List)
-        ...encountersRaw.whereType<Map>()
-      else
-        snapshotRaw,
+      ...incomingFights,
       // Conditions belong to the board the player actually had before this
       // packet, even if the Master already started the next fight in its slot.
       if (realtimeVisibleInitiativeSnapshot['campaignId'] == campaignId) ...[
@@ -3582,12 +3652,26 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         .whereType<Map>()
         .map((t) => '${t['sheetTag'] ?? t['id']}')
         .toSet();
+    final visibleEncounterIds = {
+      '${selectedSnapshot['encounterId'] ?? ''}',
+      for (final encounter in realtimeEncounterSnapshots)
+        '${encounter['encounterId'] ?? ''}',
+    };
     for (final request in onlineCombatRequests.values) {
       if (aliases.contains('${request['encounterId']}') &&
           mergedTags.contains('${request['sourceTag']}') &&
           mergedTags.contains('${request['targetTag']}')) {
         request['encounterId'] = selectedSnapshot['encounterId'];
       }
+      if (visibleEncounterIds.contains('${request['encounterId']}') &&
+          !_onlineCombatFightIsCurrent(request)) {
+        request['closedForFightRestart'] = true;
+        if (request['status'] == 'pending') request['status'] = 'closed';
+      }
+    }
+    if (pawnPendingDamage.isNotEmpty &&
+        !_pawnDamageFightIsCurrent(pawnPendingDamage)) {
+      _discardStalePawnDamage(pawnPendingDamage);
     }
     syncCurrentSheetEncounterTurn();
     syncOwnedEncounterTurns();
@@ -3923,6 +4007,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       aggiungiLog(risultato);
     });
     if (wasPrivate) {
+      placeVentusMapTokens();
       for (final token in masterInitiativeTokens) {
         final index = localSheetIndexForOculumTag(
           '${token['sheetTag'] ?? token['id']}',
@@ -5829,7 +5914,6 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: realtimeWantsMasterRole,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Entra come Master della campagna', 'Join as campaign Master'),
               style: const TextStyle(

@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "run": "20261129-1617",
+  "preparationId": "oculum-temi-20261129-1035",
+  "recordedAtUtc": "2026-11-29T17:15:46.012043+00:00",
+  "selectionRule": "Prima raccomandazione per ogni reliquia, confermata dall’utente in chat.",
+  "presentationReceipt": "output/artwork/CONSEGNA-TEMI-20261129-1617.json",
+  "choices": [
+    {
+      "id": "slime_prince_relic",
+      "catalogueId": "slime_prince",
+      "name": "Principe slime · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "88bbc822ffee8bb46b8111374936acb13e43e257fcf688441544912296a01ca0",
+      "dimensions": [
+        1312,
+        1199
+      ],
+      "originalSha256": "0777d4dc7739d17e91943279305e526e4b5c0b8c66690ddd3a82c8692f423f7d",
+      "originalAsset": "assets/themes/slime_prince/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_slime_prince_canon_20261129_c_88bbc822.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/slime_prince_canon_20261128_c_78673aa3.webp"
+    },
+    {
+      "id": "restyle_legno_relic",
+      "catalogueId": "restyle_legno",
+      "name": "Legno · Reliquia",
+      "surface": "relic",
+      "slot": "D",
+      "sha256": "3d795154b41319b73f953142c588b3b1a6aad9628b40f400b5c9f497b3831e5a",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "4160681e016833c29b0690d5caa35e6b92618fe078d0e3d9f6a41422a0006ccb",
+      "originalAsset": "assets/themes/restyle_legno/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_restyle_legno_canon_20261129_d_3d795154.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/restyle_legno_canon_20261128_f_de4e35fe.webp"
+    },
+    {
+      "id": "element_pack_perforante_relic",
+      "catalogueId": "element_pack_perforante",
+      "name": "Spine del bastione · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "dfb7c21fb6eabeba17c23ba55998de73d1285250bcfc436fd6a4512120aefdba",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "c5f44ebf34bd31d9713d96c67056dfbb52469f203cac808f444ce0d7d19d9816",
+      "originalAsset": "assets/themes/element_pack_perforante/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_element_pack_perforante_canon_20261129_b_dfb7c21f.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_perforante_canon_20261128_c_0a0a315f.webp"
+    },
+    {
+      "id": "restyle_originale_relic",
+      "catalogueId": "restyle_originale",
+      "name": "Originale · Reliquia",
+      "surface": "relic",
+      "slot": "C",
+      "sha256": "24663ff4b2ef2ceb48b54e70e2cb61e13ef2dfc44cf294c6aaf017fdb7c998b7",
+      "dimensions": [
+        1774,
+        887
+      ],
+      "originalSha256": "e77d511427053d397d7f8a36101034f8253f1906d21269b881aadc859565a97e",
+      "originalAsset": "assets/themes/restyle_originale/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_restyle_originale_canon_20261129_c_24663ff4.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/restyle_originale_canon_20261128_c_58672010.webp"
+    },
+    {
+      "id": "element_pack_acqua_relic",
+      "catalogueId": "element_pack_acqua",
+      "name": "Reliquia della risacca · Reliquia",
+      "surface": "relic",
+      "slot": "A",
+      "sha256": "c2ded693f618e49f373174c42ee2f5b1bc5c380c843554b78b2fc8cc20863222",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "2d7d0be63b4829473b37b8bac53f190152924c85728bef07b1bab557b28595bf",
+      "originalAsset": "assets/themes/element_pack_acqua/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_element_pack_acqua_canon_20261129_a_c2ded693.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_acqua_canon_20261128_e_254e5233.webp"
+    },
+    {
+      "id": "element_pack_sacro_relic",
+      "catalogueId": "element_pack_sacro",
+      "name": "Navata consacrata · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "a709a6df97f3134178e36c9b6ac423cac94f64cb76ef0ba2c6934b1ea8e02195",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "5c6d25fe212c79ee529bd29a9727b151e01f94211af6ed4e855bb704da1e34a0",
+      "originalAsset": "assets/themes/element_pack_sacro/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_element_pack_sacro_canon_20261129_b_a709a6df.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_sacro_canon_20261128_e_c270a3d3.webp"
+    },
+    {
+      "id": "plane_postea_relic",
+      "catalogueId": "plane_postea",
+      "name": "Postea · Reliquia",
+      "surface": "relic",
+      "slot": "D",
+      "sha256": "3b7635126194bbcfe9458351ddf4226be2feddcd4bd13775dafc8c208aaa62a2",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "86c40966359845f309e0a6ff8927f088a29c605d4abb77c2e08452b8b9045711",
+      "originalAsset": "assets/themes/plane_postea/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_plane_postea_canon_20261129_d_3b763512.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/plane_postea_canon_20261128_c1_86264e7e.webp"
+    },
+    {
+      "id": "element_pack_solare_relic",
+      "catalogueId": "element_pack_solare",
+      "name": "Disco del vespro · Reliquia",
+      "surface": "relic",
+      "slot": "B",
+      "sha256": "de1626698ee2915c62f4a4e0b3c449fa34272fb7e45a9ec4e04b7182d0a081ea",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "69f9e084c730ec5959b5ba90e70808e0ce1c434472279b7d0d14b18c756e03e3",
+      "originalAsset": "assets/themes/element_pack_solare/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_element_pack_solare_canon_20261129_b_de162669.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_solare_canon_20261128_f_af2883a0.webp"
+    },
+    {
+      "id": "canva_physical_relic",
+      "catalogueId": "canva_physical",
+      "name": "Fisico · Canva · Reliquia",
+      "surface": "relic",
+      "slot": "D",
+      "sha256": "a7556eee18e4261899e72c02f2943e08d9bf6c47497a6d911d86a315ff6c9c2d",
+      "dimensions": [
+        512,
+        256
+      ],
+      "originalSha256": "96fd35e5df4b42105edf9c9749225aa69f350e70ed67ddb77ca3658a822b6fdc",
+      "originalAsset": "assets/themes/canva_physical/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_canva_physical_canon_20261129_d_a7556eee.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/canva_physical_canon_20261128_b_0eff2304.webp"
+    },
+    {
+      "id": "element_pack_metallo_relic",
+      "catalogueId": "element_pack_metallo",
+      "name": "Placche del fabbro · Reliquia",
+      "surface": "relic",
+      "slot": "F",
+      "sha256": "5e4ae50ceb6df91e1c436ad878c6c9769b37ee7bb70a90296c88bb1f27255a2d",
+      "dimensions": [
+        256,
+        256
+      ],
+      "originalSha256": "c991aac46d70ae828e67bb05bf6656d832e0e302b09f9e95607b51cc9479b624",
+      "originalAsset": "assets/themes/element_pack_metallo/overlays/relic.png",
+      "runtimeWebP": "assets/oculum/home_art_authored/relic_element_pack_metallo_canon_20261129_f_5e4ae50c.webp",
+      "desktopAsset": "assets/oculum/theme_stories/webp/element_pack_metallo_canon_20261128_e_0a025e78.webp"
+    }
+  ]
+}
