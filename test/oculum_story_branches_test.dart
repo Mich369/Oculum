@@ -276,6 +276,9 @@ void main() {
       'hostile',
     });
     expect(states('I met Arven. He was killed.'), {'met', 'died'});
+    expect(states('Arven è riuscita a ucciderla.'), {'mentioned'});
+    expect(states('Arven è riuscito a sconfiggerlo.'), {'mentioned'});
+    expect(states('Arven è riuscita ad abbatterla.'), {'mentioned'});
     expect(
       states('Ho incontrato Arven. Lui è fuggito e sono riuscito a ucciderlo.'),
       {'met', 'escaped', 'killed'},

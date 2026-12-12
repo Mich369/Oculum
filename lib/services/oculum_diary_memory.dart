@@ -833,18 +833,31 @@ class DiaryMemoryBuilder {
       if (victim) {
         result.add('died');
       }
+      // The object in "sono riuscito ad abbatterlo" points backwards.
+      // A person named in this clause may instead be the one acting.
+      if (!target.hasMatch(plain) &&
+          (resolvedPronoun == null || directObject)) {
+        final outcome = RegExp(
+          r'\b(?:sono\s+riuscit[oa]|siamo\s+riuscit[ie])\s+ad?\s+'
+          r'(uccider|abbatter|sconfigger)l[oa]\s*[.!?]*\s*$',
+        ).firstMatch(plain);
+        if (outcome != null) {
+          result.add(switch (outcome[1]) {
+            'uccider' => 'killed',
+            'abbatter' => 'felled',
+            _ => 'defeated',
+          });
+        }
+      }
       final rules = <String, String>{
         'we_escaped':
             r'(?:abbiamo|ho|siamo|sono).*(?:scapp|fugg)|dovuto scapp|\b(?:we|i) (?:escaped|fled|ran away)\b',
         'defeated_us': r'(?:ci|mi) ha sconfitt|ci hanno sconfitt',
         'escaped':
             r'(?:è|era|ha|sono) fuggit|è scappat|\b(?:escaped|fled|ran away)\b',
-        'killed':
-            r'\b(?:ho|abbiamo) uccis|riuscit[oaie]\s+ad?\s+ucciderl[oa]\b|\b(?:we|i) (?:killed|slew)\b',
-        'felled':
-            r'(?:ho|abbiamo) abbatt|riuscit[oaie]\s+ad?\s+abbatterl[oa]\b',
-        'defeated':
-            r'(?:ho|abbiamo) sconfitt|riuscit[oaie]\s+ad?\s+sconfiggerl[oa]\b',
+        'killed': r'\b(?:ho|abbiamo) uccis|\b(?:we|i) (?:killed|slew)\b',
+        'felled': r'\b(?:ho|abbiamo) abbatt',
+        'defeated': r'\b(?:ho|abbiamo) sconfitt',
         'fought': r'combatt|affrontat|lottato|\bfought\b',
         'met': r'incontrat|\bmet\b',
         'seen': r'avvistat|ho visto|abbiamo visto',
