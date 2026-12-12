@@ -546,13 +546,68 @@ def resolve_run_id(run_id):
     raise ValueError("No successful trusted Build distribution available to publish")
 
 
+def newer_main_candidate(run):
+    # Pending and failed runs also suspend promotion. An immutable mirror of
+    # a successful older run remains useful to clients recovering that version.
+    query = urlencode({"branch": PUBLIC_BRANCH, "per_page": 100})
+    latest = api(f"actions/workflows/{run['workflow_id']}/runs?{query}")
+    return any(
+        type(candidate.get("id")) is int and candidate["id"] > run["id"]
+        and candidate.get("head_branch") == PUBLIC_BRANCH
+        and candidate.get("event") in {"push", "workflow_dispatch"}
+        and candidate.get("head_repository", {}).get("full_name") == REPO
+        for candidate in latest["workflow_runs"]
+    )
+
+
+class _PublicationEvidence:
+    """Keep only the last immutable QA archive in memory for this publication."""
+
+    def __init__(self, github):
+        self.github = github
+        self._archive_url = self._archive = None
+
+    def __getattr__(self, name):
+        return getattr(self.github, name)
+
+    def request(self, endpoint, *, raw=False, graphql=None):
+        # verify_qa re-reads the live run, attempt, artifact ID, expiry and
+        # digest, then hashes these bytes again. Never cache eligibility,
+        # review threads, policy or metadata. A new artifact ID forces a GET.
+        if raw and graphql is None and re.fullmatch(
+                rf"repos/{re.escape(REPO)}/actions/artifacts/[1-9][0-9]*/zip", endpoint):
+            if self._archive_url != endpoint:
+                self._archive = self.github.request(endpoint, raw=True)
+                self._archive_url = endpoint
+            return self._archive
+        return self.github.request(endpoint, raw=raw, graphql=graphql)
+
+
 def require_release_gate(run, selected):
     """Recheck the same source, policy, review and sealed QA even outside Actions."""
-    github = oculum_release_gate.GitHub(REPO)
-    candidate, commit = oculum_release_gate.select_source(github, run["id"])
-    if commit != run["head_sha"]:
-        raise ValueError("Source commit changed before publication")
-    oculum_release_gate.verify_publication(github, candidate, commit, selected=selected)
+    github = _PublicationEvidence(oculum_release_gate.GitHub(REPO))
+
+    def verify():
+        candidate, commit = oculum_release_gate.select_source(github, run["id"])
+        if commit != run["head_sha"]:
+            raise ValueError("Source commit changed before publication")
+        oculum_release_gate.verify_publication(github, candidate, commit, selected=selected)
+
+    def before_write(tag, previous):
+        # Version tags and each upload are public immediately. Recheck all
+        # evidence after lengthy transfers even if the channel never changes.
+        verify()
+        if tag == CHANNEL:
+            # Do not overwrite another publisher's work during Android uploads
+            # or range verification. Compare only the mutable catalogue state.
+            latest = release(CHANNEL)
+            if (newer_main_candidate(run) or (latest is None) != (previous is None) or
+                    any((latest or {}).get(k) != (previous or {}).get(k) for k in ("id", "body", "updated_at"))):
+                raise ValueError("Public channel or main candidate changed during publication")
+        oculum_release_gate.load_release_policy(github, run["head_sha"])
+
+    verify()
+    return before_write
 
 
 def publish(run_id, *, incremental_updates=False, android_incremental_updates=False, dry_run=False):
@@ -586,7 +641,12 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
         print(f"Preview only for {tag} at {run['head_sha']} (eligibility not checked): " +
               ", ".join(sorted(expected)))
         return
-    require_release_gate(run, selected)
+    before_write = require_release_gate(run, selected)
+
+    def write_release(action, target, *arguments, previous=None):
+        before_write(target, previous)
+        gh("release", action, target, *arguments)
+
     bootstrap_scripts = read_compiled_windows_bootstrap(run["head_sha"]) if incremental_updates else {}
     existing = release(tag)
     present = set()
@@ -616,7 +676,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             if android_archive_path.name in present:
                 android_archive_path.unlink()
         if not existing:
-            gh("release", "create", tag, "--repo", REPO, "--target", run["head_sha"],
+            write_release("create", tag, "--repo", REPO, "--target", run["head_sha"],
                "--title", f"{run['name']} — {run['head_sha'][:7]}", "--prerelease",
                "--latest=false", "--notes", f"Verified build: {run['html_url']}")
         for artifact, entry in zip(selected, entries, strict=True):
@@ -632,7 +692,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             if path != android_archive_path or android is None:
                 download_verified_archive(artifact, entry, path)
             if filename not in present:
-                gh("release", "upload", tag, str(path), "--repo", REPO)
+                write_release("upload", tag, str(path), "--repo", REPO)
             if make_index:
                 edition, _ = incremental
                 try:
@@ -646,7 +706,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
                 else:
                     manifest_path = root / oculum_incremental_publish.windows_manifest_asset_name(edition)
                     manifest_path.write_bytes(oculum_incremental_publish.serialize_windows_range_manifest(manifest))
-                    gh("release", "upload", tag, str(manifest_path), "--repo", REPO)
+                    write_release("upload", tag, str(manifest_path), "--repo", REPO)
             path.unlink()
         published = release(tag)
         if verified_release_assets(published, tag, run["head_sha"], expected) != set(expected):
@@ -661,7 +721,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             bootstrap_path = root / WINDOWS_BOOTSTRAP_ASSET
             bootstrap = build_windows_bootstrap_zip(bootstrap_path, bootstrap_scripts, tag)
             if not any(asset["name"] == WINDOWS_BOOTSTRAP_ASSET for asset in published["assets"]):
-                gh("release", "upload", tag, str(bootstrap_path), "--repo", REPO)
+                write_release("upload", tag, str(bootstrap_path), "--repo", REPO)
                 published = release(tag)
             item, = [asset for asset in published["assets"] if asset["name"] == WINDOWS_BOOTSTRAP_ASSET]
             if (item["state"], item["size"], item["digest"], item["browser_download_url"]) != (
@@ -671,23 +731,9 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
         asset_ids = {asset["name"]: asset.get("id") for asset in published["assets"]}
         for entry in entries:
             verify_anonymous_download(entry, asset_ids[entry["name"] + ".zip"])
-        if run["head_branch"] != PUBLIC_BRANCH:
-            print(f"Archived {len(entries)} verified artifacts for {run['head_branch']}; public channel unchanged")
-            return
-        # The listing can lag the completion event. A missing or older listed
-        # run cannot invalidate the requested run's verified release.
-        branch_query = urlencode({"branch": run["head_branch"], "status": "success", "per_page": 1})
-        latest = api(f"actions/workflows/{workflow_id}/runs?{branch_query}")
-        newer_run_exists = any(
-            type(candidate.get("id")) is int and candidate["id"] > run["id"]
-            and candidate.get("status") == "completed" and candidate.get("conclusion") == "success"
-            and candidate.get("event") not in {"pull_request", "pull_request_target"}
-            and candidate.get("head_repository", {}).get("full_name") == REPO
-            for candidate in latest.get("workflow_runs", [])
-        )
         current = release(CHANNEL)
         catalog = read_catalog(current.get("body") or "") if current else {}
-        if newer_run_exists or not can_promote_channel(catalog, run_id):
+        if newer_main_candidate(run) or not can_promote_channel(catalog, run_id):
             print("Archived verified build without rolling back the public channel")
             return
         if verified_android is not None:
@@ -699,7 +745,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             already_present = matching_android_assets(published, android_entry)
             for filename in (ANDROID_APK_ASSET, ANDROID_MANIFEST_ASSET):
                 if filename not in already_present:
-                    gh("release", "upload", tag, str(root / filename), "--repo", REPO)
+                    write_release("upload", tag, str(root / filename), "--repo", REPO)
             published = release(tag)
             if (verified_release_assets(published, tag, run["head_sha"], expected) != set(expected)
                     or matching_android_assets(published, android_entry) != ANDROID_INCREMENTAL_ASSETS):
@@ -732,9 +778,9 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
         note_file = root / "downloads.md"
         note_file.write_text(published_notes, encoding="utf-8")
         if current:
-            gh("release", "edit", CHANNEL, "--repo", REPO, "--notes-file", str(note_file))
+            write_release("edit", CHANNEL, "--repo", REPO, "--notes-file", str(note_file), previous=current)
         else:
-            gh("release", "create", CHANNEL, "--repo", REPO, "--target", run["head_sha"],
+            write_release("create", CHANNEL, "--repo", REPO, "--target", run["head_sha"],
                "--title", "Oculum — download pubblici", "--notes-file", str(note_file),
                "--latest=false")
     print(f"Published {len(entries)} verified public artifacts for run {run_id}")

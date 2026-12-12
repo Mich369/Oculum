@@ -45,6 +45,39 @@ Il controllo del [gate](../../scripts/oculum_release_gate.py) ha rilevato due fa
 
 ImageGen ha prodotto una proposta per le Nuvole rocciose in quiete, vista dall'alto con due forzieri. WebP 1536 × 1024 senza perdita, SHA-256 `b19cc0b1a8a9fdf9a77de25e03ab1a058a03b132a3d0a0611678c40678d4ab56`. Confrontati i pixel decodificati con il PNG originale. La proposta non è ancora approvata. Tempesta e danno periodico restano da realizzare.
 
+### Candidata applicativa `2d0bdae19d46c5ab6e58d4faeaf77fdccdc772ca`
+
+Le due edizioni Windows hanno mostrato il primo fotogramma in profili temporanei differenti. Al primo tentativo la copia di Test era incompleta. La ripetizione dopo la copia ha verificato entrambi i profili in `build/native-app-smoke-20261212-085148305/NATIVE-BOOTSTRAP-VERIFIED.json`. Le verifiche di archivio e di firma sono separate.
+
+Il primo tentativo Web ha superato i controlli tablet e telefono ma è scaduto sul desktop. Nel secondo sono apparsi il token e la griglia prima della tavola. Mancava il log sul tablet al momento della verifica. Il Rito era già visibile. Il codice consente l'avvio dopo un errore o un timeout del log, ma non abbiamo isolato quale evento lo abbia provocato. Il runner ora verifica i pixel della Discarica solare di Postea prima di salvare la schermata. Sul terzo tentativo sono passati tutti i 18 controlli e sono state lette le 14 immagini. I pixel della pista e del cursore danno un rapporto di contrasto passato da 1 a 5,78. Il fotogramma della mappa coincide con la cattura precedente completa. Nel mercato offline la freccia U+2192 nella raccomandazione dell'Arco di Piume di Arpia appare come un riquadro. Conservare il riscontro anche dopo il superamento dei controlli automatici.
+
+La [prima CI](https://github.com/Mich369/Oculum/actions/runs/48946049911) ha segnalato otto errori nelle fixture Python su Windows. La radice temporanea ora viene risolta come quella del progetto prima di confrontare i discendenti. La [prova successiva](https://github.com/Mich369/Oculum/actions/runs/48947051599) riguarda il commit `482cf145`. Nel primo shard di Flutter della prima CI sono passati 872 test e ne è fallito uno, con 38 Vita sottratte a fronte delle 40 attese nel fuoco amico. Il preflight non avvia la pubblicazione.
+
+### Revisione di Studio e dei publisher
+
+CodeRabbit ha indicato 19 problemi sugli strumenti, sei maggiori e tredici minori. Verifiche e correzioni sono raggruppate per componente.
+
+- Il runner distingue il commit del checkout dalle prove locali, conta gli errori successivi alla fine di un test, controlla il percorso di uscita prima di avviare i comandi e rifiuta numeri di mappa parziali. Conserva le prove incomplete del browser. Il configuratore serializza gli aggiornamenti e protegge le tabelle TOML preesistenti. Il riferimento allo stato usa un collegamento relativo.
+- In fase di ripetizione il sigillo usa i nomi degli artifact dei singoli produttori. La ricerca della QA richiede la stessa build e lo stesso commit. L'ulteriore dubbio sulla cronologia delle ripetizioni resta da confermare in Actions. La simulazione locale usa la cronologia completa e l'ultimo tentativo per ciascun job.
+- Il publisher segue la run restituita dal comando di avvio e può riprendere la stessa build con `-SourceRunId`. Ricontrolla il blocco prima della promozione, gestisce l'ID vuoto e controlla i cambiamenti durante il trasferimento. Corrette le prove che confondevano un errore di simulazione o un ramo escluso con un esito valido.
+- La lettura della versione nel browser ha una scadenza anche durante la ricezione del corpo. L'errore di chiusura del browser viene aggiunto al report. Le osservazioni online sono associate alla stanza e alla generazione della sessione all'inizio della richiesta. Una risposta precedente alla riconnessione non dimostra la consegna alla nuova sessione.
+
+Controllate le API di [Playwright](https://playwright.dev/docs/api/class-request) e [AbortSignal.timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static). Ultimo giro locale degli strumenti con 35 test del gate, 28 del publisher, 16 del differenziale Android, 31 del plugin e 7 Node superati. Sono passati anche 18 scenari simulati del publisher PowerShell 7. Le chiamate di pubblicazione sono simulate. Il plugin locale 1.0.2 risulta installato e attivo nel progetto con 24 file identici in cache. Verificata la rimozione della sola abilitazione globale duplicata aggiunta dalla CLI.
+
+### Riscontri successivi del 12 dicembre
+
+- La seconda CI ha superato il job di analisi su Windows. Nel test del fuoco amico il personaggio conservava tre punti Fortuna spendibili anche con il valore caratteristica impostato a -1000. Il risultato poteva dipendere da un dado. La prova ora azzera e verifica la riserva prima del colpo. L'atteso resta 40. Superati 20 test mirati locali, senza cambiare la regola in gioco.
+- L'alchimista della candidata addebitava 43 Obser ma ne registrava 53 per la prima Dust. La prova in `review/dust-paid-red.log` ha riprodotto il problema. Il prezzo viene ricalcolato dopo l'incremento del contatore. Il log deve usare la stessa cifra sottratta al saldo.
+- Controllo indipendente della pubblicazione. Due log contenenti lo stesso test generico passavano anche al posto di due gruppi diversi. Il gate ora controlla i file delle suite, gli eventi di inizio e fine di ogni prova e il nome della prova visiva del cursore. Richiede sei suite funzionali e sette di sicurezza, oltre alle quattro di staging quando previste. Un altro controllo ha riprodotto l'aggiornamento della QA durante la creazione o il caricamento di una versione. Il publisher verifica di nuovo la candidata prima di ogni scrittura, inclusi i singoli file del tag. Le prove usano servizi simulati.
+- L'APK locale di `2d0bdae1` ha codice 100385 e certificato corrispondente a quello fissato nel progetto. La ricevuta è `build/Oculum-App-20261212-Studio-2d0bdae1-ANDROID-SIGNATURE.json`. La verifica della firma non dimostra l'avvio su Android.
+- L'anteprima locale delle Nuvole rocciose in `build/development-studio-20261212/nuvole-rocciose.html` ha superato in Playwright il passaggio da quiete a tempesta, pausa, griglia, apertura di due forzieri e controllo a 390 px. Proposta visiva separata dal gioco. Nessuna modifica alle campagne o al calcolo dei danni.
+
+La [seconda CI](https://github.com/Mich369/Oculum/actions/runs/48947051599) su `482cf145` ha completato analisi e quattro gruppi Flutter con 873, 842, 765 e 733 prove superate. Totale di 3.213 superate e 6 saltate nel secondo gruppo. Questa esecuzione precede le correzioni della fixture Fortuna, del mercato e del controllo dei log. Nessun artifact di distribuzione è atteso dal ramo di preflight.
+
+Ripetizione locale dopo la revisione indipendente del blocco di pubblicazione. Superati 38 test del gate, 30 del publisher, 16 del differenziale Android, 31 del plugin e 7 Node. Verificata anche l'integrità delle 14 catture Web di `2d0bdae1`. I test dei servizi GitHub sono simulati. I risultati precedenti dello stesso gruppo non si sommano.
+
+La ricevuta `build/Oculum-App-20261212-Studio-2d0bdae1-PACKAGES-VERIFIED.json` conferma dimensioni e SHA-256 dei 12.751 file, corrispondenza dei 6.371 membri per ciascuno ZIP al rispettivo runtime e registro cumulativo in entrambi i runtime e nell'APK. Questa copia locale conserva il problema della ricevuta Dust e del simbolo nelle raccomandazioni.
+
 ### Sicurezza e prove aperte
 
 L'analisi dei metadati ha individuato vincoli per proprietario nei dati cloud, appartenenza nelle stanze e controlli su mittente, moderazione e destinatario negli eventi. Prima del rilascio verificare in staging il comportamento dei profili ospite, le eccezioni per le rimozioni e le autorizzazioni minime delle funzioni. Gli avvisi richiedono riscontro prima di cambiare regole.

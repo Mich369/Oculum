@@ -24,6 +24,7 @@ import tempfile
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
 import zipfile
 import zlib
 
@@ -43,6 +44,33 @@ SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_FILE_BYTES = 12 * 1024 * 1024
+PIXEL_SUITE = "test/oculum_vtt_switch_contrast_test.dart"
+PIXEL_TEST = "VTT token permission keeps a contrasting thumb when enabled"
+FLUTTER_SUITES = {
+    "functional": (
+        "test/oculum_save_load_role_regression_test.dart",
+        "test/oculum_combat_action_panels_test.dart",
+        "test/oculum_theme_asset_packs_test.dart",
+        "test/oculum_campaign_party_knowledge_persistence_test.dart",
+        "test/oculum_tutorial_monster_identity_reset_test.dart",
+        PIXEL_SUITE,
+    ),
+    "security": (
+        "test/oculum_save_profile_test.dart",
+        "test/oculum_realtime_patch_test.dart",
+        "test/oculum_authenticated_identity_test.dart",
+        "test/oculum_secure_auth_storage_test.dart",
+        "test/oculum_online_fight_restart_test.dart",
+        "test/oculum_online_fight_restart_pawn_test.dart",
+        "test/oculum_online_stale_support_test.dart",
+    ),
+    "online": (
+        "test/oculum_supabase_live_connection_test.dart",
+        "test/oculum_cloud_live_isolation_test.dart",
+        "test/oculum_realtime_live_delivery_test.dart",
+        "test/oculum_combat_live_application_test.dart",
+    ),
+}
 REQUIRED_JOBS = (
     "Analyze and test",
     *(f"Flutter full suite (shard {i})" for i in range(4)),
@@ -104,7 +132,8 @@ REQUIRED_STEPS = {
                                        "Test browser isolation and reporting",
                                        "Build exact isolated browser candidate",
                                        "Run desktop tablet phone browser checks"),
-    "Seal release QA evidence": ("Seal actual QA output", "Publish sealed exact-candidate evidence"),
+    "Seal release QA evidence": ("Check QA evidence producer attempts", "Seal actual QA output",
+                                 "Publish sealed exact-candidate evidence"),
 }
 
 
@@ -163,7 +192,18 @@ class GitHub:
         raise GateError("Too many evidence pages; refusing a partial verification")
 
     def jobs(self, identifier):
-        return self.pages(f"actions/runs/{run_id(identifier)}/jobs?filter=latest", "jobs")
+        # A selective retry can leave packages and tests on earlier attempts.
+        # Keep the newest execution of each job, even when it failed or was
+        # skipped. Preserve duplicates in that attempt so verify_jobs rejects them.
+        identifier = run_id(identifier)
+        history = self.pages(f"actions/runs/{identifier}/jobs?filter=all", "jobs")
+        latest = {}
+        for job in history:
+            require(job.get("run_id") == identifier, "Job belongs to a different workflow run")
+            attempt = run_id(job.get("run_attempt"))
+            name = job["name"]
+            latest[name] = max(latest.get(name, 0), attempt)
+        return [job for job in history if job["run_attempt"] == latest[job["name"]]]
 
     def artifacts(self, identifier):
         return self.pages(f"actions/runs/{run_id(identifier)}/artifacts", "artifacts")
@@ -556,14 +596,29 @@ def validate_bundle(manifest, files, source_sha, identifier, artifacts, qa_ident
                 row.get("sha256") == hashlib.sha256(payload).hexdigest(), "QA evidence integrity mismatch: " + name)
     require(all(files.get(name) for name in ("functional.log", "security.log", "browser/report.json")),
             "Functional, security, and browser evidence are required")
-    verify_flutter_log(files["functional.log"])
-    verify_flutter_log(files["security.log"])
+    verify_flutter_log(files["functional.log"], "functional")
+    verify_flutter_log(files["security.log"], "security")
     validate_browser(json.loads(files["browser/report.json"]), files, source_sha)
 
 
-def verify_flutter_log(payload):
-    """Require finished real machine test events, not an exit-zero placeholder."""
-    starts, finishes, completed = set(), set(), False
+def flutter_suite_path(raw):
+    """Compare runner paths by exact test/filename, independent of the checkout root."""
+    require(isinstance(raw, str) and raw, "Missing Flutter suite path")
+    if raw.startswith("file:"):
+        uri = urlsplit(raw)
+        require(not uri.query and not uri.fragment and not uri.netloc, "Unexpected Flutter suite URI")
+        raw = unquote(uri.path)
+    path = PurePosixPath(raw.replace("\\", "/"))
+    require(".." not in path.parts and len(path.parts) >= 2 and path.parts[-2] == "test",
+            "Unexpected Flutter suite path")
+    return "/".join(path.parts[-2:])
+
+
+def verify_flutter_log(payload, group):
+    """Count only successful, visible tests linked to the required suite IDs."""
+    require(group in FLUTTER_SUITES, "A known Flutter QA group is required")
+    suites, starts, finishes, completed = {}, {}, set(), False
+    executed = set()
     visible = 0
     for line in payload.decode("utf-8").splitlines():
         try:
@@ -571,26 +626,44 @@ def verify_flutter_log(payload):
         except ValueError:
             continue  # Flutter can emit compilation progress before JSON events.
         require(isinstance(event, dict), "Invalid Flutter test event")
-        if event.get("type") == "testStart":
-            identifier = event["test"]["id"]
-            require(not completed and identifier not in starts, "Duplicate or post-completion Flutter test")
-            starts.add(identifier)
+        if event.get("type") == "suite":
+            suite = event.get("suite")
+            require(isinstance(suite, dict) and type(suite.get("id")) is int and
+                    suite["id"] not in suites and not completed, "Missing or duplicate Flutter suite")
+            suites[suite["id"]] = suite.get("path")
+        elif event.get("type") == "testStart":
+            test = event.get("test")
+            require(isinstance(test, dict) and type(test.get("id")) is int and
+                    type(test.get("suiteID")) is int and test["suiteID"] in suites and
+                    test["id"] not in starts and not completed, "Invalid or unbound Flutter test")
+            starts[test["id"]] = (suites[test["suiteID"]], test.get("name"))
         elif event.get("type") == "testDone":
             require(event.get("result") == "success" and event.get("skipped") is False,
                     "Failed or skipped tests cannot certify release QA")
-            require(not completed and event["testID"] in starts and event["testID"] not in finishes,
+            require(not completed and type(event.get("testID")) is int and
+                    event["testID"] in starts and event["testID"] not in finishes,
                     "Flutter test result has no unique executed test")
             finishes.add(event["testID"])
-            if not event.get("hidden", False):
+            # Loading a file and hidden setup/teardown events are not assertions.
+            if event.get("hidden") is False:
+                raw, name = starts[event["testID"]]
+                path = flutter_suite_path(raw)
+                require(path in FLUTTER_SUITES[group] and isinstance(name, str) and name.strip(),
+                        "Unexpected Flutter test for QA group " + group)
+                executed.add((path, name))
                 visible += 1
         elif event.get("type") == "error":
             raise GateError("Flutter test error in release QA")
         elif event.get("type") == "done":
-            require(not completed and event.get("success") is True and starts == finishes,
+            require(not completed and event.get("success") is True and starts.keys() == finishes,
                     "Flutter QA suite did not pass or completed before all tests")
             completed = True
-    require(completed and visible > 0 and starts == finishes,
+    require(completed and visible > 0 and starts.keys() == finishes,
             "Incomplete or empty Flutter QA execution log")
+    missing = set(FLUTTER_SUITES[group]) - {path for path, _ in executed}
+    require(not missing, "Missing executed Flutter suites: " + ", ".join(sorted(missing)))
+    if group == "functional":
+        require((PIXEL_SUITE, PIXEL_TEST) in executed, "Missing VTT permission contrast pixel test")
     return visible
 
 
@@ -624,9 +697,13 @@ def verify_qa(api, source_sha, identifier, *, station=None, selected=None):
                 {row["name"]: (row["id"], row["digest"]) for row in selected} == expected,
                 "Publication artifacts differ from the verified release set")
     runs = api.pages("actions/workflows/release_qa.yml/runs?head_sha=" + sha(source_sha), "workflow_runs")
-    require(runs, "No automatic release QA workflow exists for the exact source SHA")
-    # Never fall back to an old green QA after a newer failing recheck.
-    run = max(runs, key=lambda row: row.get("id", 0))
+    # Distinct builds of the same revision have independent QA histories.
+    # Scope the search before choosing the newest run, without filtering out
+    # failures. The title is only a lookup key; verify the sealed manifest too.
+    title = f"Release QA {source_sha} build {run_id(identifier)}"
+    runs = [row for row in runs if row.get("display_title") == title]
+    require(runs, "No automatic release QA workflow exists for this exact source SHA and build")
+    run = max(runs, key=lambda row: run_id(row.get("id")))
     verify_run(run, QA_PATH, source_sha)
     verify_jobs(api.jobs(run["id"]), QA_JOBS)
     expected_artifact = QA_ARTIFACT + "-" + str(run_id(run.get("run_attempt")))
@@ -666,9 +743,12 @@ def select_source(api, requested=None, *, qa_source=False):
     if not requested:
         suffix = "actions/workflows/build_distribution.yml/runs?branch=main"
         runs = api.pages(suffix, "workflow_runs")
-        runs = [row for row in runs if row.get("event") in {"push", "workflow_dispatch"}]
-        require(runs, "No main distribution candidate")
-        requested = max(runs, key=lambda row: row.get("id", 0))["id"]
+        # A blank archive request targets the latest successful distribution.
+        # Pages still compares this selection to every candidate in --require-latest.
+        runs = [row for row in runs if row.get("event") in {"push", "workflow_dispatch"}
+                and row.get("status") == "completed" and row.get("conclusion") == "success"]
+        require(runs, "No successful main distribution candidate")
+        requested = max(run_id(row.get("id")) for row in runs)
     run, source_sha = verify_distribution(api, requested, qa_source=qa_source)
     if trigger:
         require(source_sha == trigger.get("head_sha"), "Workflow trigger/source SHA mismatch")
@@ -702,6 +782,7 @@ def main(argv=None):
     parser.add_argument("--sha")
     parser.add_argument("--evidence-dir", type=Path)
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--group", choices=tuple(FLUTTER_SUITES))
     parser.add_argument("--require-latest", action="store_true", help="Prevent Pages/latest-channel rollback")
     args = parser.parse_args(argv)
     if args.command == "staging-config":
@@ -710,7 +791,7 @@ def main(argv=None):
         return
     if args.command == "test-log":
         require(args.log and args.log.is_file(), "Missing actual machine test log")
-        print("Executed QA tests: " + str(verify_flutter_log(args.log.read_bytes())))
+        print("Executed QA tests: " + str(verify_flutter_log(args.log.read_bytes(), args.group)))
         return
     api = GitHub(args.repository)
     if args.command == "review":

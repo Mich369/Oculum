@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import tomllib
 
@@ -22,14 +23,38 @@ CATALOG = {
 }
 
 
+def check_path(path: Path):
+    if path.resolve() != path or path.is_symlink() or (path.exists() and path.stat().st_nlink != 1):
+        raise ValueError("An installation path is aliased. Existing files are preserved.")
+
+
 def configure(root: Path, *, apply: bool = False) -> dict:
     """Create missing files and append missing settings. Preserve every existing entry."""
+    if not apply:
+        return _configure(root, apply=False)
+    # Keep one stable project-local lock file. Removing it after use could
+    # split waiting writers across two different files. Closing releases the
+    # OS lock, including if setup fails before the append.
+    lock = root / ".codex/.oculum-development-studio.lock"
+    check_path(lock)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a+b") as guard:
+        if os.name == "nt":
+            import msvcrt
+            guard.seek(0)
+            msvcrt.locking(guard.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(guard, fcntl.LOCK_EX)
+        return _configure(root, apply=True)
+
+
+def _configure(root: Path, *, apply: bool) -> dict:
     manifest = root / "plugins" / NAME / "plugin.json"
     marketplace = root / ".agents/plugins/marketplace.json"
     config = root / ".codex/config.toml"
     for path in (manifest, marketplace, config):
-        if path.resolve() != path or path.is_symlink() or (path.exists() and path.stat().st_nlink != 1):
-            raise ValueError("An installation path is aliased. Existing files are preserved.")
+        check_path(path)
     if json.loads(manifest.read_text(encoding="utf-8"))["name"] != NAME:
         raise ValueError("Unexpected plugin identity")
     if marketplace.exists():
@@ -55,7 +80,14 @@ def configure(root: Path, *, apply: bool = False) -> dict:
     if plugin is None:
         addition += f'\n[plugins."{SELECTOR}"]\nenabled = true\n'.encode()
     if addition:
-        tomllib.loads((before + addition).decode("utf-8-sig"))
+        try:
+            tomllib.loads((before + addition).decode("utf-8-sig"))
+        except tomllib.TOMLDecodeError:
+            raise ValueError(
+                'Project preferences preserved. Convert inline plugins or marketplaces to '
+                'regular TOML tables such as [plugins."other@local"] or [marketplaces."other"], '
+                'keeping their settings, then retry.'
+            ) from None
     if apply and needs_catalog:
         marketplace.parent.mkdir(parents=True, exist_ok=True)
         with marketplace.open("x", encoding="utf-8", newline="\n") as out:

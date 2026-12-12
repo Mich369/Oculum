@@ -36,12 +36,30 @@ class DownloadPublicationTests(unittest.TestCase):
                 patch.object(gate, "verify_publication", side_effect=gate.GateError("active hold")) as verify:
             with self.assertRaisesRegex(gate.GateError, "active hold"):
                 publisher.main(["42", "--incremental-windows"])
-            select.assert_called_once_with(github.return_value, 42)
-            verify.assert_called_once_with(github.return_value, run, run["head_sha"], selected=artifacts)
+            evidence = select.call_args.args[0]
+            self.assertIs(evidence.github, github.return_value)
+            select.assert_called_once_with(evidence, 42)
+            verify.assert_called_once_with(evidence, run, run["head_sha"], selected=artifacts)
             publisher.main(["--dry-run", "42"])
             verify.assert_called_once()
             gh.assert_not_called()
             release.assert_not_called()
+
+    def test_rechecks_reuse_only_immutable_qa_bytes_until_the_artifact_changes(self):
+        with patch.object(publisher.oculum_release_gate, "GitHub") as github:
+            api = github.return_value
+            evidence = publisher._PublicationEvidence(api)
+            endpoint = f"repos/{publisher.REPO}/actions/artifacts/100/zip"
+            api.request.side_effect = [b"sealed", b"new", {"fresh": 1}, {"fresh": 2}]
+            self.assertEqual(evidence.request(endpoint, raw=True), b"sealed")
+            self.assertEqual(evidence.request(endpoint, raw=True), b"sealed")
+            self.assertEqual(evidence.request(endpoint.replace("/100/", "/101/"), raw=True), b"new")
+            for value in (1, 2):
+                self.assertEqual(evidence.request("graphql", graphql="query"), {"fresh": value})
+            self.assertEqual(api.request.call_count, 4)
+            api.pages.side_effect = [["passed"], ["failed"]]
+            self.assertEqual(evidence.pages("qa"), ["passed"])
+            self.assertEqual(evidence.pages("qa"), ["failed"])
 
     def test_windows_bootstrap_contains_only_compiled_scripts(self):
         scripts = {name: (name + "\n").encode() for name in publisher.WINDOWS_BOOTSTRAP_SCRIPTS}
@@ -148,12 +166,59 @@ class DownloadPublicationTests(unittest.TestCase):
         self.assert_publish_with_listed_runs([100], promotes=False)
         self.assert_publish_with_listed_runs([], promotes=False, channel_id=100)
 
-    def test_working_branch_is_archived_without_promoting_official_downloads(self):
-        self.assert_publish_with_listed_runs([], promotes=False, branch="codex/oculum-rl-qa")
+    def test_working_branch_is_rejected_by_real_gate_before_creating_an_archive(self):
+        gate = publisher.oculum_release_gate
+        workflow = dict(name="Build distribution", path=gate.BUILD_PATH)
+        run = dict(id=42, workflow_id=7, status="completed", conclusion="success", event="push",
+                   path=gate.BUILD_PATH, head_sha="a" * 40, head_branch="codex/oculum-preflight-qa",
+                   repository={"full_name": publisher.REPO}, head_repository={"full_name": publisher.REPO})
+        artifacts = [dict(name=name, id=index, expired=False, size_in_bytes=10, digest="sha256:" + "b" * 64)
+                     for index, name in enumerate(publisher.PUBLIC_ARTIFACTS, start=1)]
+        with patch.dict(publisher.os.environ, {"GITHUB_EVENT_PATH": ""}), \
+                patch.object(publisher, "api", side_effect=[run, workflow, {"artifacts": artifacts}]), \
+                patch.object(gate.GitHub, "get", return_value=run), \
+                patch.object(publisher, "gh") as gh, patch.object(publisher, "release") as release:
+            with self.assertRaisesRegex(gate.GateError, "requires a main build"):
+                publisher.publish("42")
+        gh.assert_not_called()
+        release.assert_not_called()
 
-    def assert_publish_with_listed_runs(self, listed_ids, *, promotes, channel_id=None, branch="main"):
+    def test_blank_cli_selects_latest_success_but_cannot_promote_over_a_newer_pending_run(self):
+        self.assert_publish_with_listed_runs([43, 42], promotes=False, pending=True)
+
+    def test_hold_applied_during_transfer_blocks_archive_writes_and_both_channel_writes(self):
+        for stop_at, channel_id in ((1, None), (2, None), (14, None), (14, 41)):
+            with self.subTest(stop_at=stop_at, existing=bool(channel_id)):
+                self.assert_publish_with_listed_runs([42], promotes=False, stop_at=stop_at, channel_id=channel_id)
+
+    def test_new_failed_qa_stops_version_creation_each_upload_and_channel_promotion(self):
+        # All cases first pass preflight. A red rerun then precedes the
+        # specified public write, including both ends of a long transfer.
+        for stop_at in (1, 2, 7, 13, 14):
+            with self.subTest(stop_at=stop_at):
+                self.assert_publish_with_listed_runs([42], promotes=False, stop_at=stop_at, qa_failure=True)
+
+    def test_final_promotion_guard_rejects_concurrent_main_build_or_channel_edit(self):
+        run = dict(id=42, workflow_id=7, head_sha="a" * 40, event="workflow_dispatch",
+                   head_branch="main", head_repository={"full_name": publisher.REPO})
+        gate = publisher.oculum_release_gate
+        previous = {"id": 5, "body": "before"}
+        pending = dict(run, id=43, status="in_progress")
+        for latest, runs in ((previous, [pending]), (None, [run]), (dict(previous, body="after"), [run])):
+            with self.subTest(channel=latest, candidate=runs[0]["id"]), \
+                    patch.object(gate, "GitHub"), \
+                    patch.object(gate, "select_source", return_value=(run, run["head_sha"])), \
+                    patch.object(gate, "verify_publication"), \
+                    patch.object(publisher, "api", return_value={"workflow_runs": runs}), \
+                    patch.object(publisher, "release", return_value=latest):
+                guard = publisher.require_release_gate(run, [])
+                with self.assertRaisesRegex(ValueError, "changed during publication"):
+                    guard(publisher.CHANNEL, previous)
+
+    def assert_publish_with_listed_runs(self, listed_ids, *, promotes, channel_id=None, pending=False,
+                                        stop_at=None, qa_failure=False):
         run = dict(id=42, workflow_id=7, name="Build distribution main @ " + "a" * 40,
-                   conclusion="success", status="completed", head_branch=branch,
+                   conclusion="success", status="completed", head_branch="main", event="push",
                    head_sha="a" * 40, html_url="https://github.com/Mich369/Oculum/actions/runs/42",
                    repository={"full_name": publisher.REPO},
                    head_repository={"full_name": publisher.REPO})
@@ -168,14 +233,27 @@ class DownloadPublicationTests(unittest.TestCase):
         downloads = []
         created_tags = []
         tag = "oculum-build-42"
+        gate = publisher.oculum_release_gate
+        holds = []
+
+        def recheck(github, commit):
+            self.assertEqual(commit, run["head_sha"])
+            holds.append(commit)
+            if not qa_failure and len(holds) == stop_at:
+                raise gate.GateError("live release hold")
 
         def api(path):
+            if pending and path.startswith("actions/workflows/build_distribution.yml/runs?"):
+                self.assertIn("status=success", path)
+                return {"workflow_runs": [dict(run, id=43, status="in_progress", conclusion=None), run]}
             if path == "actions/runs/42":
                 return run
             if path == "actions/workflows/7":
                 return workflow
             if path.startswith("actions/workflows/7/runs?"):
-                return {"workflow_runs": [dict(run, id=run_id) for run_id in listed_ids]}
+                self.assertNotIn("status=success", path)
+                return {"workflow_runs": [dict(run, id=i, status="queued", conclusion=None)
+                                          if pending and i == 43 else dict(run, id=i) for i in listed_ids]}
             if path.startswith("actions/runs/42/artifacts?"):
                 return {"artifacts": artifacts}
             self.fail("Unexpected API request: " + path)
@@ -204,13 +282,28 @@ class DownloadPublicationTests(unittest.TestCase):
             return None
 
         with patch.object(publisher, "api", side_effect=api), \
-                patch.object(publisher, "require_release_gate") as eligibility, \
+                patch.object(gate, "GitHub"), \
+                patch.object(gate, "select_source", return_value=(run, run["head_sha"])) as select, \
+                patch.object(gate, "verify_publication") as eligibility, \
+                patch.object(gate, "load_release_policy", side_effect=recheck), \
                 patch.object(publisher, "gh", side_effect=gh), \
                 patch.object(publisher, "release", side_effect=release), \
                 patch.object(publisher, "read_update_notes", return_value=["Bug fix", "Nuovi mostri"]), \
                 patch.object(publisher, "verify_anonymous_download") as check_anonymous:
-            publisher.publish("42")
-        eligibility.assert_called_once()
+            if stop_at:
+                if qa_failure:
+                    eligibility.side_effect = [101] * stop_at + [gate.GateError("new QA failed")]
+                with self.assertRaisesRegex(gate.GateError, "new QA failed" if qa_failure else "live release hold"):
+                    publisher.publish("42")
+                self.assertEqual(created_tags, [tag] if stop_at > 1 else [])
+                self.assertEqual(len(assets), max(0, stop_at - 2))
+                self.assertEqual(published, [])
+                return
+            publisher.main(["" if pending else "42"])
+        self.assertEqual(select.call_args.args[1], 42)
+        self.assertEqual(eligibility.call_count, 1 + len(holds))
+        self.assertEqual(select.call_count, eligibility.call_count)
+        self.assertEqual(len(holds), 14 if promotes else 13)
         self.assertEqual(downloads, list(range(1, 13)))
         self.assertEqual(len(assets), 12)
         self.assertEqual(check_anonymous.call_count, 12)

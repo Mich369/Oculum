@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import unittest
@@ -23,7 +24,9 @@ STAGING = "https://aaaaaaaaaaaaaaaaaaaa.supabase.co"
 
 def run(identifier=42, path=gate.BUILD_PATH):
     return {"id": identifier, "path": path, "head_sha": COMMIT, "head_branch": "main",
-            "head_repository": {"full_name": gate.REPOSITORY}, "event": "push",
+            "head_repository": {"full_name": gate.REPOSITORY},
+            "event": "workflow_run" if path == gate.QA_PATH else "push",
+            "display_title": f"Release QA {COMMIT} build 42" if path == gate.QA_PATH else "Build distribution",
             "status": "completed", "conclusion": "success", "run_attempt": 1}
 
 
@@ -63,8 +66,7 @@ def png(width, height):
 
 
 def bundle():
-    log = machine_log()
-    files = {"functional.log": log, "security.log": log}
+    files = {"functional.log": machine_log("functional"), "security.log": machine_log("security")}
     report = {"schemaVersion": 1, "sourceCommit": COMMIT, "result": "passed", "errors": [],
               "limitations": ["Browser viewports; no physical phone or independent online sessions certified."],
               "viewports": []}
@@ -89,12 +91,23 @@ def bundle():
     return manifest, files, artifacts
 
 
-def machine_log():
-    return b'\n'.join(json.dumps(event).encode() for event in (
-        {"type": "testStart", "test": {"id": 1, "name": "Actual regression test"}},
-        {"type": "testDone", "testID": 1, "result": "success", "skipped": False, "hidden": False},
-        {"type": "done", "success": True},
-    ))
+def machine_log(group, *, prefix="", omit=None, hidden=None):
+    events = []
+    for index, path in enumerate(gate.FLUTTER_SUITES[group]):
+        if path == omit:
+            continue
+        location = prefix + path
+        if "\\" in prefix:
+            location = location.replace("/", "\\")
+        name = gate.PIXEL_TEST if path == gate.PIXEL_SUITE else "Actual regression test"
+        events += [
+            {"type": "suite", "suite": {"id": index, "path": location, "platform": "vm"}},
+            {"type": "testStart", "test": {"id": index + 10, "suiteID": index, "name": name}},
+            {"type": "testDone", "testID": index + 10, "result": "success", "skipped": False,
+             "hidden": path == hidden},
+        ]
+    events.append({"type": "done", "success": True})
+    return b'\n'.join(json.dumps(event).encode() for event in events)
 
 
 class FakeGitHub:
@@ -213,6 +226,41 @@ class ReleaseGateTests(unittest.TestCase):
             mutation(rows)
             with self.assertRaises(gate.GateError):
                 gate.verify_jobs(rows, gate.REQUIRED_JOBS)
+
+    def test_selective_review_retry_preserves_other_jobs_but_never_masks_a_newer_result(self):
+        client = gate.GitHub(gate.REPOSITORY)
+        history = [dict(job, run_id=42, run_attempt=1) for job in self.api.build_jobs]
+        review = history[-1]
+        review["conclusion"] = "failure"
+        retry = dict(review, run_attempt=2, conclusion="success")
+        # Deliberately unordered. The retry has no new package steps.
+        history.insert(0, retry)
+        with patch.object(client, "pages", return_value=history) as listing:
+            self.api.jobs = client.jobs
+            self.api.build["run_attempt"] = 2
+            self.assertEqual(gate.verify_distribution(self.api, 42)[1], COMMIT)
+            listing.assert_called_once_with("actions/runs/42/jobs?filter=all", "jobs")
+            for bad in (dict(retry), dict(retry, run_attempt=3, conclusion="failure"),
+                        dict(retry, run_attempt=3, conclusion="skipped"), dict(retry, run_id=43),
+                        dict(retry, run_attempt=None)):
+                history.append(bad)
+                with self.subTest(attempt=bad["run_attempt"], status=bad["conclusion"]), self.assertRaises(gate.GateError):
+                    gate.verify_distribution(self.api, 42)
+                history.pop()
+
+    def test_qa_seal_downloads_each_producers_own_attempt(self):
+        workflow = (Path(__file__).parents[2] / gate.QA_PATH).read_text(encoding="utf-8")
+        before, seal = workflow.split("\n  seal:\n")
+        for job, other, label in (("functional-security", "browser-qa", "Functional"),
+                                  ("browser-qa", None, "Browser")):
+            producer = before.split(f"\n  {job}:\n")[1]
+            if other:
+                producer = producer.split(f"\n  {other}:\n")[0]
+            self.assertIn("evidence_name: ${{ steps.evidence.outputs.name }}", producer)
+            self.assertIn("name: ${{ steps.evidence.outputs.name }}", producer)
+            self.assertIn("Oculum-QA-" + label + "-$GITHUB_RUN_ATTEMPT", producer)
+            self.assertIn("name: ${{ needs." + job + ".outputs.evidence_name }}", seal)
+        self.assertIn("name: Oculum-Release-QA-${{ github.run_attempt }}", seal)
 
     def test_gate_requires_real_named_distribution_and_qa_steps(self):
         for path, names in ((gate.BUILD_PATH, (*gate.REQUIRED_JOBS, "Independent release review")),
@@ -481,6 +529,34 @@ class ReleaseGateTests(unittest.TestCase):
         with self.assertRaises(gate.GateError):
             gate.verify_qa(self.api, COMMIT, 42)
 
+    def test_latest_qa_is_scoped_to_distribution_run_even_on_the_same_commit(self):
+        other = dict(run(51, gate.QA_PATH), display_title=f"Release QA {COMMIT} build 43")
+        self.api.qa_runs.append(other)
+        self.assertEqual(gate.verify_qa(self.api, COMMIT, 42), 50)
+        other["conclusion"] = "failure"
+        self.assertEqual(gate.verify_qa(self.api, COMMIT, 42), 50)
+        self.api.qa_runs.append(dict(run(52, gate.QA_PATH), conclusion="failure"))
+        with self.assertRaisesRegex(gate.GateError, "not successfully completed"):
+            gate.verify_qa(self.api, COMMIT, 42)
+        for title in ("", f"Release QA {COMMIT} build 420", f"Release QA {'b' * 40} build 42"):
+            self.api.qa_runs = [dict(run(50, gate.QA_PATH), display_title=title)]
+            with self.subTest(title=title), self.assertRaises(gate.GateError):
+                gate.verify_qa(self.api, COMMIT, 42)
+
+    def test_blank_archive_request_uses_latest_success_but_pages_still_requires_latest_candidate(self):
+        pending = dict(run(43), status="in_progress", conclusion=None)
+        failed = dict(run(44), conclusion="failure")
+        original = self.api.pages
+        self.api.pages = lambda suffix, key=None: ([failed, pending, self.api.build]
+            if "workflows/build_distribution.yml/runs" in suffix else original(suffix, key))
+        with patch.dict(os.environ, {"GITHUB_EVENT_PATH": ""}), patch.object(gate, "GitHub", return_value=self.api):
+            self.assertEqual(gate.select_source(self.api, "")[0]["id"], 42)
+            with self.assertRaisesRegex(gate.GateError, "newer main candidate"):
+                gate.main(["publication", "--source-run-id", "", "--require-latest"])
+            self.api.build["conclusion"] = "failure"
+            with self.assertRaises(gate.GateError):
+                gate.select_source(self.api, "")
+
     def test_digest_mismatch_and_wrong_sha_or_run_are_blocked_even_with_passed_json(self):
         for field, value in (("sourceCommit", "b" * 40), ("sourceRunId", 43), ("qaRunId", 51), ("qaRunAttempt", 2)):
             api = FakeGitHub()
@@ -537,13 +613,53 @@ class ReleaseGateTests(unittest.TestCase):
             gate.read_bundle(buffer.getvalue())
 
     def test_test_logs_cannot_be_empty_skipped_failed_or_truncated(self):
-        self.assertEqual(gate.verify_flutter_log(machine_log()), 1)
+        valid = machine_log("functional")
+        self.assertEqual(gate.verify_flutter_log(valid, "functional"), 6)
         for log in (b"Everything passed", b'{"type":"done","success":true}',
-                    machine_log().replace(b'"skipped": false', b'"skipped": true'),
-                    machine_log().replace(b'"result": "success"', b'"result": "failure"'),
-                    machine_log().splitlines()[0]):
+                    valid.replace(b'"skipped": false', b'"skipped": true'),
+                    valid.replace(b'"result": "success"', b'"result": "failure"'),
+                    valid.splitlines()[0]):
             with self.subTest(log=log), self.assertRaises(gate.GateError):
-                gate.verify_flutter_log(log)
+                gate.verify_flutter_log(log, "functional")
+
+    def test_flutter_suite_bindings_are_portable_and_match_the_workflow(self):
+        project = Path(__file__).parents[2]
+        workflow = (project / gate.QA_PATH).read_text(encoding="utf-8")
+        self.assertIn(gate.PIXEL_TEST, (project / gate.PIXEL_SUITE).read_text(encoding="utf-8"))
+        for group, paths in gate.FLUTTER_SUITES.items():
+            command, separator, _ = workflow.partition("test-log --group " + group + " --log ")
+            self.assertTrue(separator)
+            self.assertCountEqual(re.findall(r"test/\w+_test\.dart", command.rsplit("flutter test ", 1)[1]), paths)
+            for path in paths:
+                self.assertTrue((project / path).is_file(), path)
+            for prefix in ("", "./", "/home/runner/work/Oculum/Oculum/", "C:\\Oculum App\\oculum\\",
+                           "D:/a/Oculum/Oculum/", "file:///C:/Oculum%20App/oculum/"):
+                with self.subTest(group=group, prefix=prefix):
+                    self.assertEqual(gate.verify_flutter_log(machine_log(group, prefix=prefix), group), len(paths))
+
+    def test_all_suites_need_an_executed_visible_test_with_their_own_suite_id(self):
+        for group, paths in gate.FLUTTER_SUITES.items():
+            for path in paths:
+                for log in (machine_log(group, omit=path), machine_log(group, hidden=path)):
+                    with self.subTest(group=group, path=path), self.assertRaisesRegex(gate.GateError, "Missing executed"):
+                        gate.verify_flutter_log(log, group)
+        valid = machine_log("functional")
+        for bad in (valid.replace(b'"suiteID": 0', b'"suiteID": 99'),
+                    valid.replace(b'"suiteID": 1', b'"suiteID": 0'),
+                    valid.replace(b'"path": "test/', b'"path": "contest/'),
+                    valid.replace(gate.PIXEL_TEST.encode(), b"Unrelated visual test"),
+                    valid.replace(gate.PIXEL_TEST.encode(), b"loading " + gate.PIXEL_SUITE.encode())):
+            with self.assertRaises(gate.GateError):
+                gate.verify_flutter_log(bad, "functional")
+
+    def test_matching_hashes_do_not_make_a_reused_functional_log_security_evidence(self):
+        self.api.files["security.log"] = self.api.files["functional.log"]
+        log = self.api.files["security.log"]
+        row = next(item for item in self.api.manifest["files"] if item["path"] == "security.log")
+        row.update(bytes=len(log), sha256=hashlib.sha256(log).hexdigest())
+        self.api.refresh_archive()
+        with self.assertRaisesRegex(gate.GateError, "Unexpected Flutter test"):
+            gate.verify_qa(self.api, COMMIT, 42)
 
     def test_fake_png_header_with_no_real_pixel_data_is_rejected(self):
         with self.assertRaises(gate.GateError):

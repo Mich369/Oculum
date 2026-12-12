@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "oculum-development-studio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Nove workflow e verifiche locali per Oculum normale: continuità, regole, bug, gioco, bilanciamento, arte, mappe, online e release.",
   "repository": "https://github.com/Mich369/Oculum",
   "keywords": ["oculum", "flutter", "quality-assurance"],

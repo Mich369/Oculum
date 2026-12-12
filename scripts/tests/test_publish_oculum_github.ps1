@@ -1,64 +1,124 @@
 $ErrorActionPreference = 'Stop'
 $global:oculumPublishTestCommands = [Collections.Generic.List[string]]::new()
 $global:oculumPublishTestFail = ''
+$global:oculumPublishTestSleeps = 0
+
 function python {
   $global:oculumPublishTestCommands.Add("python $($args -join ' ')")
   $global:LASTEXITCODE = [int]($global:oculumPublishTestFail -eq 'gate')
 }
-function Start-Sleep { throw 'Mock found no matching run' }
+function Start-Sleep([int]$Seconds) {
+  $global:oculumPublishTestSleeps++
+  if ($Seconds -ne 5 -or $global:oculumPublishTestSleeps -gt 59) { throw 'Unexpected polling delay or exceeded budget' }
+}
 function gh {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CommandArgs)
   $global:oculumPublishTestCommands.Add(($CommandArgs -join ' '))
   $global:LASTEXITCODE = 0
-  if ($CommandArgs[0] -eq 'api') { return '{"sha":"verified-source"}' }
-  if ($CommandArgs[0] -eq 'run' -and $CommandArgs[1] -eq 'list') {
-    $workflow = $CommandArgs[[array]::IndexOf($CommandArgs, '--workflow') + 1]
-    switch ($workflow) {
-      'build_distribution.yml' { $id = 42; $title = 'Build distribution main @ verified-source' }
-      'release_qa.yml' { $id = 43; $title = 'Release QA verified-source build 42' }
-      'public_downloads.yml' { $id = 44; $title = 'Publish public downloads build 42' }
-      'play_web.yml' { $id = 45; $title = 'Play Oculum build 42' }
-      default { throw "Unexpected workflow $workflow" }
+  $failureMode = $global:oculumPublishTestFail
+  $repository = 'Mich369/Oculum'
+  if ($CommandArgs[0] -eq 'auth') { return }
+  if ($CommandArgs[0] -eq 'api') {
+    if ($CommandArgs[1] -eq "repos/$repository/commits/main") { return '{"sha":"verified-source"}' }
+    $id = $CommandArgs[1].Split('/')[-1]
+    if ($CommandArgs[1] -ne "repos/$repository/actions/runs/$id") { throw 'Unexpected API endpoint' }
+    switch ($id) {
+      '42' { $workflow = 'build_distribution.yml'; $title = 'Build distribution main @ verified-source' }
+      '44' { $workflow = 'public_downloads.yml'; $title = 'Publish public downloads build 42' }
+      '45' { $workflow = 'play_web.yml'; $title = 'Play Oculum build 42' }
+      default { throw "Unexpected run $id" }
     }
-    $now = [DateTimeOffset]::UtcNow
-    $run = @{databaseId = $id; headSha = 'verified-source'; createdAt = $now.ToString('o')
-      displayTitle = $title; url = "https://example.invalid/run/$id"}
-    if ($id -ne 42) {
-      # A more recent run of the same commit but for a different build is unrelated.
-      $decoy = @{databaseId = 99; headSha = 'verified-source'; createdAt = $now.AddSeconds(5).ToString('o')
-        displayTitle = $title.Replace('build 42', 'build 41'); url = 'https://example.invalid/run/99'}
-      if ($id -eq 43 -and $global:oculumPublishTestFail -eq 'missing') { return ($decoy | ConvertTo-Json -Compress) }
-      return (@($decoy, $run) | ConvertTo-Json -Compress)
+    $run = @{id = [long]$id; path = ".github/workflows/$workflow"; display_title = $title
+      head_sha = 'verified-source'; head_branch = 'main'; head_repository = @{full_name = $repository}
+      event = 'workflow_dispatch'; status = 'completed'; conclusion = 'success'}
+    if ($id -eq '42') {
+      switch ($failureMode) {
+        'resume' { $run.event = 'push' }
+        'old' { $run.head_sha = 'different' }
+        'wrong-workflow' { $run.path = '.github/workflows/play_web.yml' }
+        'untrusted' { $run.event = 'pull_request' }
+        'incomplete' { $run.status = 'in_progress' }
+        'failed' { $run.conclusion = 'failure' }
+      }
     }
+    if ($id -eq '45' -and $failureMode -eq 'wrong-title') { $run.display_title = 'Play Oculum build 41' }
     return ($run | ConvertTo-Json -Compress)
   }
-  if ($CommandArgs[0] -eq 'run' -and $CommandArgs[1] -eq 'watch' -and $CommandArgs[2] -eq $global:oculumPublishTestFail) {
-    $global:LASTEXITCODE = 1
+  if ($CommandArgs[0] -eq 'workflow' -and $CommandArgs[1] -eq 'run') {
+    switch ($CommandArgs[2]) {
+      'build_distribution.yml' { $id = 42 }
+      'public_downloads.yml' { $id = 44 }
+      'play_web.yml' { $id = 45 }
+      default { throw 'Unexpected dispatch' }
+    }
+    if ($failureMode -eq 'no-url') { return }
+    if ($failureMode -eq 'foreign-url') { return "https://github.com/other/Oculum/actions/runs/$id" }
+    if ($failureMode -eq 'ambiguous') { Write-Output "https://github.com/$repository/actions/runs/99" }
+    return "https://github.com/$repository/actions/runs/$id"
   }
+  if ($CommandArgs[0] -eq 'run' -and $CommandArgs[1] -eq 'list') {
+    if ($CommandArgs[[array]::IndexOf($CommandArgs, '--workflow') + 1] -ne 'release_qa.yml') {
+      throw 'Manual dispatches must never be selected from a list of same-SHA runs'
+    }
+    $run = @{databaseId = 43; headSha = 'verified-source'; event = 'workflow_run'
+      displayTitle = 'Release QA verified-source build 42'}
+    if ($failureMode -eq 'resume') { $run.event = 'workflow_dispatch' }
+    $decoy = @{databaseId = 99; headSha = 'verified-source'; event = 'workflow_run'
+      displayTitle = 'Release QA verified-source build 41'}
+    if ($failureMode -eq 'missing') { return ($decoy | ConvertTo-Json -Compress) }
+    return (@($decoy, $run) | ConvertTo-Json -Compress)
+  }
+  if ($CommandArgs[0] -eq 'run' -and $CommandArgs[1] -eq 'watch') {
+    if ($CommandArgs[2] -eq $failureMode) { $global:LASTEXITCODE = 1 }
+    return
+  }
+  throw 'Unexpected gh command'
 }
+
 $publisher = Join-Path (Split-Path $PSScriptRoot -Parent) 'publish_oculum_github.ps1'
-& $publisher
-if (@($global:oculumPublishTestCommands | Where-Object { $_ -like 'workflow run *' }).Count -ne 3) { throw 'Expected distribution, publication and Pages workflows' }
-if (!($global:oculumPublishTestCommands | Where-Object { $_ -like '*public_downloads.yml*run_id=42*' })) { throw 'Publication must use the exact verified distribution run' }
-if (!($global:oculumPublishTestCommands | Where-Object { $_ -like 'workflow run play_web.yml *source_run_id=42' })) { throw 'Pages must use the exact verified distribution run' }
-$ordered = ($global:oculumPublishTestCommands | Where-Object { $_ -match '^(run watch|python |workflow run)' }) -join '|'
-if ($ordered -notlike '*run watch 42 *--exit-status|run watch 43 *--exit-status|python -B scripts/oculum_release_gate.py publication *--source-run-id 42 --sha verified-source --require-latest|workflow run public_downloads.yml *|run watch 44 *--exit-status|workflow run play_web.yml *|run watch 45 *--exit-status') {
-  throw "Wrong order or identity for watched workflows and gate: $ordered"
-}
-foreach ($failure in @('42', '43', 'missing', 'gate', '44')) {
+foreach ($mode in @('fresh','resume')) {
   $global:oculumPublishTestCommands.Clear()
-  $global:oculumPublishTestFail = $failure
-  $failed = $false
-  try { & $publisher } catch { $failed = $true }
-  if (!$failed) { throw "Failure $failure must throw" }
-  $expectedDispatches = if ($failure -eq '44') { 2 } else { 1 }
-  if (@($global:oculumPublishTestCommands | Where-Object { $_ -like 'workflow run *' }).Count -ne $expectedDispatches) {
-    throw "Failure $failure must prevent subsequent publication"
+  $global:oculumPublishTestFail = $mode
+  if ($mode -eq 'resume') { & $publisher -SourceRunId 42 } else { & $publisher }
+  $ordered = ($global:oculumPublishTestCommands | Where-Object { $_ -match '^(run watch|python |workflow run)' }) -join '|'
+  $expected = 'run watch 43 *--exit-status|python -B scripts/oculum_release_gate.py publication *--source-run-id 42 --sha verified-source --require-latest|workflow run public_downloads.yml * -f run_id=42|run watch 44 *--exit-status|workflow run play_web.yml * -f source_run_id=42|run watch 45 *--exit-status'
+  if ($mode -eq 'fresh') { $expected = 'workflow run build_distribution.yml *|run watch 42 *--exit-status|' + $expected }
+  if ($ordered -notlike $expected) { throw "Wrong order or identity for $mode workflow checks: $ordered" }
+}
+$cases = @(
+  @{name='42'; error='Workflow fallito: */42.*'; count=1}
+  @{name='43'; error='Workflow fallito: */43.*'; count=1}
+  @{name='missing'; error='Run release_qa.yml non individuata per la build 42.'; count=1}
+  @{name='gate'; error='Gate di pubblicazione fallito.*-SourceRunId 42.'; count=1}
+  @{name='gate'; error='Gate di pubblicazione fallito.*-SourceRunId 42.'; count=0; resume=$true}
+  @{name='44'; error='Workflow fallito: */44.*'; count=2}
+  @{name='45'; error='Workflow fallito: */45.*'; count=3}
+  @{name='wrong-title'; error='Origine o commit*play_web.yml.'; count=3}
+)
+foreach ($mode in @('no-url','ambiguous','foreign-url')) {
+  $cases += @{name=$mode; error='GitHub CLI non ha restituito una run univoca*'; count=1}
+}
+foreach ($mode in @('old','wrong-workflow','untrusted','failed','incomplete')) {
+  $expected = if ($mode -in @('failed','incomplete')) { 'La build 42 non risulta completata*' } else { 'Origine o commit*build_distribution.yml.' }
+  $cases += @{name=$mode; error=$expected; count=0; resume=$true}
+}
+foreach ($case in $cases) {
+  $global:oculumPublishTestCommands.Clear()
+  $global:oculumPublishTestFail = $case.name
+  $global:oculumPublishTestSleeps = 0
+  $message = ''
+  try {
+    if ($case.resume) { & $publisher -SourceRunId 42 } else { & $publisher }
+  } catch { $message = $_.Exception.Message }
+  if ($message -notlike $case.error) { throw "Wrong failure for $($case.name): $message" }
+  if ($case.name -eq 'missing' -and ($global:oculumPublishTestSleeps -ne 59 -or
+      @($global:oculumPublishTestCommands | Where-Object { $_ -like 'run list *' }).Count -ne 60)) {
+    throw 'Missing QA must exhaust exactly 60 bounded polls'
+  }
+  if (@($global:oculumPublishTestCommands | Where-Object { $_ -like 'workflow run *' }).Count -ne $case.count) {
+    throw "Failure $($case.name) must prevent subsequent publication"
   }
 }
-Write-Host 'PASS: exact build, automatic QA, gate, publication and Pages binding. No real GitHub commands executed.'
-# The negative case intentionally leaves the mock's native exit status at 1.
-# GitHub's pwsh wrapper forwards LASTEXITCODE, so successful assertions must
-# reset that status after confirming that publication was correctly stopped.
+Write-Host "PASS: fresh build, resume and $($cases.Count) failures. No real GitHub commands executed."
 $global:LASTEXITCODE = 0
 exit 0

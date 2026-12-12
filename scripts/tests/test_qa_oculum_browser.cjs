@@ -2,7 +2,61 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
-const {monitor}=require('../qa_oculum_browser.cjs');
+const {monitor,buildCommit,finishReport}=require('../qa_oculum_browser.cjs');
+const {watchSession}=require('../qa_oculum_online.cjs');
+
+test('build marker has a deadline even after headers arrive',async t=>{
+  const timer=setTimeout(()=>{},2500);
+  t.after(()=>clearTimeout(timer));
+  t.mock.method(globalThis,'fetch',async (url,{signal})=>{
+    assert.equal(url,'/oculum-build.json');
+    return {ok:true,json:()=>new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    })};
+  });
+  await assert.rejects(buildCommit(15),{name:'TimeoutError'});
+});
+
+test('browser close errors preserve prior failures and cannot turn green',async()=>{
+  for (const prior of [[],['phone/tutorial']]) {
+    let saved;
+    await finishReport({close:async()=>{throw new Error('private data');}},
+      {result:'passed',errors:[...prior]},text=>{saved=JSON.parse(text);});
+    assert.deepEqual(saved,{result:'failed',errors:[...prior,'browser shutdown failed']});
+  }
+});
+
+test('an old read, emit or presence response cannot prove delivery after reconnect',async()=>{
+  const base='https://staging.invalid';
+  const client={page:new EventEmitter(),room:'r',rawSession:'p1',session:'p1',
+    peers:[],sent:new Map(),received:new Map()};
+  watchSession(client,base,value=>value);
+  const request=(endpoint,data={})=>{
+    const req={method:()=>data.p_room?'POST':'GET',postDataJSON:()=>data};
+    client.page.emit('request',req);
+    return body=>client.page.emit('response',{request:()=>req,ok:()=>true,
+      url:()=>base+'/rest/v1/'+endpoint,json:async()=>body});
+  };
+  const results=Promise.withResolvers();
+  const read='oculum_room_events?room_id=eq.r';
+  const old=request(read);
+  request(read)(results.promise.then(()=>[{event:'initiative_shared',id:'old'}]));
+  request('rpc/oculum_emit_room_event',{p_room:'r',p_session:'p1',p_event:'initiative_shared'})(results.promise.then(()=>'old-emit'));
+  request('rpc/oculum_room_presence',{p_room:'r'})(results.promise.then(()=>[{sessionId:'p1',userId:'old',role:'master'}]));
+  request('rpc/oculum_touch_room_session',{p_room:'r',p_session:'p2'})(true);
+  assert.equal(client.session,undefined);
+  request('rpc/oculum_room_presence',{p_room:'r'})([{sessionId:'p2',userId:'a',role:'player'}]);
+  await new Promise(resolve=>setImmediate(resolve));
+  old([{event:'initiative_shared',id:'stale'}]);
+  results.resolve();
+  request(read)([{event:'initiative_shared',id:'new'}]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(client.session,'p2');
+  assert.equal(client.account,'a');
+  assert.equal(client.invalid,undefined);
+  assert.equal(client.sent.size,0);
+  assert.deepEqual([...client.received],[['new','p2']]);
+});
 
 const origin='http://127.0.0.1:8766';
 const catalog='https://api.github.com/repos/Mich369/Oculum/releases/tags/oculum-downloads';

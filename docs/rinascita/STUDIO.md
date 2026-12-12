@@ -37,6 +37,10 @@ coderabbit review --agent --committed --base-commit $baseVerificata -c AGENTS.md
 python -m unittest discover -s scripts/tests -p test_oculum_release_gate.py
 ```
 
+In PowerShell una finestra aperta prima dell'installazione può conservare il vecchio PATH. Verificare con `Get-Command coderabbit`. Per l'installazione utente di Windows si può eseguire direttamente `& "$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe" auth status --agent` nella stessa finestra. Se la sessione è già attiva, proseguire con lo stesso eseguibile senza ripetere il login. Evitare di condividere le risposte integrali di autenticazione.
+
+Il controllo dei log Flutter è ripetibile anche sul PC. Eseguire i comandi di [Release QA](../../.github/workflows/release_qa.yml) usando il reporter JSON e quindi `python scripts/oculum_release_gate.py test-log --group functional --log build/release-qa/functional.log` e l'equivalente per `security`. Il gate distingue le suite richieste, include la prova del contrasto del cursore VTT e rifiuta prove saltate. Le prove di staging richiedono l'ambiente autorizzato. Ogni creazione di release, caricamento e aggiornamento del canale ricontrolla lo stato prima di scrivere. Se una verifica cambia esito, conservare le ricevute dei singoli file già caricati e fermare la promozione.
+
 ## Web locale ripetibile
 
 Usare un percorso di output separato per ogni prova. Dal primo terminale eseguire la compilazione e il server. Dal secondo eseguire il runner con Playwright e Chromium installati, sullo stesso checkout pulito e sullo stesso SHA. Il workflow fissa le versioni degli strumenti. Non collegare un profilo personale.

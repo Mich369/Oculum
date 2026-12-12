@@ -45,6 +45,8 @@ jobs:
   functional-security:
     name: Functional and security QA
     needs: candidate
+    outputs:
+      evidence_name: ${{ steps.evidence.outputs.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,9 +71,11 @@ jobs:
             test/oculum_theme_asset_packs_test.dart \
             test/oculum_campaign_party_knowledge_persistence_test.dart \
             test/oculum_tutorial_monster_identity_reset_test.dart \
+            test/oculum_vtt_switch_contrast_test.dart \
             2>&1 | tee build/release-qa/functional.log
-          python3 -B scripts/oculum_release_gate.py test-log --log build/release-qa/functional.log
+          python3 -B scripts/oculum_release_gate.py test-log --group functional --log build/release-qa/functional.log
       - name: Run security and save isolation tests
+        id: evidence
         shell: bash
         run: |
           set -euo pipefail
@@ -84,7 +88,8 @@ jobs:
             test/oculum_online_fight_restart_pawn_test.dart \
             test/oculum_online_stale_support_test.dart \
             2>&1 | tee build/release-qa/security.log
-          python3 -B scripts/oculum_release_gate.py test-log --log build/release-qa/security.log
+          python3 -B scripts/oculum_release_gate.py test-log --group security --log build/release-qa/security.log
+          echo "name=Oculum-QA-Functional-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Verify authenticated online transport and combat on staging
         if: needs.candidate.outputs.online == 'true'
         timeout-minutes: 12
@@ -102,10 +107,10 @@ jobs:
             test/oculum_supabase_live_connection_test.dart test/oculum_cloud_live_isolation_test.dart \
             test/oculum_realtime_live_delivery_test.dart test/oculum_combat_live_application_test.dart \
             > "$RUNNER_TEMP/online-private.log" 2>&1
-          python3 -B scripts/oculum_release_gate.py test-log --log "$RUNNER_TEMP/online-private.log"
+          python3 -B scripts/oculum_release_gate.py test-log --group online --log "$RUNNER_TEMP/online-private.log"
       - uses: actions/upload-artifact@v6
         with:
-          name: Oculum-QA-Functional-${{ github.run_attempt }}
+          name: ${{ steps.evidence.outputs.name }}
           path: |
             build/release-qa/functional.log
             build/release-qa/security.log
@@ -115,6 +120,8 @@ jobs:
   browser-qa:
     name: Desktop tablet phone browser QA
     needs: candidate
+    outputs:
+      evidence_name: ${{ steps.evidence.outputs.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -153,6 +160,7 @@ jobs:
             "--dart-define=OculumSaveProfile=test"
           python3 scripts/stamp_oculum_web.py "$SOURCE_SHA"
       - name: Run desktop tablet phone browser checks
+        id: evidence
         shell: bash
         env:
           SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
@@ -171,9 +179,10 @@ jobs:
           node scripts/qa_oculum_browser.cjs --url http://127.0.0.1:8765 \
             --output build/release-qa/browser --source-commit "$SOURCE_SHA" --isolated \
             2>&1 | tee build/release-qa/browser/runner.log
+          echo "name=Oculum-QA-Browser-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
         with:
-          name: Oculum-QA-Browser-${{ github.run_attempt }}
+          name: ${{ steps.evidence.outputs.name }}
           path: build/release-qa/browser/
           if-no-files-found: error
           retention-days: 30
@@ -187,13 +196,26 @@ jobs:
         with:
           ref: ${{ needs.candidate.outputs.sha }}
           persist-credentials: false
+      # On selective retries one producer can still belong to an earlier
+      # attempt of this run. Never let a missing output download all artifacts.
+      - name: Check QA evidence producer attempts
+        shell: bash
+        env:
+          FUNCTIONAL: ${{ needs.functional-security.outputs.evidence_name }}
+          BROWSER: ${{ needs.browser-qa.outputs.evidence_name }}
+        run: |
+          set -euo pipefail
+          [[ "$FUNCTIONAL" =~ ^Oculum-QA-Functional-([1-9][0-9]*)$ ]]
+          (( BASH_REMATCH[1] <= GITHUB_RUN_ATTEMPT ))
+          [[ "$BROWSER" =~ ^Oculum-QA-Browser-([1-9][0-9]*)$ ]]
+          (( BASH_REMATCH[1] <= GITHUB_RUN_ATTEMPT ))
       - uses: actions/download-artifact@v7
         with:
-          name: Oculum-QA-Functional-${{ github.run_attempt }}
+          name: ${{ needs.functional-security.outputs.evidence_name }}
           path: build/release-qa/
       - uses: actions/download-artifact@v7
         with:
-          name: Oculum-QA-Browser-${{ github.run_attempt }}
+          name: ${{ needs.browser-qa.outputs.evidence_name }}
           path: build/release-qa/browser/
       - name: Seal actual QA output
         env:

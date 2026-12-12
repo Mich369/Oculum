@@ -1,6 +1,7 @@
 """Behavioral safety and failure-propagation tests. No Flutter or network needed."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import importlib.util
 import io
@@ -10,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 import zlib
@@ -105,6 +107,40 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(config.read_text(encoding="utf-8"), initial)
         self.assertFalse((self.root / ".agents/plugins/marketplace.json").exists())
 
+    def test_inline_settings_explain_conversion_without_rewriting(self):
+        self.create(f"plugins/{setup.NAME}/plugin.json", json.dumps({"name": setup.NAME}))
+        for key in ("plugins", "marketplaces"):
+            initial = f'{key} = {{ "other@local" = {{ enabled = true }} }}\n'.encode()
+            config = self.create(".codex/config.toml", initial)
+            for apply in (False, True):
+                with self.subTest(key=key, apply=apply), self.assertRaisesRegex(ValueError, "inline"):
+                    setup.configure(self.root, apply=apply)
+                self.assertEqual(config.read_bytes(), initial)
+                self.assertFalse((self.root / ".agents/plugins/marketplace.json").exists())
+
+    def test_concurrent_project_setup_reads_after_lock_and_appends_once(self):
+        self.create(f"plugins/{setup.NAME}/plugin.json", json.dumps({"name": setup.NAME}))
+        self.create(".agents/plugins/marketplace.json", json.dumps(setup.CATALOG))
+        initial = b'# Original\r\n[plugins."other@local"]\r\nenabled = false\r\n'
+        config = self.create(".codex/config.toml", initial)
+        together = threading.Barrier(2)
+        # If both writers read the same initial state they will both plan an
+        # append. Delay the first read to make that race reproducible.
+        original_read = Path.read_bytes
+        def delayed_read(path):
+            data = original_read(path)
+            if path == config and data == initial:
+                try:
+                    together.wait(timeout=0.25)
+                except threading.BrokenBarrierError:
+                    pass
+            return data
+        with mock.patch.object(Path, "read_bytes", delayed_read), ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: setup.configure(self.root, apply=True), range(2)))
+        self.assertEqual(sum(r["configurationAddition"] for r in results), 1)
+        self.assertTrue(config.read_bytes().startswith(initial))
+        self.assertTrue(setup.configure(self.root)["registered"])
+
     def test_read_paths_cannot_escape_or_read_profiles(self):
         outside = self.root.parent / "outside.json"
         for candidate in (outside, "../outside.json", ".env", "docs/profile.json", "docs/secret.json"):
@@ -142,6 +178,50 @@ class StudioTests(unittest.TestCase):
                 with self.assertRaises(studio.StudioError):
                     studio.write_report(self.root, invalid, {})
 
+    def run_diagnostic(self, *args, git_values=("", SHA, "")):
+        result = {"checks": [studio.check("fixture", "passed")]}
+        adapter = mock.Mock(return_value=result)
+        output, error = io.StringIO(), io.StringIO()
+        with mock.patch.object(studio, "validate_project", return_value=(self.root, SHA)), \
+                mock.patch.object(studio, "git_read", side_effect=git_values), \
+                mock.patch.dict(studio.COMMANDS, {"bug-hunter": adapter}), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+            code = studio.main(["bug-hunter", "--execute", *args])
+        return code, json.loads(output.getvalue()), error.getvalue(), adapter
+
+    def test_invalid_or_taken_report_is_rejected_before_dispatch(self):
+        occupied = "build/development-studio-20261212/existing.json"
+        path = self.create(occupied, "preserved")
+        for value in (occupied, "lib/report.json", "build/development-studio-20261212/report.txt"):
+            with self.subTest(value=value):
+                code, _, _, adapter = self.run_diagnostic("--report", value)
+                self.assertEqual(code, 2)
+                adapter.assert_not_called()
+        self.assertEqual(path.read_text(), "preserved")
+
+    def test_late_write_failure_preserves_diagnostics_and_hides_error_details(self):
+        with mock.patch.object(studio, "write_report", side_effect=OSError("private-value")):
+            code, result, error, adapter = self.run_diagnostic("--report", "build/development-studio-20261212/out.json")
+        self.assertEqual(code, 2)
+        adapter.assert_called_once()
+        self.assertEqual(result["checks"], [studio.check("fixture", "passed")])
+        self.assertIn("report", error.lower())
+        self.assertNotIn("private-value", error)
+
+    def test_mutable_checkout_evidence_is_never_an_exact_commit_attestation(self):
+        for before, after_head, after in (("", SHA, ""), (" M test/sample.dart", SHA, ""),
+                                         ("", SHA, "?? local.dart"), ("", "b" * 40, "")):
+            with self.subTest(before=before, after=after, after_head=after_head):
+                code, result, _, _ = self.run_diagnostic(git_values=(before, after_head, after))
+                self.assertEqual(code, 0)
+                self.assertEqual(result["checkoutCommit"], SHA)
+                self.assertIsNone(result["sourceCommit"])
+                self.assertTrue(result["localEvidenceOnly"])
+                self.assertEqual(result["worktree"]["before"], "dirty" if before else "clean")
+                self.assertEqual(result["worktree"]["after"], "dirty" if after else "clean")
+                self.assertEqual(result["worktree"]["headChanged"], after_head != SHA)
+                self.assertNotIn("local.dart", json.dumps(result))
+
     def test_real_nonzero_process_cannot_pass_or_expose_output(self):
         observed = studio.run_process(self.root, [sys.executable, "-c", "import sys; print('credential-must-not-escape'); sys.exit(7)"], timeout=10)
         self.assertEqual(observed["status"], "failed")
@@ -165,6 +245,33 @@ class StudioTests(unittest.TestCase):
             observed = studio.run_process(self.root, ["flutter"], runner=runner, flutter_report=True)
             self.assertEqual(observed["status"], expected)
 
+    def test_flutter_late_error_overrides_success_exactly_once(self):
+        events = [{"type": "testDone", "testID": 3, "result": "success"},
+                  {"type": "testDone", "testID": 4, "result": "success"},
+                  {"type": "error", "testID": 3}, {"type": "error", "testID": 3},
+                  {"type": "error", "testID": 5},
+                  {"type": "testDone", "testID": 5, "result": "failure"},
+                  {"type": "done", "success": False}]
+        data = b"\n".join(json.dumps(item).encode() for item in events)
+        self.assertEqual(studio.flutter_summary(data),
+                         {"passed": 1, "failed": 2, "skipped": 0, "complete": False})
+
+    def test_failed_browser_report_retains_assertions_before_first_screenshot(self):
+        base = "build/development-studio-20261212/browser"
+        failed = {"name": "role-picker", "result": "failed"}
+        report = {"schemaVersion": 1, "sourceCommit": SHA, "result": "failed",
+                  "errors": ["redacted in the receipt"], "limitations": [],
+                  "viewports": [{"name": "phone", "width": 390, "height": 844,
+                                 "screenshot": "browser/phone.png", "checks": [failed]}]}
+        self.create(f"{base}/report.json", json.dumps(report))
+        evidence = studio.browser_evidence(self.root, self.root / base, SHA)
+        self.assertEqual(evidence["viewports"][0]["checks"], [failed])
+        self.assertIsNone(evidence["viewports"][0]["screenshot"])
+        self.assertNotIn("redacted in the receipt", json.dumps(evidence))
+        self.create(f"{base}/phone-failed.png", png(390, 844))
+        evidence = studio.browser_evidence(self.root, self.root / base, SHA)
+        self.assertEqual(evidence["viewports"][0]["screenshot"]["path"], f"{base}/phone-failed.png")
+
     def test_three_matching_browser_captures_are_required_for_a_success(self):
         base = "build/development-studio-20261212/browser"
         report = {"schemaVersion": 1, "sourceCommit": SHA, "result": "passed",
@@ -176,6 +283,9 @@ class StudioTests(unittest.TestCase):
                                         "checks": [{"name": "tutorial navigation", "result": "passed"}]})
         self.create(f"{base}/report.json", json.dumps(report))
         self.assertEqual(studio.browser_evidence(self.root, self.root / base, SHA)["result"], "passed")
+        (self.root / base / "phone.png").rename(self.root / base / "phone-failed.png")
+        with self.assertRaises(studio.StudioError):
+            studio.browser_evidence(self.root, self.root / base, SHA)
         self.create(f"{base}/phone.png", png(1440, 900))
         with self.assertRaises(studio.StudioError):
             studio.browser_evidence(self.root, self.root / base, SHA)
@@ -217,6 +327,22 @@ const oculumVttBundledMaps = <OculumVttBundledMap>[
         self.assertEqual(outcome["checks"][0]["status"], "failed")
         camera = next(item for item in outcome["checks"] if item["check"] == "camera_top_down_and_walkable_paths")
         self.assertEqual(camera["status"], "skipped")
+
+    def test_grid_size_and_distance_require_complete_literals(self):
+        template = """OculumVttScene createScene() {
+    return OculumVttScene(gridType: 'hex', distancePerCell: 2, gridSizePx: 28.5);
+  }
+const oculumVttBundledMaps = <OculumVttBundledMap>[
+  OculumVttBundledMap('one', 'One', 'One'),
+];
+"""
+        source = "lib/src/main/oculum_vtt.dart"
+        self.create(source, template)
+        self.assertEqual(studio.map_metadata(self.root)[1:4], ("hex", 2, 28.5))
+        for old, new in ((": 2,", ": 2 - 2,"), (": 28.5)", ": 28.5 * 0)")):
+            self.create(source, template.replace(old, new))
+            with self.subTest(expression=new), self.assertRaises(studio.StudioError):
+                studio.map_metadata(self.root)
 
     def test_remote_browser_url_or_missing_isolation_is_rejected(self):
         for url in ("https://example.com", "http://127.0.0.1:8765?token=hidden", "http://user:pass@localhost:8765", "http://localhost"):

@@ -215,14 +215,22 @@ void main() {
         state.scudoController.text = '0';
         state.scudoOculumController.text = '0';
         state.schivataOculumRiduzionePronta = 0;
+        // At level zero Luck comes from Karma and the spendable reserve.
+        // It ignores stat.valore, so _mount's three points could still trigger
+        // a random dodge or a 1d4 reduction in this team-resistance test.
+        state.fortuna = 0;
+        state.karmaController.text = '0';
         for (final dynamic stat in state.hiddenEyeStats) {
-          if (const {'fortuna', 'riflessi', 'resistenza'}.contains(stat.id)) {
+          if (const {'riflessi', 'resistenza'}.contains(stat.id)) {
             // The damage path restores default subtrait unlocks. Keep their
             // derived totals below zero to isolate the team resistance.
             stat.valore = -1000;
           }
         }
         p.invalidateDerivedCaches();
+        expect(p.subtraitValue('fortuna'), 0);
+        expect(p.subtraitValue('resistenza'), lessThanOrEqualTo(0));
+        expect(p.subtraitValue('riflessi'), lessThanOrEqualTo(0));
         final tokens =
             state.realtimeVisibleInitiativeSnapshot['tokens'] as List;
         (tokens.single as Map)['fightTeamId'] = 'yellow';

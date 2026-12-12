@@ -239,24 +239,36 @@ def child_environment():
 
 def flutter_summary(stdout):
     """Keep local test counts separate from the process exit status."""
-    counts = {"passed": 0, "skipped": 0, "failed": 0}
+    outcomes = {}
     complete = False
-    for line in stdout.splitlines():
+    for line_number, line in enumerate(stdout.splitlines()):
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if not isinstance(event, dict):
             continue
-        if event.get("type") == "testDone":
-            if event.get("skipped") is True:
-                counts["skipped"] += 1
+        if event.get("type") in ("error", "testDone"):
+            # A late asynchronous error can follow the sole successful
+            # testDone. Keep failures even when subsequent events repeat it.
+            key = event.get("testID")
+            if not isinstance(key, int):
+                key = ("anonymous", line_number)
+            if outcomes.get(key) == "failed":
+                continue
+            if event["type"] == "error":
+                outcomes[key] = "failed"
+            elif event.get("skipped") is True:
+                outcomes[key] = "skipped"
             elif event.get("result") != "success":
-                counts["failed"] += 1
+                outcomes[key] = "failed"
             elif not event.get("hidden", False):
-                counts["passed"] += 1
+                outcomes[key] = "passed"
         if event.get("type") == "done":
             complete = event.get("success") is True
+    counts = {"passed": 0, "skipped": 0, "failed": 0}
+    for outcome in outcomes.values():
+        counts[outcome] += 1
     return {"complete": complete, **counts}
 
 
@@ -487,9 +499,10 @@ def map_metadata(root):
     require(ids and len(ids) == len(set(ids)), "Bundled map IDs are missing or duplicated")
     factory = re.search(r"OculumVttScene createScene\(.*?\n  \}\n", text, re.S)
     require(factory, "Bundled map scene factory could not be parsed")
-    grid = re.search(r"gridType:\s*'([^']+)'", factory[0])
-    scale = re.search(r"distancePerCell:\s*([0-9.]+)", factory[0])
-    size = re.search(r"gridSizePx:\s*([0-9.]+)", factory[0])
+    grid = re.search(r"\bgridType:\s*'([^']+)'\s*(?=[,)])", factory[0])
+    numeric = r":\s*([0-9]+(?:\.[0-9]+)?)\s*(?=[,)])"
+    scale = re.search(r"\bdistancePerCell" + numeric, factory[0])
+    size = re.search(r"\bgridSizePx" + numeric, factory[0])
     require(grid and scale and size, "Bundled grid metadata could not be parsed")
     return ids, grid[1], float(scale[1]), float(size[1]), metadata(root, source)
 
@@ -567,9 +580,18 @@ def browser_evidence(root, output, source_commit):
         require(name not in seen and (row.get("width"), row.get("height")) == VIEWPORTS[name], "Browser viewport dimensions or identity differ")
         seen.add(name)
         require(row.get("screenshot") == f"browser/{name}.png", "Unexpected screenshot reference")
-        screenshot = safe_path(root, output / f"{name}.png", roots=("build",))
-        dimensions = image_header(screenshot)
-        require((dimensions["width"], dimensions["height"]) == VIEWPORTS[name], "Screenshot dimensions differ from viewport")
+        # A failed assertion can precede the first capture. Only a failure
+        # report may use the runner's optional diagnostic image or none.
+        screenshot = safe_path(root, output / f"{name}.png", roots=("build",), exists=False)
+        if report["result"] != "passed" and not screenshot.exists():
+            screenshot = safe_path(root, output / f"{name}-failed.png", roots=("build",), exists=False)
+        capture = None
+        if screenshot.is_file():
+            dimensions = image_header(screenshot)
+            require((dimensions["width"], dimensions["height"]) == VIEWPORTS[name], "Screenshot dimensions differ from viewport")
+            capture = metadata(root, screenshot)
+        else:
+            require(report["result"] != "passed", "Browser pass lacks a required screenshot")
         require(isinstance(row.get("checks"), list) and row["checks"], "Browser viewport has no checks")
         observed = []
         for item in row["checks"]:
@@ -581,7 +603,7 @@ def browser_evidence(root, output, source_commit):
         if report["result"] == "passed":
             require(all(item["result"] == "passed" for item in observed), "Browser pass contradicts an assertion")
         viewports.append({"name": name, "width": row["width"], "height": row["height"],
-                          "screenshot": metadata(root, screenshot), "checks": observed})
+                          "screenshot": capture, "checks": observed})
     if report["result"] == "passed":
         require(seen == set(VIEWPORTS), "Browser pass lacks a required viewport")
         require(report.get("errors") == [], "Browser pass contains errors")
@@ -651,10 +673,17 @@ def evidence_path(root, value):
     return safe_path(root, path, roots=(str(Path(*path.parts[:2])),), exists=False)
 
 
-def write_report(root, value, report):
+def report_destination(root, value):
     path = evidence_path(root, value)
     require(path.suffix == ".json", "Evidence report must be JSON")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        raise FileExistsError("Evidence destination already exists")
+    return path
+
+
+def write_report(root, value, report):
+    path = report_destination(root, value)
     with path.open("x", encoding="utf-8", newline="\n") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
@@ -695,6 +724,15 @@ COMMANDS = {"status": status_command, "memory": memory_command, "rule-guardian":
             "multiplayer-inspector": multiplayer_command, "release-guardian": release_command}
 
 
+def worktree_state(root):
+    # Do not expose paths or update the user's index during a diagnostic.
+    try:
+        changes = git_read(root, ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=normal"])
+        return "dirty" if changes else "clean"
+    except StudioError:
+        return "unknown"
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
@@ -706,13 +744,29 @@ def main(argv=None):
                 for item in value:
                     reject_rl(item)
         root, head = validate_project(args.project)
+        if args.report is not None:
+            report_destination(root, args.report)
+        before = worktree_state(root)
         body = COMMANDS[args.command](root, args)
+        try:
+            head_changed = git_read(root, ["rev-parse", "HEAD"]) != head
+        except StudioError:
+            head_changed = None
+        # A mutable checkout can change and return to a clean state during
+        # execution. Only independent immutable builds can attest a commit.
         report = {"schemaVersion": 1, "plugin": "oculum-development-studio", "command": args.command,
-                  "repository": REPOSITORY, "sourceCommit": head, "initialBaseline": SOURCE_BASELINE,
+                  "repository": REPOSITORY, "checkoutCommit": head, "sourceCommit": None,
+                  "worktree": {"before": before, "after": worktree_state(root), "headChanged": head_changed},
+                  "localEvidenceOnly": True, "initialBaseline": SOURCE_BASELINE,
                   "createdUtc": datetime.now(timezone.utc).isoformat(), **body}
         report["status"] = result_status(report["checks"])
-        if args.report:
-            write_report(root, args.report, report)
+        if args.report is not None:
+            try:
+                write_report(root, args.report, report)
+            except (OSError, ValueError):
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                print("Evidence report could not be written. The diagnostic is on stdout.", file=sys.stderr)
+                return 2
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return {"failed": 1, "blocked": 2}.get(report["status"], 0)
     except (StudioError, OSError, ValueError, struct.error) as error:

@@ -75,6 +75,47 @@ function monitor(ctx, page, origin, blocked) {
   }};
 }
 
+// This function runs inside Chromium. Keep the deadline active until the body
+// has been decoded, including a server that only sent the HTTP headers.
+async function buildCommit(timeout) {
+  const res=await fetch('/oculum-build.json',{redirect:'error',signal:AbortSignal.timeout(timeout)});
+  if (!res.ok) throw new Error('Build marker unavailable');
+  return (await res.json()).commit;
+}
+
+// CanvasKit can expose the map semantics and grid before the background
+// texture is decoded. Inspect the actual frame saved as evidence.
+async function posteaPainted(base64) {
+  const image = new Image();
+  image.src='data:image/png;base64,'+base64;
+  await image.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=120;
+  canvas.height=70;
+  const context=canvas.getContext('2d');
+  // Interior of the selected Postea board in the 1440 x 900 desktop fixture.
+  context.drawImage(image,445,200,600,350,0,0,120,70);
+  const pixels=context.getImageData(0,0,120,70).data;
+  let copper=0;
+  for(let i=0;i<pixels.length;i+=4) {
+    if(pixels[i]>=60 && pixels[i]>=1.35*pixels[i+1]) copper++;
+  }
+  return copper >= 120*70/10;
+}
+
+async function capturePostea(page,output) {
+  const deadline=Date.now()+30000;
+  do {
+    const png=await page.screenshot({timeout:15000});
+    if(await page.evaluate(posteaPainted,png.toString('base64'))) {
+      fs.writeFileSync(output,png,{flag:'wx'});
+      return;
+    }
+    await page.waitForTimeout(500);
+  } while(Date.now()<deadline);
+  throw new Error('Postea background missing from the painted viewport');
+}
+
 async function play(browser, cfg, row) {
   const {name,width,height}=row;
   const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,
@@ -113,10 +154,7 @@ async function play(browser, cfg, row) {
     p.setDefaultTimeout(90000);
     await check('role-picker',async()=>{
       await p.goto(cfg.origin+'/',{waitUntil:'domcontentloaded',timeout:60000});
-      const commit=await p.evaluate(async()=> {
-        const res=await fetch('/oculum-build.json',{redirect:'error'});
-        return (await res.json()).commit;
-      });
+      const commit=await p.evaluate(buildCommit,30000);
       assert.equal(commit,cfg.sourceCommit);
       assert.equal(await p.locator('script[src*="flutter_bootstrap.js"]').first().evaluate(s=>new URL(s.src).searchParams.get('v')),commit);
       await p.locator('flt-semantics-placeholder').first().evaluate(e=>e.click(),null,{timeout:90000});
@@ -216,7 +254,8 @@ async function play(browser, cfg, row) {
         // of the board. Verify the actual scroll offset and board position.
         assert(before && board && before.y>board.y && board.y>=0 && board.y<height/3 &&
           board.width>width/3, 'The map must scroll into the viewport');
-        await screenshot('-vtt-board');
+        await p.mouse.move(1,1);
+        await capturePostea(p,path.join(cfg.out,name+'-vtt-board.png'));
         await p.mouse.move(380,Math.round(height*0.77));
         await p.mouse.wheel(0,-710);
         await p.waitForTimeout(380);
@@ -238,6 +277,13 @@ async function play(browser, cfg, row) {
   } finally {await ctx.close();}
 }
 
+async function finishReport(browser,report,write) {
+  try { if (browser) await browser.close(); }
+  catch { report.errors.push('browser shutdown failed'); }
+  if (report.errors.length) report.result='failed';
+  write(JSON.stringify(report,null,2)+'\n');
+}
+
 async function main(args){
   const cfg=options(args);
   const report={schemaVersion:1,sourceCommit:cfg.sourceCommit,result:'failed',viewports:[],errors:[],
@@ -257,10 +303,9 @@ async function main(args){
     if (!report.errors.length)report.result='passed';
   }catch(error){report.errors.push('browser setup: '+error.name);}
   finally{
-    if(browser) await browser.close();
-    fs.writeFileSync(path.join(cfg.out,'report.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+    await finishReport(browser,report,body=>fs.writeFileSync(path.join(cfg.out,'report.json'),body,{flag:'wx'}));
   }
   if(report.result!=='passed')process.exitCode=1;
 }
-module.exports={options,play,monitor};
+module.exports={options,play,monitor,buildCommit,finishReport};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});

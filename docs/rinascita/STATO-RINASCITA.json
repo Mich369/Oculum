@@ -17,7 +17,7 @@
       "id": "R00",
       "title": "Metodo, memoria permanente e fonti",
       "status": "IN CORSO",
-      "note": "AGENTS.md, STUDIO.md e registro persistente. Verificare nuovamente gli strumenti a ogni sessione."
+      "note": "Studio 1.0.2 attivo nel progetto. Nove skill con procedure eseguibili. Verificare nuovamente gli accessi a ogni sessione."
     },
     {
       "id": "R01",
@@ -65,13 +65,13 @@
       "id": "R08",
       "title": "Fight Creator e turnistica",
       "status": "IN CORSO",
-      "note": "Regressioni sul riavvio di Fight, sulle cure e su Postea. Restano le prove in stanza."
+      "note": "Regressioni sul riavvio di Fight, sulle cure, su Postea e sulla riserva di Fortuna nella prova del fuoco amico. Restano le prove in stanza."
     },
     {
       "id": "R09",
       "title": "VTT professionale e regola assoluta top-down",
-      "status": "DA VERIFICARE",
-      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+      "status": "IN CORSO",
+      "note": "Mappa e permessi verificati sul Web locale, compreso il contrasto del cursore. Sei mappe con griglia esagonale e passo di due metri. Restano i controlli in stanza e delle singole tavole."
     },
     {
       "id": "R10",
@@ -82,8 +82,8 @@
     {
       "id": "R11",
       "title": "Ambienti interagibili",
-      "status": "DA VERIFICARE",
-      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+      "status": "IN CORSO",
+      "note": "Nuvole rocciose in anteprima locale con quiete, tempesta e due forzieri. Da definire entità e frequenza dei danni da fulmine prima di integrarli nel gioco."
     },
     {
       "id": "R12",
@@ -136,8 +136,8 @@
     {
       "id": "R20",
       "title": "Economia, mercanti, crafting e professioni",
-      "status": "DA VERIFICARE",
-      "note": "Confrontare con sorgenti, arretrati e prove della candidata prima di modificare."
+      "status": "IN CORSO",
+      "note": "Sul Web isolato verificati acquisto e saldo. Individuati un simbolo illeggibile e la rilettura del prezzo della Dust dopo il pagamento. Verifiche e correzioni nel registro QA."
     },
     {
       "id": "R21",
@@ -167,13 +167,13 @@
       "id": "R25",
       "title": "CONTROLLO BUG E BUG FIX PROFONDO OBBLIGATORIO PRIMA DI OGNI VERSIONE",
       "status": "IN CORSO",
-      "note": "Revisione, test e gate in lavorazione. Esiti e limiti in VERIFICHE-STUDIO.md."
+      "note": "Revisione indipendente e CodeRabbit eseguiti. Gate e prove negative nel ramo di verifica. Esiti e limiti in VERIFICHE-STUDIO.md."
     },
     {
       "id": "R26",
       "title": "Build e distribuzione professionale",
       "status": "IN CORSO",
-      "note": "Ultima base locale precedente 1c7a8683, Android 100384. Nessuna promozione automatica."
+      "note": "Windows normale e Test avviati con profili separati su 2d0bdae1. Integrità, firma Android e CI registrate separatamente in VERIFICHE-STUDIO.md. Pubblicazione sospesa."
     },
     {
       "id": "R27",

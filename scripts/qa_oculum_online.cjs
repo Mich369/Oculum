@@ -95,20 +95,39 @@ function verify(receipt, binding, publicKey) {
   validate(JSON.parse(raw.toString('utf8')), binding);
 }
 
+function identity(client) {
+  return {room:client.room, rawSession:client.rawSession, session:client.session,
+          generation:client.generation, at:Date.now()};
+}
+
+function watchSession(client, url, hash) {
+  const pending = new WeakMap();
+  const listener = observe(client, url, hash);
+  client.page.on('request', request => pending.set(request, identity(client)));
+  client.page.on('response', response => {
+    const started = pending.get(response.request());
+    if (!started) return;
+    listener(response, started).catch(() => { client.invalid = true; });
+  });
+}
+
 function observe(client, url, hash) {
-  return async response => {
+  return async (response, started = identity(client)) => {
+    const current = () => client.generation === started.generation &&
+      client.rawSession === started.rawSession && client.room === started.room;
     const address = new URL(response.url());
-    if (address.origin !== url || !response.ok() || response.request().method() === 'OPTIONS') return;
+    if (!current() || address.origin !== url || !response.ok() || response.request().method() === 'OPTIONS') return;
     const endpoint = address.pathname.slice('/rest/v1/'.length);
     if (!address.pathname.startsWith('/rest/v1/')) return;
     if (endpoint === 'oculum_room_events') {
-      if (address.searchParams.get('room_id') !== 'eq.' + client.room) return;
+      if (!started.session || address.searchParams.get('room_id') !== 'eq.' + started.room) return;
       const body = await response.json();
+      if (!current() || client.session !== started.session) return;
       for (const row of Array.isArray(body) ? body : [body]) {
         const id = row?.id || address.searchParams.get('id')?.replace(/^eq\./, '');
         if (id && client.session && events.has(row?.event) &&
             (row.event === 'initiative_shared' || helpIdentity(row.event, row.payload, hash))) {
-          client.received.set(hash(id), client.session);
+          client.received.set(hash(id), started.session);
         }
       }
       return;
@@ -120,11 +139,19 @@ function observe(client, url, hash) {
       // This RPC only succeeds for an approved member. The authenticated
       // userId and role are supplied by the subsequent server presence RPC.
       if (client.room && client.room !== request.p_room) client.invalid = true;
+      if (request.p_session !== client.rawSession || request.p_room !== client.room) {
+        client.generation = (client.generation || 0) + 1;
+        client.session = undefined;
+        client.peers = [];
+        client.sent.clear();
+        client.received.clear();
+      }
       client.room = request.p_room;
       client.rawSession = request.p_session;
     } else if (request.p_room === client.room && endpoint === 'rpc/oculum_room_presence') {
       const roster = await response.json();
-      const own = roster.find(row => row.sessionId === client.rawSession);
+      if (!current()) return;
+      const own = roster.find(row => row.sessionId === started.rawSession);
       if (!own?.userId || !own.role) return;
       if (client.account && client.account !== hash(own.userId)) client.invalid = true;
       client.account = hash(own.userId);
@@ -132,11 +159,12 @@ function observe(client, url, hash) {
       client.role = own.role;
       client.peers = roster.filter(row => row.sessionId && row.userId).map(row => hash(row.sessionId));
     } else if (request.p_room === client.room && endpoint === 'rpc/oculum_emit_room_event' &&
-               request.p_session === client.rawSession && events.has(request.p_event)) {
+               started.session && request.p_session === started.rawSession && events.has(request.p_event)) {
       const id = await response.json();
+      if (!current() || client.session !== started.session) return;
       const match = helpIdentity(request.p_event, request.p_payload, hash);
       if (typeof id === 'string' && id && client.session && (request.p_event === 'initiative_shared' || match))
-        client.sent.set(hash(id), {type: request.p_event, from: client.session, match, at: Date.now()});
+        client.sent.set(hash(id), {type: request.p_event, from: started.session, match, at: started.at});
     }
   };
 }
@@ -171,8 +199,7 @@ async function collect(input, target, settings) {
       await page.addInitScript(() => document.addEventListener('pointerdown', e => {
         if (e.isTrusted) void window.oculumQaInteraction();
       }, true));
-      const listener = observe(client, settings.url, hash);
-      page.on('response', r => listener(r).catch(() => { client.invalid = true; }));
+      watchSession(client, settings.url, hash);
       page.on('pageerror', () => { client.invalid = true; });
       await page.goto(origin, {waitUntil:'domcontentloaded'});
       await page.locator('flutter-view, flt-glass-pane').first().waitFor({state:'attached', timeout:120000});
@@ -232,7 +259,7 @@ async function main() {
   verify(JSON.parse(process.env.OCULUM_QA_ONLINE_RECEIPT), input, settings.publicKey);
 }
 
-module.exports = {observe, matchedHelp};
+module.exports = {observe, matchedHelp, watchSession};
 if (require.main === module) main().catch(() => {
   console.error('Staging QA failed. Check the station configuration, source binding and independent client observations.');
   process.exitCode = 1;
