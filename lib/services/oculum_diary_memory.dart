@@ -1,3 +1,32 @@
+import '../game/oculum_resurrection_stone.dart';
+
+enum DiarySource { diary, fight, rebirth, quest, resurrection }
+
+// Translate only the full quest templates. Keep custom titles verbatim.
+String _englishQuestTitle(String title, String Function(String)? elementName) {
+  final group = RegExp(
+    r'^Sconfiggete ([23]) nemici di livello almeno (0|[1-9][0-9]*)$',
+  ).firstMatch(title);
+  if (group != null) {
+    return 'Defeat ${group[1]} enemies of level ${group[2]} or higher';
+  }
+  final veil = RegExp(
+    r'^Un membro del party raggiunge \+([3-9]|[1-9][0-9]+) Velo$',
+  ).firstMatch(title);
+  if (veil != null) {
+    return 'A party member reaches +${veil[1]} Veil';
+  }
+  final single = RegExp(
+    r'^Sconfiggete un nemico(?: ([a-z_]+))? di livello almeno (0|[1-9][0-9]*)$',
+  ).firstMatch(title);
+  if (single == null) return title;
+  final level = single[2];
+  final id = single[1];
+  if (id == null) return 'Defeat an enemy of level $level or higher';
+  if (elementName == null) return title;
+  return 'Defeat an enemy of level $level or higher (${elementName(id)})';
+}
+
 /// Derived campaign memory. Never writes to a journal or to gameplay statistics.
 class DiaryDocument {
   const DiaryDocument({
@@ -7,14 +36,14 @@ class DiaryDocument {
     required this.title,
     required this.text,
     required this.day,
-    this.isFightReceipt = false,
-    this.isRebirth = false,
+    this.source = DiarySource.diary,
   });
   final String id, author, diary, title, text;
   final int day;
-  final bool isFightReceipt;
-  final bool isRebirth;
-  bool get isRecorded => isFightReceipt || isRebirth;
+  final DiarySource source;
+  bool get isFightReceipt => source == DiarySource.fight;
+  bool get isRebirth => source == DiarySource.rebirth;
+  bool get isRecorded => source != DiarySource.diary;
 
   int compareDay(DiaryDocument other) {
     if ((day > 0) != (other.day > 0)) return day > 0 ? -1 : 1;
@@ -121,6 +150,8 @@ class DiaryCombatEscape {
 /// String IDs deliberately allow future states without an enum/save migration.
 const diaryStateLabels = <String, String>{
   'rebirth': 'Rebirth',
+  'quest_reward': 'Quest completata',
+  'resurrected': 'Resurrezione',
   'seen': 'Avvistato',
   'met': 'Incontrato',
   'spoken': 'Parlato',
@@ -153,6 +184,8 @@ const diaryStateLabels = <String, String>{
 
 const _englishStates = <String, String>{
   'rebirth': 'Rebirth',
+  'quest_reward': 'Quest complete',
+  'resurrected': 'Resurrection',
   'seen': 'Sighted',
   'met': 'Met',
   'spoken': 'Spoke to',
@@ -197,6 +230,113 @@ class DiaryMemory {
   final Map<String, Set<String>> _connections = {};
   void invalidateRelationIndex() => _indexedLength = -1;
 
+  void _addPersonalRecord(DiaryDocument doc, String state) {
+    if (entities.containsKey(doc.id)) return;
+    final author = 'character:${diaryKey(doc.author)}';
+    entities.putIfAbsent(
+      author,
+      () => DiaryEntity(author, doc.author, 'character'),
+    );
+    entities[doc.id] = DiaryEntity(
+      doc.id,
+      '${doc.diary} · ${doc.author}',
+      'event',
+    );
+    relations.add(
+      DiaryRelation(
+        author,
+        doc.id,
+        state,
+        DiaryEvidence(doc, 0, doc.text.length),
+      ),
+    );
+  }
+
+  /// Read existing records only. Neither the death clock nor the time a
+  /// reward was downloaded is the calendar day on which the event occurred.
+  void addStoryReceipts({
+    required Map<String, dynamic> sheet,
+    required Object? questRewards,
+    String Function(String)? englishElementName,
+    required String campaign,
+    required String questCampaign,
+    required String ownerTag,
+    required String owner,
+    required bool english,
+  }) {
+    if (ownerTag.trim().isEmpty ||
+        ownerTag == '---' ||
+        owner.trim().isEmpty ||
+        (sheet['sheetTag'] != null && sheet['sheetTag'] != ownerTag)) {
+      return;
+    }
+    final tag = Uri.encodeComponent(ownerTag);
+    final history = sheet['eyeMemoryResurrections'];
+    for (final row in [
+      if (history is List) ...history,
+      sheet['resurrectionStoneWindow'],
+    ]) {
+      final window = OculumResurrectionWindow.fromJson(row);
+      if (window == null ||
+          !window.confirmedStoneUse ||
+          window.campaignId != campaign) {
+        continue;
+      }
+      final day = row is Map ? row['calendarDay'] : null;
+      _addPersonalRecord(
+        DiaryDocument(
+          id: 'stone:$tag:${Uri.encodeComponent(campaign)}:${Uri.encodeComponent(window.deathId)}',
+          author: owner,
+          diary: english ? 'Resurrection' : 'Resurrezione',
+          title: english ? 'Resurrection Stone' : 'Pietra della Resurrezione',
+          text: english
+              ? 'The stone brought $owner back to life.'
+              : 'La Pietra ha riportato in vita $owner.',
+          day: day is int && day > 0 ? day : 0,
+          source: DiarySource.resurrection,
+        ),
+        'resurrected',
+      );
+    }
+
+    final received = sheet['receivedPartyQuestRewards'];
+    if (questCampaign.trim().isEmpty ||
+        received is! List ||
+        questRewards is! Map) {
+      return;
+    }
+    // The party ledger also contains unrelated planar and monster bonuses.
+    final prefix = '$questCampaign:';
+    final questId = RegExp(r'^quest:[0-9]+:[012]$');
+    for (final receipt in received.whereType<String>()) {
+      if (!receipt.startsWith(prefix)) continue;
+      final id = receipt.substring(prefix.length);
+      if (!questId.hasMatch(id)) continue;
+      final reward = questRewards[id];
+      if (reward is! Map ||
+          reward['id'] != id ||
+          reward['recipient'] != ownerTag) {
+        continue;
+      }
+      final title = reward['title'];
+      if (title is! String || title.trim().isEmpty) continue;
+      _addPersonalRecord(
+        DiaryDocument(
+          id: 'quest:$tag:${Uri.encodeComponent(questCampaign)}:$id',
+          author: owner,
+          diary: 'Quest',
+          title: english ? 'Quest complete' : 'Quest completata',
+          text: english
+              ? '$owner completed “${_englishQuestTitle(title, englishElementName)}”.'
+              : '$owner ha completato «$title».',
+          day: 0,
+          source: DiarySource.quest,
+        ),
+        'quest_reward',
+      );
+    }
+  }
+
   /// Project the existing ledger, never the current switch or an inferred date.
   void addRebirthHistory({
     required Object? history,
@@ -211,7 +351,6 @@ class DiaryMemory {
         owner.trim().isEmpty) {
       return;
     }
-    final author = 'character:${diaryKey(owner)}';
     for (final row in history.whereType<Map>()) {
       final at = row['at'];
       final level = row['previousLevel'];
@@ -231,7 +370,6 @@ class DiaryMemory {
       }
       final id =
           'rebirth:${Uri.encodeComponent(ownerTag)}:${Uri.encodeComponent(campaign)}:$at';
-      if (entities.containsKey(id)) continue;
       final recordedDay = row['calendarDay'];
       final text = english
           ? '$owner completed Rebirth at level $level and kept grade $grade.'
@@ -243,21 +381,9 @@ class DiaryMemory {
         title: english ? 'A new cycle' : 'Un nuovo ciclo',
         text: text,
         day: recordedDay is int && recordedDay > 0 ? recordedDay : 0,
-        isRebirth: true,
+        source: DiarySource.rebirth,
       );
-      entities.putIfAbsent(
-        author,
-        () => DiaryEntity(author, owner, 'character'),
-      );
-      entities[id] = DiaryEntity(id, 'Rebirth · $owner', 'event');
-      relations.add(
-        DiaryRelation(
-          author,
-          id,
-          'rebirth',
-          DiaryEvidence(source, 0, text.length),
-        ),
-      );
+      _addPersonalRecord(source, 'rebirth');
     }
   }
 
@@ -296,7 +422,7 @@ class DiaryMemory {
       final source = DiaryDocument(
         id: 'combat-escape:${event.id}',
         author: event.observer,
-        isFightReceipt: true,
+        source: DiarySource.fight,
         diary: english ? 'Fight memories' : 'Memorie del Fight',
         title: event.opponentFled
             ? (english ? 'Enemy escaped' : 'Nemico in fuga')
@@ -346,7 +472,7 @@ class DiaryMemory {
           : '${death.killerName} ha dato il colpo finale a ${death.victimName}.';
       final source = DiaryDocument(
         id: 'combat-death:${death.id}',
-        isFightReceipt: true,
+        source: DiarySource.fight,
         author: death.killerName,
         diary: english ? 'Fight memories' : 'Memorie del Fight',
         title: english ? 'Final blow' : 'Colpo finale',
@@ -578,7 +704,7 @@ class DiaryMemoryBuilder {
             evidence,
           );
         }
-        var resolvedPronoun = false;
+        String? resolvedPronoun;
         if (targets.isEmpty && previousTarget != null) {
           final previousActor = const {
             'character',
@@ -589,30 +715,24 @@ class DiaryMemoryBuilder {
             'dead',
             'unknown',
           }.contains(previousTarget.kind);
-          final subject =
-              previousActor &&
-              RegExp(
-                r'^\s*(?:(?:he|she)\s+(?:was killed|died|fled|escaped)|(?:lui|lei|esso|essa)\b)',
-              ).hasMatch(lower);
+          if (previousActor) {
+            resolvedPronoun = RegExp(
+              r'^\s*((?:he|she)(?=\s+(?:was killed|died|fled|escaped)\b)|lui|lei|esso|essa)\b',
+            ).firstMatch(lower)?.group(1);
+          }
           final object = RegExp(
             r'\b(lo|abbatterlo|ucciderlo|sconfiggerlo)\b',
           ).hasMatch(lower);
-          if (subject ||
+          if (resolvedPronoun != null ||
               object ||
               RegExp(r'\b(lui|lei|esso)\b').hasMatch(lower)) {
             targets.add(previousTarget);
-            resolvedPronoun = subject;
           }
         }
         for (final target in targets) {
           // Several subjects in a sentence are not enough to assign an outcome.
           final states = targets.length == 1
-              ? _states(
-                  lower,
-                  resolvedPronoun
-                      ? RegExp(r'^\s*(?:lui|lei|esso|essa|he|she)\b')
-                      : matchers[target.id]!,
-                )
+              ? _states(lower, matchers[target.id]!, resolvedPronoun)
               : ['mentioned'];
           for (final state in states) {
             add(author, target, state, evidence);
@@ -663,7 +783,7 @@ class DiaryMemoryBuilder {
     return DiaryMemory(nodes, relations);
   }
 
-  List<String> _states(String text, RegExp target) {
+  List<String> _states(String text, RegExp target, String? resolvedPronoun) {
     if (RegExp(
       r'\bnon so\b|non sappiamo|forse|incert|chissà|potrebbe|sia morto|sembra|pare che|credo|spero|vorrei|avrei|sogn|sarebbe|ha detto|dice che|secondo|cercherò|voglio|dovremo|\b(?:maybe|perhaps|might|allegedly|rumou?red|if|dreamed)\b',
     ).hasMatch(text)) {
@@ -671,11 +791,21 @@ class DiaryMemoryBuilder {
     }
     final result = <String>[];
     // Split contrastive/coordinate clauses so a negated fight does not erase a meeting.
-    for (final clause in text.split(
+    final clauses = text.split(
       RegExp(
         r"\bma\b|\bperò(?=\s)|;|,|\be\b|\bbut\b|\band\b(?=\s+(?:i|we|they|he|she|not|never|[a-z]+n['’]t|(?:did|do|does|have|has|had|was|were)\s+not)\b)",
       ),
-    )) {
+    );
+    // Stop an inferred reference at a new subject, but keep shared adjectives
+    // ("Lui era ferito e ostile", as opposed to "e lei era morta").
+    for (final (index, clause) in clauses.indexed) {
+      if (resolvedPronoun != null &&
+          index > 0 &&
+          RegExp(
+            r'^\s*(?:lui|lei|esso|essa|io|tu|noi|voi|loro|he|she|i|you|we|they|it)\b',
+          ).hasMatch(clause)) {
+        break;
+      }
       if (RegExp(
         r"\bnon\b|\bmai\b|senza|nessun|\b(?:not|never|without|[a-z]+n['’]t)\b",
       ).hasMatch(clause)) {
@@ -689,9 +819,17 @@ class DiaryMemoryBuilder {
       final passive = RegExp(
         r'\s+(?:(?:è|era) (?:mort[oa]|stat[oa] uccis[oa])|was killed|died)\b',
       );
-      if (target
-          .allMatches(plain)
-          .any((m) => passive.matchAsPrefix(plain, m.end) != null)) {
+      final victim = resolvedPronoun == null
+          ? target
+                .allMatches(plain)
+                .any((m) => passive.matchAsPrefix(plain, m.end) != null)
+          : index == 0 &&
+                passive.matchAsPrefix(
+                      plain.trimLeft(),
+                      resolvedPronoun.length,
+                    ) !=
+                    null;
+      if (victim) {
         result.add('died');
       }
       final rules = <String, String>{

@@ -142,6 +142,8 @@ void main() {
       expect(
         diaryPublicSheet({
           'eyeMemoryEscapes': [1],
+          'eyeMemoryResurrections': [3],
+          'resurrectionStoneWindow': {'stoneUseId': 'stone:private'},
           'eyeMemoryDeaths': [2],
           'day': 2,
         }),
@@ -227,6 +229,29 @@ void main() {
     expect(states('Arven è morto.'), {'died'});
     expect(states('Arven è stato ucciso.'), {'died'});
     expect(states('Ho incontrato Arven. Lui era morto.'), {'met', 'died'});
+    expect(states('Ho incontrato Arven. Lui era ferito e lei era morta.'), {
+      'met',
+      'injured',
+    });
+    expect(states('Ho incontrato Arven. Lui era ferito e ostile.'), {
+      'met',
+      'injured',
+      'hostile',
+    });
+    expect(states('I met Arven. He fled and she died.'), {'met', 'escaped'});
+    expect(states('Ho incontrato Arven. Lei non era morta, lui era morto.'), {
+      'met',
+      'mentioned',
+    });
+    expect(states('Ho incontrato Arven. Lui era ferito e Tom era morto.'), {
+      'met',
+      'injured',
+    });
+    expect(states('Ho incontrato Arven. Lui era ferito, e ostile.'), {
+      'met',
+      'injured',
+      'hostile',
+    });
     expect(states('I met Arven. He was killed.'), {'met', 'died'});
     expect(states('I met Arven. I killed the man he feared.'), {'met'});
     final item = DiaryMemoryBuilder(english: true).build([
@@ -371,6 +396,31 @@ void main() {
         final ledger = DiaryRoleLedger();
         final memory = sample(english);
         addCycles(memory, english);
+        memory.addStoryReceipts(
+          owner: 'Senka',
+          ownerTag: 'id',
+          english: english,
+          campaign: 'c',
+          questCampaign: 'c',
+          sheet: const {
+            'receivedPartyQuestRewards': ['c:quest:1:0'],
+            'resurrectionStoneWindow': {
+              'campaignId': 'c',
+              'deathId': 'd',
+              'startedAtSeconds': 1,
+              'expiresAtSeconds': 10801,
+              'closed': true,
+              'stoneUseId': 'stone:d',
+            },
+          },
+          questRewards: const {
+            'quest:1:0': {
+              'id': 'quest:1:0',
+              'title': 'Le guglie',
+              'recipient': 'id',
+            },
+          },
+        );
         final prior = DiaryMemory({}, [])..addCombatEscapes([first, second]);
         for (final tag in ['combat-dead:npc-a', 'combat-dead:npc-b']) {
           ledger.changeEye(prior.entities[tag]!, 'party');
@@ -426,7 +476,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('eye-story-all')));
         await tester.pumpAndSettle();
         expect(
-          find.textContaining(english ? '6 entries' : '6 passaggi'),
+          find.textContaining(english ? '8 entries' : '8 passaggi'),
           findsOneWidget,
         );
         expect(
@@ -474,6 +524,25 @@ void main() {
         );
         await tester.tap(find.byType(InputChip).first);
         await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Quest'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Le guglie'), findsOneWidget);
+        expect(
+          find.textContaining(english ? 'Unknown date' : 'Data sconosciuta'),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.widgetWithText(
+            ChoiceChip,
+            english ? 'Resurrection' : 'Resurrezione',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(english ? 'back to life' : 'riportato in vita'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Le guglie'), findsNothing);
         await tester.tap(find.widgetWithText(ChoiceChip, 'Rebirth'));
         await tester.pumpAndSettle();
         expect(

@@ -1713,6 +1713,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'lastDamagePowerRecord',
         'eyeMemoryDeaths',
         'eyeMemoryEscapes',
+        'eyeMemoryResurrections',
         'skullFormOriginal',
         'skullFormHitsRemaining',
         'skullFormName',

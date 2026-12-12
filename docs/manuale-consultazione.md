@@ -66,6 +66,8 @@ Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi
 
 Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
 
+Il filtro Quest mostra le missioni completate per cui la ricevuta della scheda e il registro della cassa coincidono. I titoli personali restano nella lingua originale. Il filtro Resurrezione mostra i ritorni in vita della scheda confermati dalla Pietra. Una nuova morte conserva le precedenti conferme locali. Per i salvataggi più vecchi si vede solo ciò che la scheda documenta ancora. «Data sconosciuta» indica che manca il giorno dell’evento.
+
 Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
 
 Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.

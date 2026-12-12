@@ -13,6 +13,8 @@ Map<String, dynamic> diaryPublicSheet(Map<String, dynamic> sheet) =>
       ..remove('diaryEntityRoles')
       ..remove('eyeMemoryDeaths')
       ..remove('eyeMemoryEscapes')
+      ..remove('eyeMemoryResurrections')
+      ..remove('resurrectionStoneWindow')
       ..remove('diaryKnowledgeSync');
 Uint8List _knowledgeRandom(int count) {
   final random = Random.secure();

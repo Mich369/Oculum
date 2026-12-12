@@ -21,7 +21,7 @@ Le voci da verificare possono avere parti già implementate. La [checklist del c
 | R12 | Monster Book e Monster Book Party | IN CORSO | Verifiche storiche del catalogo, bottino e scoperte in CHECKLIST-CATALOGO-CONDIVISO.md. |
 | R13 | IA tattica e Boss | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
 | R14 | Occhi dei Caduti | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |
-| R15 | Occhio dei Ricordi 2.0, diario e Fato | IN CORSO | Diramazioni da diari, note, Fight e storico Rebirth della campagna. Esiti IT/EN, fughe e morti. Restano le altre fonti automatiche, il layout persistente e le prove online indipendenti. |
+| R15 | Occhio dei Ricordi 2.0, diario e Fato | IN CORSO | Diramazioni IT/EN da diari, note, Fight, Rebirth, quest con ricevuta personale e storico privato della Pietra confermata. Restano altre resurrezioni, forgiature e ulteriori fonti, layout persistente e prove online indipendenti. |
 | R16 | Social, amicizie, profili e comunità | IN CORSO | Chat party presente. Anteprima del Salotto in Amici su Windows, con messaggi privati, gruppi temporanei e chiamate fra finestre dello stesso PC. Server 9/9, Playwright 17/17 con tre contesti e dispositivi virtuali. Aperti account, inviti remoti, persistenza, moderazione, dispositivi e reti reali. |
 | R17 | Multiplayer, account e campagne | IN CORSO | Diagnostica in lettura. Restano tre client indipendenti in staging e prove di riconnessione. |
 | R18 | Musica e comunicazione | DA VERIFICARE | Confrontare con sorgenti, arretrati e prove della candidata prima di modificare. |

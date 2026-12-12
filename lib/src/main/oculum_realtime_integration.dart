@@ -136,6 +136,8 @@ const Set<String> oculumRealtimeMetadataKeys = <String>{
   'diaryEntityRoles',
   'eyeMemoryDeaths',
   'eyeMemoryEscapes',
+  'eyeMemoryResurrections',
+  _resurrectionWindowKey,
   'diaryKnowledgeSync',
   ...oculumRealtimePrivateMerchantFields,
 };
@@ -2421,6 +2423,8 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'diaryEntityRoles',
       'eyeMemoryDeaths',
       'eyeMemoryEscapes',
+      'eyeMemoryResurrections',
+      _resurrectionWindowKey,
       'diaryKnowledgeSync',
       _oculumMasterOnlyDraft,
     ]) {

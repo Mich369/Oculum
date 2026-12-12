@@ -51,7 +51,10 @@ extension _OculumResurrectionStone on _OculumHomePageState {
     }
   }
 
-  void _recordLocalResurrectionDeath(Map<String, dynamic> record) {
+  void _recordLocalResurrectionDeath(
+    Map<String, dynamic> record, {
+    bool onToken = false,
+  }) {
     if (!_localResurrection) return;
     final previous = OculumResurrectionWindow.fromJson(
       record[_resurrectionWindowKey],
@@ -66,6 +69,7 @@ extension _OculumResurrectionStone on _OculumHomePageState {
       normalizedDifficulty: normalizedCampaignDifficulty(),
     );
     if (!identical(next, previous)) {
+      if (!onToken) oculumRememberResurrection(record, previous);
       record[_resurrectionWindowKey] = next!.toJson();
     }
   }
@@ -81,12 +85,17 @@ extension _OculumResurrectionStone on _OculumHomePageState {
   }
 
   void _recordLocalResurrectionTokenDeath(Map<String, dynamic> token) {
+    if (!_localResurrection) return;
     final index = masterInitiativeSheetIndexForToken(token);
     final source = index < 0 ? null : schedePersonaggio[index];
     final saved = source?[_resurrectionWindowKey];
     if (saved != null) token.putIfAbsent(_resurrectionWindowKey, () => saved);
-    _recordLocalResurrectionDeath(token);
+    _recordLocalResurrectionDeath(token, onToken: true);
     if (source != null && token[_resurrectionWindowKey] != null) {
+      oculumRememberResurrection(
+        source,
+        OculumResurrectionWindow.fromJson(saved),
+      );
       source[_resurrectionWindowKey] = token[_resurrectionWindowKey];
     }
   }
@@ -306,7 +315,8 @@ extension _OculumResurrectionStone on _OculumHomePageState {
         }
         return;
       }
-      final spent = window.close(useId: useId).toJson();
+      final confirmed = window.close(useId: useId);
+      final spent = confirmed.toJson();
       if (--item.quantita == 0) inventario.remove(item);
       token.addAll({
         _resurrectionWindowKey: spent,
@@ -350,6 +360,11 @@ extension _OculumResurrectionStone on _OculumHomePageState {
       }
       if (targetIndex >= 0) {
         salvaSchedaCorrenteInMemoria();
+        oculumRememberResurrection(
+          schedePersonaggio[targetIndex],
+          confirmed,
+          calendarDay: currentWorldCalendarDay,
+        );
         schedePersonaggio[targetIndex].addAll({
           _resurrectionWindowKey: spent,
           'currentHp': '$hp',

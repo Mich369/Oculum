@@ -907,8 +907,12 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     ];
     final combatMemories = <DiaryCombatDeath>[];
     final escapes = <DiaryCombatEscape>[];
-    final cycles = <({String owner, String tag, Object? history})>[];
+    final personalRecords =
+        <({String owner, String tag, Map<String, dynamic> sheet})>[];
     final campaignId = activeCampaignId;
+    final questCampaign = permissionCampaignId;
+    // Reading the board must not initialise a chest or settle any rewards.
+    final questRewards = partyChestCampaigns[questCampaign]?['questRewards'];
     final english = linguaInglese;
     final count = wholeCampaign ? max(1, schedePersonaggio.length) : 1;
     for (int index = 0; index < count; index++) {
@@ -918,13 +922,9 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           ? schedePersonaggio[sheetIndex]
           : <String, dynamic>{};
       final owner = nomeSchedaPersonaggio(sheetIndex);
-      final runtime = sheet['planarRuntime'];
-      if (runtime is Map && runtime['rebirthHistory'] is List) {
-        cycles.add((
-          owner: owner,
-          tag: sheetTagAt(sheetIndex),
-          history: runtime['rebirthHistory'],
-        ));
+      final tag = sheet['sheetTag'];
+      if (tag is String && tag.trim().isNotEmpty && tag != '---') {
+        personalRecords.add((owner: owner, tag: tag, sheet: sheet));
       }
       final escaped = sheet['eyeMemoryEscapes'];
       if (escaped is List) {
@@ -1036,12 +1036,23 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
         }).then((memory) {
           memory.addCombatEscapes(escapes, english: english);
           memory.addCombatDeaths(combatMemories, english: english);
-          for (final cycle in cycles) {
+          for (final record in personalRecords) {
+            final runtime = record.sheet['planarRuntime'];
             memory.addRebirthHistory(
-              history: cycle.history,
+              history: runtime is Map ? runtime['rebirthHistory'] : null,
               campaign: campaignId,
-              ownerTag: cycle.tag,
-              owner: cycle.owner,
+              ownerTag: record.tag,
+              owner: record.owner,
+              english: english,
+            );
+            memory.addStoryReceipts(
+              sheet: record.sheet,
+              questRewards: questRewards,
+              englishElementName: oculumElementDisplayEn,
+              campaign: campaignId,
+              questCampaign: questCampaign,
+              ownerTag: record.tag,
+              owner: record.owner,
               english: english,
             );
           }

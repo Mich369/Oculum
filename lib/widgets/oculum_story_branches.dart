@@ -31,7 +31,7 @@ class OculumStoryBranches extends StatefulWidget {
 class _StoryBranchesState extends State<OculumStoryBranches> {
   String? focus;
   final search = TextEditingController();
-  String scope = 'all';
+  DiarySource? scope;
   String tr(String it, String en) => widget.english ? en : it;
   static const gold = Color(0xffe6c27e);
   static const red = Color(0xffff746e);
@@ -55,14 +55,12 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
     final focusId = focus;
     final selected = memory.entities[focusId];
     final needle = search.text.toLowerCase().trim();
+    final available = <DiarySource>{};
     for (final relation in memory.relations) {
       final ev = relation.evidence;
       final doc = ev.document;
-      if (scope == 'fight' && !doc.isFightReceipt ||
-          scope == 'diary' && doc.isRecorded ||
-          scope == 'rebirth' && !doc.isRebirth) {
-        continue;
-      }
+      available.add(doc.source);
+      if (scope != null && doc.source != scope) continue;
       final key = (doc.id, ev.start, ev.end);
       (ordered[key] ??= []).add(relation);
     }
@@ -138,14 +136,22 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
                       Wrap(
                         spacing: 6,
                         children: [
-                          for (final entry in {
-                            'all': tr('Tutto', 'All'),
-                            'diary': tr('Diari e note', 'Journals & notes'),
-                            'fight': 'Fight',
-                            if (memory.relations.any(
-                              (r) => r.evidence.document.isRebirth,
-                            ))
-                              'rebirth': 'Rebirth',
+                          for (final entry in <DiarySource?, String>{
+                            null: tr('Tutto', 'All'),
+                            DiarySource.diary: tr(
+                              'Diari e note',
+                              'Journals & notes',
+                            ),
+                            DiarySource.fight: 'Fight',
+                            if (available.contains(DiarySource.rebirth))
+                              DiarySource.rebirth: 'Rebirth',
+                            if (available.contains(DiarySource.quest))
+                              DiarySource.quest: 'Quest',
+                            if (available.contains(DiarySource.resurrection))
+                              DiarySource.resurrection: tr(
+                                'Resurrezione',
+                                'Resurrection',
+                              ),
                           }.entries)
                             ChoiceChip(
                               label: Text(entry.value),
@@ -276,7 +282,9 @@ class _StoryBranchesState extends State<OculumStoryBranches> {
                                 Text(
                                   [
                                     if (doc.day > 0)
-                                      tr('Giorno ${doc.day}', 'Day ${doc.day}'),
+                                      tr('Giorno ${doc.day}', 'Day ${doc.day}')
+                                    else if (doc.isRecorded)
+                                      tr('Data sconosciuta', 'Unknown date'),
                                     if (receipt) 'Fight' else doc.diary,
                                     doc.author,
                                   ].where((s) => s.isNotEmpty).join('  ·  '),

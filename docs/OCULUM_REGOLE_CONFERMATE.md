@@ -2,6 +2,8 @@
 
 ## Occhio dei ricordi · 12 dicembre 2026
 
+Implementazione delle fonti automatiche di R15. Le quest richiedono la ricevuta personale e la stessa missione nella cassa della campagna, con destinatario confermato. La Pietra richiede una finestra chiusa con l’uso corrispondente alla morte. La sola scadenza non basta. Lo storico privato conserva le conferme locali per morte e campagna, con il giorno registrato all’uso per i nuovi eventi. Nei vecchi dati una finestra già chiusa con la Pietra può fornire una prova senza data. Queste letture non assegnano premi e non ricostruiscono date mancanti.
+
 L’utente richiede le diramazioni della trama scritte o automatiche nella lingua scelta, occhi rossi per le fughe e occhio morto per chi viene ucciso. Importanza dei legami e Potenza totale del possessore regolano la dimensione grafica. Rimane il requisito del colpo finale con morte effettiva. La memoria non cambia statistiche, Drop, EXP o Ispirazioni.
 
 L’app conserva la prova della fuga alla chiusura della Fight, distinta dal trasferimento in Role e dall’allenamento. Una morte successiva dello stesso avversario aggiorna la mappa senza cancellare la fuga. Nessuna deduzione di una morte dalle frasi del diario, da un KO o dal solo nome.

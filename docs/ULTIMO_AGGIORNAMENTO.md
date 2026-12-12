@@ -1,7 +1,9 @@
 # Occhio dei ricordi, Ventus e nuove origini — 12 dicembre 2026
 
+- Nelle diramazioni puoi filtrare anche le quest con ricevuta personale e le resurrezioni documentate dalla Pietra.
+
 - La Mappa degli Occhi raccoglie diari, note, Fight e cicli Rebirth registrati nella campagna. Le fughe confermate lasciano occhi rossi anche dopo un cambio turno. Un colpo finale mortale aggiorna la mappa e conserva la fuga precedente. I testi automatici seguono la lingua dell’app.
-- Seleziona un avversario per vedere insieme il suo esito e la tua icona personale.
+- Seleziona un avversario per vedere insieme il suo esito e la tua icona personale. Il diario distingue meglio le frasi in cui cambia il soggetto.
 
 - Corrette la gestione del turno dopo le cure, la squadra delle evocazioni e la fusione degli incontri con Ventus.
 

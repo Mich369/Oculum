@@ -2,11 +2,13 @@
 
 ## Occhio dei ricordi — 12 dicembre 2026
 
+- I filtri Quest e Resurrezione mostrano le missioni completate con la tua ricevuta e i ritorni in vita confermati dalla Pietra. D’ora in poi la scheda conserva i nuovi ricordi della Pietra anche dopo un’altra morte. Gli esiti senza un giorno registrato compaiono in fondo con «Data sconosciuta».
+
 - Il filtro Rebirth ripercorre i cicli registrati nella campagna con il livello precedente e il Grado mantenuto. Le voci senza una data di calendario rimangono in fondo. Ritirare l’iniziativa o unire due Fight in corso conserva le fughe confermate.
 - Apri **Diramazioni della trama** dalla Mappa degli Occhi. Cerca nei ricordi, segui un nome e distingui le fonti scritte dagli esiti del Fight. Le frasi automatiche seguono la lingua italiana o inglese. I diari conservano le tue parole.
 - L’occhio rosso ricorda la fuga. Se dai il colpo finale e la morte viene confermata, sulla mappa compare l’occhio morto. La fuga rimane nel ramo precedente. Il peso dei legami e la Potenza totale cambiano la dimensione degli occhi.
 - Le note composte soltanto da segni di punteggiatura si riaprono correttamente. Le creature omonime conservano ricordi distinti quando la Fight ne ha registrato l’identità.
-- Quando selezioni un avversario con un esito registrato, puoi vedere anche l’occhio personale che gli hai assegnato. Un riferimento come «Lui era morto» può riprendere il nome della frase precedente. Resta una testimonianza del diario.
+- Quando selezioni un avversario con un esito registrato, puoi vedere anche l’occhio personale che gli hai assegnato. Un pronome può riprendere un nome nella frase precedente. In «Ho incontrato Arven. Lui era ferito e lei era morta» il diario collega ad Arven solo la ferita. La testimonianza scritta rimane distinta dall’esito del Fight.
 
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
