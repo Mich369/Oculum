@@ -10550,20 +10550,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ).compareTo(quickCommandSortIndex(b.key)),
       );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: active
-            ? colore.withValues(alpha: 0.10)
-            : Colors.black.withValues(alpha: 0.30),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
-          width: active ? 1.6 : 1.1,
-        ),
-      ),
-      child: Column(
+    final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (onAutomaticCostChanged != null)
@@ -10783,7 +10770,21 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           ],
           ?structuredEffects,
         ],
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: active
+            ? colore.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.30),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
+          width: active ? 1.6 : 1.1,
+        ),
       ),
+      child: Material(type: MaterialType.transparency, child: content),
     );
   }
 
@@ -13176,7 +13177,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Widget artOverviewPanel() {
     final intro = gothicPanel(
       borderColor: tertiaryColor,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 12),
       child: smallInfoText(
         t(
           'Art in uso e Art incorporate. Il tipo riconosciuto determina cambio, costi e bonus; le descrizioni originali restano modificabili.',

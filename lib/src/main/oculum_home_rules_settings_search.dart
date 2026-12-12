@@ -2496,12 +2496,73 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
 
   // Gli effetti delle Skill ricevono nuovi ID quando si ricrea il catalogo.
   // Confronta solo le scelte del Rito, indipendentemente dallo stato in gioco.
-  String _tutorialArtChoice(CharacterArt art) =>
+  String _tutorialArtChoice(CharacterArt art, {List<String>? savedSkills}) =>
       oculumRealtimeSheetContentSignature({
         'tipo': art.tipo,
         'nome': art.nome,
-        'skills': art.skills.map((skill) => skill.nome).toList()..sort(),
+        'skills': (savedSkills ?? art.skills.map((skill) => skill.nome).toList())
+          ..sort(),
       });
+
+  // Su una scheda anteriore ai contrassegni il profilo confermato conserva
+  // le scelte originali, anche se il giocatore ha rinominato l'Art o le Skill.
+  // Recuperale prima che il nuovo Rito sostituisca quel profilo.
+  void _recoverLegacyTutorialChoice() {
+    final origin = planarState['creationOrigin'];
+    if (origin is! Map || origin['starterArtChoice'] != null) return;
+    final index = readIntValue(origin['starterArtIndex'], fallback: -1);
+    final profile = planarState['creationProfile'];
+    if (profile is! Map) return;
+    final names = profile['skills'];
+    final element = profile['element'] ?? 'acqua';
+    if (element is! String ||
+        names is! List ||
+        names.length != 3 ||
+        names.whereType<String>().length != 3) {
+      return;
+    }
+    final original = tutorialElementArt(element);
+    final choice = _tutorialArtChoice(
+      original,
+      savedSkills: List<String>.from(names),
+    );
+    // Prima degli indici il Rito accodava l'Art ai tre spazi iniziali.
+    // Una sola Skill in comune non identifica una copia rinominata.
+    final exact = <int>[];
+    final related = <int>[];
+    for (final (i, candidate) in arti.indexed) {
+      if (candidate.starterArtChoice.isNotEmpty || (index < 0 && i < 3)) {
+        continue;
+      }
+      if (_tutorialArtChoice(candidate) == choice) {
+        exact.add(i);
+      } else if (candidate.skills.length == names.length) {
+        final common = candidate.skills
+            .where((skill) => names.contains(skill.nome))
+            .length;
+        if (common >= 2 ||
+            (candidate.tipo == original.tipo &&
+                original.descrizione.isNotEmpty &&
+                candidate.descrizione == original.descrizione)) {
+          related.add(i);
+        }
+      }
+    }
+    final matches = exact.isNotEmpty ? exact : related;
+    if (matches.isEmpty) return;
+    final retained = matches.contains(index) ? index : matches.singleOrNull;
+    if (retained == null) return;
+    final candidate = arti[retained];
+    final pristine = origin['starterArtSignature'] ==
+        oculumRealtimeSheetContentSignature(candidate.toJson());
+    candidate.starterArtChoice = choice;
+    origin['starterArtChoice'] = choice;
+    origin['starterArtIndex'] = retained;
+    if (pristine) {
+      origin['starterArtSignature'] =
+          oculumRealtimeSheetContentSignature(candidate.toJson());
+    }
+  }
 
   Map<String, dynamic>? _retainedTutorialArt(String choice) {
     final origin = planarState['creationOrigin'];
@@ -2690,6 +2751,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         : 0;
     final expIniziale = oculumStarterInitialExperience(Random());
     final artChoice = tutorialGeneraMostro ? '' : _tutorialArtChoice(art);
+    if (!tutorialGeneraMostro) _recoverLegacyTutorialChoice();
     final retainedArt = tutorialGeneraMostro
         ? null
         : _retainedTutorialArt(artChoice);

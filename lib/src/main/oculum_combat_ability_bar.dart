@@ -570,6 +570,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     String value,
     ValueChanged<String> changed,
   ) => DropdownButtonFormField<String>(
+    isExpanded: true,
     initialValue: const ['', 'attacco', 'difesa', 'supporto'].contains(value)
         ? value
         : '',

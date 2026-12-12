@@ -4,6 +4,7 @@
 
 - Le tavole di Deadly Sins e del Pupazzo Artigliato mostrano le nuove scene scelte per il formato orizzontale.
 - Se ripeti il Rito con la stessa Art e le stesse Skill, conservi l’Art in uso con i suoi danni e i tempi di recupero. La scheda evita di aggiungere una copia a integrità piena.
+- Nelle vecchie schede il Rito usa le scelte salvate per riconoscere anche un’Art rinominata. Nella pagina Art la guida ha più spazio ai lati, così la cornice lascia visibili le prime lettere.
 
 - Nel Rito di Creazione il riepilogo distingue le statistiche di base dai bonus attivi del titolo e della prima Skill di soglia. Su una nuova scheda il Rito usa il primo spazio libero per l’Art iniziale e ne inizializza il nucleo.
 - Nuove tavole della Serpe del Tuono Quieto, della Medusa dei Cumulonembi e del Cavaliere del Non Ritorno. Per la Serpe puoi scegliere anche una colorazione alternativa.
