@@ -417,6 +417,30 @@ class DiaryMemoryBuilder {
     String? campaign,
   }) {
     final known = <String, DiaryEntity>{for (final e in catalogue) e.id: e};
+    // The suggestion picker also supplies an indexed reference to each
+    // character. Only collapse a one-to-one pair, never two actual sheets.
+    final indexed = <String, List<DiaryEntity>>{};
+    final indexId = RegExp(r'^character:[0-9]+$');
+    for (final entity in known.values) {
+      if (entity.kind == 'character' && indexId.hasMatch(entity.id)) {
+        (indexed[diaryKey(entity.name)] ??= []).add(entity);
+      }
+    }
+    for (final entry in indexed.entries) {
+      if (entry.value.length != 1 ||
+          entry.key.isEmpty ||
+          entry.value.single.aliases.isNotEmpty ||
+          entry.value.single.linkType != null) {
+        continue;
+      }
+      final canonical = known['character:${entry.key}'];
+      if (canonical != null &&
+          canonical.kind == 'character' &&
+          diaryKey(canonical.name) == entry.key &&
+          !indexId.hasMatch(canonical.id)) {
+        known.remove(entry.value.single.id);
+      }
+    }
     // Explicit links accept a type: [[luogo:Bosco Nero]], [[png:Arven]].
     for (final d in documents) {
       for (final m in RegExp(r'\[\[([^\]\n]+)\]\]').allMatches(d.text)) {
@@ -554,17 +578,41 @@ class DiaryMemoryBuilder {
             evidence,
           );
         }
-        if (targets.isEmpty &&
-            previousTarget != null &&
-            RegExp(
-              r'\b(lo|lui|lei|esso|abbatterlo|ucciderlo|sconfiggerlo)\b',
-            ).hasMatch(lower)) {
-          targets.add(previousTarget);
+        var resolvedPronoun = false;
+        if (targets.isEmpty && previousTarget != null) {
+          final previousActor = const {
+            'character',
+            'party',
+            'npc',
+            'enemy',
+            'creature',
+            'dead',
+            'unknown',
+          }.contains(previousTarget.kind);
+          final subject =
+              previousActor &&
+              RegExp(
+                r'^\s*(?:(?:he|she)\s+(?:was killed|died|fled|escaped)|(?:lui|lei|esso|essa)\b)',
+              ).hasMatch(lower);
+          final object = RegExp(
+            r'\b(lo|abbatterlo|ucciderlo|sconfiggerlo)\b',
+          ).hasMatch(lower);
+          if (subject ||
+              object ||
+              RegExp(r'\b(lui|lei|esso)\b').hasMatch(lower)) {
+            targets.add(previousTarget);
+            resolvedPronoun = subject;
+          }
         }
         for (final target in targets) {
           // Several subjects in a sentence are not enough to assign an outcome.
           final states = targets.length == 1
-              ? _states(lower, matchers[target.id]!)
+              ? _states(
+                  lower,
+                  resolvedPronoun
+                      ? RegExp(r'^\s*(?:lui|lei|esso|essa|he|she)\b')
+                      : matchers[target.id]!,
+                )
               : ['mentioned'];
           for (final state in states) {
             add(author, target, state, evidence);

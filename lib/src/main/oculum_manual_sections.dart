@@ -144,6 +144,8 @@ Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi
 
 Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
 
+Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
+
 Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
 
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.

@@ -21,6 +21,7 @@ class OculumEyeMemoryPage extends StatefulWidget {
     this.nameHistory,
     this.knowledgeChanges,
     this.eyeRole,
+    this.personalEye,
     this.onEyeChanged,
     this.statusOf,
     this.statusHistory,
@@ -43,6 +44,7 @@ class OculumEyeMemoryPage extends StatefulWidget {
   final List<Map<String, dynamic>> Function(DiaryEntity entity)? nameHistory;
   final Listenable? knowledgeChanges;
   final String Function(DiaryEntity entity)? eyeRole;
+  final String? Function(DiaryEntity entity)? personalEye;
   final Future<void> Function(DiaryEntity entity, String? eyeRole)?
   onEyeChanged;
   @override
@@ -554,6 +556,13 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                   '${center.name} · ${diaryEditableRoles[center.kind] ?? kinds[center.kind] ?? center.kind}',
                   style: const TextStyle(color: gold),
                 ),
+                if (center.id.startsWith('combat-dead:'))
+                  if (widget.personalEye?.call(center) case final personal?)
+                    Chip(
+                      key: const ValueKey('memory-personal-eye'),
+                      avatar: OculumMemoryEye(role: personal),
+                      label: Text(tr('Occhio personale', 'Personal eye')),
+                    ),
                 if (widget.onEyeChanged != null &&
                     center.kind != 'campaign' &&
                     center.kind != 'diary')

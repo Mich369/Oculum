@@ -226,7 +226,67 @@ void main() {
     expect(states('[[png:Arven]] was killed.'), {'died'});
     expect(states('Arven è morto.'), {'died'});
     expect(states('Arven è stato ucciso.'), {'died'});
+    expect(states('Ho incontrato Arven. Lui era morto.'), {'met', 'died'});
+    expect(states('I met Arven. He was killed.'), {'met', 'died'});
+    expect(states('I met Arven. I killed the man he feared.'), {'met'});
+    final item = DiaryMemoryBuilder(english: true).build([
+      const DiaryDocument(
+        id: 'item',
+        author: 'Senka',
+        diary: 'Journal',
+        title: 'Ruby',
+        text: 'I found [[oggetto:Ruby]]. He died.',
+        day: 1,
+      ),
+    ], const []);
+    expect(item.relations.where((r) => r.state == 'died'), isEmpty);
+    expect(states('Ho incontrato Arven. Lui non era morto.'), {
+      'met',
+      'mentioned',
+    });
+    expect(states('Ho incontrato Arven. Il re è stato ucciso da lui.'), {
+      'met',
+      'mentioned',
+    });
   });
+  test(
+    'One indexed and one named reference credit one sheet, never two namesakes',
+    () {
+      for (final secondSheet in [false, true]) {
+        final m = DiaryMemoryBuilder().build([
+          const DiaryDocument(
+            id: 'd',
+            author: 'P',
+            diary: 'Diario',
+            title: 'Pagina',
+            text: 'Ho incontrato [[png:Lysa]].',
+            day: 1,
+          ),
+        ], const []);
+        final victim = m.entities.values.firstWhere((e) => e.name == 'Lysa');
+        final ledger = DiaryRoleLedger()
+          ..change(
+            victim,
+            'dead',
+            DateTime(2026, 12, 12),
+            note: 'Arven ha ucciso Lysa.',
+          );
+        ledger.apply(
+          m,
+          catalogue: [
+            const DiaryEntity('character:0', 'Arven', 'character'),
+            const DiaryEntity('character:arven', 'Arven', 'character'),
+            if (secondSheet)
+              const DiaryEntity('character:1', 'Arven', 'character'),
+          ],
+        );
+        final credit = m.relations
+            .where((r) => r.state == 'killed')
+            .map((r) => r.from);
+        expect(credit, secondSheet ? <String>[] : ['character:arven']);
+      }
+    },
+  );
   test('An ambiguous name cannot credit two namesakes for the same kill', () {
     final m = DiaryMemory({}, [])..addCombatEscapes([first, second]);
     final ledger = DiaryRoleLedger();
@@ -331,6 +391,7 @@ void main() {
               home: OculumEyeMemoryPage(
                 memory: memory,
                 eyeRole: ledger.eyeOf,
+                personalEye: ledger.personalEyeOf,
                 author: 'Senka',
                 ownerTotalPower: 120,
                 english: english,
@@ -347,6 +408,21 @@ void main() {
             .map((eye) => eye.role);
         expect(roles, containsAll(['fled', 'dead']));
         expect(ledger.eyeOf(memory.entities['combat-dead:npc-a']!), 'party');
+        await tester.tap(find.widgetWithText(ActionChip, 'Volpe').first);
+        await tester.pumpAndSettle();
+        final personal = find.byKey(const ValueKey('memory-personal-eye'));
+        expect(personal, findsOneWidget);
+        expect(
+          tester
+              .widget<OculumMemoryEye>(
+                find.descendant(
+                  of: personal,
+                  matching: find.byType(OculumMemoryEye),
+                ),
+              )
+              .role,
+          'party',
+        );
         await tester.tap(find.byKey(const ValueKey('eye-story-all')));
         await tester.pumpAndSettle();
         expect(

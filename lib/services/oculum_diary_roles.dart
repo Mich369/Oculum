@@ -165,8 +165,14 @@ class DiaryRoleLedger {
     return true;
   }
 
-  String eyeOf(DiaryEntity entity) =>
-      '${_record(entity)?['eyeRole'] ?? roleOf(entity)}';
+  String? personalEyeOf(DiaryEntity entity) {
+    final chosen = _record(entity)?['eyeRole'];
+    return chosen is String && diaryEyeChoices.containsKey(chosen)
+        ? chosen
+        : null;
+  }
+
+  String eyeOf(DiaryEntity entity) => personalEyeOf(entity) ?? roleOf(entity);
 
   bool changeEye(DiaryEntity entity, String? eyeRole) {
     if (eyeRole != null && !diaryEyeChoices.containsKey(eyeRole)) return false;

@@ -1143,6 +1143,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   roleHistory: roleLedger.historyFor,
                   nameHistory: roleLedger.nameHistoryFor,
                   eyeRole: roleLedger.eyeOf,
+                  personalEye: roleLedger.personalEyeOf,
                   onEyeChanged: canEditRoles || masterCanEditKnowledge
                       ? (entity, eyeRole) async {
                           if (!roleLedger.changeEye(entity, eyeRole)) return;

@@ -6,6 +6,7 @@
 - Apri **Diramazioni della trama** dalla Mappa degli Occhi. Cerca nei ricordi, segui un nome e distingui le fonti scritte dagli esiti del Fight. Le frasi automatiche seguono la lingua italiana o inglese. I diari conservano le tue parole.
 - L’occhio rosso ricorda la fuga. Se dai il colpo finale e la morte viene confermata, sulla mappa compare l’occhio morto. La fuga rimane nel ramo precedente. Il peso dei legami e la Potenza totale cambiano la dimensione degli occhi.
 - Le note composte soltanto da segni di punteggiatura si riaprono correttamente. Le creature omonime conservano ricordi distinti quando la Fight ne ha registrato l’identità.
+- Quando selezioni un avversario con un esito registrato, puoi vedere anche l’occhio personale che gli hai assegnato. Un riferimento come «Lui era morto» può riprendere il nome della frase precedente. Resta una testimonianza del diario.
 
 ## Ventus, Dardi e nuove origini — 12 dicembre 2026
 
