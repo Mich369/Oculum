@@ -104,7 +104,8 @@ REQUIRED_STEPS = {
     "Build Windows normal": (
         "Checkout repository", "Verify unzip before Flutter setup", "Setup Flutter",
         "Enable Windows desktop", "Install dependencies", "Build Windows release",
-        "Package Windows release", "Upload Windows artifact"),
+        "Package Windows release", "Compile and test offline installer",
+        "Upload Windows artifact"),
     "Package Windows folders": ("Download normal Windows package",
                                 "Restore unpacked Windows folders",
                                 "Bootstrap normal Windows in an isolated profile",
