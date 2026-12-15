@@ -928,6 +928,9 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         final boardWidth = board.width;
         final boardHeight = board.height;
         final remote = readOnly || vttShowingRemoteScene;
+        if (!remote && sceneOverride == null && board.isFinite && !board.isEmpty) {
+          scene.lastLocalBoardSize = board;
+        }
         final modules = remote ? vttModulesForDisplay() : vttState.modules;
         final tokens = remote ? scene.tokens : localMapTokens;
         final canDraw = !remote && vttCanManageMap && _vttToolUsesDrag(vttTool);
@@ -1347,6 +1350,17 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
           onTapUp: _vttTapTool && vttShowingRemoteScene
               ? (details) => _vttTapTarget(token, details.globalPosition)
               : null,
+          onPanStart: canDrag ? (_) => vttDragOrigins[token] = null : null,
+          onPanCancel: canDrag
+              ? () {
+                  final origin = vttDragOrigins[token];
+                  vttDragOrigins[token] = null;
+                  if (origin == null) return;
+                  token['x'] = origin.dx;
+                  token['y'] = origin.dy;
+                  vttCanvasRevision.value++;
+                }
+              : null,
           onPanUpdate: canDrag
               ? (details) {
                   final start = Offset(
@@ -1367,6 +1381,8 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                       oculumVttMovementBlocked(start, end, scene.walls)) {
                     return;
                   }
+                  if (start == end) return;
+                  vttDragOrigins[token] ??= start;
                   token['x'] = end.dx;
                   token['y'] = end.dy;
                   vttCanvasRevision.value++;
@@ -1374,22 +1390,23 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
               : null,
           onPanEnd: canDrag
               ? (_) {
-                  if (scene.snapToGrid && scene.gridType != 'none') {
-                    final snapped = oculumVttSnapPoint(
-                      Offset(
-                        localMapTokenAxis(token, 'x') * width,
-                        localMapTokenAxis(token, 'y') * height,
-                      ),
-                      gridType: scene.gridType,
-                      cellSize: scene.gridCellSizeForViewport(width),
-                    );
-                    token['x'] = (snapped.dx / max(1.0, width)).clamp(0.0, 1.0);
-                    token['y'] = (snapped.dy / max(1.0, height)).clamp(
-                      0.0,
-                      1.0,
-                    );
-                  }
+                  final origin = vttDragOrigins[token];
+                  vttDragOrigins[token] = null;
+                  if (origin == null) return;
+                  final drop = oculumVttRemoteDrop(
+                    origin: origin,
+                    end: Offset(
+                      localMapTokenAxis(token, 'x'),
+                      localMapTokenAxis(token, 'y'),
+                    ),
+                    board: Size(width, height),
+                    scene: scene,
+                    wallsEnabled: vttModuleEnabled('walls_doors'),
+                  );
+                  token['x'] = drop.dx;
+                  token['y'] = drop.dy;
                   vttCanvasRevision.value++;
+                  if (origin == drop) return;
                   unawaited(sendRealtimeVttTokenPosition(token));
                 }
               : null,

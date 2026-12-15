@@ -7,10 +7,10 @@ Offset? oculumFallenEyeMapPosition(
   Map<String, dynamic> summon,
   List<Map<String, dynamic>> tokens,
 ) {
-  const width = OculumVttBundledMap.referenceWidth;
-  final height = scene.bundledMap == null
-      ? width
-      : width / OculumVttBundledMap.aspectRatio;
+  final custom = scene.bundledMap == null ? scene.lastLocalBoardSize : null;
+  final width = custom?.width ?? OculumVttBundledMap.referenceWidth;
+  final height = custom?.height ??
+      (scene.bundledMap == null ? width : width / OculumVttBundledMap.aspectRatio);
   Offset point(Map t) => Offset(
     _oculumVttDouble(t['x'], .5).clamp(0, 1),
     _oculumVttDouble(t['y'], .5).clamp(0, 1),
@@ -23,8 +23,44 @@ Offset? oculumFallenEyeMapPosition(
       2;
   final origin = point(owner);
   final r = radius(summon);
-  final step = max(r + radius(owner) + 2, scene.gridCellSizeForViewport(width));
+  final cell = scene.gridCellSizeForViewport(width);
+  final step = max(r + radius(owner) + 2, cell);
   final occupied = [for (final t in tokens) (point(t), radius(t))];
+  if (scene.snapToGrid && scene.gridType == 'hex') {
+    final center = oculumVttSnapPoint(
+      Offset(origin.dx * width, origin.dy * height),
+      gridType: 'hex',
+      cellSize: cell,
+    );
+    final spacing = sqrt(3) * cell / 2;
+    // Enumerate complete axial rings. Oversized tokens may need a wider ring.
+    final maxRing = max(2, ((radius(owner) + r) / spacing).ceil() + 1);
+    for (var ring = 1; ring <= maxRing; ring++) {
+      for (var row = -ring; row <= ring; row++) {
+        for (var column = -ring; column <= ring; column++) {
+          if (max(row.abs(), max(column.abs(), (column + row).abs())) != ring) {
+            continue;
+          }
+          final candidate = center + Offset(
+            spacing * (column + row / 2),
+            cell * .75 * row,
+          );
+          if (candidate.dx < r || candidate.dx > width - r ||
+              candidate.dy < r || candidate.dy > height - r) {
+            continue;
+          }
+          if (occupied.any((other) =>
+              (candidate - Offset(other.$1.dx * width, other.$1.dy * height))
+                  .distance < r + other.$2)) {
+            continue;
+          }
+          final next = Offset(candidate.dx / width, candidate.dy / height);
+          if (!oculumVttMovementBlocked(origin, next, scene.walls)) return next;
+        }
+      }
+    }
+    return null;
+  }
   for (final ring in [1, 2]) {
     for (final direction in [0, 4, 2, 6, 1, 3, 5, 7]) {
       final angle = direction * pi / 4;

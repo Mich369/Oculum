@@ -6449,7 +6449,6 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (const {
           'combat_help',
           'combat_attack',
-          'combat_defense',
           'combat_scout',
         }.contains(event) &&
         payload['turnResourceSpends'] is List) {
@@ -6687,6 +6686,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               !parasiteStaffPacket(payload, '${request['targetTag']}')) ||
           payload['sourceTag'] != request['sourceTag'] ||
           payload['targetTag'] != request['targetTag']) {
+        return;
+      }
+      // A spend envelope can create a pending request for a new attack.
+      // A defense must never create its own attack or debit a replay.
+      if (request['encounterId'] != payload['encounterId']) return;
+      if (request['status'] == 'pending' &&
+          !_applyIncomingCombatTurnResources(event, payload)) {
         return;
       }
       if (payload['ventusBodyProtected'] == true &&

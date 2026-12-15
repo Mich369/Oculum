@@ -555,6 +555,9 @@ class OculumVttScene {
   OculumVttBundledMap? get bundledMap =>
       OculumVttBundledMap.fromImagePath(imagePath);
 
+  // Local layout only. A custom scene follows its viewport on this device.
+  Size? lastLocalBoardSize;
+
   Size boardSizeForViewport(Size viewport) {
     if (bundledMap == null) return viewport;
     final width = min(
@@ -1058,7 +1061,7 @@ double oculumVttDistanceCells(
   required double cellSize,
   String diagonalRule = 'euclidean',
 }) {
-  final safeCell = max(1.0, cellSize);
+  final safeCell = cellSize.isFinite && cellSize > 0 ? cellSize : 1.0;
   final dx = (end.dx - start.dx).abs() / safeCell;
   final dy = (end.dy - start.dy).abs() / safeCell;
   if (gridType == 'hex') {
@@ -1162,7 +1165,7 @@ Offset oculumVttSnapPoint(
   required String gridType,
   required double cellSize,
 }) {
-  final safeCell = max(1.0, cellSize);
+  final safeCell = cellSize.isFinite && cellSize > 0 ? cellSize : 1.0;
   if (gridType == 'hex') {
     final radius = safeCell / 2;
     final x = (sqrt(3) * point.dx - point.dy) / (3 * radius);
@@ -1188,6 +1191,32 @@ Offset oculumVttSnapPoint(
     (point.dx / safeCell).round() * safeCell,
     (point.dy / safeCell).round() * safeCell,
   );
+}
+
+/// The Master validates the straight segment of the final packet, not each
+/// intermediate drag event. Keep the local preview on the same side of walls.
+Offset oculumVttRemoteDrop({
+  required Offset origin,
+  required Offset end,
+  required Size board,
+  required OculumVttScene scene,
+  required bool wallsEnabled,
+}) {
+  if (board.isEmpty || origin == end) return origin;
+  bool blocked(Offset a, Offset b) =>
+      wallsEnabled && oculumVttMovementBlocked(a, b, scene.walls);
+  if (blocked(origin, end)) return origin;
+  if (!scene.snapToGrid || scene.gridType == 'none') return end;
+  final snap = oculumVttSnapPoint(
+    Offset(end.dx * board.width, end.dy * board.height),
+    gridType: scene.gridType,
+    cellSize: scene.gridCellSizeForViewport(board.width),
+  );
+  final target = Offset(
+    (snap.dx / board.width).clamp(0, 1),
+    (snap.dy / board.height).clamp(0, 1),
+  );
+  return blocked(end, target) || blocked(origin, target) ? end : target;
 }
 
 double _oculumVttCross(Offset a, Offset b, Offset c) {

@@ -803,6 +803,8 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       );
       if (index < 0) return;
       final token = scene.tokens[index];
+      // The authoritative patch supersedes any optimistic local drag.
+      vttDragOrigins[token] = null;
       final before = (localMapTokenAxis(token, 'x'), localMapTokenAxis(token, 'y'));
       token['x'] = _oculumVttDouble(
         payload['x'],

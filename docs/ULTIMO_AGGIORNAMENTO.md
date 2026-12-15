@@ -1,5 +1,11 @@
 # Oculum 0.9.99.2 ridefinita — 12 dicembre 2026
 
+## Fight e movimento sulla mappa — 15 dicembre 2026
+
+- Una difesa ricevuta prima dell’attacco, ripetuta o associata a un altro scontro non consuma una nuova reazione.
+- Sulle mappe con esagoni piccoli il righello e il rilascio delle pedine seguono la stessa griglia. Il Master verifica anche la posizione finale dei movimenti a distanza rispetto ai muri.
+- Quando evochi un Occhio dei Caduti sulla griglia, cerca un esagono libero vicino al proprietario rispettando i muri e i bordi.
+
 ## Sfondo del tema e mappe — 15 dicembre 2026
 
 - In Impostazioni → Aspetto → Sfondo personale del tema puoi scegliere un’immagine, leggere le misure consigliate in pixel e vederla intera oppure regolarne il ritaglio. Telefono, tablet e PC hanno impostazioni separate e locali. Ripristina tema riattiva l’illustrazione originale.
