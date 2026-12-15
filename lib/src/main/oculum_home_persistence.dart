@@ -1,5 +1,25 @@
 part of '../../main.dart';
 
+// A Windows reader can briefly block replace/delete. Keep the same temporary
+// file and the existing fallback. Never unlink the primary to force a rename.
+Future<T> oculumRetrySaveFileLock<T>(
+  Future<T> Function() operation, {
+  bool? windows,
+}) async {
+  final retry = windows ?? (!kIsWeb && Platform.isWindows);
+  for (var attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if (!retry || attempt >= 4 || (code != 5 && code != 32 && code != 33)) {
+        rethrow;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+    }
+  }
+}
+
 const _oculumAnymareapGrantField = 'soulFighterEliteAnymareapGranted';
 
 Iterable<String> _oculumGeneratedMonsterIdentities(
@@ -3253,7 +3273,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       await tempFile.writeAsString(value, flush: true);
       if (await tempFile.readAsString() != value) return false;
       // Replace in the same directory so readers always have a primary file.
-      await tempFile.rename(file.path);
+      await oculumRetrySaveFileLock(() => tempFile.rename(file.path));
       replaced = true;
       return true;
     } on FileSystemException catch (error) {
@@ -3469,12 +3489,12 @@ extension _OculumHomePersistence on _OculumHomePageState {
       try {
         final file = await _saveBlobFileForKey(key);
         if (await file.exists()) {
-          await file.delete();
+          await oculumRetrySaveFileLock(() => file.delete());
           fileRemoved = true;
         }
         final backup = File('${file.path}.bak');
         if (await backup.exists()) {
-          await backup.delete();
+          await oculumRetrySaveFileLock(() => backup.delete());
           fileRemoved = true;
         }
       } catch (error) {
@@ -4227,7 +4247,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     required Stopwatch loadWatch,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(() async {
+      postLoadMaintenance = () async {
         // Lascia completare il primo frame e le prime interazioni prima di
         // iniziare scansioni di backup, archivio diari e firme complete.
         await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -4280,7 +4300,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
           debugPrint('Oculum post-load maintenance skipped: $error');
           if (kDebugMode) debugPrint('$stackTrace');
         }
-      }());
+      }();
     });
   }
 

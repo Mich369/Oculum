@@ -1,6 +1,9 @@
 # Registro cumulativo per i giocatori
 
-## Arene e azioni sulla mappa — 15 dicembre 2026
+## Sfondo del tema e mappe — 15 dicembre 2026
+
+- In Impostazioni → Aspetto → Sfondo personale del tema puoi scegliere un’immagine, leggere le misure consigliate in pixel e vederla intera oppure regolarne il ritaglio. Telefono, tablet e PC hanno impostazioni separate e locali. Ripristina tema riattiva l’illustrazione originale.
+- La mappa aperta conserva la risoluzione originale. La libreria dimensiona le anteprime in base allo schermo e la mappa separa il disegno dello sfondo dalle pedine.
 
 - In Mappe pronte trovi 30 arene larghe 105,6 m e 22 territori larghi 369,6 m. Cerca per nome o luogo. Nei territori scegli uno dei 49 settori per ingrandirlo senza muovere pedine né spendere metri. Attiva griglia e muri dalla barra sopra la mappa. Le vecchie scene conservano scala e modifiche.
 - Su 21 territori trovi più dettagli nei sentieri e nella vegetazione. In modalità Sposta o Seleziona, fai doppio clic o doppio tocco sul terreno per ingrandire quel punto. I tratti di griglia e muri restano sottili. La barra dei territori indica il settore centrale e lo zoom.
@@ -10,6 +13,7 @@
 - Durante il tuo turno, tocca un token con Sposta o Seleziona per attaccare o concordare una cura. La cura ripristina Vita. Il menu esteso rimane disponibile con il tasto destro o la pressione lunga.
 - L’Occhio dei Caduti colloca l’evocazione accanto al proprietario sulla mappa gestita in locale se trova spazio. Le pedine ereditano il colore della squadra.
 - Dal secondo attaccante diverso della stessa squadra contro un bersaglio nello stesso round, anche a distanza, si applicano Vantaggio all’attacco e Svantaggio alla sola difesa del bersaglio. Il bonus non si moltiplica.
+- Su Windows il salvataggio riprova brevemente se un file è occupato. Rimangono attivi i meccanismi di recupero.
 - Risolti errori alla chiusura delle note e delle zone interattive. Una bozza con identificativi obsoleti viene respinta prima di creare uno scontro parziale.
 
 ## Correzioni al Rito e alla Fight — 15 dicembre 2026

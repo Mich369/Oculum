@@ -1301,6 +1301,9 @@ class _VttMapLibraryState extends State<_VttMapLibrary> {
                           controller: scroll,
                           child: GridView.builder(
                             controller: scroll,
+                            scrollCacheExtent: ScrollCacheExtent.pixels(
+                              compact ? 96 : 250,
+                            ),
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                             gridDelegate:
                                 SliverGridDelegateWithFixedCrossAxisCount(
@@ -1338,7 +1341,15 @@ class _VttMapLibraryState extends State<_VttMapLibrary> {
                                           child: Image.asset(
                                             map.assetPath,
                                             fit: BoxFit.contain,
-                                            cacheWidth: 640,
+                                            cacheWidth:
+                                                (preview *
+                                                        OculumVttBundledMap
+                                                            .aspectRatio *
+                                                        MediaQuery.devicePixelRatioOf(
+                                                          context,
+                                                        ))
+                                                    .ceil()
+                                                    .clamp(1, 1586),
                                             excludeFromSemantics: true,
                                           ),
                                         ),

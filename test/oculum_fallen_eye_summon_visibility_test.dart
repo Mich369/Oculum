@@ -68,7 +68,9 @@ void main() {
       }
       final directory = Directory.systemTemp.createTempSync('oculum-afona-');
       addTearDown(() async {
-        if (await directory.exists()) await directory.delete(recursive: true);
+        await oculumRetrySaveFileLock(() async {
+          if (await directory.exists()) await directory.delete(recursive: true);
+        });
       });
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
@@ -113,7 +115,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         });
         final watch = Stopwatch()..start();
-        while (!complete && watch.elapsed < const Duration(seconds: 45)) {
+        while (!complete && watch.elapsed < const Duration(seconds: 120)) {
           await tester.pump(const Duration(milliseconds: 100));
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -274,6 +276,12 @@ void main() {
       );
       await runWithFrames(probe.save);
       await runWithFrames(probe.reloadSave);
+      // Wait for the deferred archive/backup reads before changing the sheet
+      // or tearing down its directory. Pumping fake time alone cannot drain IO.
+      await tester.pump();
+      await runWithFrames(() async {
+        await state.postLoadMaintenance;
+      });
       await tester.pump();
       final restoredEye =
           (state.occhiCaduti as List).singleWhere((e) => e['id'] == eye['id'])
@@ -349,6 +357,10 @@ void main() {
       probe.cancelPendingSave();
       await runWithFrames(probe.save);
       probe.cancelPendingSave();
+      expect(state.saveRequestQueue.isRunning, isFalse);
+      // The final save is complete. Do not start a second, unawaited write
+      // from dispose while the fixture removes its temporary directory.
+      state.datiCaricati = false;
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));
     },

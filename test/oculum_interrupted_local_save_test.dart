@@ -26,6 +26,36 @@ String _save(String name) => jsonEncode({
 });
 
 void main() {
+  test('Windows retries only bounded temporary save locks', () async {
+    var attempts = 0;
+    Future<int> attempt(int code, int failures) async {
+      if (++attempts <= failures) {
+        throw FileSystemException('locked', 'fixture', OSError('lock', code));
+      }
+      return attempts;
+    }
+
+    for (final code in [5, 32, 33]) {
+      attempts = 0;
+      expect(
+        await oculumRetrySaveFileLock(() => attempt(code, 1), windows: true),
+        2,
+      );
+    }
+    for (final (code, windows, count) in [
+      (32, true, 5),
+      (2, true, 1),
+      (5, false, 1),
+    ]) {
+      attempts = 0;
+      await expectLater(
+        oculumRetrySaveFileLock(() => attempt(code, 10), windows: windows),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(attempts, count);
+    }
+  });
+
   for (final legacyBackup in [false, true]) {
     testWidgets(
       legacyBackup

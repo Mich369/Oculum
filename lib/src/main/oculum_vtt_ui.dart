@@ -954,21 +954,26 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
               fit: StackFit.expand,
               children: <Widget>[
                 if (resolvedImage != null)
-                  Image(
-                    image: resolvedImage,
-                    filterQuality: bundled == null
-                        ? FilterQuality.medium
-                        : FilterQuality.high,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                    errorBuilder: (context, error, stackTrace) {
-                      if (bundled != null && imageProvider != null) {
-                        return Image(image: imageProvider, fit: BoxFit.contain);
-                      }
-                      return mapEmptyState(
-                        t('Immagine non leggibile.', 'Unreadable image.'),
-                      );
-                    },
+                  RepaintBoundary(
+                    child: Image(
+                      image: resolvedImage,
+                      filterQuality: bundled == null
+                          ? FilterQuality.medium
+                          : FilterQuality.high,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (context, error, stackTrace) {
+                        if (bundled != null && imageProvider != null) {
+                          return Image(
+                            image: imageProvider,
+                            fit: BoxFit.contain,
+                          );
+                        }
+                        return mapEmptyState(
+                          t('Immagine non leggibile.', 'Unreadable image.'),
+                        );
+                      },
+                    ),
                   )
                 else
                   ColoredBox(

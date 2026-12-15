@@ -6056,7 +6056,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
     if (query.isEmpty
         ? settingsCategory == 'appearance'
-        : 'aspetto tema skin pelle gui trasparenza transparency animazioni carattere font design vita atelier immagini galleria'
+        : 'aspetto sfondo personale wallpaper background telefono tablet pc tema skin pelle gui trasparenza transparency animazioni carattere font design vita atelier immagini galleria'
               .contains(query)) {
       panels.add(
         settingsSectionBanner(
@@ -6074,7 +6074,11 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: primaryColor,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [OculumThemePresentationControls(english: linguaInglese)],
+            children: [
+              OculumWallpaperSettings(english: linguaInglese),
+              const SizedBox(height: 8),
+              OculumThemePresentationControls(english: linguaInglese),
+            ],
           ),
         ),
         gothicPanel(

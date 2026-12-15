@@ -20,6 +20,7 @@ import 'game/oculum_portrait_gif.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'widgets/oculum_living_seal.dart';
 import 'widgets/oculum_web_layout.dart';
@@ -80,6 +81,7 @@ import 'widgets/oculum_resource_bar_fx.dart';
 import 'widgets/oculum_sheet_feedback.dart';
 import 'widgets/oculum_theme_presentation.dart';
 import 'widgets/oculum_custom_theme.dart';
+import 'widgets/oculum_personal_wallpaper.dart';
 import 'widgets/oculum_watching_eyes.dart';
 import 'widgets/oculum_combat_theme.dart';
 import 'widgets/oculum_theme_relic.dart';
@@ -2105,6 +2107,7 @@ class _OculumHomePageState extends State<OculumHomePage>
   final OculumSaveRequestQueue saveRequestQueue = OculumSaveRequestQueue();
   Future<SharedPreferences>? sharedPreferencesFuture;
   Future<Directory>? saveBlobDirectoryFuture;
+  Future<void>? postLoadMaintenance;
   bool salvataggioInChiusura = false;
   int salvataggioMutazioneRevisione = 0;
   bool salvataggioMutazioneNota = false;
