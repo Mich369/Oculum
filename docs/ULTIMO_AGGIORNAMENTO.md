@@ -1,5 +1,10 @@
 # Oculum 0.9.99.2 ridefinita — 12 dicembre 2026
 
+## Ottimizzazioni del 15 dicembre 2026
+
+- Le immagini personalizzate già decodificate vengono riutilizzate durante gli aggiornamenti della disposizione.
+- Le animazioni riutilizzano colori e strumenti di disegno. Le copie di schede e campagne mantengono indipendenti i dati modificabili.
+
 - Oculum 0.9.99.2 ridefinita chiarisce i bonus del Rito e corregge il nucleo dell’Art iniziale sulle nuove schede.
 - Ripetendo le stesse scelte nel Rito mantieni l’Art già usata con i danni e i tempi di recupero.
 - Il Rito riconosce le Art rinominate dai vecchi profili di creazione. La guida alle Art ha più spazio ai lati.

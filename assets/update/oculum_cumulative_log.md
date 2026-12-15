@@ -1,5 +1,11 @@
 # Registro cumulativo per i giocatori
 
+## Ottimizzazioni del 15 dicembre 2026
+
+- I livelli delle immagini personalizzate riusano i dati già decodificati quando cambia solo la disposizione.
+- Le animazioni degli occhi e dell’atmosfera riutilizzano colori e strumenti di disegno.
+- Le copie di schede e campagne riutilizzano le immagini immutabili e mantengono indipendenti i dati modificabili.
+
 ## Oculum 0.9.99.2 ridefinita — 12 dicembre 2026
 
 - Le tavole di Deadly Sins e del Pupazzo Artigliato mostrano le nuove scene scelte per il formato orizzontale.
