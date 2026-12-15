@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Name,
   [Parameter(Mandatory = $true)][ValidateRange(100299, 2100000000)][int]$AndroidBuildNumber,
   [string]$FlutterRoot = 'C:\Users\michy\flutter',
-  [switch]$NormalOnly
+  [switch]$NormalOnly = $true
 )
 
 $ErrorActionPreference = 'Stop'

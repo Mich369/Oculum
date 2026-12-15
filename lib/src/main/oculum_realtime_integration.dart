@@ -3080,14 +3080,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'tokens': [
         for (int i = 0; i < tokens.length; i++)
           <String, dynamic>{
-            ...oculumPublicEncounterIdentity(tokens[i]),
             'index': i + 1,
             'turnNumber': i + 1,
             'turnCount': tokens.length,
             'id': publicInitiativeSourceTag(tokens[i]),
             if (monsterBookIdForCombatToken(tokens[i]).isNotEmpty)
               'monsterBookId': monsterBookIdForCombatToken(tokens[i]),
-            'name': oculumReferenceEncounterTokenName(tokens[i]),
             'type': '${tokens[i]['type'] ?? 'Partecipante'}',
             'side': '${tokens[i]['side'] ?? 'ally'}',
             ...fightTeamTokenFields(group, tokens[i]),
@@ -3136,7 +3134,6 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               tokens[i],
             ),
             'healthLabel': oculumCombatTokenHealthLabel(tokens[i]),
-            'spriteAssetPath': masterInitiativeTokenSpriteAsset(tokens[i]),
             'tokenSize': masterInitiativeTokenSize(tokens[i]),
             'initiativeRoll': readIntValue(tokens[i]['initiativeRoll']),
             'initiativeBase': readIntValue(tokens[i]['initiativeBase']),
@@ -3273,6 +3270,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             ),
             'active': i == active,
             ...oculumPublicEncounterIdentity(tokens[i]),
+            // Share only the resolved bundled illustration once the Master
+            // reveals the creature. Keep its private appearance and grade local.
+            if (tokens[i]['nameRevealed'] == true &&
+                '${tokens[i]['imageBase64'] ?? ''}'.trim().isEmpty)
+              'spriteAssetPath': _tokenArtwork(tokens[i], map: false),
             // Portraits remain in sheet/token sharing. Keep the authoritative
             // turn state below the RPC limit even with many large portraits.
             'imageBase64': '${tokens[i]['imageBase64'] ?? ''}'.length <= 4096
@@ -3286,6 +3288,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               'forgottenByBalena': true,
               'name': oculumForgottenCharacterName,
               'imageBase64': '',
+              'spriteAssetPath': '',
             },
           },
       ],

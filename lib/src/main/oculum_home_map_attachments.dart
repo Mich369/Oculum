@@ -23,9 +23,10 @@ Color oculumMapTeamColor(
   for (final entry in participants) {
     if (entry is! Map || entry['outsideFight'] == true) continue;
     final link = '${entry['mapTokenId'] ?? ''}';
-    if (link.isNotEmpty
-        ? link != id
-        : tag.isEmpty || entry['sheetTag'] != tag) {
+    // Shared Fight rosters expose the sheet tag as id. A direct pawn link
+    // remains authoritative and multiple matches are still ambiguous.
+    final participant = '${entry['sheetTag'] ?? entry['id'] ?? ''}'.trim();
+    if (link.isNotEmpty ? link != id : tag.isEmpty || participant != tag) {
       continue;
     }
     if (match != null) {
@@ -41,9 +42,8 @@ Color oculumMapTeamColor(
               (match['side'] != null && match['side'] != token['side']))
       ? match
       : token;
-  return combatParticipantSideColor(
+  return oculumTokenTeamColor(
     source,
-    neutral: Colors.blueGrey.shade200,
     fallback: const {'ally', 'party'}.contains(source['fightTeamId'])
         ? Colors.greenAccent
         : fallback,
@@ -6539,9 +6539,14 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     final sizeScene = activeVttScene;
     final initialMm = sizeScene.tokenEditorMm(token, fallback: mapTokenDefaultSize());
     final sizeController = TextEditingController(text: '$initialMm');
-    final movementController = TextEditingController(
-      text: localMapTokenMovementBudget(token).toStringAsFixed(0),
-    );
+    final initialMovement = localMapTokenMovementBudget(token)
+        .toString()
+        .replaceFirst(RegExp(r'\.0$'), '');
+    final movementController = TextEditingController(text: initialMovement);
+    int? readDiameter() {
+      final mm = int.tryParse(sizeController.text.trim(), radix: 10);
+      return mm != null && mm >= 1 && mm <= sizeScene.maxTokenMm ? mm : null;
+    }
     final linkedSheetIndex = indexForLocalMapToken(token);
     final currentHpController = TextEditingController(
       text:
@@ -6559,6 +6564,16 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       text:
           '${token['shield'] ?? (linkedSheetIndex >= 0 ? sheetIntValueAt(linkedSheetIndex, 'scudo') : 0)}',
     );
+    // NaN and Infinity parse as doubles but cannot survive a JSON save.
+    double measurement(String field, TextEditingController controller) {
+      final old = readDoubleValue(token[field]);
+      final previous = old.isFinite ? old : 0.0;
+      final text = controller.text.trim();
+      if (text.isEmpty) return 0;
+      final value = readDoubleValue(text, fallback: previous);
+      return value.isFinite ? value : previous;
+    }
+
     final visionController = TextEditingController(
       text: '${token['visionMeters'] ?? 0}',
     );
@@ -6599,12 +6614,15 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         builder: (context) => StatefulBuilder(
           builder: (context, setDialogState) {
             editorRoute ??= ModalRoute.of(context);
-            final enteredMm = int.tryParse(sizeController.text.trim(), radix: 10);
+            final enteredMm = readDiameter();
             final maxMm = sizeScene.maxTokenMm;
-            final validMm = enteredMm != null && enteredMm >= 1 && enteredMm <= maxMm;
+            final validMm = enteredMm != null;
             void stepMm(int delta) {
+              // Multiple taps may reach this callback before the next frame.
+              final current = readDiameter();
+              if (current == null) return;
               setDialogState(() {
-                final value = ((enteredMm ?? initialMm) + delta).clamp(1, maxMm);
+                final value = (current + delta).clamp(1, maxMm);
                 sizeController.text = '$value';
                 sizeController.selection = TextSelection.collapsed(offset: sizeController.text.length);
               });
@@ -6940,6 +6958,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                 ),
                 ElevatedButton.icon(
                   onPressed: !validMm ? null : () {
+                    final diameter = readDiameter();
+                    if (diameter == null) return;
                     if (!mounted || !canManageLocalMapToken(token) ||
                         activeVttScene.id != sizeScene.id || !localMapTokens.contains(token)) {
                       Navigator.pop(context);
@@ -6970,11 +6990,14 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                         0,
                         readIntValue(fastReactionsController.text),
                       );
-                      if (enteredMm != initialMm) token['sizeMm'] = enteredMm;
-                      final movement = readDoubleValue(movementController.text);
-                      token['movementMaxMeters'] = movement > 0
-                          ? movement
-                          : mapFreeTokenMovementValue();
+                      if (diameter != initialMm) token['sizeMm'] = diameter;
+                      // An untouched budget may come from a linked sheet.
+                      if (movementController.text.trim() != initialMovement) {
+                        final movement = readDoubleValue(movementController.text);
+                        token['movementMaxMeters'] = movement.isFinite && movement > 0
+                            ? movement
+                            : mapFreeTokenMovementValue();
+                      }
                       token['currentHp'] = max(
                         0,
                         readIntValue(currentHpController.text),
@@ -6993,17 +7016,17 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                       );
                       token['visionMeters'] = max(
                         0.0,
-                        readDoubleValue(visionController.text),
+                        measurement('visionMeters', visionController),
                       );
                       token['auraMeters'] = max(
                         0.0,
-                        readDoubleValue(auraController.text),
+                        measurement('auraMeters', auraController),
                       );
-                      token['elevationMeters'] = readDoubleValue(
-                        elevationController.text,
+                      token['elevationMeters'] = measurement(
+                        'elevationMeters', elevationController,
                       );
-                      token['rotationDegrees'] = readDoubleValue(
-                        rotationController.text,
+                      token['rotationDegrees'] = measurement(
+                        'rotationDegrees', rotationController,
                       ).clamp(-180.0, 180.0);
                       token['conditions'] = conditionsController.text
                           .split(',')
@@ -8053,96 +8076,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
   }
 
-  String _localMapMonsterArt(Map<String, dynamic> token) {
-    final published = token['spriteAssetPath'];
-    if (vttShowingRemoteScene) {
-      return oculumMapArtAllowed(published) ? '$published' : '';
-    }
-    final index = indexForLocalMapToken(token);
-    final sheet = index < 0 ? null : schedePersonaggio[index];
-    final source = '${sheet?['monsterBookSourceId'] ?? token['monsterBookSourceId'] ?? token['monsterBookId'] ?? ''}';
-    final sprite = sheet?['spriteAssetPath'] ?? published;
-    if (source.isEmpty && !masterInitiativeTokenUsesHex(token)) return '';
-    final resolved = <String, dynamic>{
-      ...token,
-      if (source.isNotEmpty) ...{'monsterBookId': source, 'type': 'Mostro'},
-      if (oculumMapArtAllowed(sprite)) 'spriteAssetPath': sprite,
-    };
-    final art = masterInitiativeTokenBackgroundAsset(resolved);
-    if (oculumMapArtAllowed(art)) return art;
-    return oculumMapArtAllowed(sprite) ? '$sprite' : '';
-  }
-
   Widget localMapTokenAvatar(Map<String, dynamic> token, double size) {
-    final imageRaw = '${token['imageBase64'] ?? ''}';
     final color = localMapTokenColor(token);
-    Widget child;
-    final bytes = decodedBase64ImageCached(imageRaw);
-    final asset = bytes == null ? _localMapMonsterArt(token) : '';
-    if (asset.isNotEmpty) {
-      child = Image.asset(
-        oculumMonsterArtworkAsset(asset)!,
-        key: ValueKey('vtt_art_${localMapTokenStableId(token)}'),
-        fit: BoxFit.cover,
-        alignment: const Alignment(0, -.28),
-        cacheWidth: (size * 4).round().clamp(256, 1536).toInt(),
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => Icon(
-          Icons.person_pin_circle, color: color, size: size * .54,
-        ),
-      );
-    } else if (bytes != null) {
-      child = Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        cacheWidth: (size * 4).round().clamp(256, 1536).toInt(),
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stackTrace) =>
-            Icon(Icons.person_pin_circle, color: color, size: size * 0.54),
-      );
-    } else {
-      child = Icon(Icons.person_pin_circle, color: color, size: size * 0.54);
-    }
-
-    final compact = size < 28;
-    final border = compact ? size * 0.10 : max(3, size / 18).toDouble();
-    return SizedBox(
-      width: size,
-      height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.34),
-              blurRadius: compact ? size * 0.26 : 14,
-              spreadRadius: compact ? 0.0 : 1,
-            ),
-          ],
-        ),
-        child: ClipPath(
-          clipper: const HexagonClipper(),
-          child: ColoredBox(
-            color: Colors.black.withValues(alpha: 0.88),
-            child: Padding(
-              padding: EdgeInsets.all(border),
-              child: ClipPath(
-                clipper: const HexagonClipper(),
-                child: ColoredBox(
-                  color: color,
-                  child: Padding(
-                    padding: EdgeInsets.all(compact ? size * 0.065 : 2),
-                    child: ClipPath(
-                      clipper: const HexagonClipper(),
-                      child: child,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return OculumTokenFrame(
+      size: size,
+      color: color,
+      child: _tokenPicture(token, size: size, color: color, map: true),
     );
   }
 

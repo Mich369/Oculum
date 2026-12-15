@@ -50,11 +50,13 @@ class OculumFocalBackground extends StatefulWidget {
     required this.image,
     required this.imageKey,
     required this.focus,
+    this.fallback = const SizedBox.shrink(),
   });
 
   final ImageProvider image;
   final Key imageKey;
   final Offset focus;
+  final Widget fallback;
 
   @override
   State<OculumFocalBackground> createState() => _OculumFocalBackgroundState();
@@ -125,7 +127,7 @@ class _OculumFocalBackgroundState extends State<OculumFocalBackground> {
               widget.focus,
             ),
       filterQuality: FilterQuality.medium,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      errorBuilder: (_, _, _) => widget.fallback,
     ),
   );
 }

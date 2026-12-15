@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$CandidateRoot,
   [string]$ExpectedCommit = '',
-  [switch]$NormalOnly
+  [switch]$NormalOnly = $true
 )
 
 $ErrorActionPreference = 'Stop'

@@ -28,52 +28,6 @@ Map<String, int> oculumMonsterBookEditedStats(
   return result;
 }
 
-class _MasterHexTokenClipper extends CustomClipper<Path> {
-  const _MasterHexTokenClipper();
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width;
-    final h = size.height;
-    return Path()
-      ..moveTo(w * 0.50, 0)
-      ..lineTo(w, h * 0.25)
-      ..lineTo(w, h * 0.75)
-      ..lineTo(w * 0.50, h)
-      ..lineTo(0, h * 0.75)
-      ..lineTo(0, h * 0.25)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(covariant _MasterHexTokenClipper oldClipper) => false;
-}
-
-class _MasterHexTokenBorderPainter extends CustomPainter {
-  const _MasterHexTokenBorderPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = const _MasterHexTokenClipper().getClip(size);
-    final fill = Paint()
-      ..color = color.withValues(alpha: 0.08)
-      ..style = PaintingStyle.fill;
-    final border = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = max(1.5, size.shortestSide * 0.025);
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, border);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MasterHexTokenBorderPainter oldDelegate) {
-    return oldDelegate.color != color;
-  }
-}
-
 extension _OculumHomeSecondaryPages on _OculumHomePageState {
   // RIPOSO
   // =====================================================
@@ -3334,90 +3288,17 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Widget initiativeTokenAvatar(
     Map<String, dynamic> token, {
     double? sizeOverride,
-    bool? hexOverride,
   }) {
-    final imageRaw = realtimeEncounterPortrait(token);
-    final backgroundAsset = masterInitiativeTokenBackgroundAsset(token);
-    final spriteAssetPath = masterInitiativeTokenSpriteAsset(token);
     final size = sizeOverride ?? masterInitiativeTokenSize(token).toDouble();
-    final cacheSide = oculumImageCacheDimension(context, size, max: 320);
-    // Keep a single token silhouette for every participant in turn order.
-    // The monster-only predicate remains in use for sprite discovery, but it
-    // must not change the shape of allied/player portraits.
-    final hexToken = hexOverride ?? true;
-
-    final side = '${token['side'] ?? 'ally'}';
-    final color = combatParticipantSideColor(token);
-    final fallbackIcon = Icon(
-      side == 'enemy'
-          ? Icons.bolt
-          : side == 'neutral'
-          ? Icons.remove_red_eye
-          : Icons.shield,
+    final color = oculumTokenTeamColor(token);
+    return OculumTokenFrame(
+      size: size,
       color: color,
-      size: max(20, size * 0.48),
-    );
-    final content = imageRaw.isEmpty
-        ? spriteAssetPath.isEmpty
-              ? Center(child: fallbackIcon)
-              : Image.asset(
-                  oculumMonsterArtworkAsset(spriteAssetPath)!,
-                  fit: spriteAssetPath == backgroundAsset
-                      ? BoxFit.cover
-                      : hexToken
-                      ? BoxFit.contain
-                      : BoxFit.cover,
-                  alignment: spriteAssetPath == backgroundAsset
-                      ? const Alignment(0, -0.28)
-                      : Alignment.center,
-                  cacheWidth: cacheSide,
-                  cacheHeight: cacheSide,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      Center(child: fallbackIcon),
-                )
-        : OculumAsyncPortrait(
-            key: ValueKey('token_portrait_$imageRaw'),
-            raw: imageRaw,
-            cache: decodedImageBase64Cache,
-            fallback: Center(child: fallbackIcon),
-            cacheSide: cacheSide,
-            fit: hexToken ? BoxFit.contain : BoxFit.cover,
-          );
-
-    if (hexToken) {
-      return SizedBox(
-        width: size,
-        height: size,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipPath(
-              clipper: const _MasterHexTokenClipper(),
-              child: ColoredBox(color: const Color(0xFF10121A), child: content),
-            ),
-            CustomPaint(painter: _MasterHexTokenBorderPainter(color: color)),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2),
-        color: const Color(0xFF10121A),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: content,
+      child: _tokenPicture(token, size: size, color: color, map: false),
     );
   }
 
   Future<void> showInitiativeTokenPortrait(Map<String, dynamic> token) async {
-    final imageRaw = realtimeEncounterPortrait(token);
-    final spriteAssetPath = masterInitiativeTokenSpriteAsset(token);
     final name = oculumReferenceEncounterTokenName(token);
     final side = MediaQuery.sizeOf(context);
     final dimension = min(720.0, min(side.width - 48, side.height - 160));
@@ -3447,29 +3328,13 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               ),
               SizedBox.square(
                 dimension: dimension,
-                child: imageRaw.isNotEmpty
-                    ? OculumAsyncPortrait(
-                        key: ValueKey('initiative_portrait_zoom_$imageRaw'),
-                        raw: imageRaw,
-                        cache: decodedImageBase64Cache,
-                        fallback: const Icon(
-                          Icons.image_not_supported_outlined,
-                        ),
-                        cacheSide: oculumImageCacheDimension(
-                          dialogContext,
-                          dimension,
-                          max: 1024,
-                        ),
-                        fit: BoxFit.contain,
-                      )
-                    : spriteAssetPath.isNotEmpty
-                    ? Image.asset(
-                        oculumMonsterArtworkAsset(spriteAssetPath)!,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.image_not_supported_outlined),
-                      )
-                    : const Icon(Icons.image_not_supported_outlined),
+                child: _tokenPicture(
+                  token,
+                  size: dimension,
+                  color: oculumTokenTeamColor(token),
+                  map: false,
+                  full: true,
+                ),
               ),
             ],
           ),

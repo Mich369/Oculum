@@ -174,16 +174,29 @@ class DownloadPublicationTests(unittest.TestCase):
         run = dict(id=42, workflow_id=7, status="completed", conclusion="success", event="push",
                    path=gate.BUILD_PATH, head_sha="a" * 40, head_branch="codex/oculum-preflight-qa",
                    repository={"full_name": publisher.REPO}, head_repository={"full_name": publisher.REPO})
-        artifacts = [dict(name=name, id=index, expired=False, size_in_bytes=10, digest="sha256:" + "b" * 64)
-                     for index, name in enumerate(publisher.PUBLIC_ARTIFACTS, start=1)]
         with patch.dict(publisher.os.environ, {"GITHUB_EVENT_PATH": ""}), \
-                patch.object(publisher, "api", side_effect=[run, workflow, {"artifacts": artifacts}]), \
+                patch.object(publisher, "api", side_effect=[run, workflow]) as api, \
                 patch.object(gate.GitHub, "get", return_value=run), \
                 patch.object(publisher, "gh") as gh, patch.object(publisher, "release") as release:
             with self.assertRaisesRegex(gate.GateError, "requires a main build"):
                 publisher.publish("42")
+        self.assertEqual(api.call_count, 2)
         gh.assert_not_called()
         release.assert_not_called()
+
+    def test_unordered_runs_cannot_promote_an_older_build(self):
+        run = dict(status="completed", conclusion="success", head_branch="main", event="push",
+                   head_repository={"full_name": publisher.REPO})
+        runs = [dict(run, id=41), dict(run, id=43, event="pull_request"), dict(run, id=42)]
+        with patch.object(publisher, "api", return_value={"workflow_runs": runs}):
+            self.assertEqual(publisher.resolve_run_id(""), "42")
+
+    def test_artifact_ids_are_positive_unique_integers(self):
+        rows = [dict(name=name, id=index, expired=False, size_in_bytes=10)
+                for index, name in enumerate(publisher.PUBLIC_ARTIFACTS, start=1)]
+        for identifier in (True, 0, -1, rows[1]["id"]):
+            with self.subTest(identifier=identifier), self.assertRaises(ValueError):
+                publisher.select_release_archives([dict(rows[0], id=identifier), *rows[1:]])
 
     def test_blank_cli_selects_latest_success_but_cannot_promote_over_a_newer_pending_run(self):
         self.assert_publish_with_listed_runs([43, 42], promotes=False, pending=True)

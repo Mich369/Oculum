@@ -1928,6 +1928,8 @@ Nella mappa non online puoi usare token derivati dalle schede o creati da immagi
 Il token può essere ridimensionato rapidamente con i pulsanti + e - direttamente sulla mappa.
 Con tasto destro o pressione lunga puoi gestire opzioni e turnistica.
 
+Con «Muri e porte» attivo, scegli «Mezzo muro» negli strumenti della mappa e trascina tra due punti. La linea azzurra tratteggiata blocca il passaggio a terra. Si può vedere e tirare oltre. Per cambiare l’altezza o rimuovere il segmento, usa il tasto destro o una pressione prolungata sul muro. Se anche il Master deve fermarsi davanti ai muri quando trascina una pedina, disattiva «Il Master ignora le collisioni» in «Moduli mappa».
+
 I token collegati alla turnistica riprendono le loro statistiche. A ogni nuovo turno il movimento disponibile viene resettato.
 Gli utenti possono muovere solo i propri token, salvo permessi del Master.
 
@@ -2741,7 +2743,7 @@ Chi vince il Fight sconfiggendo Necthrall ottiene la Passiva Legame di Necthrall
 
 Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
 
-Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
+Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
 Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
 

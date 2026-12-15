@@ -3660,6 +3660,8 @@ Nella mappa non online puoi usare token derivati dalle schede o creati da immagi
 Il token può essere ridimensionato rapidamente con i pulsanti + e - direttamente sulla mappa.
 Con tasto destro o pressione lunga puoi gestire opzioni e turnistica.
 
+Con «Muri e porte» attivo, scegli «Mezzo muro» negli strumenti della mappa e trascina tra due punti. La linea azzurra tratteggiata blocca il passaggio a terra. Si può vedere e tirare oltre. Per cambiare l’altezza o rimuovere il segmento, usa il tasto destro o una pressione prolungata sul muro. Se anche il Master deve fermarsi davanti ai muri quando trascina una pedina, disattiva «Il Master ignora le collisioni» in «Moduli mappa».
+
 I token collegati alla turnistica riprendono le loro statistiche. A ogni nuovo turno il movimento disponibile viene resettato.
 Gli utenti possono muovere solo i propri token, salvo permessi del Master.
 
@@ -3863,6 +3865,8 @@ MAP AND TOKENS
 On the offline map you can use tokens derived from sheets or created from already generated images.
 Token size can be changed quickly with + and - buttons directly on the map.
 Right-click or long press opens options and turn order tools.
+
+With Walls and doors enabled, choose Half wall in the map tools and drag between two points. A dashed cyan line blocks ground movement. You can see and shoot over it. Right-click or long press the wall to raise, lower or remove it. To enforce collisions when the Master drags a token, turn off “Master ignores collisions” in Map modules.
 
 Tokens linked to turn order use their stats. At each new turn, available movement resets.
 Players can move only their own tokens unless the Master allows otherwise.
@@ -5709,7 +5713,7 @@ Winners of a Fight against Necthrall receive the passive Necthrall’s Bond when
     contentIt: r'''
 Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
 
-Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
+Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
 Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
 
@@ -5720,7 +5724,7 @@ La pagina acquistabile della Corruzione è disponibile nel Mercato Nero. Nella t
     contentEn: r'''
 Map attack range. If the attacker and target both have visible tokens on the same board, choose Close (4 m), Medium (16 m), Long (40 m) or Very long (60 m) before rolling. Distance includes elevation. The farthest mapped target sets the required range. The first sufficient range is suggested. Out-of-range rolls are blocked and the missing distance is shown. Automatic attacks use the shortest sufficient band without a separate prompt. Skills with their own range or movement keep their rules. These bands do not apply without tokens on the board.
 
-Initiative tokens show the complete creature within its team-shaped frame; the frame uses the team color. Select a token to open its enlarged image. Players discover its image and name by meeting it in a started Fight; the Monster Book accumulates information as it is discovered.
+Map and initiative tokens have a hexagonal frame in the team color. The centered portrait fills the frame without stretching. An enemy without a portrait uses its own theme artwork when available. Select the portrait in initiative to open the full image. Players discover monster names and pictures in a started Fight. The Monster Book keeps track of discoveries.
 
 Open “Inspirations, Luck and Fate Pact” on the sheet to review and use the three Inspiration resources. Each panel explains eligible rolls. Magical Luck appears below; Fate Pact sits beside it on wide screens and below on narrow screens. Its existing use requirements still apply.
 

@@ -7,7 +7,8 @@ import 'oculum_october27_resources_test.dart' show closeFixture;
 
 void main() {
   test('Small token padding stays within adjacent territory rows', () {
-    final scene = oculumVttBundledMaps.firstWhere((m) => m.isTerritory)
+    final scene = oculumVttBundledMaps
+        .firstWhere((m) => m.isTerritory)
         .createScene(english: false, sortOrder: 0);
     final token = {'sizeMm': 1300};
     final size = scene.tokenDiameterForViewport(token, 320);
@@ -83,6 +84,10 @@ void main() {
       expect(token['sizeMm'], 1);
       scene.resizeTokenByStep(token, 8);
       expect(token['sizeMm'], 2);
+      scene.resizeTokenByStep(token, double.maxFinite);
+      expect(token['sizeMm'], 10000);
+      scene.resizeTokenByStep(token, -double.maxFinite);
+      expect(token['sizeMm'], 1);
       token['sizeMm'] = 99999999;
       expect(scene.tokenEditorMm(token), 10000);
       expect(scene.tokenDiameterForViewport(token, 600), 300);
@@ -90,6 +95,26 @@ void main() {
       expect(scene.tokenDiameterForViewport(token, 600), 64);
     },
   );
+
+  test('zero and non-finite steps never resize or migrate a pawn', () {
+    final scene = OculumVttScene.empty();
+    for (final token in <Map<String, dynamic>>[
+      {'sizeMm': 1234},
+      {'size': 30},
+      {},
+    ]) {
+      final before = Map.of(token);
+      for (final step in [
+        0.0,
+        double.infinity,
+        double.negativeInfinity,
+        double.nan,
+      ]) {
+        scene.resizeTokenByStep(token, step);
+        expect(token, before);
+      }
+    }
+  });
 
   test('Fallen Eye respects measured radii even on a dense hex board', () {
     final scene = OculumVttScene.empty()
@@ -115,6 +140,11 @@ void main() {
       final (state, p) = await mountFight(tester);
       final token = <String, dynamic>{
         'id': 'mmtest',
+        'movementMaxMeters': 12.75,
+        'elevationMeters': 2.5,
+        'visionMeters': 4.5,
+        'auraMeters': 1.5,
+        'rotationDegrees': -42.0,
         'name': 'Gambio',
         'side': 'enemy',
         'x': .5,
@@ -167,7 +197,25 @@ void main() {
       await tester.tap(keyed('vtt_token_mm_plus'));
       await tester.pump();
       expect(tester.widget<TextField>(input).controller!.text, '1300');
+      // Two taps can arrive before StatefulBuilder gets another frame.
+      await tester.tap(keyed('vtt_token_mm_plus'));
+      await tester.tap(keyed('vtt_token_mm_plus'));
+      await tester.pump();
+      expect(tester.widget<TextField>(input).controller!.text, '1302');
       expect(token.containsKey('sizeMm'), isFalse);
+      for (final entry in {
+        'Elevazione m': '1e309',
+        'Aura m': 'Infinity',
+        'Visione m': 'NaN',
+        'Rotazione gradi': '-Infinity',
+      }.entries) {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == entry.key,
+        );
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+        await tester.pump();
+      }
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -175,7 +223,12 @@ void main() {
         ),
       );
       await settle();
-      expect(token['sizeMm'], 1300);
+      expect(token['sizeMm'], 1302);
+      expect(token['movementMaxMeters'], 12.75);
+      expect(token['elevationMeters'], 2.5);
+      expect(token['visionMeters'], 4.5);
+      expect(token['auraMeters'], 1.5);
+      expect(token['rotationDegrees'], -42.0);
       expect(token['x'], .5);
       expect(token['y'], .5);
       await closeFixture(tester, p);

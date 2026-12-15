@@ -433,7 +433,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     for (final token in (publicScene['tokens'] as List).whereType<Map<String, dynamic>>()) {
       if (!visible.moveNext()) break;
       if ('${token['imageBase64'] ?? ''}'.isNotEmpty) continue;
-      final asset = _localMapMonsterArt(visible.current);
+      final asset = _tokenArtwork(visible.current, map: true);
       if (asset.isNotEmpty) token['spriteAssetPath'] = asset;
     }
     final partyFog = scene.fogLayers['party'] ?? const <Map<String, dynamic>>[];
@@ -856,7 +856,13 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       (requestedEnd.dy - start.dy) * mapHeight,
     );
     if (vttModuleEnabled('walls_doors') &&
-        oculumVttMovementBlocked(start, requestedEnd, activeVttScene.walls)) {
+        oculumVttMovementBlocked(
+          start,
+          requestedEnd,
+          activeVttScene.walls,
+          // Only the Master's saved altitude can authorize a crossing.
+          token: token,
+        )) {
       requested = Offset.zero;
     }
     final allowed = allowedLocalMapTokenDelta(

@@ -1,5 +1,10 @@
 # Oculum — registro delle regole confermate
 
+## Pedine e mezzi muri · 15 dicembre 2026
+
+- Confermati sei lati sulla mappa e nella turnistica. L’immagine occupa il centro della pedina. Per un nemico senza immagine si usa la sua forma nel tema. La cornice resta sempre del colore della squadra. Il riferimento visivo riguarda la composizione e il rilievo della cornice.
+- Il mezzo muro blocca il passaggio a terra e permette di vedere e tirare oltre. La candidata considera in volo le pedine con una quota positiva e finita. Nessun modificatore automatico ai tiri.
+
 ## Rito di Creazione · 12 dicembre 2026
 
 Conferma del giocatore per la 0.9.99.2 ridefinita. Ripetendo il Rito sulla stessa scheda con la stessa Art e le stesse Skill, riutilizzare l’Art in uso e conservare i danni al nucleo e i tempi di recupero. Preservare le personalizzazioni. Un punto già speso resta speso e il Rito non aggiunge una seconda copia per aggirare il recupero.

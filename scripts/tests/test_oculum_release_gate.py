@@ -218,6 +218,40 @@ class ReleaseGateTests(unittest.TestCase):
             with self.subTest(conclusion=conclusion), self.assertRaises(gate.GateError):
                 gate.verify_distribution(self.api, 42)
 
+    def test_cancelled_macos_explains_block_and_selective_retry_requires_real_steps(self):
+        mac = next(job for job in self.api.build_jobs if job["name"] == "Build macOS")
+        self.api.build["conclusion"] = "failure"
+        retry = dict(mac, run_id=42, run_attempt=2)
+        mac.update(conclusion="cancelled", steps=[])
+        for qa in (False, True):
+            with self.subTest(qa=qa), self.assertRaisesRegex(gate.GateError, "Build macOS.*cancelled"):
+                gate.verify_distribution(self.api, 42, qa_source=qa)
+        client = gate.GitHub(gate.REPOSITORY)
+        history = [dict(job, run_id=42, run_attempt=1) for job in self.api.build_jobs] + [retry]
+        self.api.build.update(conclusion="success", run_attempt=2)
+        with patch.object(client, "pages", return_value=history):
+            self.api.jobs = client.jobs
+            self.assertEqual(gate.verify_distribution(self.api, 42)[1], COMMIT)
+            retry["steps"] = []
+            with self.assertRaises(gate.GateError):
+                gate.verify_distribution(self.api, 42)
+
+    def test_cancelled_run_cannot_start_qa_even_with_stale_green_jobs(self):
+        self.api.build["conclusion"] = "cancelled"
+        with self.assertRaises(gate.GateError):
+            gate.verify_distribution(self.api, 42, qa_source=True)
+
+    def test_release_archive_metadata_matches_download_requirements(self):
+        for invalid in ({"expired": None}, {"size_in_bytes": True}, {"size_in_bytes": 2 * 1024**3},
+                        {"id": self.api.package_artifacts[1]["id"]}, {"id": "1234"}):
+            api = FakeGitHub()
+            api.package_artifacts[0].update(invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(gate.GateError):
+                gate.source_artifacts(api, 42)
+        self.api.package_artifacts.append(dict(self.api.package_artifacts[0], expired=True, id=900))
+        with self.assertRaises(gate.GateError):
+            gate.source_artifacts(self.api, 42)
+
     def test_no_missing_or_duplicate_required_job_can_turn_green(self):
         for mutation in (lambda rows: rows.pop(), lambda rows: rows.append(copy.deepcopy(rows[0]))):
             rows = jobs(gate.REQUIRED_JOBS)
@@ -325,6 +359,11 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertNotIn("native-windows-test", policy["requiredEvidence"])
         self.assertEqual(gate.MANDATORY_ADDITIONAL_EVIDENCE, {"native-windows-normal", "android-signature"})
         self.assertTrue(gate.MANDATORY_ADDITIONAL_EVIDENCE.issubset(policy["requiredEvidence"]))
+
+    def test_pc_catalog_verifier_requires_the_same_artifacts_as_qa(self):
+        script = Path(__file__).parents[1] / "build_and_publish_github.ps1"
+        required = script.read_text(encoding="utf-8").split("$required = @(", 1)[1].split(")", 1)[0]
+        self.assertCountEqual(re.findall(r"'([^']+)'", required), gate.PUBLIC_ARTIFACTS)
 
     def test_current_artifact_inventory_requires_both_normal_outputs_and_no_test_edition(self):
         expected = {"Oculum-Windows", "Oculum-Windows-Folder"}

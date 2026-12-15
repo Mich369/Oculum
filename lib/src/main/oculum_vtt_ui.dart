@@ -386,14 +386,32 @@ class _OculumVttBasePainter extends CustomPainter {
       final open = _oculumVttBool(wall['open']);
       final secret = _oculumVttBool(wall['secret']);
       if (!master && secret) continue;
-      final color = type == 'door'
-          ? (open ? Colors.greenAccent : Colors.amberAccent)
-          : Colors.redAccent;
+      final color = switch (type) {
+        'door' => open ? Colors.greenAccent : Colors.amberAccent,
+        'halfWall' => Colors.cyanAccent,
+        _ => Colors.redAccent,
+      };
       final paint = Paint()
         ..color = color.withValues(alpha: master ? 0.92 : 0.58)
         ..strokeWidth = (type == 'door' ? 4 : 3) / _scale
         ..strokeCap = StrokeCap.round;
-      if (type == 'door' && open) {
+      if (type == 'halfWall') {
+        // Keep a continuous dark base and readable dashes at every zoom.
+        canvas.drawLine(
+          a,
+          b,
+          Paint()
+            ..color = Colors.black87
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 5 / _scale,
+        );
+        final count = ((b - a).distance * _scale / 13).round().clamp(1, 512);
+        final stride = (b - a) / count.toDouble();
+        for (var i = 0; i < count; i++) {
+          final from = a + stride * i.toDouble();
+          canvas.drawLine(from, from + stride * .60, paint);
+        }
+      } else if (type == 'door' && open) {
         final middle = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
         canvas.drawLine(a, Offset.lerp(a, middle, 0.62)!, paint);
         canvas.drawLine(Offset.lerp(middle, b, 0.38)!, b, paint);
@@ -851,6 +869,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       OculumVttTool.fogReveal => Icons.visibility,
       OculumVttTool.fogHide => Icons.visibility_off,
       OculumVttTool.wall => Icons.horizontal_rule,
+      OculumVttTool.halfWall => Icons.more_horiz,
       OculumVttTool.door => Icons.door_front_door,
       OculumVttTool.light => Icons.lightbulb_outline,
       OculumVttTool.note => Icons.note_add_outlined,
@@ -872,6 +891,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       OculumVttTool.fogReveal => t('Scopri', 'Reveal'),
       OculumVttTool.fogHide => t('Nascondi', 'Hide'),
       OculumVttTool.wall => t('Muro', 'Wall'),
+      OculumVttTool.halfWall => t('Mezzo muro', 'Half wall'),
       OculumVttTool.door => t('Porta', 'Door'),
       OculumVttTool.light => t('Luce', 'Light'),
       OculumVttTool.note => t('Nota', 'Note'),
@@ -890,6 +910,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       OculumVttTool.fogReveal,
       OculumVttTool.fogHide,
       OculumVttTool.wall,
+      OculumVttTool.halfWall,
       OculumVttTool.door,
       OculumVttTool.trigger,
     }.contains(tool);
@@ -1032,6 +1053,14 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                             );
                           }
                         : null,
+                    // A fast stroke can cross the drag threshold in one event.
+                    // Anchor the segment at pointer-down, not at that last event.
+                    dragStartBehavior: switch (vttTool) {
+                      OculumVttTool.wall ||
+                      OculumVttTool.halfWall ||
+                      OculumVttTool.door => DragStartBehavior.down,
+                      _ => DragStartBehavior.start,
+                    },
                     onPanStart: canDraw
                         ? (details) => _vttCanvasPanStart(
                             details.localPosition,
@@ -1378,7 +1407,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                     ),
                   );
                   if (vttModuleEnabled('walls_doors') &&
-                      oculumVttMovementBlocked(start, end, scene.walls)) {
+                      oculumVttMovementBlocked(
+                        start,
+                        end,
+                        scene.walls,
+                        token: token,
+                      )) {
                     return;
                   }
                   if (start == end) return;
@@ -1402,6 +1436,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                     board: Size(width, height),
                     scene: scene,
                     wallsEnabled: vttModuleEnabled('walls_doors'),
+                    token: token,
                   );
                   token['x'] = drop.dx;
                   token['y'] = drop.dy;
@@ -1497,6 +1532,15 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     final normalized = points
         .map((point) => OculumVttPoint.fromOffset(point, size).toJson())
         .toList(growable: false);
+    if (const {
+          OculumVttTool.wall,
+          OculumVttTool.halfWall,
+          OculumVttTool.door,
+        }.contains(vttTool) &&
+        (!vttModuleEnabled('walls_doors') ||
+            listEquals(normalized.first, normalized.last))) {
+      return;
+    }
     if (vttTool == OculumVttTool.trigger) {
       unawaited(showVttTriggerEditor(normalized));
       return;
@@ -1523,19 +1567,19 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
           active.fogEnabled = true;
           break;
         case OculumVttTool.wall:
+        case OculumVttTool.halfWall:
         case OculumVttTool.door:
-          final safePoints = normalized.length >= 2
-              ? normalized
-              : <List<double>>[normalized.first, normalized.first];
+          final low = vttTool == OculumVttTool.halfWall;
           active.walls.add(<String, dynamic>{
             'id': oculumVttGenerateId('wall'),
-            'type': vttTool == OculumVttTool.door ? 'door' : 'wall',
-            'a': safePoints.first,
-            'b': safePoints.last,
+            'type': vttTool.name,
+            'a': normalized.first,
+            'b': normalized.last,
             'open': false,
             'secret': false,
             'blocksMovement': true,
-            'blocksVision': true,
+            'blocksVision': !low,
+            if (low) 'blocksShots': false,
           });
           break;
         default:
@@ -1871,6 +1915,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       }
     }
     final nearbyIsDoor = '${nearbyWall?['type'] ?? 'wall'}' == 'door';
+    final nearbyIsLow = nearbyWall?['type'] == 'halfWall';
     final nearbyDoorOpen = _oculumVttBool(nearbyWall?['open']);
     final nearbyDoorSecret = _oculumVttBool(nearbyWall?['secret']);
     final choice = await showMenu<String>(
@@ -1946,6 +1991,23 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
               ),
             ),
           ],
+          if (nearbyIsLow ||
+              (nearbyWall?['type'] == 'wall' &&
+                  _oculumVttBool(nearbyWall?['blocksMovement'], true) &&
+                  _oculumVttBool(nearbyWall?['blocksVision'], true)))
+            PopupMenuItem(
+              value: 'toggle_wall_height',
+              child: ListTile(
+                leading: Icon(
+                  nearbyIsLow ? Icons.horizontal_rule : Icons.more_horiz,
+                ),
+                title: Text(
+                  nearbyIsLow
+                      ? t('Alza a muro intero', 'Raise to full wall')
+                      : t('Abbassa a mezzo muro', 'Lower to half wall'),
+                ),
+              ),
+            ),
           if (nearbyWall != null)
             PopupMenuItem(
               value: 'remove_wall',
@@ -1954,6 +2016,8 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 title: Text(
                   nearbyIsDoor
                       ? t('Rimuovi porta', 'Remove door')
+                      : nearbyIsLow
+                      ? t('Rimuovi mezzo muro', 'Remove half wall')
                       : t('Rimuovi parete', 'Remove wall'),
                 ),
               ),
@@ -2091,6 +2155,19 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       case 'toggle_secret':
         mutateNearbyWall((wall) => wall['secret'] = !nearbyDoorSecret);
         break;
+      case 'toggle_wall_height':
+        if (!vttCanManageMap || vttShowingRemoteScene) return;
+        mutateNearbyWall((wall) {
+          wall['type'] = nearbyIsLow ? 'wall' : 'halfWall';
+          wall['blocksVision'] = nearbyIsLow;
+          wall['blocksMovement'] = true;
+          if (nearbyIsLow) {
+            wall.remove('blocksShots');
+          } else {
+            wall['blocksShots'] = false;
+          }
+        });
+        break;
       case 'remove_wall':
         final wallId = '${nearbyWall?['id'] ?? ''}';
         if (wallId.isNotEmpty) {
@@ -2132,7 +2209,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       (start.dx + requested.dx / max(1.0, width)).clamp(0.0, 1.0),
       (start.dy + requested.dy / max(1.0, height)).clamp(0.0, 1.0),
     );
-    return oculumVttMovementBlocked(start, end, activeVttScene.walls)
+    return oculumVttMovementBlocked(
+          start,
+          end,
+          activeVttScene.walls,
+          token: token,
+        )
         ? Offset.zero
         : requested;
   }

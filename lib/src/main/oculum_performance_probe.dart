@@ -419,6 +419,26 @@ class OculumPerformanceProbe {
     encounterId: encounterId,
     fightInstanceId: fightInstanceId,
   );
+  Widget mapAvatar(Map<String, dynamic> token, {double size = 96}) =>
+      _state.localMapTokenAvatar(token, size);
+  Widget turnAvatar(Map<String, dynamic> token, {double size = 96}) =>
+      _state.initiativeTokenAvatar(token, sizeOverride: size);
+  List<OculumVttTool> get boardTools => _state.vttAvailableTools;
+  void drawBoardSegment(OculumVttTool tool, Offset start, Offset end) {
+    final scene = _state.activeVttScene;
+    _state.vttTool = tool;
+    _state._vttCanvasPanStart(start, scene, 400);
+    _state._vttCanvasPanUpdate(end, scene, 400);
+    _state._vttCanvasPanEnd(const Size.square(400), scene);
+  }
+
+  Offset boardStep(Map<String, dynamic> token, Offset step) =>
+      _state.vttConstrainTokenDelta(token, step, 400, 400);
+  Future<void> boardModules() => _state.showVttModulesDialog();
+  void undoBoard() => _state.undoVttChange();
+  void redoBoard() => _state.redoVttChange();
+  Widget playerEncounterStage(List<Map<String, dynamic>> tokens) =>
+      _state.referenceEncounterPanel(tokens: tokens, activeIndex: 0);
   Widget masterEncounterStage() => _state.referenceEncounterPanel(
     tokens: _state.masterInitiativeTokens,
     activeIndex: _state.masterInitiativeActiveIndex,

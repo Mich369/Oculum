@@ -241,6 +241,7 @@ enum OculumVttTool {
   fogReveal,
   fogHide,
   wall,
+  halfWall,
   door,
   light,
   note,
@@ -631,9 +632,10 @@ class OculumVttScene {
   }
 
   void resizeTokenByStep(Map<String, dynamic> token, double delta, {double fallback = 64}) {
+    if (!delta.isFinite || delta == 0) return;
     final mm = tokenSizeMm(token);
     if (mm != null) {
-      final step = max(1, (mm * delta.abs() / 64).round());
+      final step = (mm * delta.abs() / 64).clamp(1, maxTokenMm).round();
       token['sizeMm'] = (mm + delta.sign * step).clamp(1, maxTokenMm).round();
       return;
     }
@@ -1258,10 +1260,11 @@ Offset oculumVttRemoteDrop({
   required Size board,
   required OculumVttScene scene,
   required bool wallsEnabled,
+  Map<String, dynamic>? token,
 }) {
   if (board.isEmpty || origin == end) return origin;
   bool blocked(Offset a, Offset b) =>
-      wallsEnabled && oculumVttMovementBlocked(a, b, scene.walls);
+      wallsEnabled && oculumVttMovementBlocked(a, b, scene.walls, token: token);
   if (blocked(origin, end)) return origin;
   if (!scene.snapToGrid || scene.gridType == 'none') return end;
   final snap = oculumVttSnapPoint(
@@ -1307,9 +1310,13 @@ bool oculumVttSegmentsIntersect(Offset a1, Offset a2, Offset b1, Offset b2) {
 bool oculumVttMovementBlocked(
   Offset start,
   Offset end,
-  Iterable<Map<String, dynamic>> walls,
-) {
+  Iterable<Map<String, dynamic>> walls, {
+  Map<String, dynamic>? token,
+}) {
+  final elevation = _oculumVttDouble(token?['elevationMeters']);
+  final airborne = elevation.isFinite && elevation > 0;
   for (final wall in walls) {
+    if (wall['type'] == 'halfWall' && airborne) continue;
     if (!_oculumVttBool(wall['blocksMovement'], true)) continue;
     if ('${wall['type'] ?? 'wall'}' == 'door' && _oculumVttBool(wall['open'])) {
       continue;

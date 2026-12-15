@@ -573,6 +573,7 @@ extension _OculumVttPanels on _OculumHomePageState {
     ],
     if (vttModuleEnabled('walls_doors')) ...<OculumVttTool>[
       OculumVttTool.wall,
+      OculumVttTool.halfWall,
       OculumVttTool.door,
     ],
     if (vttModuleEnabled('lights')) OculumVttTool.light,
@@ -946,6 +947,7 @@ extension _OculumVttPanels on _OculumHomePageState {
   }
 
   Future<void> showVttModulesDialog() async {
+    var bypass = vttState.masterBypassCollisions;
     final working = Map<String, bool>.from(vttState.modules);
     final result = await showDialog<bool>(
       context: context,
@@ -957,6 +959,24 @@ extension _OculumVttPanels on _OculumHomePageState {
             height: min(560, MediaQuery.of(context).size.height * 0.65),
             child: ListView(
               children: <Widget>[
+                if (modalitaMaster)
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('vtt-master-bypass'),
+                    value: bypass,
+                    onChanged: (value) => setDialogState(() => bypass = value),
+                    title: Text(
+                      t(
+                        'Il Master ignora le collisioni',
+                        'Master ignores collisions',
+                      ),
+                    ),
+                    subtitle: Text(
+                      t(
+                        'Solo quando il Master trascina le pedine.',
+                        'Only when the Master drags tokens.',
+                      ),
+                    ),
+                  ),
                 for (final entry in working.entries)
                   SwitchListTile.adaptive(
                     value: entry.value,
@@ -982,6 +1002,17 @@ extension _OculumVttPanels on _OculumHomePageState {
     );
     if (result != true || !mounted) return;
     setState(() {
+      if (modalitaMaster) vttState.masterBypassCollisions = bypass;
+      if (working['walls_doors'] != true &&
+          const {
+            OculumVttTool.wall,
+            OculumVttTool.halfWall,
+            OculumVttTool.door,
+          }.contains(vttTool)) {
+        vttTool = OculumVttTool.select;
+        vttDraftPoints.clear();
+        vttPointerStart = null;
+      }
       vttState.modules
         ..clear()
         ..addAll(working);

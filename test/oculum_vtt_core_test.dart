@@ -540,6 +540,45 @@ void main() {
       expect(state.mapTransformationController.value.isIdentity(), isTrue);
       await Scrollable.ensureVisible(tester.element(mapImage), alignment: .5);
       await tester.pumpAndSettle();
+      final oldCount = vtt.activeScene.walls.length;
+      await tapControl('board-tools');
+      await tester.pumpAndSettle();
+      final half = find.text('Mezzo muro');
+      await tester.ensureVisible(half);
+      await tester.pumpAndSettle();
+      await tester.tap(half);
+      await tester.pumpAndSettle();
+      expect(state.vttTool, OculumVttTool.halfWall);
+      await Scrollable.ensureVisible(tester.element(mapImage), alignment: .5);
+      await tester.pumpAndSettle();
+      final origin = tester.getCenter(mapImage) + const Offset(-105, 78);
+      await tester.dragFrom(origin, const Offset(210, 0));
+      await tester.pumpAndSettle();
+      expect(vtt.activeScene.walls, hasLength(oldCount + 1));
+      final low = vtt.activeScene.walls.last;
+      expect(low['type'], 'halfWall');
+      final middle = Offset.lerp(
+        OculumVttPoint.fromJson(low['a']).toOffset(board),
+        OculumVttPoint.fromJson(low['b']).toOffset(board),
+        .5,
+      )!;
+      Future<void> wallAction(String label) async {
+        await tester.longPressAt(tester.getTopLeft(mapImage) + middle);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await wallAction('Alza a muro intero');
+      expect(low['type'], 'wall');
+      expect(low['blocksVision'], isTrue);
+      await wallAction('Abbassa a mezzo muro');
+      expect(low['type'], 'halfWall');
+      expect(low['blocksVision'], isFalse);
+      await wallAction('Rimuovi mezzo muro');
+      expect(vtt.activeScene.walls, hasLength(oldCount));
       for (final tool in [OculumVttTool.note, OculumVttTool.trigger]) {
         state.updateOculumHomeUi(() => state.vttTool = tool);
         await tester.pump();
