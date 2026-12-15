@@ -15,9 +15,10 @@ Future<dynamic> mountSheet(
   Key? captureKey,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  final directory = Directory(
-    'build/theme-effect-test-${DateTime.now().microsecondsSinceEpoch}',
-  )..createSync(recursive: true);
+  final directory = Directory.systemTemp.createTempSync('oculum-sheet-test-');
+  addTearDown(() async {
+    if (await directory.exists()) await directory.delete(recursive: true);
+  });
   for (final channel in [
     'plugins.flutter.io/path_provider',
     'dev.fluttercommunity.plus/connectivity',

@@ -44,6 +44,7 @@ class _OculumVttBasePainter extends CustomPainter {
     required this.accent,
     required this.master,
     required this.modules,
+    required this.guides,
     required this.revision,
   });
 
@@ -51,15 +52,18 @@ class _OculumVttBasePainter extends CustomPainter {
   final Color accent;
   final bool master;
   final Map<String, bool> modules;
+  final bool guides;
   final int revision;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paintGrid(canvas, size);
+    if (guides) _paintGrid(canvas, size);
     if (modules['lights'] ?? false) _paintLights(canvas, size);
     if (modules['annotations'] ?? false) _paintDrawings(canvas, size);
-    if (modules['walls_doors'] ?? false) _paintWalls(canvas, size);
-    if (master && (modules['triggers'] ?? false)) _paintTriggers(canvas, size);
+    if (guides && (modules['walls_doors'] ?? false)) _paintWalls(canvas, size);
+    if (guides && master && (modules['triggers'] ?? false)) {
+      _paintTriggers(canvas, size);
+    }
   }
 
   void _paintGrid(Canvas canvas, Size size) {
@@ -106,12 +110,12 @@ class _OculumVttBasePainter extends CustomPainter {
         hexes,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.35
+          ..strokeWidth = min(1.35, cell * .085)
           ..color = Colors.black.withValues(alpha: 0.38),
       );
       paint
         ..color = Colors.white.withValues(alpha: 0.25)
-        ..strokeWidth = 0.55;
+        ..strokeWidth = min(0.55, cell * .035);
     }
     canvas.drawPath(hexes, paint);
     _paintHexCoordinates(canvas, size, radius, hexWidth, vertical);
@@ -245,16 +249,27 @@ class _OculumVttBasePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke;
+      final halo = Paint()
+        ..color = color.computeLuminance() < .28
+            ? const Color(0xDBFFF4D8)
+            : const Color(0xD0000000)
+        ..strokeWidth = width + 2.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
       if (type == 'rectangle' || type == 'circle') {
         final rect = _oculumVttRectFromPoints(points);
+        final shape = type == 'circle'
+            ? (Path()..addOval(rect))
+            : (Path()..addRect(rect));
         if (_oculumVttBool(drawing['filled'])) {
-          canvas.drawRect(rect, Paint()..color = color.withValues(alpha: 0.18));
+          canvas.drawPath(
+            shape,
+            Paint()..color = color.withValues(alpha: 0.18),
+          );
         }
-        if (type == 'circle') {
-          canvas.drawOval(rect, paint);
-        } else {
-          canvas.drawRect(rect, paint);
-        }
+        canvas.drawPath(shape, halo);
+        canvas.drawPath(shape, paint);
       } else if (type == 'cone' && points.length >= 2) {
         final start = points.first;
         final end = points.last;
@@ -270,6 +285,7 @@ class _OculumVttBasePainter extends CustomPainter {
           )
           ..close();
         canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.20));
+        canvas.drawPath(path, halo);
         canvas.drawPath(path, paint);
       } else if (type == 'note') {
         final point = points.first;
@@ -284,7 +300,9 @@ class _OculumVttBasePainter extends CustomPainter {
             text: label.isEmpty ? 'i' : label,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 11,
+              fontFamily: 'Roboto',
+              backgroundColor: Color(0xD9101017),
+              fontSize: 13,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -292,7 +310,19 @@ class _OculumVttBasePainter extends CustomPainter {
           maxLines: 1,
           ellipsis: '...',
         )..layout(maxWidth: 160);
-        painter.paint(canvas, point + const Offset(16, -7));
+        painter.paint(
+          canvas,
+          Offset(
+            (point.dx + 16 + painter.width > size.width
+                    ? point.dx - 16 - painter.width
+                    : point.dx + 16)
+                .clamp(0.0, max(0.0, size.width - painter.width)),
+            (point.dy - painter.height / 2).clamp(
+              0.0,
+              max(0.0, size.height - painter.height),
+            ),
+          ),
+        );
       } else if (type == 'ping') {
         final point = points.first;
         final age = expiresAt == null
@@ -315,6 +345,7 @@ class _OculumVttBasePainter extends CustomPainter {
         for (final point in points.skip(1)) {
           path.lineTo(point.dx, point.dy);
         }
+        canvas.drawPath(path, halo);
         canvas.drawPath(path, paint);
       }
     }
@@ -373,7 +404,8 @@ class _OculumVttBasePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OculumVttBasePainter oldDelegate) {
-    return oldDelegate.revision != revision ||
+    return oldDelegate.guides != guides ||
+        oldDelegate.revision != revision ||
         oldDelegate.scene.revision != scene.revision ||
         oldDelegate.accent != accent ||
         oldDelegate.master != master;
@@ -541,7 +573,8 @@ class _OculumVttInteractionPainter extends CustomPainter {
           style: const TextStyle(
             color: Colors.white,
             backgroundColor: Color(0xCC000000),
-            fontSize: 11,
+            fontFamily: 'Roboto',
+            fontSize: 13,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -561,6 +594,196 @@ class _OculumVttInteractionPainter extends CustomPainter {
 }
 
 extension _OculumVttCanvasUi on _OculumHomePageState {
+  bool get _vttTapTool =>
+      vttTool == OculumVttTool.select || vttTool == OculumVttTool.pan;
+
+  // Resolve only within the controlled sheet's current encounter. An owner
+  // can have multiple summons, so ownerTag and display names aren't IDs.
+  ({
+    String actor,
+    String target,
+    String fight,
+    String encounter,
+    int turn,
+    String scene,
+    bool online,
+    bool attack,
+    bool heal,
+  })?
+  _vttCombatAction(Map<String, dynamic> token) {
+    if (!_vttTapTool ||
+        schedaCorrente < 0 ||
+        schedaCorrente >= schedePersonaggio.length ||
+        _sharedTurnReconnecting ||
+        !currentCombatIsActive() ||
+        outsideFight ||
+        !_fxVisible(token)) {
+      return null;
+    }
+    final actor = sheetTagAt(schedaCorrente);
+    if (!controlsOnlineCombatSheet(actor)) return null;
+    final scene = vttSceneForDisplay();
+    final id = '${token['id'] ?? ''}';
+    if (id.isEmpty) return null;
+    final live = (vttShowingRemoteScene ? scene.tokens : localMapTokens)
+        .where((t) => t['id'] == id)
+        .singleOrNull;
+    if (live == null || !_fxVisible(live)) return null;
+    final board = referenceTurnEncounter();
+    final roster = onlineCombatTokens();
+    final i = readIntValue(board['activeIndex'], fallback: -1);
+    if (i < 0 || i >= roster.length) return null;
+    final source = roster[i];
+    if (!combatTokenMatchesSheet(source, actor) ||
+        !masterInitiativeTokenCanAct(source) ||
+        source['outsideFight'] == true) {
+      return null;
+    }
+    final sheet = '${live['sheetTag'] ?? ''}';
+    final candidate = roster
+        .where(
+          (t) =>
+              t['mapTokenId'] == id ||
+              (sheet.isNotEmpty && combatTokenMatchesSheet(t, sheet)),
+        )
+        .singleOrNull;
+    if (candidate == null ||
+        (sheet.isNotEmpty && !combatTokenMatchesSheet(candidate, sheet)) ||
+        candidate['outsideFight'] == true ||
+        const {'dead', 'expired', 'fled'}.contains(candidate['status'])) {
+      return null;
+    }
+    final fight = '${source['fightInstanceId'] ?? ''}';
+    final otherFight = '${candidate['fightInstanceId'] ?? ''}';
+    if (fight.isNotEmpty && otherFight.isNotEmpty && fight != otherFight) {
+      return null;
+    }
+    final target = onlineCombatTokenTag(candidate);
+    if (target.isEmpty ||
+        roster.where((t) => onlineCombatTokenTag(t) == target).length != 1) {
+      return null;
+    }
+    final online = realtimeService?.isConnected == true;
+    final index = localSheetIndexForOculumTag(target);
+    final heal =
+        online ||
+        (index >= 0 && schedePersonaggio[index]['realtimeSharedSheet'] != true);
+    final attack = onlineAttackTokens().any(
+      (t) => onlineCombatTokenTag(t) == target,
+    );
+    if (!heal && !attack) return null;
+    return (
+      actor: actor,
+      target: target,
+      encounter: onlineCombatEncounterId,
+      fight: '$fight/$otherFight',
+      turn: readIntValue(board['round']),
+      scene: scene.id,
+      online: online,
+      attack: attack,
+      heal: heal,
+    );
+  }
+
+  Future<void> _vttTapTarget(
+    Map<String, dynamic> token,
+    Offset point, {
+    bool selectable = false,
+  }) async {
+    final action = _vttCombatAction(token);
+    if (action == null || (selectable && vttSelectedTokenIds.isNotEmpty)) {
+      if (selectable) toggleLocalMapTokenSelection(token);
+      return;
+    }
+    final name = localMapTokenDisplayName(token);
+    final teamColor = localMapTokenColor(token);
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      color: const Color(0xff15151d),
+      surfaceTintColor: Colors.transparent,
+      constraints: const BoxConstraints(minWidth: 210, maxWidth: 296),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: teamColor.withValues(alpha: .64)),
+      ),
+      position: RelativeRect.fromRect(
+        overlay.globalToLocal(point) & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Row(
+            children: [
+              Icon(Icons.hexagon_rounded, color: teamColor, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        for (final (id, icon, color, label) in [
+          if (action.attack)
+            (
+              'attack',
+              Icons.gps_fixed,
+              Colors.redAccent,
+              t('Attacca', 'Attack'),
+            ),
+          if (action.heal)
+            ('heal', Icons.healing, Colors.greenAccent, t('Cura', 'Heal')),
+          if (selectable)
+            (
+              'select',
+              Icons.select_all,
+              primaryColor,
+              t('Seleziona', 'Select'),
+            ),
+        ])
+          PopupMenuItem<String>(
+            key: ValueKey('vtt_target_$id'),
+            value: id,
+            child: Row(
+              children: [
+                Icon(icon, color: color, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(color: Color(0xfff6ebdd)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (!mounted || choice == null || _vttCombatAction(token) != action) return;
+    if (choice == 'attack') {
+      await planOnlineAttack(targetId: action.target);
+    } else if (choice == 'heal') {
+      await manualPartyHealing(
+        targetTag: action.target,
+        targetName: name,
+        stillValid: () => _vttCombatAction(token) == action,
+      );
+    } else if (selectable && canManageLocalMapToken(token)) {
+      toggleLocalMapTokenSelection(token);
+    }
+  }
+
   bool get vttShowingRemoteScene =>
       !modalitaMaster && realtimeVisibleVttSnapshot['scene'] is Map;
 
@@ -665,7 +888,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
       builder: (context, revision, child) {
         final scene = sceneOverride ?? vttSceneForDisplay();
         final bundled = scene.bundledMap;
-        final board = scene.boardSizeForViewport(Size(width, height));
+        final territory =
+            bundled?.isTerritory == true && height >= 200 && width >= 200;
+        final guides = !territory || vttDetailOverrides.contains(scene.id);
+        final board = scene.boardSizeForViewport(
+          Size(width, territory ? height - 48 : height),
+        );
         final resolvedImage = bundled == null
             ? imageProvider
             : AssetImage(bundled.assetPath);
@@ -721,6 +949,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _OculumVttBasePainter(
+                        guides: guides,
                         scene: scene,
                         accent: primaryColor,
                         master: modalitaMaster,
@@ -777,7 +1006,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 else
                   for (final token in localMapTokens)
                     localMapTokenWidget(token, boardWidth, boardHeight),
-                ..._monsterFxLayers(scene,tokens,boardWidth,boardHeight),
+                ..._monsterFxLayers(scene, tokens, boardWidth, boardHeight),
                 Positioned.fill(
                   child: IgnorePointer(
                     child: CustomPaint(
@@ -826,7 +1055,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         final viewer = InteractiveViewer(
           transformationController: mapTransformationController,
           minScale: 0.35,
-          maxScale: 10,
+          maxScale: territory ? 32 : 10,
           panEnabled:
               remote ||
               vttTool == OculumVttTool.pan ||
@@ -840,7 +1069,177 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                   child: canvas,
                 ),
         );
-        return bundled == null ? viewer : Center(child: viewer);
+        if (bundled == null ||
+            (readOnly && !territory) ||
+            height < 185 ||
+            width < 200) {
+          return bundled == null ? viewer : Center(child: viewer);
+        }
+        // Keep the most frequent operations within reach when the full
+        // toolbar is scrolled off screen. Zoom is local, never part of a save.
+        void zoom(double factor) {
+          final current = mapTransformationController.value;
+          final scale = current.getMaxScaleOnAxis();
+          final next = (scale * factor).clamp(0.35, territory ? 32.0 : 10.0);
+          final ratio = next / scale;
+          mapTransformationController.value = Matrix4.identity()
+            ..translateByDouble(
+              boardWidth * (1 - ratio) / 2,
+              boardHeight * (1 - ratio) / 2,
+              0,
+              1,
+            )
+            ..scaleByDouble(ratio, ratio, 1, 1)
+            ..multiply(current);
+        }
+
+        if (territory) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              vttSectorControls(scene, board, guides, zoom),
+              SizedBox.fromSize(size: board, child: viewer),
+            ],
+          );
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(child: viewer),
+            if (width >= 246 && height >= 220 && !remote)
+              Positioned(
+                left: 6,
+                top: 6,
+                child: Material(
+                  color: const Color(0xef15151d),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0x887f653b)),
+                  ),
+                  child: PopupMenuButton<OculumVttTool>(
+                    key: const ValueKey('board-tools'),
+                    tooltip: t('Strumenti della mappa', 'Map tools'),
+                    onSelected: (tool) {
+                      if (vttShowingRemoteScene ||
+                          !vttAvailableTools.contains(tool) ||
+                          !vttCanSelectTool(tool)) {
+                        return;
+                      }
+                      setState(() {
+                        vttTool = tool;
+                        vttDraftPoints.clear();
+                        vttPointerStart = null;
+                      });
+                      vttCanvasRevision.value++;
+                    },
+                    itemBuilder: (context) => [
+                      for (final tool in vttAvailableTools)
+                        if (vttCanSelectTool(tool))
+                          PopupMenuItem(
+                            value: tool,
+                            child: Row(
+                              children: [
+                                Icon(vttToolIcon(tool), size: 19),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text(vttToolLabel(tool))),
+                                if (vttTool == tool)
+                                  const Icon(Icons.check, size: 18),
+                              ],
+                            ),
+                          ),
+                    ],
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth: min(width - 76, 222),
+                        minHeight: 44,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            vttToolIcon(vttTool),
+                            color: const Color(0xffffcc78),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              vttToolLabel(vttTool),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.expand_more,
+                            color: Color(0xffecd4ab),
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Material(
+                color: const Color(0xe5101017),
+                borderRadius: BorderRadius.circular(14),
+                child: IconTheme(
+                  data: const IconThemeData(color: Colors.white, size: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        key: const ValueKey('board-zoom-in'),
+                        tooltip: t('Avvicina', 'Zoom in'),
+                        onPressed: () => zoom(1.6),
+                        icon: const Icon(Icons.add),
+                      ),
+                      IconButton(
+                        key: const ValueKey('board-fit'),
+                        tooltip: t('Inquadra arena', 'Fit arena'),
+                        onPressed: () => mapTransformationController.value =
+                            Matrix4.identity(),
+                        icon: const Icon(Icons.fit_screen),
+                      ),
+                      IconButton(
+                        key: const ValueKey('board-zoom-out'),
+                        tooltip: t('Allontana', 'Zoom out'),
+                        onPressed: () => zoom(1 / 1.6),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      if (height >= 320)
+                        for (final tool in [
+                          OculumVttTool.select,
+                          if (!remote) OculumVttTool.ruler,
+                          if (vttModuleEnabled('ping')) OculumVttTool.ping,
+                        ])
+                          if (vttCanSelectTool(tool))
+                            IconButton(
+                              tooltip: vttToolLabel(tool),
+                              color: vttTool == tool
+                                  ? const Color(0xffffcc78)
+                                  : Colors.white,
+                              onPressed: () {
+                                setState(() => vttTool = tool);
+                                vttCanvasRevision.value++;
+                              },
+                              icon: Icon(vttToolIcon(tool)),
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
       },
     );
   }
@@ -878,6 +1277,9 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         cursor: canDrag ? SystemMouseCursors.move : MouseCursor.defer,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapUp: _vttTapTool && vttShowingRemoteScene
+              ? (details) => _vttTapTarget(token, details.globalPosition)
+              : null,
           onPanUpdate: canDrag
               ? (details) {
                   final start = Offset(
@@ -1189,13 +1591,13 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   Future<void> showVttNoteEditor(OculumVttPoint point) async {
-    final controller = TextEditingController();
+    var noteText = '';
     final text = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(t('Nota sulla mappa', 'Map note')),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => noteText = value,
           autofocus: true,
           maxLength: 500,
           maxLines: 4,
@@ -1207,14 +1609,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
             child: Text(t('Annulla', 'Cancel')),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
+            onPressed: () => Navigator.pop(dialogContext, noteText.trim()),
             child: Text(t('Salva', 'Save')),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (!mounted || text == null || text.isEmpty) return;
     mutateActiveVttScene((scene) {
       scene.drawings.add(<String, dynamic>{
@@ -1231,7 +1631,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   Future<void> showVttTriggerEditor(List<List<double>> points) async {
     var action = 'message';
     var once = true;
-    final payloadController = TextEditingController();
+    var triggerText = '';
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1264,7 +1664,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 ),
                 const SizedBox(height: 12),
                 TextField(
-                  controller: payloadController,
+                  onChanged: (value) => triggerText = value,
                   maxLines: 3,
                   decoration: fieldDecoration(
                     t('Testo, stato o ID scena', 'Text, status or scene ID'),
@@ -1286,7 +1686,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, <String, dynamic>{
                 'action': action,
-                'payload': payloadController.text.trim(),
+                'payload': triggerText.trim(),
                 'once': once,
               }),
               child: Text(t('Crea', 'Create')),
@@ -1295,7 +1695,6 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         ),
       ),
     );
-    payloadController.dispose();
     if (!mounted || result == null) return;
     mutateActiveVttScene((scene) {
       scene.triggers.add(<String, dynamic>{

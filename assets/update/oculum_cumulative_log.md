@@ -1,5 +1,16 @@
 # Registro cumulativo per i giocatori
 
+## Arene e azioni sulla mappa — 15 dicembre 2026
+
+- In Mappe pronte trovi 30 arene larghe 105,6 m e 22 territori larghi 369,6 m. Cerca per nome o luogo. Nei territori scegli uno dei 49 settori per ingrandirlo senza muovere pedine né spendere metri. Attiva griglia e muri dalla barra sopra la mappa. Le vecchie scene conservano scala e modifiche.
+- Al livello 0 il Movimento è un terzo, al livello 1 metà, al livello 2 tre quarti e dal livello 3 intero. Con Materia 0 sono 10, 15, 23 e 30 metri per turno prima di bonus e penalità.
+- Solo sulla mappa, le gittate standard sono 4, 16, 40 e 60 metri. Fuori portata vedi quanti metri mancano prima del tiro. Le gittate speciali delle Skill hanno precedenza.
+- Il Master può nascondere e rivelare gruppi di nemici. Usa lo zoom per riconoscere le pedine e selezionale per le azioni rapide.
+- Durante il tuo turno, tocca un token con Sposta o Seleziona per attaccare o concordare una cura. La cura ripristina Vita. Il menu esteso rimane disponibile con il tasto destro o la pressione lunga.
+- L’Occhio dei Caduti colloca l’evocazione accanto al proprietario sulla mappa gestita in locale se trova spazio. Le pedine ereditano il colore della squadra.
+- Dal secondo attaccante diverso della stessa squadra contro un bersaglio nello stesso round, anche a distanza, si applicano Vantaggio all’attacco e Svantaggio alla sola difesa del bersaglio. Il bonus non si moltiplica.
+- Risolti errori alla chiusura delle note e delle zone interattive. Una bozza con identificativi obsoleti viene respinta prima di creare uno scontro parziale.
+
 ## Correzioni al Rito e alla Fight — 15 dicembre 2026
 
 - Cambiando Art nel Rito si aggiornano anche elemento e Dardo. Le Skill non più disponibili lasciano liberi gli slot. Riaprendo la scheda ritrovi Art e Fato selezionati.

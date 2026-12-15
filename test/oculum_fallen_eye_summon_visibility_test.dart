@@ -8,6 +8,40 @@ import 'package:oculum/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Map follows a unique Fight team without editing the saved token', () {
+    final token = <String, dynamic>{'sheetTag': 'PG', 'side': 'ally'};
+    Color color(List<Map> participants) =>
+        oculumMapTeamColor(token, participants, fallback: Colors.black);
+    final enemy = {'sheetTag': 'PG', 'side': 'enemy'};
+    final neutral = {'sheetTag': 'PG', 'fightTeamId': 'neutral'};
+    expect(color([enemy]), Colors.redAccent);
+    expect(color([neutral]), Colors.blueGrey.shade200);
+    expect(color([enemy, neutral]), Colors.greenAccent);
+    expect(
+      color([
+        {'sheetTag': 'PG', 'fightTeamColorArgb': 0xff228855},
+      ]),
+      const Color(0xff228855),
+    );
+    expect(color([]), Colors.greenAccent);
+  });
+  test('Fallen Eye avoids occupied positions, closed walls and map edges', () {
+    final scene = OculumVttScene.empty();
+    final owner = <String, dynamic>{'x': .5, 'y': .5};
+    final other = <String, dynamic>{'x': .39, 'y': .5};
+    scene.walls.add({
+      'a': {'x': .55, 'y': 0},
+      'b': {'x': .55, 'y': 1},
+    });
+    final next = oculumFallenEyeMapPosition(scene, owner, {}, [owner, other])!;
+    expect(next.dx, closeTo(.5, .001));
+    expect(next.dy, greaterThan(.5));
+    owner['x'] = .95;
+    expect(
+      oculumFallenEyeMapPosition(scene, owner, {}, [owner])!.dx,
+      lessThan(.95),
+    );
+  });
   testWidgets(
     'summoned Eyes stay in the sheet list, repair missing records and remove owner bonuses',
     (tester) async {
@@ -32,9 +66,10 @@ void main() {
             ))
             .load();
       }
-      final directory = Directory(
-        'build/afona-test-${DateTime.now().microsecondsSinceEpoch}',
-      )..createSync(recursive: true);
+      final directory = Directory.systemTemp.createTempSync('oculum-afona-');
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => directory.absolute.path,
@@ -161,10 +196,25 @@ void main() {
         },
       };
       state.occhiCaduti.add(eye);
+      state.localMapTokens.add(<String, dynamic>{
+        'id': 'map-owner',
+        'sheetTag': ownerTag,
+        'side': 'ally',
+        'x': .3,
+        'y': .5,
+        'fightTeamColorArgb': 0xff2255aa,
+      });
       await runWithFrames(() => probe.activateFallenEye(eye));
       await tester.pump();
       expect(eye['active'], isTrue);
       expect(eye['summonedSheetTag'], blankTag);
+      final List mapTokens = state.localMapTokens;
+      final summoned = mapTokens.singleWhere((t) => t['sheetTag'] == blankTag);
+      expect(summoned['shape'], 'hex');
+      expect(summoned['side'], 'ally');
+      expect(summoned['fightTeamColorArgb'], 0xff2255aa);
+      expect(summoned['x'], inExclusiveRange(.3, .5));
+      expect(summoned['y'], .5);
       expect(probe.sheetTagsInFolder('owner-folder'), [ownerTag, blankTag]);
       final List sheets = state.schedePersonaggio;
       expect(
@@ -242,6 +292,10 @@ void main() {
       expect((restoredEye['sheetData'] as Map)['resilienza'], '12');
       await runWithFrames(() => probe.deactivateFallenEye(restoredEye));
       await tester.pump();
+      expect(
+        (state.localMapTokens as List).any((t) => t['sheetTag'] == blankTag),
+        isFalse,
+      );
       expect(probe.sheetTagsInFolder('owner-folder'), [ownerTag]);
       expect(probe.sheetTagsInFolder('blank-folder'), [blankTag]);
       final restoredOwner = probe.snapshot();
@@ -260,6 +314,28 @@ void main() {
       );
       expect(eyeIndex, isNonNegative);
       expect(probe.snapshot()['volonta'], after['volonta']);
+      final List participants = state.masterInitiativeTokens;
+      state.selectedMasterInitiativeGroupId = 'eye-fight';
+      state.masterInitiativeGroups.add(<String, dynamic>{
+        'id': 'eye-fight',
+        'fightTeams': [
+          {'id': 'team:owner', 'name': 'Occhi', 'colorArgb': 0xff2255aa},
+        ],
+      });
+      participants.add(<String, dynamic>{
+        'sheetTag': ownerTag,
+        'id': ownerTag,
+        'fightTeamId': 'team:owner',
+        'fightTeamColorArgb': 0xff2255aa,
+        'side': 'ally',
+        'status': 'ready',
+      });
+      probe.addInitiativeSheetForTest(eyeIndex);
+      final eyeToken = participants.singleWhere(
+        (token) => token['sheetTag'] == restoredEye['summonedSheetTag'],
+      );
+      expect(eyeToken['fightTeamId'], 'team:owner');
+      expect(eyeToken['fightTeamColorArgb'], 0xff2255aa);
       activeSheets[eyeIndex]
         ..['currentHp'] = '0'
         ..['feriteMorte'] = 3;
@@ -270,6 +346,8 @@ void main() {
       expect(probe.snapshot()['resilienza'], before['resilienza']);
       probe.recordFallenEyeDeathAt(eyeIndex);
       expect(probe.snapshot()['volonta'], before['volonta']);
+      probe.cancelPendingSave();
+      await runWithFrames(probe.save);
       probe.cancelPendingSave();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));

@@ -1,5 +1,58 @@
 part of '../../main.dart';
 
+/// Search in scene coordinates so a zoom change cannot shift a summon.
+Offset? oculumFallenEyeMapPosition(
+  OculumVttScene scene,
+  Map<String, dynamic> owner,
+  Map<String, dynamic> summon,
+  List<Map<String, dynamic>> tokens,
+) {
+  const width = OculumVttBundledMap.referenceWidth;
+  final height = scene.bundledMap == null
+      ? width
+      : width / OculumVttBundledMap.aspectRatio;
+  Offset point(Map t) => Offset(
+    _oculumVttDouble(t['x'], .5).clamp(0, 1),
+    _oculumVttDouble(t['y'], .5).clamp(0, 1),
+  );
+  double radius(Map t) =>
+      scene.tokenSizeForViewport(
+        _oculumVttDouble(t['size'], 64).clamp(24, 160),
+        width,
+      ) /
+      2;
+  final origin = point(owner);
+  final r = radius(summon);
+  final step = max(r + radius(owner) + 2, scene.gridCellSizeForViewport(width));
+  final occupied = [for (final t in tokens) (point(t), radius(t))];
+  for (final ring in [1, 2]) {
+    for (final direction in [0, 4, 2, 6, 1, 3, 5, 7]) {
+      final angle = direction * pi / 4;
+      final next =
+          origin +
+          Offset(
+            ring * step * cos(angle) / width,
+            ring * step * sin(angle) / height,
+          );
+      if (next.dx < r / width ||
+          next.dx > 1 - r / width ||
+          next.dy < r / height ||
+          next.dy > 1 - r / height) {
+        continue;
+      }
+      if (occupied.any((other) {
+        final delta = next - other.$1;
+        return Offset(delta.dx * width, delta.dy * height).distance <
+            r + other.$2;
+      })) {
+        continue;
+      }
+      if (!oculumVttMovementBlocked(origin, next, scene.walls)) return next;
+    }
+  }
+  return null;
+}
+
 // Extension methods intentionally invoke the owning State's scoped rebuild.
 // ignore_for_file: invalid_use_of_protected_member
 
@@ -2121,6 +2174,56 @@ extension _OculumFallenEyes on _OculumHomePageState {
     salvaSchedaCorrenteInMemoria();
   }
 
+  void _placeFallenEyeToken(int owner, int summon, String eyeId) {
+    if (eyeId.isEmpty ||
+        vttShowingRemoteScene ||
+        (!canUseSharedSheetsForMasterInitiative() &&
+            !mapPlayersCanManageOwnToken) ||
+        localMapTokenIndexForSheet(summon) >= 0) {
+      return;
+    }
+    final index = localMapTokenIndexForSheet(owner);
+    if (index < 0) return;
+    final parent = localMapTokens[index];
+    final scene = activeVttScene;
+    final token = localMapTokenFromSheet(summon);
+    final position = oculumFallenEyeMapPosition(
+      scene,
+      parent,
+      token,
+      localMapTokens,
+    );
+    if (position == null) return;
+    token
+      ..['x'] = position.dx
+      ..['y'] = position.dy
+      ..['side'] = parent['side'] ?? sheetSideAt(owner)
+      ..['hidden'] = parent['hidden'] == true
+      ..['visible'] = parent['visible'] != false
+      ..['fallenEyeTokenId'] = eyeId;
+    for (final key in ['fightTeamId', 'fightTeamColorArgb', 'colorArgb']) {
+      if (parent.containsKey(key)) token[key] = parent[key];
+    }
+    localMapTokens.add(token);
+    markVttLegacyMapChanged();
+  }
+
+  void _removeFallenEyeToken(String id) {
+    if (id.isEmpty) return;
+    bool matches(Map token) => token['fallenEyeTokenId'] == id;
+    for (final scene in vttState.scenes) {
+      if (scene == activeVttScene || !scene.tokens.any(matches)) continue;
+      scene.tokens = scene.tokens.where((t) => !matches(t)).toList();
+      scene.touch();
+    }
+    if (!localMapTokens.any(matches)) return;
+    for (final token in localMapTokens.where(matches)) {
+      vttSelectedTokenIds.remove(localMapTokenStableId(token));
+    }
+    localMapTokens.removeWhere(matches);
+    markVttLegacyMapChanged();
+  }
+
   Future<void> activateFallenEye(Map<String, dynamic> eye) async {
     if (readBoolValue(eye['active'])) {
       if (repairMissingFallenEyeSheets() > 0) {
@@ -2226,6 +2329,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
           addSheetToMasterInitiative(summonedIndex, rollInitiative: true);
         }
       }
+      _placeFallenEyeToken(ownerIndex, summonedIndex, '${eye['id'] ?? ''}');
       aggiungiLog(
         'Occhio dei Caduti evocato: ${eye['name']}. Scheda disponibile nell’elenco: ${sheet['nome'] ?? eye['name']}.',
       );
@@ -2535,6 +2639,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
     // stato persistente deve sempre passare a disevocato.
     setState(() {
       eye['active'] = false;
+      _removeFallenEyeToken(id);
       _releaseFallenEyeOwnerBonuses(eye);
       eye.remove('summonSlotPlacementBefore');
       eye['summonedSheetTag'] = '';

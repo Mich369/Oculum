@@ -836,7 +836,7 @@ Quando risolvi un’azione, questi valori ti dicono cosa tirare e quale soglia s
 DT, CM, VC, Danno, Difesa, Iniziativa e tiri di statistica contano anche Livello + Grado ×6.
 
 Iniziativa: 1d20 + Materia / 5 + Livello + Grado ×6.
-Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa il 55% al livello 0, il 70% al livello 1, l’85% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
+Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa un terzo al livello 0, la metà al livello 1, il 75% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
 
 Una scheda chiusa usa la propria difficoltà per ricalcolare Accelerato. Nei vecchi salvataggi privi del campo vale Normale. Le condizioni che bloccano il Movimento valgono anche se il totale manca dal salvataggio, con le deroghe previste da Azzeramento.
 
@@ -1261,7 +1261,7 @@ Nel Centro partita trovi le azioni più frequenti:
 - Scudo: porta al campo Scudo.
 - VC: porta ai valori legati a Volontà e attacco.
 - CM: porta ai valori legati a Materia e soglia per colpirti.
-- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce dal 55% del valore ordinario al livello 0 al 100% dal livello 3.
+- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce da un terzo del valore ordinario al livello 0 al 100% dal livello 3.
 - Danno: apre la zona Danno/Cura.
 - Difesa: porta al bonus difesa o ai valori difensivi.
 - Tira VC e Tira CM: tirano subito senza cercare la statistica.
@@ -1803,6 +1803,8 @@ VANTAGGIO E SVANTAGGIO
 
 La scheda può applicare un modificatore globale ai tiri senza cambiare le statistiche base.
 Il comando Vantaggio è accanto a Schivate Oculum nella scheda. Il menu mostra il valore attivo e permette di tornare a Normale (0). La scelta viene salvata per scheda.
+Superiorità numerica. Nel medesimo round, se un compagno ha già attaccato il tuo stesso avversario, hai Vantaggio (+3) al tiro contro quel bersaglio. Solo per la difesa contro questo attacco il bersaglio ha Svantaggio (-3). Vale per entrambe le squadre, anche a distanza e senza mappa. Più colpi dello stesso personaggio non bastano. Il bonus non cresce col numero degli attaccanti e non si somma a un modificatore dello stesso segno già presente. Resta il più forte. Il conteggio riparte a ogni round.
+
 La scala va da Svantaggio Oculum (-12) a Vantaggio Oculum (+12), passando per svantaggi e vantaggi minori, normali, veri, super e ultra.
 Il valore scelto si somma ai tiri di statistica, VC, CM e Iniziativa. Serve per condizioni temporanee, terreno, posizione, aiuti narrativi o pressione della scena.
 
@@ -2736,6 +2738,8 @@ Nelle forme di Necthbind puoi modificare i costi in risorse e il recupero. Il te
 Chi vince il Fight sconfiggendo Necthrall ottiene la Passiva Legame di Necthrall. Il bonus ad Aiuta compagno è +1 ai livelli 0–2, +3 ai livelli 3–9, +9 ai livelli 10–24 e +12 dal livello 25. Tra chi tira e chi ha contribuito all’Aiuto si usa una sola volta il valore più alto.
 
 ## Turnistica, Ispirazioni e azioni gratuite
+
+Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
 
 Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
 

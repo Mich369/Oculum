@@ -2,6 +2,57 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 
+/// Return the receipt of a real earlier attack, never a draft or a retry
+/// from the same character. A bonus is local to one target of the volley.
+String? oculumFocusSupport({
+  required String scope,
+  required String encounter,
+  required int round,
+  required String source,
+  required String target,
+  required Map<String, Map<String, dynamic>> roster,
+  required Iterable<Map<String, dynamic>> history,
+}) {
+  final actor = roster[source];
+  final victim = roster[target];
+  if (actor == null || victim == null || round < 0 ||
+      combatParticipantsShareTeam(actor, victim)) {
+    return null;
+  }
+  final fight = '${victim['fightInstanceId'] ?? ''}';
+  if (fight.isEmpty || actor['fightInstanceId'] != fight) return null;
+  for (final old in history) {
+    if (old['scope'] != scope ||
+        old['encounterId'] != encounter ||
+        old['targetFightInstance'] != fight ||
+        old['focusRound'] != round ||
+        old['targetTag'] != target ||
+        old['opposedRollDraft'] == true ||
+        !const {'pending', 'resolved'}.contains(old['status']) ||
+        old['attackGroupId'] == null ||
+        old['attack'] is! num) {
+      continue;
+    }
+    final other = roster[old['sourceTag']];
+    if (other == null ||
+        other['fightInstanceId'] != fight ||
+        !combatParticipantsShareTeam(other, actor) ||
+        oculumSameSheetIdentity(old['sourceTag'], source) ||
+        identical(actor, other)) {
+      continue;
+    }
+    final id = '${old['id'] ?? ''}';
+    if (id.isNotEmpty) return id;
+  }
+  return null;
+}
+
+int oculumFocusRollAdjustment(int existing, {required bool defense}) {
+  final alreadyApplied = defense ? -existing : existing;
+  final missing = 3 - alreadyApplied.clamp(0, 3);
+  return defense ? -missing : missing;
+}
+
 class _PendingDirectHelp {
   _PendingDirectHelp(OculumRealtimeService service, this.packet)
     : session = service.roomSessionId,
@@ -126,6 +177,76 @@ class _OpposedAttackReview {
 final _opposedAttackReviews = Expando<Map<String, _OpposedAttackReview>>();
 
 extension _OculumOnlineAttacks on _OculumHomePageState {
+  Map<String, double> _mapAttackDistances(String actor, Set<String> tags) {
+    if (!mounted || tags.isEmpty || !currentCombatIsActive()) return const {};
+    final remote = vttShowingRemoteScene;
+    final scene = vttSceneForDisplay();
+    final pieces = remote ? scene.tokens : localMapTokens;
+    if (pieces.length < 2) return const {};
+    final roster = onlineCombatTokens();
+    Map<String, dynamic>? piece(String tag) {
+      final row = roster
+          .where((t) => combatTokenMatchesSheet(t, tag))
+          .singleOrNull;
+      if (row == null) return null;
+      final id = '${row['mapTokenId'] ?? ''}';
+      // An owner may have multiple summoned creatures. Never use ownerTag
+      // or a display name to resolve the actor or a target.
+      final found = pieces
+          .where(
+            (p) => id.isNotEmpty
+                ? p['id'] == id
+                : oculumSameSheetIdentity(p['sheetTag'], tag),
+          )
+          .singleOrNull;
+      if (found == null || !_fxVisible(found)) return null;
+      final linked = '${found['sheetTag'] ?? ''}';
+      if (linked.isNotEmpty && !combatTokenMatchesSheet(row, linked)) {
+        return null;
+      }
+      return found;
+    }
+
+    final source = piece(actor);
+    if (source == null) return const {};
+    final width = remote ? scene.widthMeters : mapWidthMetersValue();
+    final height = remote ? scene.heightMeters : mapHeightMetersValue();
+    final distances = <String, double>{};
+    for (final tag in tags) {
+      final target = piece(tag);
+      if (target == null || identical(source, target)) continue;
+      final dx =
+          (localMapTokenAxis(source, 'x') - localMapTokenAxis(target, 'x')) *
+          width;
+      final dy =
+          (localMapTokenAxis(source, 'y') - localMapTokenAxis(target, 'y')) *
+          height;
+      final dz =
+          readDoubleValue(source['elevationMeters']) -
+          readDoubleValue(target['elevationMeters']);
+      final metres = sqrt(dx * dx + dy * dy + dz * dz);
+      if (metres.isFinite) distances[tag] = metres;
+    }
+    return distances;
+  }
+
+  bool _mapRangeStillValid(
+    String actor,
+    Iterable<String> targets,
+    OculumMapRange? band,
+  ) {
+    final distances = _mapAttackDistances(actor, targets.toSet());
+    if (distances.isEmpty) return band == null;
+    if (band != null && distances.values.every(band.reaches)) return true;
+    final difference = distances.values.reduce(max) - (band?.metres ?? 0);
+    aggiungiLog(
+      band == null
+          ? '[MAPPA] Distanza cambiata. Scegli la gittata.'
+          : '[MAPPA] Fuori gittata · mancano ${((difference * 10 - 1e-8).ceil() / 10).toStringAsFixed(1)} m.',
+    );
+    return false;
+  }
+
   Map<String, _OpposedAttackReview> get _activeOpposedAttackReviews =>
       _opposedAttackReviews[this] ??= {};
 
@@ -1373,17 +1494,33 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     );
   }
 
-  Future<void> manualPartyHealing() async {
+  Future<void> manualPartyHealing({
+    String? targetTag,
+    String? targetName,
+    bool Function()? stillValid,
+  }) async {
     final origin = currentSheetScrollId();
-    final controller = TextEditingController();
+    var enteredAmount = '';
     final amount = await showDialog<int>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Cura · valore concordato con il Master'),
+        scrollable: true,
+        title: Text(
+          targetTag == null
+              ? 'Cura · valore concordato con il Master'
+              : 'Cura · $targetName',
+        ),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => enteredAmount = value,
+          autofocus: targetTag != null,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Vita da recuperare'),
+          decoration: InputDecoration(
+            labelText: 'Vita da recuperare',
+            helperText: targetTag == null
+                ? null
+                : 'Valore concordato con il Master',
+            helperMaxLines: 2,
+          ),
         ),
         actions: [
           TextButton(
@@ -1392,29 +1529,38 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           ),
           FilledButton(
             onPressed: () {
-              final value = int.tryParse(controller.text);
+              final value = int.tryParse(enteredAmount);
               if (value != null && value > 0 && value <= 1000000) {
                 Navigator.pop(dialog, value);
               }
             },
-            child: const Text('Scegli destinatario'),
+            child: Text(
+              targetTag == null ? 'Scegli destinatario' : 'Conferma cura',
+            ),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (!mounted || amount == null || currentSheetScrollId() != origin) return;
-    activeStructuredEffects.add({
+    if (stillValid?.call() == false) return;
+    final heal = <String, dynamic>{
       'type': 'pending_target',
       'source': 'Cura concordata',
       'effect': OculumStructuredEffect(
         type: 'cura',
+        resource: 'vita',
         recipient: 'alleato',
         valueExpression: '$amount',
         duration: '0',
       ).toJson(),
-    });
-    await deliverPendingSupport();
+    };
+    if (targetTag == null) {
+      activeStructuredEffects.add(heal);
+      await deliverPendingSupport();
+    } else {
+      // The map action must never redirect other pending skills.
+      await deliverPendingSupport(selectedTags: [targetTag], directHeal: heal);
+    }
   }
 
   Future<Map<String, dynamic>?> chooseHelpTarget({String? sourceTag}) async {
@@ -1454,6 +1600,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       combatParticipantSideColor(token);
 
   Future<void> deliverPendingSupport({
+    Map<String, dynamic>? directHeal,
     int minimum = 1,
     int maximum = 1,
     List<String>? selectedTags,
@@ -1461,7 +1608,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     String? sourcePrefix,
   }) async {
     final origin = currentSheetScrollId();
-    final pending = activeStructuredEffects
+    final pending = (directHeal == null ? activeStructuredEffects : [directHeal])
         .where(
           (e) =>
               e['type'] == 'pending_target' &&
@@ -2222,7 +2369,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final source = request['sourceName'] ?? t('Attaccante', 'Attacker');
     final target = request['targetName'] ?? t('Bersaglio', 'Target');
     return combatImpactLog(
-      '[DANNO RISOLTO] $source → $target',
+      '[DANNO RISOLTO] $source → $target'
+      '${request['focusSupportId'] != null ? t(' · Superiorità numerica', ' · Numerical advantage') : ''}',
       receipt is Map
           ? _CombatLogImpact.fromReceipt(
               receipt,
@@ -3461,6 +3609,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
     }
     final forcedCommand = executingCombatCommand;
+    final mapActor = sheetTagAt(schedaCorrente);
+    final skillRange = balenaRay != null
+        ? 'Raggio d’acqua · ${balenaRayFocused ? oculumBalenaRayFocusedRange : oculumBalenaRayBaseRange} m'
+        : oculiathRay != null && !aculotideCorona && !frutibushLeaves
+        ? 'Raggio oculare · ${oculiathRay.range} m'
+        : windStep || openMateria
+        ? 'Gittata determinata dal movimento della Skill'
+        : null;
     final plan = forcedCommand != null
         ? OculumAttackPlan(
             '${forcedCommand['attackTarget']}',
@@ -3481,6 +3637,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         : await showDialog<OculumAttackPlan>(
             context: context,
             builder: (_) => OculumAttackPlanner(
+              mapDistances: (tags) => _mapAttackDistances(mapActor,tags),
+              mapRevision: vttCanvasRevision,
+              skillRange: skillRange,
               targets: {
                 for (final e in byId.entries)
                   e.key: combatParticipantTeamId(e.value) == ownSide
@@ -3620,6 +3779,16 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           )
         : redirectedPlan;
     final currentTokens = onlineAttackTokens();
+    final automaticDistances = (allOpponents || forcedCommand != null) &&
+        skillRange == null
+        ? _mapAttackDistances(mapActor, controlledPlan.targetIds.toSet())
+        : const <String,double>{};
+    final rangeBand = automaticDistances.isEmpty
+        ? plan.mapRange
+        : OculumMapRange.forDistance(automaticDistances.values.reduce(max));
+    bool inMapRange() => skillRange != null ||
+        _mapRangeStillValid(mapActor, controlledPlan.targetIds, rangeBand);
+    if (!inMapRange()) return;
     final currentIds = {
       for (final token in currentTokens) onlineCombatTokenTag(token),
     };
@@ -3789,6 +3958,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             ))) {
       return;
     }
+    if (!inMapRange()) return;
     if (sandTailAttack &&
         (controlledPlan.targetIds.length != 1 ||
             masked.isNotEmpty ||
@@ -4239,6 +4409,27 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     int? stagedAttackPercent;
     int? stagedRawTotal;
     Map<String, int>? stagedTargetOffsets;
+    final focusRound = readIntValue(referenceTurnEncounter()['round'], fallback: -1);
+    final focusRoster = <String, Map<String, dynamic>>{
+      for (final token in onlineCombatTokens()) onlineCombatTokenTag(token): token,
+    };
+    final focusSupport = {
+      for (final tag in hatTargets.toSet())
+        tag: oculumFocusSupport(
+          scope: permissionScope,
+          encounter: encounter,
+          round: focusRound,
+          source: sourceTag,
+          target: tag,
+          roster: focusRoster,
+          history: onlineCombatRequests.values,
+        ),
+    };
+    final focusAccuracy = oculumFocusRollAdjustment(
+      vantaggioTiroBonus(),
+      defense: false,
+    );
+    int focusBonus(String tag) => focusSupport[tag] == null ? 0 : focusAccuracy;
     int attackFlatBonus() =>
         (openKnights ? statOpenKnightRollBonusFor(openId) : 0) +
         (openMateria ? statOpenValue(openId, 'precisionBonus') : 0) -
@@ -4276,7 +4467,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     void resolved(int natural, int total) {
       if (!mounted ||
           currentSheetScrollId() != origin ||
-          encounter != onlineCombatEncounterId) {
+          encounter != onlineCombatEncounterId ||
+          !inMapRange()) {
         return;
       }
       if (oculiathRay != null &&
@@ -4725,6 +4917,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             (c) => c.conditionType == 'invisibile',
           ),
           'targetTag': selectedTag,
+          if (rangeBand != null) 'mapRangeMeters': rangeBand.metres,
           'targetLevel': readIntValue(byId[selectedTag]?['level']),
           'lusierBeyondDefense': lusierReplyBonus(selectedTag).beyondDefense,
           if (chosenBodyParts.containsKey(selectedTag))
@@ -4733,6 +4926,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             'targetBodyPartLabel': chosenBodyParts[selectedTag]!['label'],
           'targetName': '${byId[selectedTag]!['name'] ?? '???'}',
           'attackGroupId': id,
+          'focusRound': focusRound,
+          'focusSupportId': ?focusSupport[selectedTag],
           if (stagedReviewCompleted) 'opposedRollFinal': true,
           'choice': controlledPlan.choiceId,
           if (controlledPlan.choiceId == 'precisione_punto_debole')
@@ -4750,7 +4945,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               : total -
                     readIntValue(chosenBodyParts[selectedTag]?['penalty']) +
                     lusierReplyBonus(selectedTag).accuracy +
-                    scostuVeteranAccuracyAgainst(selectedTag),
+                    scostuVeteranAccuracyAgainst(selectedTag) +
+                    focusBonus(selectedTag),
           'natural': natural,
           'dieFaces': attackRollFaces,
           if (rabbitHat) 'rabbitHatAdaptRoll': Random.secure().nextInt(100),
@@ -5263,6 +5459,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       ),
     );
     bool targetsAvailableForFortune() {
+      if (!inMapRange()) return false;
       final active = onlineAttackTokens().map(onlineCombatTokenTag).toSet();
       if (freeReactionId != null && freeReaction != null) {
         final reactionTarget = '${freeReaction['sourceTag'] ?? ''}';
@@ -5354,7 +5551,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               (controlledPlan.choiceId == 'schianto' ? schiantoBonus : 0) -
               readIntValue(chosenBodyParts[tag]?['penalty']) +
               lusierReplyBonus(tag).accuracy +
-              scostuVeteranAccuracyAgainst(tag),
+              scostuVeteranAccuracyAgainst(tag) +
+              focusBonus(tag),
       };
       final requests = <String, Map<String, dynamic>>{};
       for (var hit = 0; hit < hatTargets.length; hit++) {
@@ -5363,6 +5561,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         requests[packetId] = {
           'id': packetId,
           'attackGroupId': id,
+          'focusRound': focusRound,
+          'focusSupportId': ?focusSupport[tag],
           'scope': scope,
           'encounterId': encounter,
           'sourceTag': sourceTag,
@@ -7191,6 +7391,23 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         incomingElement: '${request['element'] ?? ''}',
         defenseElement: '${request['defenseElement'] ?? ''}',
       );
+      final supportId = request['focusSupportId'];
+      final support = supportId is String ? onlineCombatRequests[supportId] : null;
+      final focusPenalty = support != null &&
+              oculumFocusSupport(
+                scope: permissionScope,
+                encounter: onlineCombatEncounterId,
+                round: readIntValue(request['focusRound'], fallback: -1),
+                source: '${request['sourceTag']}',
+                target: tag,
+                roster: {
+                  for (final token in onlineCombatTokens())
+                    onlineCombatTokenTag(token): token,
+                },
+                history: [support],
+              ) == supportId
+          ? oculumFocusRollAdjustment(vantaggioTiroBonus(), defense: true)
+          : 0;
       int defenseTotalForRoll(
         int total, {
         required int senkaBonus,
@@ -7198,6 +7415,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }) {
         final penalized =
             total +
+            focusPenalty +
             guardianGoldDefenseBonus(request) +
             emergencyBonus -
             collectorDefensePenalty +

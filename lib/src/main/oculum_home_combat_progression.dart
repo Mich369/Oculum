@@ -4421,7 +4421,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final existingIndex = masterInitiativeTokens.indexWhere(
       (item) => '${item['sheetTag'] ?? ''}' == tag,
     );
-    final owner = _initiativeSummoner(summoner);
+    // A Fallen Eye has a separate lifetime and reward model. Inherit its
+    // owner's Fight team without turning it into a generic timed summon.
+    final eye = readBoolValue(schedePersonaggio[index]['occhioCaduto'])
+        ? fallenEyeForId('${schedePersonaggio[index]['occhioCadutoId'] ?? ''}')
+        : null;
+    final owner = _initiativeSummoner(
+      eye?['active'] == true && eye?['summonedSheetTag'] == tag
+          ? '${eye?['ownerSheetId'] ?? ''}'
+          : summoner,
+    );
     if (owner != null &&
         (existingIndex < 0 ||
             masterInitiativeTokens.any(

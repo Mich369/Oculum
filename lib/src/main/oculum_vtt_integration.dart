@@ -427,6 +427,15 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       };
     }
     final publicScene = scene.toJson(includePrivate: false);
+    // Resolve only tokens already admitted by the public visibility filter.
+    // A client needs the bundled picture, never the source sheet or book ID.
+    final visible = scene.tokens.where(oculumMapTokenPublic).iterator;
+    for (final token in (publicScene['tokens'] as List).whereType<Map<String, dynamic>>()) {
+      if (!visible.moveNext()) break;
+      if ('${token['imageBase64'] ?? ''}'.isNotEmpty) continue;
+      final asset = _localMapMonsterArt(visible.current);
+      if (asset.isNotEmpty) token['spriteAssetPath'] = asset;
+    }
     final partyFog = scene.fogLayers['party'] ?? const <Map<String, dynamic>>[];
     final targetKey = normalizeOculumFriendTag(targetTag);
     final playerFog = targetKey.isEmpty
@@ -762,6 +771,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
   ) async {
     final service = realtimeService;
     if (service?.isConnected != true || !vttUsesLocalMasterRoomState) return;
+    if (!activeVttScene.visibleToPlayers || !oculumMapTokenPublic(token)) return;
     final tokenId = '${token['id'] ?? ''}'.trim();
     if (tokenId.isEmpty) return;
     await service!.sendVttTokenPatch(
@@ -823,6 +833,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     );
     if (index < 0) return;
     final token = localMapTokens[index];
+    if (!activeVttScene.visibleToPlayers || !oculumMapTokenPublic(token)) return;
     final ownerTag = normalizeOculumFriendTag(
       '${token['ownerTag'] ?? token['sheetTag'] ?? ''}',
     );

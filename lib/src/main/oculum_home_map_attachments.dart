@@ -2,6 +2,54 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 
+bool oculumMapTokenPublic(Map token) =>
+    !_oculumVttBool(token['hidden']) && _oculumVttBool(token['visible'], true);
+
+final _mapArtPath = RegExp(
+  r'^assets/(?:oculum|monsters|images)/[a-zA-Z0-9_/-]+\.(?:png|webp|jpe?g)$',
+);
+
+bool oculumMapArtAllowed(dynamic value) =>
+    value is String && _mapArtPath.hasMatch(value);
+
+Color oculumMapTeamColor(
+  Map<String, dynamic> token,
+  Iterable<dynamic> participants, {
+  required Color fallback,
+}) {
+  final tag = '${token['sheetTag'] ?? ''}'.trim();
+  final id = '${token['id'] ?? ''}'.trim();
+  Map? match;
+  for (final entry in participants) {
+    if (entry is! Map || entry['outsideFight'] == true) continue;
+    final link = '${entry['mapTokenId'] ?? ''}';
+    if (link.isNotEmpty
+        ? link != id
+        : tag.isEmpty || entry['sheetTag'] != tag) {
+      continue;
+    }
+    if (match != null) {
+      match = null;
+      break;
+    }
+    match = entry;
+  }
+  final source =
+      match != null &&
+          ('${match['fightTeamId'] ?? ''}'.trim().isNotEmpty ||
+              readIntValue(match['fightTeamColorArgb']) != 0 ||
+              (match['side'] != null && match['side'] != token['side']))
+      ? match
+      : token;
+  return combatParticipantSideColor(
+    source,
+    neutral: Colors.blueGrey.shade200,
+    fallback: const {'ally', 'party'}.contains(source['fightTeamId'])
+        ? Colors.greenAccent
+        : fallback,
+  );
+}
+
 class OculumThemeDecorationSpec {
   const OculumThemeDecorationSpec({
     required this.presetId,
@@ -7353,6 +7401,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           )
         else ...[
           DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: selected < 0 ? indexes.first : selected,
             decoration: fieldDecoration(t('Scheda token', 'Token sheet')),
             dropdownColor: const Color(0xFF10121A),
@@ -7602,11 +7651,18 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   void resetLocalMapMovementForInitiativeToken(Map<String, dynamic> token) {
+    var changed = false;
+    void reset(Map<String, dynamic> marker) {
+      changed = changed || localMapTokenMovementUsed(marker) != 0;
+      resetLocalMapTokenMovement(marker);
+    }
+
     final mapTokenId = '${token['mapTokenId'] ?? ''}'.trim();
     if (mapTokenId.isNotEmpty) {
       for (final mapToken in localMapTokens) {
         if ('${mapToken['id'] ?? ''}' == mapTokenId) {
-          resetLocalMapTokenMovement(mapToken);
+          reset(mapToken);
+          if (changed) notifyVttCanvasChanged(save: true, publish: true);
           return;
         }
       }
@@ -7622,9 +7678,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       );
       final mapOwnerTag = localMapTokenOwnerTag(mapToken);
       if (mapSheetTag == tag || mapOwnerTag == tag) {
-        resetLocalMapTokenMovement(mapToken);
+        reset(mapToken);
       }
     }
+    if (changed) notifyVttCanvasChanged(save: true, publish: true);
   }
 
   double localMapTokenMovementRemaining(Map<String, dynamic> token) {
@@ -7752,12 +7809,20 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     return allowed;
   }
 
-  Color localMapTokenColor(Map<String, dynamic> token) =>
-      combatParticipantSideColor(
-        token,
-        neutral: Colors.blueGrey.shade200,
-        fallback: primaryColor,
-      );
+  Color localMapTokenColor(Map<String, dynamic> token) {
+    final remote =
+        realtimeService?.isConnected == true && !realtimeIsMasterRole;
+    final roster = remote
+        ? realtimeVisibleInitiativeSnapshot['tokens']
+        : masterInitiativeTokens;
+    return oculumMapTeamColor(
+      token,
+      roster is List && roster.isNotEmpty && currentCombatIsActive()
+          ? roster
+          : const [],
+      fallback: primaryColor,
+    );
+  }
 
   String localMapTokenDisplayName(Map<String, dynamic> token) {
     final index = indexForLocalMapToken(token);
@@ -7844,6 +7909,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       }
     }
 
+    vttDragOrigins[anchor] ??= Offset(
+      localMapTokenAxis(anchor, 'x'),
+      localMapTokenAxis(anchor, 'y'),
+    );
     for (final token in group) {
       token['x'] =
           (localMapTokenAxis(token, 'x') +
@@ -7871,8 +7940,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     double canvasHeight,
   ) {
     final group = localMapTokenDragGroup(anchor);
+    final origin = vttDragOrigins[anchor];
+    vttDragOrigins[anchor] = null;
     if (group.any(isOculiathHeldMapToken)) return;
-    if (activeVttScene.snapToGrid && activeVttScene.gridType != 'none') {
+    if (origin != null && activeVttScene.snapToGrid && activeVttScene.gridType != 'none') {
       final anchorPoint = Offset(
         localMapTokenAxis(anchor, 'x') * canvasWidth,
         localMapTokenAxis(anchor, 'y') * canvasHeight,
@@ -7897,8 +7968,15 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         );
       }
       final snapDelta = requestedSnap * snapScale;
+      final extra = oculumVttSnapAdvanceMeters(
+        anchorPoint - Offset(origin.dx * canvasWidth, origin.dy * canvasHeight),
+        snapDelta,
+        canvasSize: Size(canvasWidth, canvasHeight),
+        mapMeters: Size(mapWidthMetersValue(), mapHeightMetersValue()),
+      );
       final blocked = group.any(
         (token) =>
+            localMapTokenMovementRemaining(token) + 1e-8 < extra ||
             vttConstrainTokenDelta(
               token,
               snapDelta,
@@ -7909,6 +7987,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       );
       if (!blocked) {
         for (final token in group) {
+          if (extra > 0 && localMapTokenMovementBudget(token).isFinite) {
+            token['movementUsedMeters'] = localMapTokenMovementUsed(token) + extra;
+          }
           token['x'] =
               (localMapTokenAxis(token, 'x') +
                       snapDelta.dx / max(1.0, canvasWidth))
@@ -7926,7 +8007,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
     notifyVttCanvasChanged(save: true, publish: carried);
     for (final token in group) {
-      if (movedFxTokens.remove("${token['id']}") && vttUsesLocalMasterRoomState) {
+      if (movedFxTokens.remove("${token['id']}") &&
+          vttUsesLocalMasterRoomState) {
         _showMonsterEffect(token, token, false);
       }
       if (modalitaMaster && realtimeService?.isConnected == true) {
@@ -7936,12 +8018,45 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
   }
 
+  String _localMapMonsterArt(Map<String, dynamic> token) {
+    final published = token['spriteAssetPath'];
+    if (vttShowingRemoteScene) {
+      return oculumMapArtAllowed(published) ? '$published' : '';
+    }
+    final index = indexForLocalMapToken(token);
+    final sheet = index < 0 ? null : schedePersonaggio[index];
+    final source = '${sheet?['monsterBookSourceId'] ?? token['monsterBookSourceId'] ?? token['monsterBookId'] ?? ''}';
+    final sprite = sheet?['spriteAssetPath'] ?? published;
+    if (source.isEmpty && !masterInitiativeTokenUsesHex(token)) return '';
+    final resolved = <String, dynamic>{
+      ...token,
+      if (source.isNotEmpty) ...{'monsterBookId': source, 'type': 'Mostro'},
+      if (oculumMapArtAllowed(sprite)) 'spriteAssetPath': sprite,
+    };
+    final art = masterInitiativeTokenBackgroundAsset(resolved);
+    if (oculumMapArtAllowed(art)) return art;
+    return oculumMapArtAllowed(sprite) ? '$sprite' : '';
+  }
+
   Widget localMapTokenAvatar(Map<String, dynamic> token, double size) {
     final imageRaw = '${token['imageBase64'] ?? ''}';
     final color = localMapTokenColor(token);
     Widget child;
     final bytes = decodedBase64ImageCached(imageRaw);
-    if (bytes != null) {
+    final asset = bytes == null ? _localMapMonsterArt(token) : '';
+    if (asset.isNotEmpty) {
+      child = Image.asset(
+        oculumMonsterArtworkAsset(asset)!,
+        key: ValueKey('vtt_art_${localMapTokenStableId(token)}'),
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -.28),
+        cacheWidth: max(256, (size * 4).round()),
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => Icon(
+          Icons.person_pin_circle, color: color, size: size * .54,
+        ),
+      );
+    } else if (bytes != null) {
       child = Image.memory(
         bytes,
         fit: BoxFit.cover,
@@ -8177,13 +8292,17 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     double canvasWidth,
     double canvasHeight,
   ) {
+    if (!modalitaMaster && !oculumMapTokenPublic(token)) {
+      return const SizedBox.shrink();
+    }
     final scene = activeVttScene;
     final compact = scene.bundledMap != null;
     final size = scene.tokenSizeForViewport(
       localMapTokenSize(token),
       canvasWidth,
     );
-    final boxWidth = compact ? size : max(size + 40, 92).toDouble();
+    // Two 48 px Material hit targets and their 4 px gap must fit at min zoom.
+    final boxWidth = compact ? size : max(size + 40, 100).toDouble();
     final movementBudget = localMapTokenMovementBudget(token);
     final movementRemaining = localMapTokenMovementRemaining(token);
     final hasMovementLabel = movementBudget.isFinite && movementBudget > 0;
@@ -8222,6 +8341,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       child: GestureDetector(
         key: ValueKey('vtt_local_token_${localMapTokenStableId(token)}'),
         behavior: HitTestBehavior.opaque,
+        onPanStart: canDrag ? (_) => vttDragOrigins[token] = null : null,
+        onPanCancel: canDrag ? () => vttDragOrigins[token] = null : null,
         onPanUpdate: canDrag
             ? (details) => moveLocalMapTokenGroup(
                 token,
@@ -8234,8 +8355,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
             ? (_) =>
                   finishLocalMapTokenGroupMove(token, canvasWidth, canvasHeight)
             : null,
-        onTap: canDrag && vttTool == OculumVttTool.select
-            ? () => toggleLocalMapTokenSelection(token)
+        onTapUp: _vttTapTool
+            ? (details) => _vttTapTarget(
+                token,
+                details.globalPosition,
+                selectable: canDrag && vttTool == OculumVttTool.select,
+              )
             : null,
         onSecondaryTapDown: (details) =>
             showLocalMapTokenMenu(token, details.globalPosition),
@@ -8244,7 +8369,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         child: Tooltip(
           triggerMode: TooltipTriggerMode.manual,
           message: t(
-            '$name${hasMovementLabel ? '\nMovimento: $movementLabel' : ''}\nTasto destro: turnistica e opzioni.',
+            '$name${hasMovementLabel ? '\nMovimento: $movementLabel' : ''}\nTocca nel tuo turno: azioni. Tasto destro: turnistica e opzioni.',
             '$name${hasMovementLabel ? '\nMovement: $movementLabel' : ''}\nRight-click: initiative and options.',
           ),
           child: compact
@@ -8666,6 +8791,123 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     );
   }
 
+  bool _mapEnemyManageable(Map<String, dynamic> token) =>
+      vttUsesLocalMasterRoomState &&
+      !vttShowingRemoteScene &&
+      canManageLocalMapToken(token) &&
+      token['side'] == 'enemy' &&
+      localMapTokenStableId(token).isNotEmpty;
+
+  void _mapEnemyVisibility(
+    Iterable<Map<String, dynamic>> targets, {
+    required bool show,
+  }) {
+    final current = localMapTokens.toSet();
+    final rows = targets.where((token) =>
+        current.contains(token) &&
+        _mapEnemyManageable(token) &&
+        oculumMapTokenPublic(token) != show).toList();
+    if (rows.isEmpty) return;
+    setState(() {
+      mutateActiveVttScene((_) {
+        for (final token in rows) {
+          token['hidden'] = !show;
+          if (show) token['visible'] = true;
+        }
+      });
+    });
+  }
+
+  Widget _mapEnemiesPanel(List<Map<String, dynamic>> enemies, double height) {
+    // The token context menu changes selection without rebuilding the sheet.
+    return ValueListenableBuilder<int>(
+      valueListenable: vttCanvasRevision,
+      builder: (_, _, _) => _mapEnemyControls(enemies, height),
+    );
+  }
+
+  Widget _mapEnemyControls(List<Map<String, dynamic>> enemies, double height) {
+    final selected = enemies.where(localMapTokenIsSelected).toList();
+    final all = selected.length == enemies.length;
+    return SizedBox(
+      key: const ValueKey('vtt_enemy_panel'),
+      height: height,
+      child: Column(
+        children: [
+          Row(children: [
+            Checkbox(
+              key: const ValueKey('vtt_enemy_select_all'),
+              value: all,
+              onChanged: (value) => setState(() {
+                for (final token in enemies) {
+                  if (!_mapEnemyManageable(token) || !localMapTokens.contains(token)) continue;
+                  final id = localMapTokenStableId(token);
+                  if (value == true) {
+                    vttSelectedTokenIds.add(id);
+                  } else {
+                    vttSelectedTokenIds.remove(id);
+                  }
+                }
+                vttCanvasRevision.value++;
+              }),
+            ),
+            Expanded(child: Text(
+              '${t('Nemici', 'Enemies')} ${selected.length}/${enemies.length}',
+              style: TextStyle(color: primaryColor,fontWeight: FontWeight.w800),
+            )),
+            for (final show in [false, true])
+              IconButton(
+                key: ValueKey(show ? 'vtt_enemy_show' : 'vtt_enemy_hide'),
+                tooltip: show ? t('Mostra selezionati', 'Show selected') : t('Nascondi selezionati', 'Hide selected'),
+                icon: Icon(show ? Icons.visibility : Icons.visibility_off),
+                onPressed: selected.any((e) => oculumMapTokenPublic(e) != show)
+                    ? () => _mapEnemyVisibility(selected, show: show)
+                    : null,
+              ),
+          ]),
+          Expanded(
+            child: ListView.builder(
+              primary: false,
+              itemCount: enemies.length,
+              itemBuilder: (_, i) {
+                final token = enemies[i];
+                final visible = oculumMapTokenPublic(token);
+                final name = localMapTokenDisplayName(token);
+                return Row(children: [
+                  Checkbox(
+                    key: ValueKey('vtt_enemy_check_${localMapTokenStableId(token)}'),
+                    value: localMapTokenIsSelected(token),
+                    onChanged: (_) {
+                      if (_mapEnemyManageable(token) && localMapTokens.contains(token)) {
+                        setState(() => toggleLocalMapTokenSelection(token));
+                      }
+                    },
+                  ),
+                  Expanded(child: Text(name,maxLines: 2,overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: visible ? Colors.white : Colors.white54))),
+                  IconButton(
+                    tooltip: visible ? t('Nascondi', 'Hide') : t('Mostra', 'Show'),
+                    onPressed: () => _mapEnemyVisibility([token], show: !visible),
+                    icon: Icon(visible ? Icons.visibility : Icons.visibility_off),
+                  ),
+                  Builder(builder: (button) => IconButton(
+                    tooltip: t('Opzioni token', 'Token options'),
+                    onPressed: () {
+                      if (!_mapEnemyManageable(token) || !localMapTokens.contains(token)) return;
+                      final box = button.findRenderObject()! as RenderBox;
+                      showLocalMapTokenMenu(token, box.localToGlobal(box.size.center(Offset.zero)));
+                    },
+                    icon: const Icon(Icons.more_vert),
+                  )),
+                ]);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget mapViewerPanel() {
     final onlineSelected = mapMode == 'online';
     final remoteSelected = vttShowingRemoteScene;
@@ -8746,11 +8988,23 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
-              final width = constraints.maxWidth.clamp(300.0, 640.0).toDouble();
+              final enemies = onlineSelected || remoteSelected || !vttUsesLocalMasterRoomState
+                  ? <Map<String,dynamic>>[]
+                  : localMapTokens.where(_mapEnemyManageable).toList();
+              final sideBySide = enemies.isNotEmpty && constraints.maxWidth >= 900;
+              final available = constraints.maxWidth - (sideBySide ? 312 : 0);
+              final width = available.clamp(300.0, 640.0).toDouble();
               final height = onlineSelected && !remoteSelected
                   ? (width * 0.74).clamp(360.0, 560.0).toDouble()
+                  : vttSceneForDisplay().bundledMap != null
+                  ? (available / OculumVttBundledMap.aspectRatio)
+                        .clamp(
+                          260.0,
+                          max(260.0, MediaQuery.sizeOf(context).height * .74),
+                        )
+                        .toDouble()
                   : (width * 0.62).clamp(260.0, 520.0).toDouble();
-              return ClipRRect(
+              final board = ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   height: height,
@@ -8788,6 +9042,18 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                   ),
                 ),
               );
+              if (enemies.isEmpty) return board;
+              if (sideBySide) {
+                return Row(children: [
+                  Expanded(child: board),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 300, child: _mapEnemiesPanel(enemies, height)),
+                ]);
+              }
+              return Column(children: [
+                board,
+                _mapEnemiesPanel(enemies, min(260.0, 80 + enemies.length * 52.0)),
+              ]);
             },
           ),
         ],

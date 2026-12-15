@@ -252,50 +252,118 @@ void main() {
     await closeFixture(tester, probe);
   });
 
-  group('Bundled battle maps', () {
-    test('six assets decode and support the existing JPEG fallback', () async {
-      expect(oculumVttBundledMaps, hasLength(6));
-      final ids = <String>{};
-      for (final map in oculumVttBundledMaps) {
-        expect(ids.add(map.id), isTrue);
-        final data = await rootBundle.load(map.assetPath);
-        final bytes = data.buffer.asUint8List(
-          data.offsetInBytes,
-          data.lengthInBytes,
-        );
-        final image = img.decodeWebP(bytes);
-        expect(image?.width, 1586, reason: map.assetPath);
-        expect(image?.height, 992, reason: map.assetPath);
-        final scene = map.createScene(english: false, sortOrder: 0);
-        expect(scene.bundledMap, map);
-        expect(scene.gridType, 'hex');
-        expect(scene.snapToGrid, isTrue);
-        expect(scene.distancePerCell, 2);
-        expect(scene.walls, isEmpty);
-        expect(scene.tokens, isEmpty);
-        expect(scene.imageDataBase64, isEmpty);
-        final restored = OculumVttScene.fromJson(
-          jsonDecode(jsonEncode(scene.toJson(includePrivate: false))),
-        );
-        expect(restored.bundledMap, map);
-        expect(restored.gridSizePx, 28);
+  test('snap charges only extra progress in physical meters', () {
+    double cost(double x, double y) => oculumVttSnapAdvanceMeters(
+      const Offset(11, 0), Offset(x, y),
+      canvasSize: const Size(100, 100), mapMeters: const Size(10, 20),
+    );
+    expect(cost(9, 0), closeTo(.9, 1e-8));
+    expect(cost(-4, 0), 0);
+    expect(cost(-11, 10), closeTo(.9, 1e-8));
+  });
 
-        final fallback = prepareOculumVttSharedImage({
-          'bytes': bytes,
-          'quality': 68,
-          'maxDimension': 1280,
-        });
-        expect(fallback['mime'], 'image/jpeg');
-        final decoded = img.decodeJpg(fallback['bytes'] as Uint8List);
-        expect(decoded?.width, 1280);
-        expect(decoded?.height, 801);
+  group('Bundled battle maps', () {
+    test('all 49 sectors fill the viewport exactly without moving tokens', () {
+      const b = Size(700, 420);
+      for (var i = 0; i < 49; i++) {
+        final mat = oculumVttSectorView(b, i);
+        final origin = Offset((i % 7) * 100, (i ~/ 7) * 60);
+        expect(MatrixUtils.transformPoint(mat, origin), Offset.zero);
+        expect(
+          MatrixUtils.transformPoint(mat, origin + const Offset(100, 60)),
+          const Offset(700, 420),
+        );
       }
-      final unknown = OculumVttScene.fromJson({
-        'imagePath': 'oculum-board:../../outside',
-      });
-      expect(unknown.bundledMap, isNull);
-      expect(unknown.toJson(includePrivate: false)['imagePath'], isEmpty);
     });
+    test('opening a legacy board preserves scale and removed features', () {
+      final original = oculumVttBundledMaps.first.createScene(
+        english: true,
+        sortOrder: 0,
+      );
+      original.walls.clear();
+      original.lights.clear();
+      original.gridSizePx = 28;
+      original.widthMeters = 52.8;
+      final restored = OculumVttScene.fromJson(original.toJson());
+      expect(restored.walls, isEmpty);
+      expect(restored.lights, isEmpty);
+      expect(restored.gridSizePx, 28);
+      expect(restored.widthMeters, 52.8);
+    });
+
+    test(
+      'all bundled assets decode and support the existing JPEG fallback',
+      () async {
+        expect(oculumVttBundledMaps.length, greaterThanOrEqualTo(52));
+        expect(
+          oculumVttBundledMaps.map((map) => map.id),
+          containsAll([
+            'postea_discarica',
+            'rovine_lunari',
+            'dungeon_indaco',
+            'oro_marmo_bianco',
+            'pietra_nera',
+            'radura_elementale',
+            'nuvole_quiete',
+            'nuvole_tempesta_01',
+            'nuvole_rocciose_01',
+            'lost_town_alta_01',
+            'lost_town_bassa_01',
+            'mezzano_01',
+          ]),
+        );
+        final ids = <String>{};
+        for (final map in oculumVttBundledMaps) {
+          expect(ids.add(map.id), isTrue);
+          final data = await rootBundle.load(map.assetPath);
+          final bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+          final image = img.decodeWebP(bytes);
+          final factor =
+              map.isTerritory && map.id != "territorio_foresta_elementale"
+              ? 2
+              : 1;
+          expect(image?.width, 1586 * factor, reason: map.assetPath);
+          expect(image?.height, 992 * factor, reason: map.assetPath);
+          final scene = map.createScene(english: false, sortOrder: 0);
+          expect(scene.bundledMap, map);
+          expect(scene.gridType, 'hex');
+          expect(scene.snapToGrid, isTrue);
+          expect(scene.distancePerCell, 2);
+          expect(scene.walls, isNotEmpty, reason: map.id);
+          expect(scene.lights, isNotEmpty, reason: map.id);
+          expect(scene.widthMeters, map.isTerritory ? 369.6 : 105.6);
+          expect(scene.gridCellSizeForViewport(640), map.isTerritory ? 4 : 14);
+          expect(scene.tokens, isEmpty);
+          expect(scene.imageDataBase64, isEmpty);
+          final restored = OculumVttScene.fromJson(
+            jsonDecode(jsonEncode(scene.toJson(includePrivate: false))),
+          );
+          expect(restored.bundledMap, map);
+          expect(restored.gridSizePx, map.isTerritory ? 4 : 14);
+          expect(restored.walls, scene.walls);
+          expect(restored.lights, scene.lights);
+
+          final fallback = prepareOculumVttSharedImage({
+            'bytes': bytes,
+            'quality': 68,
+            'maxDimension': 1280,
+          });
+          expect(fallback['mime'], 'image/jpeg');
+          final decoded = img.decodeJpg(fallback['bytes'] as Uint8List);
+          expect(decoded?.width, 1280);
+          expect(decoded?.height, 801);
+        }
+        final unknown = OculumVttScene.fromJson({
+          'imagePath': 'oculum-board:../../outside',
+        });
+        expect(unknown.bundledMap, isNull);
+        expect(unknown.toJson(includePrivate: false)['imagePath'], isEmpty);
+      },
+      timeout: const Timeout(Duration(minutes: 8)),
+    );
 
     test(
       'coordinates and token scale stay consistent across viewport sizes',
@@ -353,7 +421,38 @@ void main() {
         await tester.tap(library);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        expect(find.byType(ListTile), findsAtLeastNWidgets(6));
+        final search = find.byKey(const ValueKey('vtt-board-search'));
+        expect(search, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('vtt-board-postea_discarica')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('vtt-board-rovine_lunari')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            '${oculumVttBundledMaps.length} / ${oculumVttBundledMaps.length}',
+          ),
+          findsOneWidget,
+        );
+        await tester.enterText(search, 'TOWN bassa');
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('vtt-board-lost_town_bassa_01')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('vtt-board-postea_discarica')),
+          findsNothing,
+        );
+        await tester.enterText(search, 'no-such-map');
+        await tester.pump();
+        expect(find.text('Nessuna mappa trovata'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('vtt-board-clear')));
+        await tester.pump();
+        expect(find.text('Nessuna mappa trovata'), findsNothing);
         await tester.tap(
           find.byKey(const ValueKey('vtt-board-postea_discarica')),
         );
@@ -407,6 +506,51 @@ void main() {
       );
       expect(mapImage, findsOneWidget);
       final board = tester.getSize(mapImage);
+      Future<void> tapControl(String key) async {
+        final control = find.byKey(ValueKey(key));
+        await Scrollable.ensureVisible(tester.element(control), alignment: .35);
+        await tester.pumpAndSettle();
+        await tester.tap(control);
+        await tester.pump();
+      }
+
+      await tapControl('board-zoom-in');
+      expect(
+        state.mapTransformationController.value.getMaxScaleOnAxis(),
+        closeTo(1.6, .001),
+      );
+      await tapControl('board-fit');
+      expect(state.mapTransformationController.value.isIdentity(), isTrue);
+      await Scrollable.ensureVisible(tester.element(mapImage), alignment: .5);
+      await tester.pumpAndSettle();
+      for (final tool in [OculumVttTool.note, OculumVttTool.trigger]) {
+        state.updateOculumHomeUi(() => state.vttTool = tool);
+        await tester.pump();
+        final origin = tester.getTopLeft(mapImage) + board.center(Offset.zero);
+        if (tool == OculumVttTool.note) {
+          await tester.tapAt(origin);
+        } else {
+          await tester.dragFrom(origin, const Offset(75, 35));
+        }
+        await tester.pumpAndSettle();
+        final field = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(field, 'Radura');
+        await tester.tap(
+          find.text(tool == OculumVttTool.note ? 'Salva' : 'Crea').last,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      expect(vtt.activeScene.triggers, isNotEmpty);
+      expect(
+        vtt.activeScene.drawings.any((entry) => entry['label'] == 'Radura'),
+        isTrue,
+      );
+      state.updateOculumHomeUi(() => state.vttTool = OculumVttTool.select);
+      await tester.pump();
       expect(board.width / board.height, closeTo(1586 / 992, 0.0001));
       expect(tester.getSize(token).width, lessThan(35));
       final startingX = marker['x'] as double;
