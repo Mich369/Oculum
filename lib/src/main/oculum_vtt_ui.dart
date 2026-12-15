@@ -39,14 +39,29 @@ double _oculumVttPointSegmentDistance(Offset point, Offset a, Offset b) {
 }
 
 class _OculumVttBasePainter extends CustomPainter {
-  const _OculumVttBasePainter({
+  _OculumVttBasePainter({
     required this.scene,
     required this.accent,
     required this.master,
     required this.modules,
     required this.guides,
     required this.revision,
-  });
+    required this.view,
+  }) : super(repaint: view);
+
+  final TransformationController? view;
+  double get _scale => view?.value.getMaxScaleOnAxis() ?? 1;
+
+  Rect _visible(Size size) {
+    final controller = view;
+    if (controller == null || scene.rotationDegrees != 0) {
+      return Offset.zero & size;
+    }
+    return Rect.fromPoints(
+      controller.toScene(Offset.zero),
+      controller.toScene(size.bottomRight(Offset.zero)),
+    ).intersect(Offset.zero & size);
+  }
 
   final OculumVttScene scene;
   final Color accent;
@@ -72,7 +87,7 @@ class _OculumVttBasePainter extends CustomPainter {
     if (scene.gridType == 'none') return;
     final paint = Paint()
       ..color = accent.withValues(alpha: 0.30)
-      ..strokeWidth = 0.8
+      ..strokeWidth = 0.8 / _scale
       ..style = PaintingStyle.stroke;
     if (scene.gridType == 'square') {
       for (double x = 0; x <= size.width; x += cell) {
@@ -90,19 +105,25 @@ class _OculumVttBasePainter extends CustomPainter {
     final vertical = radius * 1.5;
     final halfWidth = hexWidth / 2;
     final hexes = Path();
-    for (var row = -1; row <= size.height / vertical + 1; row++) {
+    final visible = _visible(size);
+    if (visible.isEmpty) return;
+    final firstRow = (visible.top / vertical).floor() - 1;
+    final firstColumn = (visible.left / hexWidth).floor() - 1;
+    for (var row = firstRow; row <= visible.bottom / vertical + 1; row++) {
       final y = row * vertical;
       final shift = row.isOdd ? halfWidth : 0.0;
-      for (double x = -hexWidth; x <= size.width + hexWidth; x += hexWidth) {
+      for (
+        double x = firstColumn * hexWidth;
+        x <= visible.right + hexWidth;
+        x += hexWidth
+      ) {
         final centerX = x + shift;
-        hexes.addPolygon([
-          Offset(centerX, y - radius),
-          Offset(centerX + halfWidth, y - radius / 2),
-          Offset(centerX + halfWidth, y + radius / 2),
-          Offset(centerX, y + radius),
-          Offset(centerX - halfWidth, y + radius / 2),
-          Offset(centerX - halfWidth, y - radius / 2),
-        ], true);
+        // Neighbours supply the other three edges. Avoid overdrawing shared lines.
+        hexes
+          ..moveTo(centerX - halfWidth, y - radius / 2)
+          ..lineTo(centerX, y - radius)
+          ..lineTo(centerX + halfWidth, y - radius / 2)
+          ..lineTo(centerX + halfWidth, y + radius / 2);
       }
     }
     if (scene.bundledMap != null) {
@@ -110,12 +131,12 @@ class _OculumVttBasePainter extends CustomPainter {
         hexes,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = min(1.35, cell * .085)
+          ..strokeWidth = min(1.55 / _scale, cell * .085)
           ..color = Colors.black.withValues(alpha: 0.38),
       );
       paint
         ..color = Colors.white.withValues(alpha: 0.25)
-        ..strokeWidth = min(0.55, cell * .035);
+        ..strokeWidth = min(0.75 / _scale, cell * .035);
     }
     canvas.drawPath(hexes, paint);
     _paintHexCoordinates(canvas, size, radius, hexWidth, vertical);
@@ -195,6 +216,7 @@ class _OculumVttBasePainter extends CustomPainter {
   }
 
   void _paintLights(Canvas canvas, Size size) {
+    final visible = _visible(size);
     for (final light in scene.lights) {
       if (!_oculumVttBool(light['enabled'], true)) continue;
       final point = OculumVttPoint.fromJson(light['point']).toOffset(size);
@@ -202,6 +224,9 @@ class _OculumVttBasePainter extends CustomPainter {
       final radius = radiusMeters / max(1.0, scene.widthMeters) * size.width;
       final colorValue = _oculumVttInt(light['colorArgb'], 0xFFFFD27A);
       final color = Color(colorValue);
+      if (!visible.overlaps(Rect.fromCircle(center: point, radius: radius))) {
+        continue;
+      }
       final intensity = _oculumVttDouble(
         light['intensity'],
         0.7,
@@ -215,14 +240,14 @@ class _OculumVttBasePainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: point, radius: radius))
         ..blendMode = BlendMode.screen;
       canvas.drawCircle(point, radius, paint);
-      if (master) {
+      if (master && guides) {
         canvas.drawCircle(
           point,
           radius,
           Paint()
             ..color = color.withValues(alpha: 0.34)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1,
+            ..strokeWidth = 1 / _scale,
         );
       }
     }
@@ -352,9 +377,11 @@ class _OculumVttBasePainter extends CustomPainter {
   }
 
   void _paintWalls(Canvas canvas, Size size) {
+    final visible = _visible(size).inflate(8);
     for (final wall in scene.walls) {
       final a = OculumVttPoint.fromJson(wall['a']).toOffset(size);
       final b = OculumVttPoint.fromJson(wall['b']).toOffset(size);
+      if (!visible.overlaps(Rect.fromPoints(a, b).inflate(2))) continue;
       final type = '${wall['type'] ?? 'wall'}';
       final open = _oculumVttBool(wall['open']);
       final secret = _oculumVttBool(wall['secret']);
@@ -364,7 +391,7 @@ class _OculumVttBasePainter extends CustomPainter {
           : Colors.redAccent;
       final paint = Paint()
         ..color = color.withValues(alpha: master ? 0.92 : 0.58)
-        ..strokeWidth = type == 'door' ? 4 : 3
+        ..strokeWidth = (type == 'door' ? 4 : 3) / _scale
         ..strokeCap = StrokeCap.round;
       if (type == 'door' && open) {
         final middle = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
@@ -404,7 +431,8 @@ class _OculumVttBasePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OculumVttBasePainter oldDelegate) {
-    return oldDelegate.guides != guides ||
+    return oldDelegate.view != view ||
+        oldDelegate.guides != guides ||
         oldDelegate.revision != revision ||
         oldDelegate.scene.revision != scene.revision ||
         oldDelegate.accent != accent ||
@@ -913,6 +941,11 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
               OculumVttTool.erase,
             }.contains(vttTool) &&
             (!remote || vttTool == OculumVttTool.ping);
+        Offset? focus;
+        final canFocus =
+            bundled != null &&
+            scene.rotationDegrees == 0 &&
+            (vttTool == OculumVttTool.pan || vttTool == OculumVttTool.select);
         final canvas = SizedBox(
           width: boardWidth,
           height: boardHeight,
@@ -923,6 +956,9 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 if (resolvedImage != null)
                   Image(
                     image: resolvedImage,
+                    filterQuality: bundled == null
+                        ? FilterQuality.medium
+                        : FilterQuality.high,
                     fit: BoxFit.contain,
                     gaplessPlayback: true,
                     errorBuilder: (context, error, stackTrace) {
@@ -949,6 +985,9 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _OculumVttBasePainter(
+                        view: bundled == null
+                            ? null
+                            : mapTransformationController,
                         guides: guides,
                         scene: scene,
                         accent: primaryColor,
@@ -962,6 +1001,29 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
+                    onDoubleTapDown: canFocus
+                        ? (d) => focus = d.localPosition
+                        : null,
+                    onDoubleTap: canFocus
+                        ? () {
+                            if (focus == null) return;
+                            final controller = mapTransformationController;
+                            final current = controller.value
+                                .getMaxScaleOnAxis();
+                            final limit = territory ? 32.0 : 10.0;
+                            final next = current >= limit - .01
+                                ? 1.0
+                                : min(
+                                    limit,
+                                    max(territory ? 7.0 : 2.0, current * 2),
+                                  );
+                            controller.value = oculumVttFocusAt(
+                              board,
+                              focus!,
+                              next,
+                            );
+                          }
+                        : null,
                     onPanStart: canDraw
                         ? (details) => _vttCanvasPanStart(
                             details.localPosition,

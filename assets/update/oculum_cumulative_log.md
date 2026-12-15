@@ -3,6 +3,7 @@
 ## Arene e azioni sulla mappa — 15 dicembre 2026
 
 - In Mappe pronte trovi 30 arene larghe 105,6 m e 22 territori larghi 369,6 m. Cerca per nome o luogo. Nei territori scegli uno dei 49 settori per ingrandirlo senza muovere pedine né spendere metri. Attiva griglia e muri dalla barra sopra la mappa. Le vecchie scene conservano scala e modifiche.
+- Su 21 territori trovi più dettagli nei sentieri e nella vegetazione. In modalità Sposta o Seleziona, fai doppio clic o doppio tocco sul terreno per ingrandire quel punto. I tratti di griglia e muri restano sottili. La barra dei territori indica il settore centrale e lo zoom.
 - Al livello 0 il Movimento è un terzo, al livello 1 metà, al livello 2 tre quarti e dal livello 3 intero. Con Materia 0 sono 10, 15, 23 e 30 metri per turno prima di bonus e penalità.
 - Solo sulla mappa, le gittate standard sono 4, 16, 40 e 60 metri. Fuori portata vedi quanti metri mancano prima del tiro. Le gittate speciali delle Skill hanno precedenza.
 - Il Master può nascondere e rivelare gruppi di nemici. Usa lo zoom per riconoscere le pedine e selezionale per le azioni rapide.

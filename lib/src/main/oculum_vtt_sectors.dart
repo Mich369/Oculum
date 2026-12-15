@@ -117,7 +117,22 @@ extension _OculumSectorControls on _OculumHomePageState {
               key: const ValueKey('vtt-sectors'),
               onPressed: choose,
               icon: const Icon(Icons.grid_view),
-              label: Text(title),
+              label: ValueListenableBuilder<Matrix4>(
+                valueListenable: controller,
+                builder: (_, matrix, _) {
+                  final scale = matrix.getMaxScaleOnAxis();
+                  if (scale <= 1.01 || board.isEmpty) return Text(title);
+                  final center = controller.toScene(board.center(Offset.zero));
+                  final col = (center.dx * 7 / board.width).floor().clamp(0, 6);
+                  final row = (center.dy * 7 / board.height).floor().clamp(
+                    0,
+                    6,
+                  );
+                  return Text(
+                    '${String.fromCharCode(65 + col)}${row + 1} · ${scale.toStringAsFixed(1)}×',
+                  );
+                },
+              ),
             ),
             IconButton(
               tooltip: t('Panoramica', 'Overview'),
@@ -169,4 +184,18 @@ double oculumVttSnapAdvanceMeters(
     mapHeightMeters: mapMeters.height,
   );
   return max(0.0, distance(drag + snap) - distance(drag));
+}
+
+Matrix4 oculumVttFocusAt(Size board, Offset point, double scale) {
+  final dx = (board.width / 2 - point.dx * scale).clamp(
+    board.width * (1 - scale),
+    0.0,
+  );
+  final dy = (board.height / 2 - point.dy * scale).clamp(
+    board.height * (1 - scale),
+    0.0,
+  );
+  return Matrix4.identity()
+    ..translateByDouble(dx, dy, 0, 1)
+    ..scaleByDouble(scale, scale, 1, 1);
 }

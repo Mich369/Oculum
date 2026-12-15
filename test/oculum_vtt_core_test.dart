@@ -252,10 +252,27 @@ void main() {
     await closeFixture(tester, probe);
   });
 
+  test('zoom keeps the focus under the center without exposing the void', () {
+    const size = Size(400, 250);
+    const spot = Offset(100, 160);
+    final zoom = oculumVttFocusAt(size, spot, 7);
+    expect(MatrixUtils.transformPoint(zoom, spot), const Offset(200, 125));
+    final corner = oculumVttFocusAt(size, Offset.zero, 7);
+    expect(MatrixUtils.transformPoint(corner, Offset.zero), Offset.zero);
+    final end = size.bottomRight(Offset.zero);
+    expect(
+      MatrixUtils.transformPoint(oculumVttFocusAt(size, end, 7), end),
+      end,
+    );
+    expect(oculumVttFocusAt(size, spot, 1), Matrix4.identity());
+  });
+
   test('snap charges only extra progress in physical meters', () {
     double cost(double x, double y) => oculumVttSnapAdvanceMeters(
-      const Offset(11, 0), Offset(x, y),
-      canvasSize: const Size(100, 100), mapMeters: const Size(10, 20),
+      const Offset(11, 0),
+      Offset(x, y),
+      canvasSize: const Size(100, 100),
+      mapMeters: const Size(10, 20),
     );
     expect(cost(9, 0), closeTo(.9, 1e-8));
     expect(cost(-4, 0), 0);
@@ -323,7 +340,7 @@ void main() {
           final image = img.decodeWebP(bytes);
           final factor =
               map.isTerritory && map.id != "territorio_foresta_elementale"
-              ? 2
+              ? 2.5
               : 1;
           expect(image?.width, 1586 * factor, reason: map.assetPath);
           expect(image?.height, 992 * factor, reason: map.assetPath);
