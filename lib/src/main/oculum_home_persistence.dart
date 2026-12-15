@@ -4276,7 +4276,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   Future<void> _archiveDiaryForSheetBeforeRemoval(int index) async {
     if (index < 0 || index >= schedePersonaggio.length) return;
 
-    final sheet = jsonDecode(jsonEncode(schedaJsonAt(index))) as Map;
+    final sheet = oculumCopyJsonTree(schedaJsonAt(index)) as Map;
     final safeSheet = Map<String, dynamic>.from(sheet);
     final pages = _diaryPagesFromSheet(safeSheet);
     if (pages.isEmpty || pages.every(_diaryPageLooksPlaceholder)) return;
@@ -5441,8 +5441,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
     setState(() {
       final archived =
-          jsonDecode(jsonEncode(currentCampaignSnapshot()))
-              as Map<String, dynamic>;
+          oculumCopyJsonTree(currentCampaignSnapshot()) as Map<String, dynamic>;
       archived['id'] = generateCampaignId();
       archived['name'] =
           '${t('Archivio', 'Archive')} - ${activeCampaignName()} - ${DateTime.now().toLocal().toIso8601String().substring(0, 16)}';
@@ -6381,8 +6380,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final globali = catturaImpostazioniGlobali();
     final sourceName = nomeSchedaPersonaggio(index);
     final copy =
-        jsonDecode(jsonEncode(schedePersonaggio[index]))
-            as Map<String, dynamic>;
+        oculumCopyJsonTree(schedePersonaggio[index]) as Map<String, dynamic>;
 
     for (final key in const <String>[
       'id',
