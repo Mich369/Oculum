@@ -1321,14 +1321,14 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     OculumVttScene scene,
   ) {
     final compact = scene.bundledMap != null;
-    final storedSize = _oculumVttDouble(token['size'], 64).clamp(24.0, 160.0);
-    final size = scene.tokenSizeForViewport(storedSize, width);
+    final size = scene.tokenDiameterForViewport(token, width);
     final x = _oculumVttDouble(token['x'], 0.5).clamp(0.0, 1.0);
     final y = _oculumVttDouble(token['y'], 0.5).clamp(0.0, 1.0);
     final name = '${token['name'] ?? t('Token', 'Token')}';
-    final boxWidth = compact ? size : max(size + 40, 92).toDouble();
+    final hitSize = scene.tokenHitSize(token, size, width);
+    final boxWidth = compact ? hitSize : max(size + 40, 92).toDouble();
     const infoHeight = 45.0;
-    final boxHeight = compact ? size : size + infoHeight + 3;
+    final boxHeight = compact ? hitSize : size + infoHeight + 3;
     final color = localMapTokenColor(token);
     final ownerTag = normalizeOculumFriendTag(
       '${token['ownerTag'] ?? token['sheetTag'] ?? ''}',
@@ -1415,7 +1415,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 ? t('$name\nTrascina la tua pedina.', '$name\nDrag your token.')
                 : name,
             child: compact
-                ? localMapTokenStateAvatar(token, size)
+                ? Center(child: localMapTokenStateAvatar(token, size))
                 : Column(
                     children: <Widget>[
                       localMapTokenStateAvatar(token, size),

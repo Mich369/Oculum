@@ -177,12 +177,7 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
       if (target == null || actor == null || !_fxVisible(target)) continue;
       final art = _effectArt(actor);
       if (art == null || !fx.asset.contains('/$art-')) continue;
-      final size =
-          scene.tokenSizeForViewport(
-            _oculumVttDouble(target['size'], 64).clamp(24.0, 160.0),
-            width,
-          ) *
-          1.8;
+      final size = scene.tokenDiameterForViewport(target, width) * 1.8;
       yield Positioned(
         key: ValueKey(fx.serial),
         left: localMapTokenAxis(target, 'x') * width - size / 2,

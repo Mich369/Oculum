@@ -6281,7 +6281,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       token['maxHp'] = max(0, sheetMaxHpForDeathAt(index));
       token['tempHp'] = max(0, sheetIntValueAt(index, 'hpTemp'));
       token['shield'] = max(0, sheetIntValueAt(index, 'scudo'));
-      token['size'] = mapTokenDefaultSize();
+      token['size'] ??= mapTokenDefaultSize();
       risultato = t(
         'Token aggiornato dalla scheda: ${nomeSchedaPersonaggio(index)}.',
         'Token refreshed from sheet: ${nomeSchedaPersonaggio(index)}.',
@@ -6295,10 +6295,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   void resizeLocalMapToken(Map<String, dynamic> token, double delta) {
     if (!canManageLocalMapToken(token)) return;
     setState(() {
-      final next = (readDoubleValue(token['size']) + delta)
-          .clamp(24.0, 240.0)
-          .toDouble();
-      token['size'] = next;
+      activeVttScene.resizeTokenByStep(token, delta, fallback: mapTokenDefaultSize());
     });
     markVttLegacyMapChanged();
     programmaSalvataggio();
@@ -6539,9 +6536,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     final fastReactionsController = TextEditingController(
       text: localMapTokenFastReactionMax(token).toString(),
     );
-    final sizeController = TextEditingController(
-      text: localMapTokenSize(token).round().toString(),
-    );
+    final sizeScene = activeVttScene;
+    final initialMm = sizeScene.tokenEditorMm(token, fallback: mapTokenDefaultSize());
+    final sizeController = TextEditingController(text: '$initialMm');
     final movementController = TextEditingController(
       text: localMapTokenMovementBudget(token).toStringAsFixed(0),
     );
@@ -6595,11 +6592,24 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     var previewImageBase64 = '${token['imageBase64'] ?? ''}';
     var customColor = readIntValue(token['colorArgb']);
 
+    ModalRoute<dynamic>? editorRoute;
     try {
       await showDialog<void>(
         context: context,
         builder: (context) => StatefulBuilder(
           builder: (context, setDialogState) {
+            editorRoute ??= ModalRoute.of(context);
+            final enteredMm = int.tryParse(sizeController.text.trim(), radix: 10);
+            final maxMm = sizeScene.maxTokenMm;
+            final validMm = enteredMm != null && enteredMm >= 1 && enteredMm <= maxMm;
+            void stepMm(int delta) {
+              setDialogState(() {
+                final value = ((enteredMm ?? initialMm) + delta).clamp(1, maxMm);
+                sizeController.text = '$value';
+                sizeController.selection = TextSelection.collapsed(offset: sizeController.text.length);
+              });
+            }
+
             final previewToken = <String, dynamic>{
               ...token,
               'imageBase64': previewImageBase64,
@@ -6760,16 +6770,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                             ),
                           ),
                           SizedBox(
-                            width: 130,
-                            child: TextField(
-                              controller: sizeController,
-                              keyboardType: TextInputType.number,
-                              decoration: fieldDecoration(
-                                t('Grandezza', 'Size'),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
                             width: 150,
                             child: TextField(
                               controller: movementController,
@@ -6781,6 +6781,37 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                                 t('Movimento m', 'Move m'),
                               ),
                             ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          IconButton(
+                            key: const ValueKey('vtt_token_mm_minus'),
+                            tooltip: '−1 mm',
+                            onPressed: validMm && enteredMm > 1 ? () => stepMm(-1) : null,
+                            icon: const Icon(Icons.remove),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('vtt_token_mm'),
+                              controller: sizeController,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setDialogState(() {}),
+                              decoration: fieldDecoration(
+                                t('Diametro', 'Diameter'),
+                              ).copyWith(
+                                suffixText: 'mm',
+                                errorText: validMm ? null : '1–$maxMm mm',
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('vtt_token_mm_plus'),
+                            tooltip: '+1 mm',
+                            onPressed: validMm && enteredMm < maxMm ? () => stepMm(1) : null,
+                            icon: const Icon(Icons.add),
                           ),
                         ],
                       ),
@@ -6908,7 +6939,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                   child: Text(t('Annulla', 'Cancel')),
                 ),
                 ElevatedButton.icon(
-                  onPressed: () {
+                  onPressed: !validMm ? null : () {
+                    if (!mounted || !canManageLocalMapToken(token) ||
+                        activeVttScene.id != sizeScene.id || !localMapTokens.contains(token)) {
+                      Navigator.pop(context);
+                      return;
+                    }
                     setState(() {
                       token['name'] = cleanUiText(nameController.text).trim();
                       token['type'] = cleanUiText(typeController.text).trim();
@@ -6934,9 +6970,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                         0,
                         readIntValue(fastReactionsController.text),
                       );
-                      token['size'] = readDoubleValue(
-                        sizeController.text,
-                      ).clamp(24.0, 240.0);
+                      if (enteredMm != initialMm) token['sizeMm'] = enteredMm;
                       final movement = readDoubleValue(movementController.text);
                       token['movementMaxMeters'] = movement > 0
                           ? movement
@@ -7001,7 +7035,12 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
                     Navigator.pop(context);
                   },
                   icon: const Icon(Icons.save),
-                  label: Text(t('Salva', 'Save')),
+                  label: Text(
+                    t('Salva', 'Save'),
+                    style: TextStyle(
+                      fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                    ),
+                  ),
                 ),
               ],
             );
@@ -7009,6 +7048,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         ),
       );
     } finally {
+      // Pop resolves before the exit animation detaches the text fields.
+      await editorRoute?.completed;
       nameController.dispose();
       typeController.dispose();
       initiativeController.dispose();
@@ -7509,12 +7550,6 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     final value = token[key];
     if (value == null) return 0.5;
     return readDoubleValue(value).clamp(0.0, 1.0).toDouble();
-  }
-
-  double localMapTokenSize(Map<String, dynamic> token) {
-    final size = readDoubleValue(token['size']);
-    if (size <= 0) return mapTokenDefaultSize();
-    return size.clamp(24.0, 240.0).toDouble();
   }
 
   int sheetMovementAt(int index) {
@@ -8050,7 +8085,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         key: ValueKey('vtt_art_${localMapTokenStableId(token)}'),
         fit: BoxFit.cover,
         alignment: const Alignment(0, -.28),
-        cacheWidth: max(256, (size * 4).round()),
+        cacheWidth: (size * 4).round().clamp(256, 1536).toInt(),
         filterQuality: FilterQuality.medium,
         errorBuilder: (_, _, _) => Icon(
           Icons.person_pin_circle, color: color, size: size * .54,
@@ -8061,8 +8096,8 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         bytes,
         fit: BoxFit.cover,
         gaplessPlayback: true,
-        cacheWidth: max(1, (size * 2).round()),
-        cacheHeight: max(1, (size * 2).round()),
+        cacheWidth: (size * 4).round().clamp(256, 1536).toInt(),
+        filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) =>
             Icon(Icons.person_pin_circle, color: color, size: size * 0.54),
       );
@@ -8297,12 +8332,15 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     }
     final scene = activeVttScene;
     final compact = scene.bundledMap != null;
-    final size = scene.tokenSizeForViewport(
-      localMapTokenSize(token),
+    final size = scene.tokenDiameterForViewport(
+      token,
       canvasWidth,
+      fallback: mapTokenDefaultSize(),
     );
     // Two 48 px Material hit targets and their 4 px gap must fit at min zoom.
-    final boxWidth = compact ? size : max(size + 40, 100).toDouble();
+    // A subpixel diameter can still be selected and resized at low zoom.
+    final hitSize = scene.tokenHitSize(token, size, canvasWidth);
+    final boxWidth = compact ? hitSize : max(size + 40, 100).toDouble();
     final movementBudget = localMapTokenMovementBudget(token);
     final movementRemaining = localMapTokenMovementRemaining(token);
     final hasMovementLabel = movementBudget.isFinite && movementBudget > 0;
@@ -8320,7 +8358,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           (hasMovementLabel ? textScaler.scale(10) : 0),
     );
     final boxHeight = compact
-        ? size
+        ? hitSize
         : size + infoHeight + 3 + (canDrag ? 24 : 0);
     final x = localMapTokenAxis(token, 'x');
     final y = localMapTokenAxis(token, 'y');
@@ -8373,7 +8411,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
             '$name${hasMovementLabel ? '\nMovement: $movementLabel' : ''}\nRight-click: initiative and options.',
           ),
           child: compact
-              ? localMapTokenStateAvatar(token, size)
+              ? Center(child: localMapTokenStateAvatar(token, size))
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

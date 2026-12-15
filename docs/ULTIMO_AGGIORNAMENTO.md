@@ -2,6 +2,7 @@
 
 ## Fight e movimento sulla mappa — 15 dicembre 2026
 
+- In **Modifica token** puoi scrivere il diametro in millimetri oppure usare −1 mm e +1 mm. La misura segue la scala della mappa anche quando cambi zoom. Per un metro inserisci 1000. I token esistenti conservano la grandezza precedente finché non salvi un valore diverso.
 - Una difesa ricevuta prima dell’attacco, ripetuta o associata a un altro scontro non consuma una nuova reazione.
 - Sulle mappe con esagoni piccoli il righello e il rilascio delle pedine seguono la stessa griglia. Il Master verifica anche la posizione finale dei movimenti a distanza rispetto ai muri.
 - Quando evochi un Occhio dei Caduti sulla griglia, cerca un esagono libero vicino al proprietario rispettando i muri e i bordi.

@@ -585,6 +585,63 @@ class OculumVttScene {
     );
   }
 
+  // Millimetres are in world space. InteractiveViewer applies zoom once
+  // to the entire board, including tokens and effects.
+  double get _mapWidthMm =>
+      (widthMeters.isFinite ? widthMeters.clamp(1.0, 5000.0) : 30.0) * 1000;
+
+  int get maxTokenMm {
+    final height = heightMeters.isFinite ? heightMeters.clamp(1.0, 5000.0) : 20.0;
+    return min(_mapWidthMm, height * 1000).floor();
+  }
+
+  int? tokenSizeMm(Map token) {
+    final mm = _oculumVttDouble(token['sizeMm']);
+    if (!mm.isFinite || mm < 1) return null;
+    return min(mm, maxTokenMm).round();
+  }
+
+  double tokenDiameterForViewport(Map token, double width, {double fallback = 64}) {
+    if (!width.isFinite || width <= 0) return 0;
+    final mm = tokenSizeMm(token);
+    if (mm != null) return width * mm / _mapWidthMm;
+    final raw = _oculumVttDouble(token['size']);
+    final size = raw.isFinite && raw > 0 ? raw : fallback;
+    return tokenSizeForViewport(size.clamp(24.0, 240.0), width);
+  }
+
+  double tokenHitSize(Map token, double size, double width) {
+    if (tokenSizeMm(token) == null) return size;
+    // The target expands with zoom. Keep its extra padding inside one row.
+    final cell = gridCellSizeForViewport(width);
+    final pitch = gridType == 'hex' ? cell * .75 : cell;
+    return max(size, min(6.0, pitch));
+  }
+
+  // Reading the editor must never migrate an old pixel size on its own.
+  int tokenEditorMm(Map token, {double fallback = 64}) {
+    final mm = tokenSizeMm(token);
+    if (mm != null) return mm;
+    final visible = lastLocalBoardSize?.width ?? 0.0;
+    final width = visible.isFinite && visible > 0
+        ? visible
+        : OculumVttBundledMap.referenceWidth;
+    final pixels = tokenDiameterForViewport(token, width, fallback: fallback);
+    return (pixels * _mapWidthMm / width).clamp(1, maxTokenMm).round();
+  }
+
+  void resizeTokenByStep(Map<String, dynamic> token, double delta, {double fallback = 64}) {
+    final mm = tokenSizeMm(token);
+    if (mm != null) {
+      final step = max(1, (mm * delta.abs() / 64).round());
+      token['sizeMm'] = (mm + delta.sign * step).clamp(1, maxTokenMm).round();
+      return;
+    }
+    final size = _oculumVttDouble(token['size']);
+    final current = size.isFinite && size > 0 ? size : fallback;
+    token['size'] = (current + delta).clamp(24.0, 240.0);
+  }
+
   factory OculumVttScene.empty({
     String name = 'Scena principale',
     String collectionName = 'Luogo principale',

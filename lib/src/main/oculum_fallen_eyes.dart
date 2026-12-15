@@ -15,14 +15,10 @@ Offset? oculumFallenEyeMapPosition(
     _oculumVttDouble(t['x'], .5).clamp(0, 1),
     _oculumVttDouble(t['y'], .5).clamp(0, 1),
   );
-  double radius(Map t) =>
-      scene.tokenSizeForViewport(
-        _oculumVttDouble(t['size'], 64).clamp(24, 160),
-        width,
-      ) /
-      2;
+  double radius(Map t) => scene.tokenDiameterForViewport(t, width) / 2;
   final origin = point(owner);
   final r = radius(summon);
+  if (r * 2 > min(width, height)) return null;
   final cell = scene.gridCellSizeForViewport(width);
   final step = max(r + radius(owner) + 2, cell);
   final occupied = [for (final t in tokens) (point(t), radius(t))];
@@ -34,13 +30,18 @@ Offset? oculumFallenEyeMapPosition(
     );
     final spacing = sqrt(3) * cell / 2;
     // Enumerate complete axial rings. Oversized tokens may need a wider ring.
-    final maxRing = max(2, ((radius(owner) + r) / spacing).ceil() + 1);
-    for (var ring = 1; ring <= maxRing; ring++) {
+    final clearance = radius(owner) + r;
+    final offset = (center - Offset(origin.dx * width, origin.dy * height)).distance;
+    // At most spacing * ring from the snapped centre. Skip rings inside
+    // the owner and enumerate only the six edges, even for giant tokens.
+    final firstRing = max(1, ((clearance - offset) / spacing).ceil());
+    final maxRing = max(2, (clearance / spacing).ceil() + 1);
+    for (var ring = firstRing; ring <= maxRing; ring++) {
       for (var row = -ring; row <= ring; row++) {
-        for (var column = -ring; column <= ring; column++) {
-          if (max(row.abs(), max(column.abs(), (column + row).abs())) != ring) {
-            continue;
-          }
+        final start = max(-ring, -ring - row);
+        final stop = min(ring, ring - row);
+        final stride = row.abs() == ring ? 1 : stop - start;
+        for (var column = start; column <= stop; column += stride) {
           final candidate = center + Offset(
             spacing * (column + row / 2),
             cell * .75 * row,
