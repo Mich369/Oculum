@@ -4494,6 +4494,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       masterInitiativeTokens[existingIndex] = {...previous, ...token};
     } else {
+      // A late join belongs to the running Fight, not to the next start.
+      if (encounterFightStarted(selectedMasterInitiativeGroupId) &&
+          token['fightInstanceId'] == null) {
+        final instances = masterInitiativeTokens
+            .map((t) => t['fightInstanceId'])
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        if (instances.length == 1) token['fightInstanceId'] = instances.single;
+      }
       masterInitiativeTokens.add(token);
     }
 

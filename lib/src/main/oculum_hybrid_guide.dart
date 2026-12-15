@@ -80,9 +80,15 @@ extension _HybridGuide on _OculumHomePageState {
     if (oculumLineages.containsKey(hybridPartner)) {
       return [first, oculumFantasySkills(hybridPartner)[b]];
     }
-    if (!hybridPartner.startsWith('monster:')) return [];
+    if (!hybridPartner.startsWith('monster:') ||
+        b != 0 ||
+        hybridPartner.length == 8) {
+      return [];
+    }
     final m = monsterBookEntryById(hybridPartner.substring(8));
-    final other = m == null ? null : oculumHybridMove(m);
+    final other = m == null || _isTutorialMonsterVariant(m)
+        ? null
+        : oculumHybridMove(m);
     return other == null ? [] : [first, other];
   }
 
@@ -98,6 +104,9 @@ extension _HybridGuide on _OculumHomePageState {
   }
 
   Widget hybridPicker(StateSetter update) {
+    final moves = hybridDraft == null
+        ? const <TitleExtraSkillEntry>[]
+        : selectedRacialSkills();
     final mode = hybridDraft == null
         ? 'pure'
         : hybridPartner.startsWith('monster:')
@@ -154,7 +163,9 @@ extension _HybridGuide on _OculumHomePageState {
                   DropdownMenuItem(value: race.id, child: Text(race.nome)),
               ],
               onChanged: (v) {
-                if (v != null) update(() => rollHybrid(v));
+                if (v != null && v != hybridPartner) {
+                  update(() => rollHybrid(v));
+                }
               },
             )
           else
@@ -168,10 +179,14 @@ extension _HybridGuide on _OculumHomePageState {
                         !_isTutorialMonsterVariant(m),
                   )
                   .toList(),
-              onSelected: (id) => update(() => rollHybrid('monster:$id')),
+              onSelected: (id) {
+                if ('monster:$id' != hybridPartner) {
+                  update(() => rollHybrid('monster:$id'));
+                }
+              },
             ),
-          if (hybridTechniques().length == 2) ...[
-            for (final move in hybridTechniques())
+          if (moves.length == 2) ...[
+            for (final move in moves)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(move.nome),

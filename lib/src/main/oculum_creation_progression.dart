@@ -519,7 +519,8 @@ extension _OculumCreationProgression on _OculumHomePageState {
 
   void chooseTutorialBackground(String id, {String? path}) {
     final origin = sceltaTutorial(oculumStarterBackgrounds, id);
-    final chosen = path ?? (tutorialBackgroundId == id ? tutorialBackgroundPath : null);
+    final chosen =
+        path ?? (tutorialBackgroundId == id ? tutorialBackgroundPath : null);
     tutorialBackgroundId = origin.id;
     creationDraft['backgroundId'] = origin.id;
     creationDraft['difficultyId'] = tutorialDifficultyId;
@@ -538,9 +539,14 @@ extension _OculumCreationProgression on _OculumHomePageState {
   ].join(' · ');
 
   String get tutorialBackgroundEffect {
-    final bonus = oculumStarterBackgroundBonus(tutorialBackground, tutorialDifficultyId);
+    final bonus = oculumStarterBackgroundBonus(
+      tutorialBackground,
+      tutorialDifficultyId,
+    );
     if (bonus == 0) return 'Concorda i bonus con il Master.';
-    final difficulty = tutorialDifficultyId[0].toUpperCase() + tutorialDifficultyId.substring(1);
+    final difficulty =
+        tutorialDifficultyId[0].toUpperCase() +
+        tutorialDifficultyId.substring(1);
     return 'Background ($difficulty) · +$bonus a Resilienza, Volontà, Materia e Oculum.';
   }
 
@@ -649,6 +655,81 @@ extension _OculumCreationProgression on _OculumHomePageState {
     ...oculumMonsterBookAdditionalArts(monster),
   ];
 
+  static const _starterElements = [
+    'acqua',
+    'fuoco',
+    'terra',
+    'roccia',
+    'vento',
+    'ghiaccio',
+    'fulmine',
+    'luce',
+    'buio',
+    'natura',
+    'luna',
+    'spirituale',
+  ];
+
+  String get tutorialElement {
+    final stored = creationDraft['element'];
+    return _starterElements.contains(stored) ? '$stored' : 'acqua';
+  }
+
+  void chooseTutorialArt(String name) {
+    final selected = oculumStarterArtChoices().firstWhere(
+      (a) => a.nome == name,
+    );
+    final martial = selected.tipo == 'Martial Art';
+    final changed = tutorialArtName != name;
+    tutorialArtName = name;
+    creationDraft['artName'] = name;
+    if (!martial) {
+      creationDraft['element'] = _starterElements.firstWhere(
+        (e) => tutorialElementArt(e).nome == name,
+      );
+      tutorialMartialBonus = 0;
+    } else if (changed || tutorialMartialBonus <= 0) {
+      tutorialMartialBonus = oculumStarterMartialBonus(Random());
+    }
+    creationDraft['martialBonus'] = tutorialMartialBonus;
+    if (changed) setTutorialChosenSkills([]);
+  }
+
+  void restoreTutorialArt(Map? draft) {
+    final stored = draft?['artName'];
+    final element = draft?['element'];
+    final selected = stored is String
+        ? oculumStarterArtChoices().where((a) => a.nome == stored).firstOrNull
+        : null;
+    tutorialArtName =
+        selected?.nome ??
+        tutorialElementArt(
+          _starterElements.contains(element) ? '$element' : 'acqua',
+        ).nome;
+    final bonus = readIntValue(draft?['martialBonus']);
+    tutorialMartialBonus =
+        selected?.tipo == 'Martial Art' && bonus >= 3 && bonus <= 12
+        ? bonus
+        : 0;
+  }
+
+  int get tutorialSkillLevel {
+    if (tutorialGeneraMostro) {
+      final monster = monsterBookEntryById(
+        tutorialMonsterVariantId.isNotEmpty
+            ? tutorialMonsterVariantId
+            : tutorialMonsterPresetId,
+      );
+      if (monster != null) return _tutorialMonsterLevel(monster);
+    }
+    return max(0, leggiNumero(tutorialLevelController));
+  }
+
+  bool tutorialSkillAvailable(CharacterSkill skill, int level) =>
+      skill.forme.isNotEmpty &&
+      readIntValue(skill.forme.first.livello) <= level &&
+      skill.forme.first.unlockRequirements['open'] != true;
+
   List<CharacterSkill> tutorialSkillPool() {
     if (_tutorialSoulFighterPreset != null) return [];
     final monster = tutorialGeneraMostro && tutorialMonsterPresetId.isNotEmpty
@@ -671,7 +752,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
       (a) => a.nome == tutorialArtName,
       orElse: oculumStarterWaterArt,
     );
-    final element = '${creationDraft['element'] ?? 'acqua'}';
+    final element = tutorialElement;
     final species = MonsterBookEntry(
       id: 'starter_$element',
       nameIt: 'Cammino di $element',
@@ -702,8 +783,19 @@ extension _OculumCreationProgression on _OculumHomePageState {
     ];
   }
 
-  Set<String> get tutorialChosenSkills =>
-      (creationDraft['skills'] as List? ?? []).map((e) => '$e').toSet();
+  Set<String> get tutorialChosenSkills {
+    final raw = creationDraft['skills'];
+    return raw is List ? raw.whereType<String>().toSet() : <String>{};
+  }
+
+  Set<String> availableTutorialSelection(List<CharacterSkill> pool) {
+    final level = tutorialSkillLevel;
+    return tutorialChosenSkills.intersection({
+      for (final skill in pool)
+        if (tutorialSkillAvailable(skill, level)) skill.nome,
+    });
+  }
+
   void setTutorialChosenSkills(Iterable<String> names) {
     creationDraft['skills'] = names.toSet().toList();
   }
@@ -733,7 +825,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
         'spirituale',
       ];
       creationDraft['element'] = elements[random.nextInt(elements.length)];
-      tutorialArtName = tutorialElementArt('${creationDraft['element']}').nome;
+      chooseTutorialArt(tutorialElementArt(tutorialElement).nome);
       final backgrounds = oculumStarterBackgrounds
           .where((b) => !b.conMaster)
           .toList();
@@ -788,13 +880,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
       }
     }
     final pool = tutorialSkillPool();
+    final skillLevel = tutorialSkillLevel;
     final available = pool
-        .where(
-          (s) =>
-              readIntValue(s.forme.first.livello) <=
-                  leggiNumero(tutorialLevelController) &&
-              s.forme.first.unlockRequirements['open'] != true,
-        )
+        .where((s) => tutorialSkillAvailable(s, skillLevel))
         .toList();
     final ranked = available
       ..sort((a, b) {
@@ -891,7 +979,11 @@ extension _OculumCreationProgression on _OculumHomePageState {
     );
   }
 
-  Widget tutorialSkillsPage(StateSetter update) {
+  Widget tutorialSkillsPage(
+    StateSetter update,
+    List<CharacterSkill> pool,
+    Set<String> selected,
+  ) {
     final fixedPreset = _tutorialSoulFighterPreset;
     if (fixedPreset != null) {
       return Column(
@@ -906,40 +998,24 @@ extension _OculumCreationProgression on _OculumHomePageState {
         ],
       );
     }
-    final pool = tutorialSkillPool();
-    final selected = tutorialChosenSkills;
+    final skillLevel = tutorialSkillLevel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!tutorialGeneraMostro)
           DropdownButtonFormField<String>(
-            key: ValueKey('creation_element_${creationDraft['element']}'),
+            key: ValueKey('creation_element_$tutorialElement'),
             isExpanded: true,
-            initialValue: '${creationDraft['element'] ?? 'acqua'}',
+            initialValue: tutorialElement,
             decoration: const InputDecoration(
               labelText: 'Elemento del tuo cammino',
             ),
             items: [
-              for (final e in const [
-                'acqua',
-                'fuoco',
-                'terra',
-                'roccia',
-                'vento',
-                'ghiaccio',
-                'fulmine',
-                'luce',
-                'buio',
-                'natura',
-                'luna',
-                'spirituale',
-              ])
+              for (final e in _starterElements)
                 DropdownMenuItem(value: e, child: Text(elementDisplayName(e))),
             ],
             onChanged: (v) => update(() {
-              creationDraft['element'] = v ?? 'acqua';
-              tutorialArtName = tutorialElementArt(v ?? 'acqua').nome;
-              setTutorialChosenSkills([]);
+              if (v != null) chooseTutorialArt(tutorialElementArt(v).nome);
             }),
           ),
         const SizedBox(height: 12),
@@ -957,9 +1033,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
             builder: (_) {
               final form = skill.forme.first;
               final level = readIntValue(form.livello);
-              final locked =
-                  level > leggiNumero(tutorialLevelController) ||
-                  form.unlockRequirements['open'] == true;
+              final locked = !tutorialSkillAvailable(skill, skillLevel);
               final effects = form.effettiStrutturati;
               final roles = oculumCombatAbilityRoles(effects);
               return ExpansionTile(
@@ -973,7 +1047,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
                                   selected.length >= 3
                           ? null
                           : (v) => update(() {
-                              final names = tutorialChosenSkills;
+                              final names = selected.toSet();
                               v == true
                                   ? names.add(skill.nome)
                                   : names.remove(skill.nome);
@@ -1012,7 +1086,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
     'Riepilogo',
   ];
 
-  List<bool> tutorialProgress() {
+  List<bool> tutorialProgress([Set<String>? chosen]) {
     final visited = (creationDraft['visited'] as List? ?? [])
         .map(readIntValue)
         .toSet();
@@ -1020,14 +1094,20 @@ extension _OculumCreationProgression on _OculumHomePageState {
       visited.contains(0) &&
           (!tutorialGeneraMostro || tutorialMonsterPresetId.isNotEmpty),
       visited.contains(1) &&
-          '${creationDraft['name'] ?? nomeController.text}'.trim().isNotEmpty,
+          ('${creationDraft['name'] ?? nomeController.text}'
+                  .trim()
+                  .isNotEmpty ||
+              (tutorialGeneraMostro &&
+                  tutorialMonsterPresetId.isNotEmpty &&
+                  creationDraft['name'] == null)),
       visited.contains(2),
       oculumStarterSubtraitAllocationValid(
         tutorialSubtraitPoints,
         hiddenEyeStats.map((s) => s.id),
       ),
       tutorialGeneraMostro || (visited.contains(4) && !missingRacialSkills),
-      _tutorialSoulFighterPreset != null || tutorialChosenSkills.length == 3,
+      _tutorialSoulFighterPreset != null ||
+          (chosen ?? tutorialChosenSkills).length == 3,
       visited.contains(6),
     ];
   }
@@ -1037,9 +1117,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
     return tests.where((v) => v).length * 100 ~/ tests.length;
   }
 
-  Widget tutorialWizardHeader(StateSetter update) {
+  Widget tutorialWizardHeader(StateSetter update, Set<String> chosen) {
     final step = readIntValue(creationDraft['step']).clamp(0, 6);
-    final progress = tutorialProgress();
+    final progress = tutorialProgress(chosen);
     final percent = progress.where((v) => v).length * 100 ~/ progress.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1063,7 +1143,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
             for (final (i, name) in tutorialPageNames.indexed)
               ChoiceChip(
                 label: Text('${i + 1}. $name'),
-                avatar: progress[i] ? const Icon(Icons.check_circle_outline, size: 16) : null,
+                avatar: progress[i]
+                    ? const Icon(Icons.check_circle_outline, size: 16)
+                    : null,
                 selected: step == i,
                 onSelected: (_) => update(() => tutorialGoToPage(i)),
               ),
@@ -1150,7 +1232,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
     );
   }
 
-  Widget tutorialReviewPage() => Column(
+  Widget tutorialReviewPage(Set<String> chosen) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
@@ -1181,7 +1263,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
           'Oculum Art: ${_tutorialSoulFighterArts(fixedPreset).map((art) => art.nome).join(' · ')}',
         )
       else
-        Text('Skill scelte: ${tutorialChosenSkills.join(' · ')}'),
+        Text('Skill scelte: ${chosen.join(' · ')}'),
       for (final pair in const [
         ('personality', 'Carattere'),
         ('appearance', 'Aspetto'),

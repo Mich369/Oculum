@@ -2659,6 +2659,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final extraVol = leggiNumero(tutorialExtraVolController);
     final extraMat = leggiNumero(tutorialExtraMatController);
     final extraOcu = leggiNumero(tutorialExtraOcuController);
+    if (!tutorialGeneraMostro && [extraRes,extraVol,extraMat,extraOcu].any((n)=>n<0)) {
+      setState(()=>risultato=t('I punti assegnati non possono essere negativi.', 'Allocated points cannot be negative.'));
+      return false;
+    }
     final background = tutorialBackground;
     final razza = sceltaTutorial(oculumStarterRaces, tutorialRaceId);
     final racialSkills = selectedRacialSkills();
@@ -3190,7 +3194,11 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: StatefulBuilder(
-                  builder: (context, setDialogState) => SingleChildScrollView(
+                  builder: (context, setDialogState) {
+                    final step = readIntValue(creationDraft['step']);
+                    final pool = step >= 5 ? tutorialSkillPool() : null;
+                    final chosen = pool == null ? tutorialChosenSkills : availableTutorialSelection(pool);
+                    return SingleChildScrollView(
                     key: ValueKey('rite_page_${creationDraft['step']}'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3211,7 +3219,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             ),
                           ),
                           child: Text(
-                            tutorialGuideText(),
+                            tutorialGuideText(chosen),
                             style: const TextStyle(
                               color: Colors.white70,
                               height: 1.25,
@@ -3244,7 +3252,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                           ],
                         ),
                         const SizedBox(height: 12),
-                        tutorialWizardHeader(setDialogState),
+                        tutorialWizardHeader(setDialogState, chosen),
                         if (readIntValue(creationDraft['step']) == 0) ...[
                           Text(
                             t('1. Difficoltà', '1. Difficulty'),
@@ -3771,7 +3779,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             value: tutorialFateId,
                             choices: oculumStarterFateTitles,
                             onChanged: (value) =>
-                                setDialogState(() => tutorialFateId = value),
+                                setDialogState(() {
+                                  tutorialFateId = value;
+                                  creationDraft['fateId'] = value;
+                                }),
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -3786,6 +3797,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                           ),
                           DropdownButtonFormField<String>(
                             isExpanded: true,
+                            key: ValueKey('starter_art_$tutorialArtName'),
                             initialValue: tutorialArtName,
 
                             dropdownColor: const Color(0xFF202431),
@@ -3802,15 +3814,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                                 )
                                 .toList(),
                             onChanged: (value) => setDialogState(() {
-                              tutorialArtName = value ?? tutorialArtName;
-                              final selected = oculumStarterArtChoices()
-                                  .firstWhere(
-                                    (art) => art.nome == tutorialArtName,
-                                  );
-                              tutorialMartialBonus =
-                                  selected.tipo == 'Martial Art'
-                                  ? oculumStarterMartialBonus(Random())
-                                  : 0;
+                              if(value!=null) chooseTutorialArt(value);
                             }),
                           ),
                           const SizedBox(height: 8),
@@ -3832,9 +3836,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             'L’origine e i tratti sono quelli della creatura scelta; puoi personalizzarne storia e carattere nella scheda Identità.',
                           ),
                         if (readIntValue(creationDraft['step']) == 5)
-                          tutorialSkillsPage(setDialogState),
+                          tutorialSkillsPage(setDialogState, pool!, chosen),
                         if (readIntValue(creationDraft['step']) == 6) ...[
-                          tutorialReviewPage(),
+                          tutorialReviewPage(chosen),
                           Text(
                             t('Regole fondamentali', 'Core rules'),
                             style: TextStyle(
@@ -3899,7 +3903,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                         tutorialWizardNavigation(setDialogState, context),
                       ],
                     ),
-                  ),
+                  );
+                  },
                 ),
               ),
             ),

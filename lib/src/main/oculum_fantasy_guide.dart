@@ -47,7 +47,7 @@ extension _FantasyGuide on _OculumHomePageState {
   Set<int> get racialSlots {
     final raw = creationDraft['racialSkills_$tutorialRaceId'];
     if (raw is! List) return {};
-    return raw.whereType<int>().where((s) => s >= 0 && s < 6).take(2).toSet();
+    return raw.whereType<int>().where((s) => s >= 0 && s < 6).toSet();
   }
 
   bool get missingRacialSkills =>
@@ -57,82 +57,160 @@ extension _FantasyGuide on _OculumHomePageState {
           ? hybridTechniques().length != 2
           : racialSlots.length != 2);
 
+  // The slot belongs to its source, even if a reroll exchanges the parents
+  // or changes only the passive. Never use a translated or edited skill name.
+  List<String> _racialKeys(String race, List slots, dynamic hybrid) {
+    if (hybrid is Map) {
+      return [
+        '$race/${hybrid['first']}',
+        '${hybrid['partner']}/${hybrid['second']}',
+      ];
+    }
+    return [for (final slot in slots) '$race/$slot'];
+  }
+
+  // Match intact canonical identifiers before falling back to the original
+  // order for skills whose entire effect list was edited by the player.
+  Map<String, int> _racialPositions(List<String> keys, OculumTitle trait) {
+    final ids = <String, String>{};
+    for (final key in keys) {
+      final race = key.split('/').first;
+      final slot = int.tryParse(key.split('/').last);
+      if (oculumLineages.containsKey(race) &&
+          slot != null &&
+          slot >= 0 &&
+          slot < 6) {
+        ids[oculumFantasySkills(race)[slot].effects.single.id] = key;
+      }
+    }
+    final result = <String, int>{};
+    for (final (i, skill) in trait.skillExtra.indexed) {
+      for (final effect in skill.effects) {
+        final key =
+            ids[effect.id] ??
+            keys
+                .where(
+                  (k) =>
+                      k.startsWith('monster:') &&
+                      effect.id.startsWith(
+                        'hybrid_${k.substring(8).split('/').first}_',
+                      ),
+                )
+                .firstOrNull;
+        if (key != null && !result.containsKey(key)) {
+          result[key] = i;
+          break;
+        }
+      }
+    }
+    for (final (i, key) in keys.indexed) {
+      if (i < trait.skillExtra.length && !result.containsValue(i)) {
+        result.putIfAbsent(key, () => i);
+      }
+    }
+    return result;
+  }
+
+  // Build a detached preview. Opening the wizard must never archive or alter
+  // the live sheet. The active copies take precedence over older snapshots.
+  Map<String, dynamic> _racialStore({bool commit = false}) {
+    final store = Map<String, dynamic>.from(
+      planarState['fantasyTechniques'] as Map? ?? {},
+    );
+    final origin = planarState['creationOrigin'];
+    if (origin is! Map) return store;
+    final race = origin['raceId'], slots = origin['racialSkillSlots'];
+    if (race is! String ||
+        !oculumLineages.containsKey(race) ||
+        slots is! List) {
+      return store;
+    }
+    final trait = trattiRazziali
+        .where((t) => t.chiaveSistema == 'tutorial_race_$race')
+        .firstOrNull;
+    if (trait == null) return store;
+    final keys = _racialKeys(race, slots, origin['hybrid']);
+    final positions = _racialPositions(keys, trait);
+    for (final entry in positions.entries) {
+      store[entry.key] = trait.skillExtra[entry.value].toJson();
+    }
+    if (commit) {
+      final archive = Map<String, dynamic>.from(
+        planarState['fantasyTraits'] as Map? ?? {},
+      );
+      final key = '${origin['fantasyKey'] ?? race}';
+      final old = archive[key];
+      archive[key] = {
+        'trait': trait.toJson(),
+        'slots': slots,
+        'extras': [
+          for (final (i, s) in trait.skillExtra.indexed)
+            if (!positions.containsValue(i)) s.toJson(),
+        ],
+        if (old is Map && old['saved'] is Map) 'saved': old['saved'],
+      };
+      planarState['fantasyTraits'] = archive;
+      planarState['fantasyTechniques'] = store;
+    }
+    return store;
+  }
+
+  List<TitleExtraSkillEntry> _previewTechniques(
+    List<TitleExtraSkillEntry> defaults,
+    List<int> slots,
+  ) {
+    final store = _racialStore();
+    final archive = planarState['fantasyTraits'];
+    final entry = archive is Map ? archive[fantasyArchiveId] : null;
+    final saved = entry is Map ? entry['saved'] : null;
+    final keys = _racialKeys(tutorialRaceId, slots, hybridDraft);
+    return [
+      for (final (i, defaultSkill) in defaults.indexed)
+        if ((store[keys[i]] ?? (saved is Map ? saved['${slots[i]}'] : null))
+            case final Map data)
+          TitleExtraSkillEntry.fromJson(Map<String, dynamic>.from(data))
+        else
+          defaultSkill,
+    ];
+  }
+
   List<TitleExtraSkillEntry> selectedRacialSkills() {
     if (tutorialGeneraMostro || !oculumLineages.containsKey(tutorialRaceId)) {
       return [];
     }
-    if (hybridDraft != null) return hybridTechniques();
+    if (hybridDraft != null) {
+      return _previewTechniques(hybridTechniques(), [0, 1]);
+    }
     final pool = oculumFantasySkills(tutorialRaceId);
-    final slots = racialSlots;
-    return [
-      for (final (i, skill) in pool.indexed)
-        if (slots.contains(i)) skill,
-    ];
+    final slots = racialSlots.toList()..sort();
+    return _previewTechniques([for (final slot in slots) pool[slot]], slots);
   }
 
   String get fantasyArchiveId => hybridDraft == null
       ? tutorialRaceId
       : '$tutorialRaceId/$hybridPartner/${hybridDraft?['first']}/${hybridDraft?['second']}/$hybridPassive';
-  // Archive only the current sheet's generated trait. Slot identity survives
-  // renaming, edited effect lists and subsequent changes of race.
+
   OculumTitle? prepareFantasyTrait() {
-    final origin = planarState['creationOrigin'];
-    final oldId = origin is Map ? origin['raceId'] : null;
-    final oldSlots = origin is Map ? origin['racialSkillSlots'] : null;
-    final archive = Map<String, dynamic>.from(
-      planarState['fantasyTraits'] as Map? ?? {},
-    );
-    if (oculumLineages.containsKey(oldId) && oldSlots is List) {
-      final trait = trattiRazziali
-          .where((t) => t.chiaveSistema == 'tutorial_race_$oldId')
-          .firstOrNull;
-      if (trait != null) {
-        final key = origin['fantasyKey'] ?? oldId;
-        final old = archive[key];
-        final saved = Map<String, dynamic>.from(
-          old is Map && old['saved'] is Map ? old['saved'] as Map : {},
-        );
-        for (final (i, slot) in oldSlots.indexed) {
-          if (i < trait.skillExtra.length) {
-            saved['$slot'] = trait.skillExtra[i].toJson();
-          }
-        }
-        archive['$key'] = {
-          'trait': trait.toJson(),
-          'slots': oldSlots,
-          'saved': saved,
-        };
-        planarState['fantasyTraits'] = archive;
-      }
-    }
+    _racialStore(commit: true);
     if (tutorialGeneraMostro || !oculumLineages.containsKey(tutorialRaceId)) {
       return null;
     }
-    final entry = archive[fantasyArchiveId];
-    if (entry is! Map ||
-        entry['trait'] is! Map ||
-        entry['slots'] is! List ||
-        entry['saved'] is! Map) {
+    final archive = planarState['fantasyTraits'];
+    final entry = archive is Map ? archive[fantasyArchiveId] : null;
+    if (entry is! Map || entry['trait'] is! Map || entry['slots'] is! List) {
       return null;
     }
     final trait = OculumTitle.fromJson(
       Map<String, dynamic>.from(entry['trait'] as Map),
     );
-    if (hybridDraft != null) return trait;
-    final prior = entry['slots'] as List;
-    if (prior.length == 2 && prior.every(racialSlots.contains)) return trait;
-    final saved = entry['saved'] as Map;
-    final pool = oculumFantasySkills(tutorialRaceId);
-    final slots = racialSlots.toList()..sort();
+    final extras = entry['extras'];
     trait.skillExtra = [
-      for (final slot in slots)
-        if (saved['$slot'] is Map)
-          TitleExtraSkillEntry.fromJson(
-            Map<String, dynamic>.from(saved['$slot'] as Map),
-          )
-        else
-          pool[slot],
-      ...trait.skillExtra.skip(prior.length),
+      ...selectedRacialSkills(),
+      if (extras is List)
+        for (final e in extras.whereType<Map>())
+          TitleExtraSkillEntry.fromJson(Map<String, dynamic>.from(e))
+      else
+        ...trait.skillExtra.skip((entry['slots'] as List).length),
     ];
     return trait;
   }
@@ -162,7 +240,7 @@ extension _FantasyGuide on _OculumHomePageState {
             ),
           const SizedBox(height: 8),
           Text(
-            'Skill razziali ${names.length}/2 · ${names.isEmpty ? "scegline due" : names.join(" · ")}',
+            'Skill razziali ${names.length}/2 · ${names.isEmpty ? (hybridDraft == null ? "scegline due" : "completa la seconda origine") : names.join(" · ")}',
           ),
         ],
       ),
@@ -245,7 +323,10 @@ extension _FantasyGuide on _OculumHomePageState {
                   ),
               ],
             ),
-          for (final (i, skill) in oculumFantasySkills(tutorialRaceId).indexed)
+          for (final (i, skill) in _previewTechniques(
+            oculumFantasySkills(tutorialRaceId),
+            [0, 1, 2, 3, 4, 5],
+          ).indexed)
             CheckboxListTile(
               key: ValueKey('race_${tutorialRaceId}_$i'),
               contentPadding: EdgeInsets.zero,
@@ -253,7 +334,7 @@ extension _FantasyGuide on _OculumHomePageState {
               title: Text(skill.nome),
               subtitle: Text(skill.descrizione),
               value: selected.contains(i),
-              onChanged: selected.length == 2 && !selected.contains(i)
+              onChanged: selected.length >= 2 && !selected.contains(i)
                   ? null
                   : (v) => update(() {
                       if (v == true) {
@@ -270,7 +351,7 @@ extension _FantasyGuide on _OculumHomePageState {
     );
   }
 
-  String tutorialGuideText() {
+  String tutorialGuideText(Set<String> chosen) {
     final step = readIntValue(creationDraft['step']);
     return switch (step) {
       0 => t(
@@ -297,6 +378,8 @@ extension _FantasyGuide on _OculumHomePageState {
         missingRacialSkills
             ? 'Completa la seconda origine.'
             : 'Controlla la combinazione estratta prima di confermare.',
+      4 when racialSlots.length > 2 =>
+        'Togli le spunte in eccesso per confermare due Skill.',
       4 =>
         missingRacialSkills
             ? t(
@@ -312,8 +395,8 @@ extension _FantasyGuide on _OculumHomePageState {
         'Review the creature’s Arts.',
       ),
       5 => t(
-        'Skill iniziali ${tutorialChosenSkills.length}/3. Controlla costi e recuperi. Le Skill di razza si aggiungono a parte.',
-        'Starting skills ${tutorialChosenSkills.length}/3. Check costs and cooldowns. Racial skills are separate.',
+        'Skill iniziali ${chosen.length}/3. Controlla costi e recuperi. Le Skill di razza si aggiungono a parte.',
+        'Starting skills ${chosen.length}/3. Check costs and cooldowns. Racial skills are separate.',
       ),
       _ => t(
         'Rivedi le scelte prima di applicarle alla scheda. Puoi tornare a ogni passo dai pulsanti qui sotto.',

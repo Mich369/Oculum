@@ -2246,6 +2246,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final draft = runtime is Map ? runtime['creationDraft'] : null;
     final savedOrigin = draft is Map ? draft['backgroundId'] : null;
     final origin = runtime is Map ? runtime['creationOrigin'] : null;
+    restoreTutorialArt(draft is Map ? draft : null);
+    final fate = (draft is Map ? draft['fateId'] : null) ??
+        (origin is Map ? origin['fateId'] : null);
+    tutorialFateId = oculumStarterFateTitles.any((f) => f.id == fate)
+        ? '$fate' : 'avventura';
     final race = (draft is Map ? draft['raceId'] : null) ??
         (origin is Map ? origin['raceId'] : null);
     tutorialRaceId = oculumStarterRaces.any((r) => r.id == race)

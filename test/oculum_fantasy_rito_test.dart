@@ -32,6 +32,10 @@ void main() {
         oculumFantasySkills('elfo')[0].nome,
         oculumFantasySkills('nano')[2].nome,
       ]);
+      trait().skillExtra.first.nome = 'Fendente personale';
+      trait().skillExtra.first.cooldown!.remaining = 2;
+      trait().skillExtra.last.nome = 'Fiato personale';
+      trait().skillExtra = trait().skillExtra.reversed.toList();
       expect(p.racialRollBonus('percezione'), 0);
       expect(p.racialRollBonus('resistenza'), 2);
       final sheet =
@@ -44,6 +48,28 @@ void main() {
       p.load(sheet);
       expect(p.racialRollBonus('resistenza'), 2);
       expect(state.tutorialRaceId, 'elfo');
+      p.creationDraft['hybrid_elfo']['second'] = 4;
+      expect(p.applyCreation(), true);
+      expect(trait().skillExtra.first.nome, 'Fendente personale');
+      expect(trait().skillExtra.first.cooldown!.remaining, 2);
+      expect(trait().skillExtra.last.nome, oculumFantasySkills('nano')[4].nome);
+      p.creationDraft.remove('hybrid_elfo');
+      p.creationDraft['racialSkills_elfo'] = [5, 0];
+      expect(p.applyCreation(), true);
+      expect(trait().skillExtra.first.nome, 'Fendente personale');
+      trait().skillExtra.first.nome = 'Modificata nella forma singola';
+      p.creationDraft['hybrid_elfo'] = {
+        'partner': 'nano',
+        'first': 0,
+        'second': 2,
+        'passive': 'nano',
+      };
+      expect(p.applyCreation(), true);
+      expect(trait().skillExtra.map((e) => e.nome), [
+        'Modificata nella forma singola',
+        'Fiato personale',
+      ]);
+      expect(trait().skillExtra.first.cooldown!.remaining, 2);
       p.creationDraft['hybrid_elfo'] = {
         'partner': 'elfo',
         'first': 0,
@@ -137,6 +163,8 @@ void main() {
         ..addAll({'forza': 3, 'riflessi': 3, 'concentrazione': 3});
       probe.creationDraft['racialSkills_elfo'] = [1, 1, 77];
       expect(probe.applyCreation(), false);
+      probe.creationDraft['racialSkills_elfo'] = [1, 4, 5];
+      expect(probe.applyCreation(), false);
       probe.creationDraft['racialSkills_elfo'] = [1, 4];
       expect(probe.applyCreation(), true);
       OculumTitle trait() => state.trattiRazziali.singleWhere(
@@ -151,10 +179,13 @@ void main() {
       expect(probe.applyCreation(), true);
       expect(jsonEncode(trait().toJson()), before);
       expect(jsonEncode(probe.snapshot()), contains('La mia difesa'));
+      trait().skillExtra.add(TitleExtraSkillEntry(nome: 'Tecnica personale'));
       probe.creationDraft['racialSkills_elfo'] = [1, 5];
       expect(probe.applyCreation(), true);
       expect(trait().skillExtra.first.nome, 'La mia difesa');
       expect(trait().skillExtra.first.cooldown!.remaining, 2);
+      expect(trait().skillExtra.last.nome, 'Tecnica personale');
+      expect(trait().skillExtra, hasLength(3));
       state.tutorialRaceId = 'nano';
       probe.creationDraft['racialSkills_nano'] = [1, 2];
       expect(probe.applyCreation(), true);

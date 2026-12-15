@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
 import 'oculum_escape_provoker_test.dart' show mountFight;
@@ -21,6 +22,143 @@ void main() {
         }),
         isNull,
       );
+    },
+  );
+
+  testWidgets(
+    'Hybrid inherits only chosen passive, and activation rechecks the target and turn',
+    (tester) async {
+      final (state, p) = await mountFight(tester);
+      final owner = p.ownerTag();
+      state.trattiRazziali.add(
+        OculumTitle(
+          tipo: 'Tratto Razziale',
+          ottenimento: '',
+          buff: '',
+          puntoCieco: '',
+          skill: '',
+          richiede: '',
+          nome: 'Umano × Doppelganger',
+          chiaveSistema: 'tutorial_race_umano',
+        ),
+      );
+      final runtime = state.schedePersonaggio[0]['planarRuntime'] as Map;
+      runtime['creationOrigin'] = <String, dynamic>{
+        'raceId': 'umano',
+        'passive': 'doppelganger',
+        'hybrid': {'partner': 'doppelganger', 'passive': 'doppelganger'},
+      };
+      state.materiaController.text = '100';
+      state.currentMateriaController.text = '100';
+      state.currentHpController.text = '6';
+      final tokens = state.masterInitiativeTokens as List;
+      for (final token in tokens) {
+        token['fightInstanceId'] = 'f1';
+      }
+      tokens.first['sheetTag'] = owner;
+      tokens[1].addAll(<String, dynamic>{
+        'level': 1,
+        'currentHp': 83,
+        'maxHp': 120,
+      });
+      tokens[2].addAll(<String, dynamic>{
+        'level': 2,
+        'currentHp': 11,
+        'maxHp': 99,
+        'outsideFight': true,
+      });
+      state.masterInitiativeActiveIndex = 1;
+      final dismissed = showDialog<void>(
+        context: state.context,
+        builder: (_) => AlertDialog(
+          content: SizedBox(width: 330, child: p.doppelgangerCapabilities()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = find.byType(AlertDialog).last;
+      final copy = find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('doppelganger_copy')),
+      );
+      expect(tester.widget<OutlinedButton>(copy).onPressed, isNull);
+      state.masterInitiativeActiveIndex = 0;
+      state.activeSheetSummaryRevision.value++;
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(copy).onPressed, isNotNull);
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('11/99 Vita'), findsNothing);
+      final option = find.textContaining('83/120 Vita');
+      expect(option, findsOneWidget);
+      tokens[1]['currentHp'] = 82;
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(p.planarStateSnapshot()['doppelgangerForm'], isNull);
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('82/120 Vita'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(p.currentHp(), 82);
+      expect(p.snapshot()['derivedMaxHp'], 120);
+      expect(p.planarStateSnapshot()['doppelgangerForm']['previousHp'], 6);
+      p.encounterRewards([
+        <String, dynamic>{
+          'id': 'fight:encounter_1:f1',
+          'endedEncounterId': 'encounter_1',
+          'subtraitFightInstanceIds': {owner: 'f1'},
+        },
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(p.currentHp(), 6);
+      expect(copy, findsNothing);
+      state.schedePersonaggio[0]['planarRuntime']['creationOrigin']['passive'] =
+          'umano';
+      state.activeSheetSummaryRevision.value++;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(find.textContaining('tentativo usato'), findsNothing);
+      Navigator.of(tester.element(panel)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      await dismissed;
+      await closeFixture(tester, p);
+    },
+  );
+
+  testWidgets(
+    'Late participants inherit only an unambiguous active Fight instance',
+    (tester) async {
+      final (state, p) = await mountFight(tester);
+      try {
+        final tokens = state.masterInitiativeTokens as List;
+        for (final token in tokens) {
+          token['fightInstanceId'] = 'running';
+        }
+        for (final mixed in [false, true]) {
+          if (mixed) tokens.last['fightInstanceId'] = 'older';
+          final sheet = {
+            ...p.snapshot(),
+            'id': 'Join$mixed',
+            'sheetTag': 'Join$mixed',
+            'nome': 'Join$mixed',
+          };
+          state.schedePersonaggio.add(sheet);
+          p.ensureSheetTags();
+          p.addInitiativeSheetForTest(state.schedePersonaggio.length - 1);
+          final joined = tokens.singleWhere(
+            (t) => t['sheetTag'] == sheet['sheetTag'],
+          );
+          expect(joined['fightInstanceId'], mixed ? null : 'running');
+        }
+      } finally {
+        await closeFixture(tester, p);
+      }
     },
   );
   for (final broken in [false, true]) {

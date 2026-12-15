@@ -69,6 +69,7 @@ extension _OculumDoppelganger on _OculumHomePageState {
 
   Iterable<_DoppelTarget> _doppelTargets(String fight) sync* {
     final owner = sheetTagAt(schedaCorrente);
+    final seen = <String>{};
     for (final token in onlineCombatTokens()) {
       final tag = onlineCombatTokenTag(token);
       if (tag.isEmpty ||
@@ -80,7 +81,9 @@ extension _OculumDoppelganger on _OculumHomePageState {
           !masterInitiativeTokenCanAct(token)) {
         continue;
       }
-      final index = localSheetIndexForOculumTag(tag);
+      final local = masterInitiativeSheetIndexForToken(token);
+      final index = local >= 0 ? local : localSheetIndexForOculumTag(tag);
+      if (index == schedaCorrente) continue;
       if (index >= 0 &&
           readBoolValue(
             schedePersonaggio[index]['realtimeRestrictedByMaster'],
@@ -97,7 +100,7 @@ extension _OculumDoppelganger on _OculumHomePageState {
       final maximum = index >= 0
           ? sheetMaxHpForDeathAt(index)
           : readIntValue(token['maxHp']);
-      if (hp < 1 || maximum < hp) continue;
+      if (hp < 1 || maximum < hp || !seen.add(tag)) continue;
       final level = index >= 0
           ? sheetCriticalLevelAt(index)
           : masterInitiativeTokenLevel(token);
@@ -111,16 +114,42 @@ extension _OculumDoppelganger on _OculumHomePageState {
     }
   }
 
-  Widget doppelgangerPanel() {
+  Widget doppelgangerPanel() => ListenableBuilder(
+    listenable: Listenable.merge([
+      activeSheetSummaryRevision,
+      diceOverlayRevision,
+    ]),
+    builder: (_, _) => _doppelPanelBody(),
+  );
+
+  Widget _doppelPanelBody() {
     final form = _doppelFormAt(schedaCorrente);
-    if (form?['active'] == true) {
+    if (oculumDoppelgangerMaximum(planarState) != null) {
       return Text(
         form?['broken'] == true
             ? 'Doppelganger · Riemergerai al prossimo avanzamento con il 75% della Vita precedente.'
             : 'Doppelganger · Vita copiata da ${form?['name']} · Vita al ritorno ${form?['previousHp']}',
       );
     }
+    if (!fantasyLineages.contains('doppelganger')) {
+      return const SizedBox.shrink();
+    }
     final fight = _doppelFight();
+    final owner = sheetTagAt(schedaCorrente);
+    final current = onlineCombatTokens()
+        .where((t) => combatTokenMatchesSheet(t, owner))
+        .firstOrNull;
+    final spent =
+        form != null &&
+        currentCombatIsActive() &&
+        current?['fightInstanceId'] != null &&
+        form['fight'] == current?['fightInstanceId'];
+    if (spent) {
+      return Text(
+        'Copia Vita · tentativo usato in questa Fight'
+        '${form['roll'] == null ? "" : " · ${form['roll']} + ${form['bonus']} contro ${form['dc']}"}',
+      );
+    }
     return OutlinedButton.icon(
       key: const ValueKey('doppelganger_copy'),
       onPressed: fight == null ? null : () => _copyDoppelganger(fight),
@@ -137,6 +166,9 @@ extension _OculumDoppelganger on _OculumHomePageState {
     final scope = permissionScope;
     final owner = sheetTagAt(schedaCorrente);
     final encounter = onlineCombatEncounterId;
+    if (_doppelFight() != fight) return;
+    final round = referenceTurnEncounter()['round'];
+    final turn = playerReportedTurn;
     final targets = _doppelTargets(fight).toList();
     final choice = await oculumShowDialogUntilClosed<_DoppelTarget>(
       context: context,
@@ -174,6 +206,8 @@ extension _OculumDoppelganger on _OculumHomePageState {
         owner == sheetTagAt(schedaCorrente) &&
         encounter == onlineCombatEncounterId &&
         fight == _doppelFight() &&
+        round == referenceTurnEncounter()['round'] &&
+        turn == playerReportedTurn &&
         _doppelTargets(fight).contains(choice);
     if (choice == null ||
         !valid() ||
@@ -206,6 +240,7 @@ extension _OculumDoppelganger on _OculumHomePageState {
     });
     salvaSchedaCorrenteInMemoria();
     syncCurrentSheetDeathStateToInitiative();
+    notifyActiveSheetSummaryChanged();
     programmaSalvataggio();
     sendRealtimeHpChanged();
     shareOwnedEncounterSheetsToStaff();
@@ -260,6 +295,10 @@ extension _OculumDoppelganger on _OculumHomePageState {
           : '[Doppelganger] Fine Fight. Recuperi $hp Vita.',
     );
     syncMasterInitiativeTokenDeathFromSheet(index);
+    if (index == schedaCorrente) {
+      notifyActiveSheetSummaryChanged();
+      sendRealtimeHpChanged();
+    }
     programmaSalvataggio();
     return true;
   }
@@ -286,4 +325,9 @@ extension _OculumDoppelganger on _OculumHomePageState {
       }
     }
   }
+}
+
+@visibleForTesting
+extension OculumDoppelgangerProbe on OculumPerformanceProbe {
+  Widget doppelgangerCapabilities() => _state.racialCapabilitiesPanel();
 }
