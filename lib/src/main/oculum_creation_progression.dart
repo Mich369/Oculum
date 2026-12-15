@@ -492,6 +492,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
   }
 
   Map<String, dynamic> get creationDraft {
+    if (schedaCorrente < 0 || schedaCorrente >= schedePersonaggio.length) {
+      return _pendingCreationDraft;
+    }
     if (planarState['creationDraft'] is! Map<String, dynamic>) {
       planarState['creationDraft'] = Map<String, dynamic>.from(
         planarState['creationDraft'] as Map? ?? {},
@@ -710,6 +713,12 @@ extension _OculumCreationProgression on _OculumHomePageState {
     if (!tutorialGeneraMostro) {
       final races = oculumStarterRaces.where((r) => !r.conMaster).toList();
       tutorialRaceId = races[random.nextInt(races.length)].id;
+      creationDraft['raceId'] = tutorialRaceId;
+      creationDraft.remove('hybrid_$tutorialRaceId');
+      if (oculumLineages.containsKey(tutorialRaceId)) {
+        final slots = List.generate(6, (i) => i)..shuffle(random);
+        creationDraft['racialSkills_$tutorialRaceId'] = slots.take(2).toList();
+      }
       const elements = [
         'acqua',
         'fuoco',
@@ -1003,11 +1012,11 @@ extension _OculumCreationProgression on _OculumHomePageState {
     'Riepilogo',
   ];
 
-  int tutorialCompletionPercent() {
+  List<bool> tutorialProgress() {
     final visited = (creationDraft['visited'] as List? ?? [])
         .map(readIntValue)
         .toSet();
-    final tests = [
+    return [
       visited.contains(0) &&
           (!tutorialGeneraMostro || tutorialMonsterPresetId.isNotEmpty),
       visited.contains(1) &&
@@ -1017,16 +1026,21 @@ extension _OculumCreationProgression on _OculumHomePageState {
         tutorialSubtraitPoints,
         hiddenEyeStats.map((s) => s.id),
       ),
-      visited.contains(4),
+      tutorialGeneraMostro || (visited.contains(4) && !missingRacialSkills),
       _tutorialSoulFighterPreset != null || tutorialChosenSkills.length == 3,
       visited.contains(6),
     ];
-    return (tests.where((v) => v).length * 100 ~/ tests.length);
+  }
+
+  int tutorialCompletionPercent() {
+    final tests = tutorialProgress();
+    return tests.where((v) => v).length * 100 ~/ tests.length;
   }
 
   Widget tutorialWizardHeader(StateSetter update) {
     final step = readIntValue(creationDraft['step']).clamp(0, 6);
-    final percent = tutorialCompletionPercent();
+    final progress = tutorialProgress();
+    final percent = progress.where((v) => v).length * 100 ~/ progress.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1049,11 +1063,25 @@ extension _OculumCreationProgression on _OculumHomePageState {
             for (final (i, name) in tutorialPageNames.indexed)
               ChoiceChip(
                 label: Text('${i + 1}. $name'),
+                avatar: progress[i] ? const Icon(Icons.check_circle_outline, size: 16) : null,
                 selected: step == i,
                 onSelected: (_) => update(() => tutorialGoToPage(i)),
               ),
           ],
         ),
+        if (step == 6 && progress.contains(false))
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (i, done) in progress.indexed)
+                if (!done && i != 6)
+                  TextButton.icon(
+                    onPressed: () => update(() => tutorialGoToPage(i)),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text('Rivedi ${tutorialPageNames[i]}'),
+                  ),
+            ],
+          ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.auto_awesome_outlined),
@@ -1144,6 +1172,8 @@ extension _OculumCreationProgression on _OculumHomePageState {
         if (tutorialBackground.puntoCieco.isNotEmpty)
           Text('Punto cieco · ${tutorialBackground.puntoCieco}'),
         Text(tutorialBackgroundEffect),
+        if (oculumLineages.containsKey(tutorialRaceId))
+          fantasyTutorialSummary(),
         Text(tutorialStatSummary()),
       ],
       if (_tutorialSoulFighterPreset case final fixedPreset?)

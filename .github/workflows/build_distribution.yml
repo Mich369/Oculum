@@ -202,11 +202,19 @@ jobs:
           }
           Compress-Archive -Path "$dist/*" -DestinationPath "build/distribution/Oculum-Windows.zip" -Force
 
+      - name: Compile and test offline installer
+        shell: pwsh
+        run: |
+          & ./scripts/windows_setup/test.ps1
+          & ./scripts/windows_setup/build.ps1 -PcDirectory build/distribution
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v6
         with:
           name: Oculum-Windows
-          path: build/distribution/Oculum-Windows.zip
+          path: |
+            build/distribution/Oculum-Windows.zip
+            build/distribution/Oculum-Setup.exe
           if-no-files-found: error
           retention-days: 30
 

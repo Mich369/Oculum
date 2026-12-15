@@ -3173,6 +3173,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               'outsideFast',
               'escapeReturnFastTurns',
               'fightInstanceId',
+              'doppelgangerReturned',
             ])
               if (tokens[i].containsKey(key)) key: tokens[i][key],
             if (readBoolValue(tokens[i]['oculumShadowClone'])) ...{
@@ -3700,6 +3701,10 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         final token = Map<String, dynamic>.from(raw);
         final tag = '${token['sheetTag'] ?? token['id'] ?? ''}';
         final reported = max(0, readIntValue(token['reportedTurn']));
+        final instance = '${token['fightInstanceId'] ?? ''}';
+        if (instance.isNotEmpty && token['doppelgangerReturned'] == instance) {
+          _restoreDoppelganger(localSheetIndexForOculumTag(tag), instance, turn: true);
+        }
         if (tag == currentTag) {
           setPlayerReportedTurn(reported, broadcast: false);
         } else {

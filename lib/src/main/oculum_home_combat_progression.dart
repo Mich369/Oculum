@@ -899,6 +899,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (confirmed != true || !mounted) return;
 
     setState(() {
+      for (final token in masterParticipantTokens(id)) {
+        _doppelForToken(token);
+      }
       expireVentusCores(participants: masterParticipantTokens(id));
       masterInitiativeGroups.removeAt(index);
       if (masterInitiativeGroups.isEmpty) {
@@ -979,6 +982,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     group['combatEnded'] = false;
     snapshotCombatFightPlane();
     for (final token in masterInitiativeTokens) {
+      _doppelForToken(token);
+      token.remove('doppelgangerReturned');
       token.remove('cycleGoblinGiftClaimed');
       token.remove('opposingChaosStats');
       token.remove('opposingChaosTurn');
@@ -1637,6 +1642,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     });
     if (safe > previous) {
+      if (_doppelFormAt(schedaCorrente)?['active'] == true) {
+        _restoreDoppelganger(schedaCorrente,
+          combatSubtraitExperienceFightId(onlineCombatEncounterId), turn: true);
+      }
       for (var turn = previous; turn < safe; turn++) {
         if (advanceArt) advanceArtSwitchTurn();
         processConditionTick(OculumConditionTickTrigger.endTurn);
@@ -5170,6 +5179,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       normalizeMasterInitiativeTokens();
       if (delta > 0) {
         for (final token in masterInitiativeTokens) {
+          if (_doppelForToken(token, turn: true)) continue;
           if (masterInitiativeTokenIsDowned(token)) {
             resolveMasterInitiativeDeathSaveInPlace(token);
           }

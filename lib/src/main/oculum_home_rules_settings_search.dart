@@ -2381,7 +2381,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final sources = <String, Map<String, int>>{
       'base': {for (final stat in keys) stat: stat == primary ? 3 : stat == secondary ? 2 : 1},
       'background': {for (final stat in keys) stat: bonus},
-      'race': sceltaTutorial(oculumStarterRaces, tutorialRaceId).statBonuses,
+      'race': oculumRaceBonuses(sceltaTutorial(oculumStarterRaces, tutorialRaceId), tutorialDifficultyId),
       'fate': sceltaTutorial(oculumStarterFateTitles, tutorialFateId).statBonuses,
       'allocated': {
         'resilienza': leggiNumero(tutorialExtraResController),
@@ -2601,6 +2601,14 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
   }
 
   bool applicaSettaggioTutorial() {
+    if (missingRacialSkills && hybridDraft!=null) {
+      setState(()=>risultato='Completa la seconda origine con una tecnica compatibile.');
+      return false;
+    }
+    if (missingRacialSkills) {
+      setState(() => risultato = t('In Origine scegli due Skill di razza.', 'Select two racial skills under Origin.'));
+      return false;
+    }
     if (!oculumStarterSubtraitAllocationValid(
       tutorialSubtraitPoints,
       hiddenEyeStats.map((s) => s.id),
@@ -2653,6 +2661,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final extraOcu = leggiNumero(tutorialExtraOcuController);
     final background = tutorialBackground;
     final razza = sceltaTutorial(oculumStarterRaces, tutorialRaceId);
+    final racialSkills = selectedRacialSkills();
     final fato = sceltaTutorial(oculumStarterFateTitles, tutorialFateId);
     final art = oculumStarterArtForMaster(
       oculumStarterArtChoices().firstWhere(
@@ -2792,6 +2801,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       titoli.removeWhere(
         (titolo) => titolo.chiaveSistema.startsWith('tutorial_'),
       );
+      final previousRace = prepareFantasyTrait();
       trattiRazziali.removeWhere(
         (tratto) => tratto.chiaveSistema.startsWith('tutorial_'),
       );
@@ -2824,6 +2834,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           'location': background.luogo,
           'difficultyId': tutorialDifficultyId,
           'raceId': razza.id,
+          if (racialSkills.isNotEmpty) ...{
+            'racialSkillSlots': hybridDraft!=null ? [0,1] : (racialSlots.toList()..sort()),
+            'fantasyKey':fantasyArchiveId,
+            'passive':hybridPassive,
+            if(hybridDraft!=null)'hybrid':Map<String,dynamic>.from(hybridDraft!),
+          },
           'fateId': fato.id,
           'statSources': character.sources,
           'starterArtChoice': artChoice,
@@ -2873,8 +2889,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           ),
         );
         trattiRazziali.add(
-          OculumTitle(
-            nome: razza.nome,
+          previousRace ?? OculumTitle(
+            nome: hybridRaceName,
             tipo: 'Tratto Razziale',
             ottenimento: 'Scelto durante la creazione guidata.',
             leggenda: razza.descrizione,
@@ -2884,13 +2900,14 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             puntoCieco: razza.id == 'hideniano'
                 ? '@DanniSubiti+100% Acqua Magica\n${razza.puntoCieco}'
                 : razza.puntoCieco,
-            skill: 'Tratto innato della razza.',
-            richiede: '[Richiede: ???]',
+            skill: racialSkills.isEmpty ? 'Tratto innato della razza.' : 'Passiva · ${oculumPassives[hybridPassive]!.$1}',
+            skillExtra: racialSkills,
+            richiede: racialSkills.isEmpty ? '[Richiede: ???]' : '',
             equipaggiato: true,
             chiaveSistema: 'tutorial_race_${razza.id}',
           ),
         );
-        razzaController.text = razza.nome;
+        razzaController.text = hybridRaceName;
       } else if (selectedMonster != null) {
         trattiRazziali.add(_tutorialMonsterRacialTrait(selectedMonster));
         final knownTitleKeys = titoli
@@ -3172,9 +3189,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             child: OculumReferenceFrame(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: SingleChildScrollView(
-                  child: StatefulBuilder(
-                    builder: (context, setDialogState) => Column(
+                child: StatefulBuilder(
+                  builder: (context, setDialogState) => SingleChildScrollView(
+                    key: ValueKey('rite_page_${creationDraft['step']}'),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
@@ -3192,9 +3210,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                               color: primaryColor.withValues(alpha: 0.35),
                             ),
                           ),
-                          child: const Text(
-                            'Scegli il tuo cammino. Ogni sigillo modifica la scheda reale, ma resterà sempre modificabile dopo la creazione.',
-                            style: TextStyle(
+                          child: Text(
+                            tutorialGuideText(),
+                            style: const TextStyle(
                               color: Colors.white70,
                               height: 1.25,
                             ),
@@ -3635,7 +3653,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                               'Sottotratti · ${tutorialSubtraitPoints.values.fold<int>(0, (sum, value) => sum + value)}/9 punti',
                             ),
                             subtitle: const Text(
-                              'Distribuisci 9 punti, massimo 3 ciascuno. Se salti restano disponibili.',
+                              'Distribuisci tutti e 9 i punti, massimo 3 ciascuno.',
                             ),
                             children: [
                               for (final stat in hiddenEyeStats)
@@ -3694,7 +3712,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                         if (readIntValue(creationDraft['step']) == 4 &&
                             !tutorialGeneraMostro) ...[
                           Text(
-                            '3. Origine e Fato',
+                            '5. Origine e Fato',
                             style: TextStyle(
                               color: primaryColor,
                               fontWeight: FontWeight.bold,
@@ -3734,13 +3752,19 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             smallInfoText('Punto cieco · ${tutorialBackground.puntoCieco}'),
                           smallInfoText(tutorialBackgroundEffect),
                           const SizedBox(height: 8),
+                          compareFantasyRaces(setDialogState),
                           _tutorialChoiceField(
                             label: 'Razza',
                             value: tutorialRaceId,
                             choices: oculumStarterRaces,
                             onChanged: (value) =>
-                                setDialogState(() => tutorialRaceId = value),
+                                setDialogState(() {
+                                  tutorialRaceId = value;
+                                  creationDraft['raceId'] = value;
+                                }),
                           ),
+                          if (oculumLineages.containsKey(tutorialRaceId))
+                            fantasyTutorialChoices(setDialogState),
                           const SizedBox(height: 8),
                           _tutorialChoiceField(
                             label: 'Titolo del Fato — perché sei qui?',
@@ -3754,7 +3778,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                         if (readIntValue(creationDraft['step']) == 5 &&
                             !tutorialGeneraMostro) ...[
                           Text(
-                            '4. Art iniziale',
+                            '6. Art iniziale',
                             style: TextStyle(
                               color: primaryColor,
                               fontWeight: FontWeight.bold,

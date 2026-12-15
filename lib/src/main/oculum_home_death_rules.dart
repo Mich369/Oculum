@@ -85,6 +85,8 @@ int oculumMonsterIntrinsicHealth(String id, int resilienceHealth) {
 }
 
 int oculumSheetHpMaximum(Map<String, dynamic> sheet) {
+  final copiedMaximum = oculumDoppelgangerMaximum(sheet['planarRuntime']);
+  if (copiedMaximum != null) return copiedMaximum;
   final fixedCloneHp = oculumSheetFixedCloneHpMaximum(sheet);
   if (fixedCloneHp != null) return fixedCloneHp;
   final runtime = sheet['planarRuntime'];
@@ -210,6 +212,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       schedePersonaggio[schedaCorrente]['friendlyFireDowned'] == true;
 
   void resolveFriendlyFireKnockout({bool training = false}) {
+    if (_breakDoppelganger()) return;
     if (hpCorrenti() > 0 ||
         personaggioCaduto ||
         feriteMorte >= deathWoundLimit ||
@@ -452,6 +455,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void controllaCadutaDopoDanno() {
+    if (_breakDoppelganger()) return;
     if (friendlyFireDowned) return;
     if (hpCorrenti() <= 0 && tryConstructLastStrength()) return;
     if (hpCorrenti() > 0 || personaggioCaduto) return;
@@ -516,6 +520,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void effettuaTiroMorteSchedaAttiva() {
+    if (_breakDoppelganger()) return;
     if (friendlyFireDowned ||
         oculumCombatConfirmedDeath(
           hp: hpCorrenti(),

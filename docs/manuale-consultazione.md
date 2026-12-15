@@ -2748,3 +2748,26 @@ La pagina acquistabile della Corruzione è disponibile nel Mercato Nero. Nella t
 ## Durata delle Skill d’attacco
 
 Una forma di Skill d’attacco equipaggiata si disattiva dopo l’uso se non riporta una durata. Un effetto preparato per il prossimo attacco vale per quell’attacco e si consuma al suo utilizzo. Una forma con durata esplicita segue la durata indicata. Le Skill passive continuano ad applicarsi e il recupero della forma avanza secondo le sue normali regole.
+
+## Rito di Creazione — 15 dicembre 2026
+
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.

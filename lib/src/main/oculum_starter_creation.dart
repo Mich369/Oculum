@@ -3431,6 +3431,7 @@ const List<OculumStarterChoice> oculumStarterRaces = [
     descrizione:
         'Persona vivente con protesi e innesti scelti. La storia degli interventi conta quanto il materiale. Non è un Costrutto finché non possiede coscienza e corpo legati a un nucleo.',
   ),
+  ...oculumFantasyRaces,
   OculumStarterChoice(
     id: 'crea_master',
     nome: 'Crea con il Master',

@@ -2245,6 +2245,12 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final runtime = json['planarRuntime'];
     final draft = runtime is Map ? runtime['creationDraft'] : null;
     final savedOrigin = draft is Map ? draft['backgroundId'] : null;
+    final origin = runtime is Map ? runtime['creationOrigin'] : null;
+    final race = (draft is Map ? draft['raceId'] : null) ??
+        (origin is Map ? origin['raceId'] : null);
+    tutorialRaceId = oculumStarterRaces.any((r) => r.id == race)
+        ? '$race'
+        : 'mhunan';
     final savedDifficulty = draft is Map ? draft['difficultyId'] : null;
     tutorialBackgroundId = sceltaTutorial(
       oculumStarterBackgrounds,

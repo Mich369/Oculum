@@ -330,6 +330,10 @@ part 'src/main/oculum_home_dialogs_quick_edit.dart';
 part 'src/main/oculum_fallen_eyes.dart';
 part 'src/main/oculum_summoning_emblem.dart';
 part 'src/main/oculum_starter_creation.dart';
+part 'src/main/oculum_fantasy_races.dart';
+part 'src/main/oculum_fantasy_guide.dart';
+part 'src/main/oculum_hybrid_guide.dart';
+part 'src/main/oculum_doppelganger.dart';
 part 'src/main/oculum_monster_weak_open.dart';
 part 'src/main/oculum_creation_progression.dart';
 part 'src/main/oculum_ability_element_resistance.dart';
@@ -1914,6 +1918,7 @@ class _OculumHomePageState extends State<OculumHomePage>
   final tutorialExtraOcuController = TextEditingController(text: '0');
   String tutorialDifficultyId = 'normale';
   String tutorialBackgroundId = 'contatto_naturale';
+  final Map<String,dynamic> _pendingCreationDraft = {};
   String tutorialRaceId = 'mhunan';
   String tutorialFateId = 'avventura';
   String tutorialArtName = 'Oculum Art Acquatica';

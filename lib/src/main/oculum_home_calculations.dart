@@ -4569,6 +4569,7 @@ extension _OculumHomeCalculations on _OculumHomePageState {
   }
 
   int maxHp({int posteaResilienceSpentForProjection = 0}) =>
+      oculumDoppelgangerMaximum(planarState) ??
       _maxHpWithoutPosteaTransform(posteaResilienceSpentForProjection) +
       posteaTransformBuffer('hp');
 
