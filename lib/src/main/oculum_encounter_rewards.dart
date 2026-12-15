@@ -989,6 +989,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       if (id.isEmpty) continue;
       receiveScostuFightSettlements(reward);
       receiveOblivionFightEnd(reward, campaignId: campaignId);
+      _doppelEnd(reward);
       final endedEncounter = '${reward['endedEncounterId'] ?? ''}';
       final activeInstance = activeFightInstances[endedEncounter];
       final prefix = 'fight:$endedEncounter:';
@@ -2887,6 +2888,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       partyChest['revision'] = readIntValue(partyChest['revision']) + 1;
       if (discoveredDrops) combatKnowledgeRevision.value++;
       unawaited(sendPartyChestState());
+    }
+    for (final token in masterInitiativeTokens) {
+      _doppelForToken(token);
     }
     receiveEncounterRewards([reward]);
     expireVentusCores();

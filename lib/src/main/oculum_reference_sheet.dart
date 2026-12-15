@@ -2186,7 +2186,6 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                                         child: initiativeTokenAvatar(
                                           Map<String, dynamic>.from(token),
                                           sizeOverride: 58,
-                                          hexOverride: true,
                                         ),
                                       ),
                                     ),

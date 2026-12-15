@@ -1,5 +1,15 @@
 # Rinascita · Registro delle verifiche
 
+## 15 dicembre 2026 · Candidata 0.9.99+3
+
+La candidata prosegue la [408](https://github.com/Mich369/Oculum/actions/runs/49567210972) sulla base `50bf52ed`. In quella esecuzione macOS è stato annullato senza ottenere un runner. La 408 e le prove precedenti non certificano la nuova distribuzione.
+
+- La prima verifica locale ha coperto diametro in millimetri, movimento frazionario, cornici esagonali, varianti, mezzi muri, salvataggi e aggiornamenti senza Windows Test. Su Chromium sono passati 18 controlli su tre formati e una prova aggiuntiva di creazione, conversione e rimozione del mezzo muro sulla Discarica solare di Postea.
+- La revisione indipendente ha poi individuato tre problemi. In Fight la variante si perdeva sui client e un soprannome poteva rivelare la figura di un nemico sconosciuto. Sulla mappa il colore della squadra non seguiva sempre il codice pubblico. Un valore non finito nell’editor impediva di serializzare la scena.
+- Riprodotti i problemi prima delle correzioni. Ora il Master condivide la figura della creatura rivelata, i soprannomi mantengono la maschera, la squadra usa il collegamento univoco e i campi numerici non finiti conservano la misura precedente. Sui sorgenti corretti sono passati 29 test Flutter mirati e l’analisi statica. Il registro offline coincide con quello per i giocatori.
+- Con la modifica macOS, 84 controlli locali su verifica del rilascio, download e firma Android superati dopo aver incluso nel checkout di prova tutti i file delle suite. Verificati anche i due comandi PowerShell con GitHub simulato. Il secondo tentativo manuale di macOS può usare un’altra immagine Apple Silicon. Restano obbligatori tutti i controlli sulla build reale.
+- Pubblicazione in attesa delle prove sul commit definitivo, inclusi CodeRabbit, Windows normale, firma Android, collaudo con tre client su staging separato e relativa ricevuta firmata. Le prove su viewport mobili non attestano l’installazione su telefono. Le verifiche di sito, download pubblici e copia sul PC restano distinte.
+
 ## 12 dicembre 2026 · Oculum normale
 
 La base applicativa è `1c7a8683`. La pubblicazione è sospesa. Per ogni nuova candidata ricollegare i risultati al suo SHA completo, alla run e agli hash dei pacchetti. Lo [stato](STATO-RINASCITA.json) conserva i rinvii su lotti, nomi e contenuto. Le prove locali qui sotto non sbloccano Actions. I log diagnostici e le catture dei profili di prova restano fuori da Git in `build/development-studio-20261212/`.

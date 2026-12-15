@@ -18,6 +18,7 @@ class OculumVttBundledMap {
   static const double aspectRatio = 1586 / 992;
   static const String _marker = 'oculum-board:';
 
+  bool get isTerritory => id.startsWith('territorio_');
   String get imagePath => '$_marker$id';
   String get assetPath => 'assets/oculum/vtt_maps/$id.webp';
   String name({required bool english}) => english ? nameEn : nameIt;
@@ -32,7 +33,7 @@ class OculumVttBundledMap {
 
   OculumVttScene createScene({required bool english, required int sortOrder}) {
     final title = name(english: english);
-    return OculumVttScene(
+    final scene = OculumVttScene(
       id: oculumVttGenerateId('scene'),
       name: title,
       collectionId: 'oculum-bundled-maps',
@@ -42,13 +43,20 @@ class OculumVttBundledMap {
       category: english ? 'Battle map' : 'Mappa di battaglia',
       sortOrder: sortOrder,
       gridType: 'hex',
-      gridSizePx: 28,
+      gridSizePx: isTerritory ? 4 : 14,
       distancePerCell: 2,
       snapToGrid: true,
       showCoordinates: false,
-      widthMeters: 52.8,
-      heightMeters: 52.8 / aspectRatio,
+      widthMeters: isTerritory ? 369.6 : 105.6,
+      heightMeters: (isTerritory ? 369.6 : 105.6) / aspectRatio,
     );
+    // Defaults belong to newly created scenes only. Deserialization must keep
+    // the GM's scale, removed walls and custom lights exactly as saved.
+    applyOriginalVttFeatures(scene, id);
+    applyAtlasVttFeatures(scene, id);
+    applyTerritoryVttFeatures(scene, id);
+    if (id == 'territorio_foresta_elementale') seedForestRegion(scene);
+    return scene;
   }
 }
 
@@ -79,6 +87,132 @@ const oculumVttBundledMaps = <OculumVttBundledMap>[
     'Radura della Foresta Elementale',
     'Elemental Forest clearing',
   ),
+  OculumVttBundledMap(
+    'mezzano_01',
+    'Campi degli Scostubanditi',
+    'Scostubanditi fields',
+  ),
+  OculumVttBundledMap(
+    'nuvole_rocciose_01',
+    'Nuvole Rocciose · Terrazze di quiete',
+    'Rocky Clouds · Quiet terraces',
+  ),
+  OculumVttBundledMap(
+    'nuvole_tempesta_01',
+    'Nuvole Rocciose · Ponti della tempesta',
+    'Rocky Clouds · Storm bridges',
+  ),
+  OculumVttBundledMap(
+    'affogato_01',
+    'Affogato · Barriera del Corallo Cavo',
+    'Drowned realm · Hollow Coral Reef',
+  ),
+  OculumVttBundledMap(
+    'sacro_01',
+    'Sacro · Cortile del Sole',
+    'Sacred realm · Sun courtyard',
+  ),
+  OculumVttBundledMap(
+    'angelico_01',
+    'Angelico · Giardini sospesi',
+    'Angelic realm · Hanging gardens',
+  ),
+  OculumVttBundledMap(
+    'oblio_01',
+    'Oblio · Monumenti spezzati',
+    'Oblivion · Broken monuments',
+  ),
+  OculumVttBundledMap(
+    'isole_01',
+    'Isole volanti · Porto delle correnti',
+    'Flying isles · Port of currents',
+  ),
+  OculumVttBundledMap(
+    'sotterraneo_01',
+    'Sotterraneo · Miniera abbandonata',
+    'Underground · Abandoned mine',
+  ),
+  OculumVttBundledMap(
+    'sotterraneo_maggiore_01',
+    'Sotterraneo maggiore · Abisso delle radici',
+    'Greater underground · Abyss of roots',
+  ),
+  OculumVttBundledMap(
+    'demoniaco_01',
+    'Demoniaco · Valle della brace',
+    'Demonic realm · Ember valley',
+  ),
+  OculumVttBundledMap(
+    'shadow_hell_01',
+    'Shadow Hell · Ponte del vuoto',
+    'Shadow Hell · Void bridge',
+  ),
+  OculumVttBundledMap(
+    'diabolico_01',
+    'Diabolico · Corte delle catene',
+    'Devilish realm · Court of chains',
+  ),
+  OculumVttBundledMap(
+    'vero_inferno_01',
+    'Vero Inferno · Mare di ossidiana',
+    'True Hell · Obsidian sea',
+  ),
+  OculumVttBundledMap(
+    'caramella_01',
+    'Caramella · Bosco di zucchero',
+    'Candy realm · Sugar woods',
+  ),
+  OculumVttBundledMap(
+    'morti_01',
+    'Morti · Cimitero delle anime',
+    'Realm of the Dead · Soul cemetery',
+  ),
+  OculumVttBundledMap(
+    'ghiaccio_01',
+    'Terre di ghiaccio · Lago ghiacciato',
+    'Ice lands · Frozen lake',
+  ),
+  OculumVttBundledMap(
+    'deserto_divoratore_01',
+    'Deserto Divoratore · Dune azzurre',
+    'Devouring Desert · Azure dunes',
+  ),
+  OculumVttBundledMap(
+    'reame_cristallo_01',
+    'Reame Cristallo · Lago luminoso',
+    'Crystal realm · Luminous lake',
+  ),
+  OculumVttBundledMap(
+    'orea_zalira_01',
+    'Orea Zalira · Giardino delle epoche',
+    'Orea Zalira · Garden of ages',
+  ),
+  OculumVttBundledMap(
+    'carne_viva_01',
+    'Carne Viva · Soglia della Sutura',
+    'Living Flesh · Suture threshold',
+  ),
+  OculumVttBundledMap(
+    'lost_town_alta_01',
+    'Lost Town alta · Loggia dei Solari',
+    'Upper Lost Town · Solar loggia',
+  ),
+  OculumVttBundledMap(
+    'lost_town_bassa_01',
+    'Lost Town bassa · Condotti esausti',
+    'Lower Lost Town · Exhaust ducts',
+  ),
+  OculumVttBundledMap(
+    'nuvole_quiete',
+    'Nuvole Rocciose · Forzieri nella quiete',
+    'Rocky Clouds · Chests in the calm',
+  ),
+  OculumVttBundledMap(
+    'territorio_foresta_elementale',
+    'Territorio · Foresta elementale',
+    'Territory · Elemental Forest',
+  ),
+  ...oculumVttTerritories,
 ];
 
 /// Lightweight scene updates reuse an already transferred image. A new scene,
@@ -107,6 +241,7 @@ enum OculumVttTool {
   fogReveal,
   fogHide,
   wall,
+  halfWall,
   door,
   light,
   note,
@@ -214,6 +349,10 @@ Map<String, dynamic> _oculumVttPublicToken(Map<String, dynamic> raw) {
     final lower = key.toLowerCase().replaceAll('_', '');
     return lower.contains('private') ||
         lower == 'masternotes' ||
+        lower == 'falleneyetokenid' ||
+        lower == 'monsterbooksourceid' ||
+        lower == 'monsterbookid' ||
+        (lower == 'spriteassetpath' && !oculumMapArtAllowed(token[key])) ||
         privateVitals.contains(lower);
   });
   if (label.isNotEmpty) token['healthLabel'] = label;
@@ -417,6 +556,9 @@ class OculumVttScene {
   OculumVttBundledMap? get bundledMap =>
       OculumVttBundledMap.fromImagePath(imagePath);
 
+  // Local layout only. A custom scene follows its viewport on this device.
+  Size? lastLocalBoardSize;
+
   Size boardSizeForViewport(Size viewport) {
     if (bundledMap == null) return viewport;
     final width = min(
@@ -427,7 +569,9 @@ class OculumVttScene {
   }
 
   double gridCellSizeForViewport(double width) {
-    final cell = gridSizePx.clamp(12.0, 512.0).toDouble();
+    final cell = gridSizePx
+        .clamp(bundledMap?.isTerritory == true ? 4.0 : 12.0, 512.0)
+        .toDouble();
     return bundledMap == null || !width.isFinite || width <= 0
         ? cell
         : cell * width / OculumVttBundledMap.referenceWidth;
@@ -436,7 +580,68 @@ class OculumVttScene {
   double tokenSizeForViewport(double storedSize, double width) {
     if (bundledMap == null) return storedSize;
     final sizeInCells = (storedSize / 64).clamp(0.5, 1.7);
-    return max(6.0, gridCellSizeForViewport(width) * 0.8 * sizeInCells);
+    return max(
+      bundledMap?.isTerritory == true ? 1.0 : 6.0,
+      gridCellSizeForViewport(width) * 0.8 * sizeInCells,
+    );
+  }
+
+  // Millimetres are in world space. InteractiveViewer applies zoom once
+  // to the entire board, including tokens and effects.
+  double get _mapWidthMm =>
+      (widthMeters.isFinite ? widthMeters.clamp(1.0, 5000.0) : 30.0) * 1000;
+
+  int get maxTokenMm {
+    final height = heightMeters.isFinite ? heightMeters.clamp(1.0, 5000.0) : 20.0;
+    return min(_mapWidthMm, height * 1000).floor();
+  }
+
+  int? tokenSizeMm(Map token) {
+    final mm = _oculumVttDouble(token['sizeMm']);
+    if (!mm.isFinite || mm < 1) return null;
+    return min(mm, maxTokenMm).round();
+  }
+
+  double tokenDiameterForViewport(Map token, double width, {double fallback = 64}) {
+    if (!width.isFinite || width <= 0) return 0;
+    final mm = tokenSizeMm(token);
+    if (mm != null) return width * mm / _mapWidthMm;
+    final raw = _oculumVttDouble(token['size']);
+    final size = raw.isFinite && raw > 0 ? raw : fallback;
+    return tokenSizeForViewport(size.clamp(24.0, 240.0), width);
+  }
+
+  double tokenHitSize(Map token, double size, double width) {
+    if (tokenSizeMm(token) == null) return size;
+    // The target expands with zoom. Keep its extra padding inside one row.
+    final cell = gridCellSizeForViewport(width);
+    final pitch = gridType == 'hex' ? cell * .75 : cell;
+    return max(size, min(6.0, pitch));
+  }
+
+  // Reading the editor must never migrate an old pixel size on its own.
+  int tokenEditorMm(Map token, {double fallback = 64}) {
+    final mm = tokenSizeMm(token);
+    if (mm != null) return mm;
+    final visible = lastLocalBoardSize?.width ?? 0.0;
+    final width = visible.isFinite && visible > 0
+        ? visible
+        : OculumVttBundledMap.referenceWidth;
+    final pixels = tokenDiameterForViewport(token, width, fallback: fallback);
+    return (pixels * _mapWidthMm / width).clamp(1, maxTokenMm).round();
+  }
+
+  void resizeTokenByStep(Map<String, dynamic> token, double delta, {double fallback = 64}) {
+    if (!delta.isFinite || delta == 0) return;
+    final mm = tokenSizeMm(token);
+    if (mm != null) {
+      final step = (mm * delta.abs() / 64).clamp(1, maxTokenMm).round();
+      token['sizeMm'] = (mm + delta.sign * step).clamp(1, maxTokenMm).round();
+      return;
+    }
+    final size = _oculumVttDouble(token['size']);
+    final current = size.isFinite && size > 0 ? size : fallback;
+    token['size'] = (current + delta).clamp(24.0, 240.0);
   }
 
   factory OculumVttScene.empty({
@@ -509,10 +714,17 @@ class OculumVttScene {
       visibleToPlayers: _oculumVttBool(json['visibleToPlayers'], true),
       fogEnabled: _oculumVttBool(json['fogEnabled']),
       gridType: safeGrid,
-      gridSizePx: _oculumVttDouble(
-        json['gridSizePx'],
-        64,
-      ).clamp(12.0, 512.0).toDouble(),
+      gridSizePx: _oculumVttDouble(json['gridSizePx'], 64)
+          .clamp(
+            OculumVttBundledMap.fromImagePath(
+                      '${json["imagePath"] ?? ""}',
+                    )?.isTerritory ==
+                    true
+                ? 4.0
+                : 12.0,
+            512.0,
+          )
+          .toDouble(),
       distancePerCell: _oculumVttDouble(
         json['distancePerCell'],
         1,
@@ -908,7 +1120,7 @@ double oculumVttDistanceCells(
   required double cellSize,
   String diagonalRule = 'euclidean',
 }) {
-  final safeCell = max(1.0, cellSize);
+  final safeCell = cellSize.isFinite && cellSize > 0 ? cellSize : 1.0;
   final dx = (end.dx - start.dx).abs() / safeCell;
   final dy = (end.dy - start.dy).abs() / safeCell;
   if (gridType == 'hex') {
@@ -1012,7 +1224,7 @@ Offset oculumVttSnapPoint(
   required String gridType,
   required double cellSize,
 }) {
-  final safeCell = max(1.0, cellSize);
+  final safeCell = cellSize.isFinite && cellSize > 0 ? cellSize : 1.0;
   if (gridType == 'hex') {
     final radius = safeCell / 2;
     final x = (sqrt(3) * point.dx - point.dy) / (3 * radius);
@@ -1038,6 +1250,33 @@ Offset oculumVttSnapPoint(
     (point.dx / safeCell).round() * safeCell,
     (point.dy / safeCell).round() * safeCell,
   );
+}
+
+/// The Master validates the straight segment of the final packet, not each
+/// intermediate drag event. Keep the local preview on the same side of walls.
+Offset oculumVttRemoteDrop({
+  required Offset origin,
+  required Offset end,
+  required Size board,
+  required OculumVttScene scene,
+  required bool wallsEnabled,
+  Map<String, dynamic>? token,
+}) {
+  if (board.isEmpty || origin == end) return origin;
+  bool blocked(Offset a, Offset b) =>
+      wallsEnabled && oculumVttMovementBlocked(a, b, scene.walls, token: token);
+  if (blocked(origin, end)) return origin;
+  if (!scene.snapToGrid || scene.gridType == 'none') return end;
+  final snap = oculumVttSnapPoint(
+    Offset(end.dx * board.width, end.dy * board.height),
+    gridType: scene.gridType,
+    cellSize: scene.gridCellSizeForViewport(board.width),
+  );
+  final target = Offset(
+    (snap.dx / board.width).clamp(0, 1),
+    (snap.dy / board.height).clamp(0, 1),
+  );
+  return blocked(end, target) || blocked(origin, target) ? end : target;
 }
 
 double _oculumVttCross(Offset a, Offset b, Offset c) {
@@ -1071,9 +1310,13 @@ bool oculumVttSegmentsIntersect(Offset a1, Offset a2, Offset b1, Offset b2) {
 bool oculumVttMovementBlocked(
   Offset start,
   Offset end,
-  Iterable<Map<String, dynamic>> walls,
-) {
+  Iterable<Map<String, dynamic>> walls, {
+  Map<String, dynamic>? token,
+}) {
+  final elevation = _oculumVttDouble(token?['elevationMeters']);
+  final airborne = elevation.isFinite && elevation > 0;
   for (final wall in walls) {
+    if (wall['type'] == 'halfWall' && airborne) continue;
     if (!_oculumVttBool(wall['blocksMovement'], true)) continue;
     if ('${wall['type'] ?? 'wall'}' == 'door' && _oculumVttBool(wall['open'])) {
       continue;

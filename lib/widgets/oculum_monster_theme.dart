@@ -9,9 +9,14 @@ part 'oculum_monster_ink_20261129.dart';
 /// Maps a canonical stock artwork key to its bundled lossless derivative.
 /// The original key remains valid in saved sheets, themes and campaigns.
 String? oculumMonsterArtworkAsset(String? source) {
+  if (source == null) return null;
   const sourceDirectory = 'assets/oculum/home_art/';
-  final normalized = source?.replaceAll(r'\', '/');
-  if (normalized == null || !normalized.startsWith(sourceDirectory)) {
+  // Most artwork paths are already in asset format. Avoid normalizing paths
+  // outside the legacy directory unless they actually contain separators.
+  final normalized = source.contains(r'\')
+      ? source.replaceAll(r'\', '/')
+      : source;
+  if (!normalized.startsWith(sourceDirectory)) {
     return source;
   }
   final filename = normalized.substring(sourceDirectory.length);
@@ -124,7 +129,9 @@ List<OculumCreatureColor> oculumMonsterColors(MonsterBookEntry monster) {
   }
   final element = monster.elementId;
   if (monster.planeIds.contains('postea') ||
-      RegExp('meccan|robot|bot|runic').hasMatch(id)) {
+      id.contains('meccan') ||
+      id.contains('bot') ||
+      id.contains('runic')) {
     return const [
       OculumCreatureColor('rame', 'Rame ossidato', Color(0xff9eb6a7), 45),
       OculumCreatureColor('acciaio', 'Acciaio brunito', Color(0xff9ba9bb), 35),
@@ -1462,6 +1469,8 @@ class OculumMonsterTheme {
 }
 
 OculumMonsterTheme? oculumMonsterThemeById(String key, {int grade = 0}) {
+  // Ordinary theme IDs are common on every background rebuild.
+  if (!key.startsWith('monster/')) return null;
   final parts = key.split('/');
   if (parts.length != 3 || parts.first != 'monster') return null;
   final monster = monsterBookEntryById(parts[1]);

@@ -326,11 +326,37 @@ void main() {
         'defense': 100,
         'defenseChoice': 'cm',
       };
+      final spends = [
+        {
+          'id': 'late-reaction',
+          'sheetTag': 'ENEMY',
+          'resource': 'reazione',
+          'amount': 1,
+        },
+      ];
+      final orphan = {...reply, 'id': 'orphan', 'turnResourceSpends': spends};
+      final before = jsonEncode(state.masterInitiativeGroups);
+      probe.receiveCombat('combat_defense', orphan);
+      probe.receiveCombat('combat_defense', orphan);
+      expect(state.onlineCombatRequests, isNot(contains('orphan')));
+      expect(state.appliedOnlineCombatTurnResourceSpendIds, isEmpty);
+      expect(jsonEncode(state.masterInitiativeGroups), before);
+      probe.receiveCombat('combat_defense', {
+        ...reply,
+        'sourceTag': 'another-attacker',
+        'turnResourceSpends': spends,
+      });
+      expect(request['status'], 'pending');
+      expect(state.appliedOnlineCombatTurnResourceSpendIds, isEmpty);
       probe.receiveCombat('combat_defense', reply);
       expect(request['status'], 'resolved');
       final logs = List<Object?>.from(state.logEventi as List);
       final encounter = jsonEncode(state.masterInitiativeGroups);
-      probe.receiveCombat('combat_defense', reply);
+      probe.receiveCombat('combat_defense', {
+        ...reply,
+        'turnResourceSpends': spends,
+      });
+      expect(state.appliedOnlineCombatTurnResourceSpendIds, isEmpty);
       expect(state.logEventi, logs);
       expect(jsonEncode(state.masterInitiativeGroups), encounter);
       state.realtimeService = null;

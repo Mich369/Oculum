@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Name,
   [Parameter(Mandatory = $true)][ValidateRange(100299, 2100000000)][int]$AndroidBuildNumber,
   [string]$FlutterRoot = 'C:\Users\michy\flutter',
-  [switch]$NormalOnly
+  [switch]$NormalOnly = $true
 )
 
 $ErrorActionPreference = 'Stop'
@@ -109,6 +109,7 @@ try {
     [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $destination $edition[0]),
       (Join-Path $pcPackages $edition[1]), [IO.Compression.CompressionLevel]::Fastest, $false)
   }
+  & (Join-Path $PSScriptRoot 'windows_setup/build.ps1') -PcDirectory $pcPackages
   foreach ($doc in @('OCULUM_REGOLE_CONFERMATE.md', 'manuale-consultazione.md', 'REGISTRO_AGGIORNAMENTI.md', 'ULTIMO_AGGIORNAMENTO.md', 'VERIFICA_ARRETRATI_APP_2026-11-23.md', 'VERIFICA_SCHIVATE_2026-11-24.md')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "docs\$doc") -Destination $destination
   }

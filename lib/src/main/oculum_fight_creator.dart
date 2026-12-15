@@ -159,7 +159,13 @@ extension _OculumFightCreator on _OculumHomePageState {
     final indexes = <String, int>{};
     for (final tag in assignments.keys) {
       final index = localSheetIndexForOculumTag(tag);
-      if (index < 0 || !sheetCanBeAddedToMasterInitiative(index)) return false;
+      // Local lookup tolerates aliases and case differences. Assignment below
+      // uses the canonical key, so reject stale drafts before adding a group.
+      if (index < 0 ||
+          sheetTagAt(index) != tag ||
+          !sheetCanBeAddedToMasterInitiative(index)) {
+        return false;
+      }
       indexes[tag] = index;
     }
     if (!validVentusDraft(assignments)) return false;

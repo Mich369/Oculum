@@ -1,5 +1,10 @@
 # Oculum — registro delle regole confermate
 
+## Pedine e mezzi muri · 15 dicembre 2026
+
+- Confermati sei lati sulla mappa e nella turnistica. L’immagine occupa il centro della pedina. Per un nemico senza immagine si usa la sua forma nel tema. La cornice resta sempre del colore della squadra. Il riferimento visivo riguarda la composizione e il rilievo della cornice.
+- Il mezzo muro blocca il passaggio a terra e permette di vedere e tirare oltre. La candidata considera in volo le pedine con una quota positiva e finita. Nessun modificatore automatico ai tiri.
+
 ## Rito di Creazione · 12 dicembre 2026
 
 Conferma del giocatore per la 0.9.99.2 ridefinita. Ripetendo il Rito sulla stessa scheda con la stessa Art e le stesse Skill, riutilizzare l’Art in uso e conservare i danni al nucleo e i tempi di recupero. Preservare le personalizzazioni. Un punto già speso resta speso e il Rito non aggiunge una seconda copia per aggirare il recupero.
@@ -118,7 +123,7 @@ Questa precisazione segue la precedente scelta soltanto visiva della G e non ris
 
 ## Movimento base per livello
 
-- Per PG, NPC e mostri, il Movimento base parte da 30 + Materia / 6, con la divisione per difetto. Applica il 55% al livello 0, il 70% al livello 1, l’85% al livello 2 e il 100% dal livello 3. Arrotonda al metro più vicino, con mezzo metro per eccesso. Poi applica bonus, malus, condizioni e ferite.
+- Per PG, NPC e mostri, il Movimento base parte da 30 + Materia / 6, con la divisione per difetto. Applica un terzo al livello 0, la metà al livello 1, il 75% al livello 2 e il 100% dal livello 3. Arrotonda al metro più vicino, con mezzo metro per eccesso. Poi applica bonus, malus, condizioni e ferite.
 - Sulle schede chiuse, le condizioni del Movimento seguono la difficoltà della scheda interessata. Per i salvataggi privi del campo si usa Normale. I blocchi del Movimento si applicano anche quando manca il totale salvato, con le deroghe già previste.
 
 ## Sfere elementali
@@ -1635,3 +1640,34 @@ Scelte iniziali di bilanciamento, distinte dalle citazioni dell’utente: fasce 
 ## Deserto Divoratore e Orea Zalira — 18 novembre 2026
 
 Conferme dell’utente: nel Regno Mezzano esistono anche deserti ordinari. Il Deserto Divoratore è distinto e ha terreno azzurro e tagliente, sabbia cristallina umida e piante mobili con nucleo centrale che cercano di divorare ciò che vedono. Solo cadute o contatto diretto aggiungono **1d12 Taglio**, con le normali protezioni; camminare normalmente non infligge Danni. Occhi con discese piramidali verso l’interno possono formarsi sotto i piedi e portare a un wormhole: **tutto il party nella stessa dimensione segreta**, con un solo tiro naturale Fortuna 1d20. Soglie confermate: 1 negativa eccezionale; 2–10 negativa; 11–19 positiva; 20 positiva eccezionale. Il percorso condiviso è salvato a livello campagna e trasmesso con il canale Master già esistente; non concede contenuti, bottino o EXP inventati per le dimensioni. Orea Zalira ha mostri buffi di forme varie, comprese sfere, mantenendo la precedente eccezione visiva dei due soli senza occhi.
+
+## Rito di Creazione — 15 dicembre 2026
+
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.
+
+## Superiorità numerica nella Fight — 15 dicembre 2026
+
+Superiorità numerica. Nel medesimo round, se un compagno ha già attaccato il tuo stesso avversario, hai Vantaggio (+3) al tiro contro quel bersaglio. Solo per la difesa contro questo attacco il bersaglio ha Svantaggio (-3). Vale per entrambe le squadre, anche a distanza e senza mappa. Più colpi dello stesso personaggio non bastano. Il bonus non cresce col numero degli attaccanti e non si somma a un modificatore dello stesso segno già presente. Resta il più forte. Il conteggio riparte a ogni round.
+
+## Gittate sulla mappa — 15 dicembre 2026
+
+Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.

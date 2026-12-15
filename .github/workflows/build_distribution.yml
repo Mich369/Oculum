@@ -202,11 +202,19 @@ jobs:
           }
           Compress-Archive -Path "$dist/*" -DestinationPath "build/distribution/Oculum-Windows.zip" -Force
 
+      - name: Compile and test offline installer
+        shell: pwsh
+        run: |
+          & ./scripts/windows_setup/test.ps1
+          & ./scripts/windows_setup/build.ps1 -PcDirectory build/distribution
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v6
         with:
           name: Oculum-Windows
-          path: build/distribution/Oculum-Windows.zip
+          path: |
+            build/distribution/Oculum-Windows.zip
+            build/distribution/Oculum-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -276,7 +284,9 @@ jobs:
     # Signing credentials and notarization are never available to PR code.
     if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'codex/oculum-preflight-') }}
     name: Build macOS
-    runs-on: macos-latest
+    # A manual second attempt can use another standard Apple Silicon image
+    # if macos-latest did not get a runner. Keep signing and QA mandatory.
+    runs-on: ${{ github.run_attempt == 2 && 'macos-15' || 'macos-latest' }}
 
     steps:
       - name: Checkout repository

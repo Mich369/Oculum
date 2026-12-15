@@ -20,7 +20,7 @@ DART = next((path for path in dart_candidates if path and path.is_file()), None)
 @unittest.skipUnless(DART, 'Dart SDK is required for the real standalone exporter')
 class ExportManualReferenceTest(unittest.TestCase):
     def export(self, source):
-        with tempfile.TemporaryDirectory(prefix='manual-export-', dir=ROOT / 'build') as folder:
+        with tempfile.TemporaryDirectory(prefix='manual-export-') as folder:
             temp = Path(folder)
             target = temp / 'lib/src/main/oculum_manual_sections.dart'
             target.parent.mkdir(parents=True)

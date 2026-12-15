@@ -11,43 +11,55 @@ $dirty = @(& git status --porcelain -- lib assets android windows macos linux we
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Git status' }
 if ($dirty.Count -gt 0) { throw 'Ci sono modifiche locali non committate. Committale prima: GitHub costruisce soltanto i commit inviati.' }
 $branch = (& git branch --show-current).Trim()
-$commit = (& git rev-parse HEAD).Trim()
-if (!$branch -or $LASTEXITCODE -ne 0) { throw 'Serve un branch Git attivo' }
-& git push origin $branch
-if ($LASTEXITCODE -ne 0) { throw 'Push non riuscito' }
-function Start-And-WaitWorkflow([string]$Workflow,[string]$Ref,[string]$ExpectedCommit,[string[]]$Inputs) {
-  $before = (Invoke-Gh @('run','list','--repo',$Repository,'--workflow',$Workflow,'--event','workflow_dispatch','--branch',$Ref,'--limit','10','--json','databaseId') | Out-String) | ConvertFrom-Json
-  $knownRunIds = @($before | ForEach-Object { "$($_.databaseId)" })
-  Invoke-Gh (@('workflow','run',$Workflow,'--repo',$Repository,'--ref',$Ref) + $Inputs) | Out-Host
-  $run = $null
-  for ($attempt=0; $attempt -lt 24; $attempt++) {
-    $runs = (Invoke-Gh @('run','list','--repo',$Repository,'--workflow',$Workflow,'--event','workflow_dispatch','--branch',$Ref,'--limit','10','--json','databaseId,headSha') | Out-String) | ConvertFrom-Json
-    $run = @($runs | Where-Object {
-      "$($_.databaseId)" -notin $knownRunIds -and $_.headSha -eq $ExpectedCommit
-    }) | Select-Object -First 1
-    if ($null -ne $run) { break }
-    Start-Sleep -Seconds 5
-  }
-  if ($null -eq $run) { throw "Run non trovato: $Workflow" }
-  Write-Host "Attendo $Workflow / $($run.databaseId)"
-  Invoke-Gh @('run','watch',"$($run.databaseId)",'--repo',$Repository,'--exit-status') | Out-Host
-  return $run
+if ($LASTEXITCODE -ne 0 -or $branch -cne 'main' -or $Repository -cne 'Mich369/Oculum') {
+  throw 'La pubblicazione richiede il ramo main di Mich369/Oculum.'
 }
-$build = Start-And-WaitWorkflow 'build_distribution.yml' $branch $commit @()
-if ($build.headSha -ne $commit) { throw 'La build non corrisponde al commit richiesto' }
-Write-Host 'La pubblicazione parte automaticamente soltanto dopo la build riuscita. Attendo il catalogo pubblico...'
+$targets = @(& git remote get-url --push --all origin)
+if ($LASTEXITCODE -ne 0 -or $targets.Count -ne 1 -or
+    $targets[0] -cnotmatch '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)Mich369/Oculum(\.git)?$') {
+  throw 'Destinazione di pubblicazione non valida.'
+}
+$policy = Get-Content -LiteralPath 'docs/rinascita/STATO-RINASCITA.json' -Raw | ConvertFrom-Json
+if ($policy.schemaVersion -ne 1 -or $policy.scope -cne 'oculum-normal' -or
+    $policy.releaseHold -isnot [bool] -or $policy.releaseHold) {
+  throw 'Pubblicazione sospesa. Nessun invio a GitHub.'
+}
+$commit = (& git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Commit non valido' }
+& git push origin "$($commit):refs/heads/main"
+if ($LASTEXITCODE -ne 0) { throw 'Push non riuscito' }
+
+# A push already triggers Build distribution. Never dispatch a duplicate.
+$build = $null
+for ($attempt=0; $attempt -lt 24; $attempt++) {
+  $runs = (Invoke-Gh @('run','list','--repo',$Repository,'--workflow','build_distribution.yml',
+      '--event','push','--branch',$branch,'--commit',$commit,
+      '--json','databaseId,headSha,headBranch,event') | Out-String) | ConvertFrom-Json
+  $build = $runs | Where-Object {
+    $null -ne $_ -and $_.headSha -ceq $commit -and $_.headBranch -ceq $branch -and $_.event -ceq 'push' -and
+      "$($_.databaseId)" -match '^[1-9][0-9]*$'
+  } | Sort-Object { [long]$_.databaseId } -Descending | Select-Object -First 1
+  if ($build) { break }
+  if ($attempt -lt 23) { Start-Sleep -Seconds 5 }
+}
+if (!$build) { throw "Nessuna build push trovata per $commit. Controlla Actions prima di riprovare." }
+Write-Host "Attendo https://github.com/$Repository/actions/runs/$($build.databaseId)"
+Invoke-Gh @('run','watch',"$($build.databaseId)",'--repo',$Repository,'--exit-status') | Out-Host
+Write-Host 'Build riuscita. Il catalogo pubblico richiede anche il superamento dei controlli di rilascio.'
 $matching = $null
 $deadline = [DateTimeOffset]::UtcNow.AddMinutes(35)
 while ([DateTimeOffset]::UtcNow -lt $deadline) {
   try {
     $release = (Invoke-Gh @('api',"repos/$Repository/releases/tags/oculum-downloads") | Out-String) | ConvertFrom-Json
-    $marker = [regex]::Match([string]$release.body, '<!-- OCULUM_DOWNLOADS:(.*?) -->', [System.Text.RegularExpressions.RegexOptions]::Singleline)
-    if ($marker.Success) {
-      $catalog = $marker.Groups[1].Value | ConvertFrom-Json
-      $matching = @($catalog.PSObject.Properties.Value | Where-Object {
-        "$($_.runId)" -eq "$($build.databaseId)" -and $_.commit -eq $commit
-      }) | Select-Object -First 1
-      if ($null -ne $matching -and @($matching.artifacts).Count -gt 0) { break }
+    $markers = [regex]::Matches([string]$release.body, '<!-- OCULUM_DOWNLOADS:(.*?) -->', [Text.RegularExpressions.RegexOptions]::Singleline)
+    if ($release.draft -eq $false -and $release.prerelease -eq $false -and $markers.Count -eq 1) {
+      $catalog = $markers[0].Groups[1].Value | ConvertFrom-Json
+      $groups = @($catalog.PSObject.Properties.Value | Where-Object { $_.workflow -ceq 'Build distribution' })
+      if ($groups.Count -eq 1 -and "$($groups[0].runId)" -ceq "$($build.databaseId)" -and
+          $groups[0].commit -ceq $commit) {
+        $matching = $groups[0]
+        break
+      }
     }
   } catch {
     Write-Host 'La pagina pubblica non e ancora aggiornata; ritento.'
@@ -57,9 +69,16 @@ while ([DateTimeOffset]::UtcNow -lt $deadline) {
 if ($null -eq $matching -or @($matching.artifacts).Count -eq 0) {
   throw 'Build riuscita ma pubblicazione automatica non verificata. Controlla l azione Publish public downloads.'
 }
-foreach ($asset in $matching.artifacts) {
-  if (!$asset.url -or [long]$asset.bytes -le 0 -or $asset.sha256 -notmatch '^(?:sha256:)?[0-9a-f]{64}$') {
-    throw "Manifest download non valido: $($asset.name)"
+$required = @('Oculum-Windows','Oculum-Windows-Folder','Oculum-macOS','Oculum-iOS-unsigned',
+  'Oculum-Linux','Oculum-Android','Oculum-Android-AAB','Oculum-Web','Oculum-UI-Catture','Oculum-Verifica-Mostri')
+$base = "https://github.com/$Repository/releases/download/oculum-build-$($build.databaseId)"
+if (@($matching.artifacts).Count -ne $required.Count) { throw 'Catalogo download incompleto o inatteso.' }
+foreach ($name in $required) {
+  $entries = @($matching.artifacts | Where-Object { $_.name -ceq $name })
+  if ($entries.Count -ne 1 -or $entries[0].url -cne "$base/$name.zip" -or
+      [long]$entries[0].bytes -le 0 -or [long]$entries[0].bytes -ge 2GB -or
+      $entries[0].sha256 -cnotmatch '^sha256:[0-9a-f]{64}$') {
+    throw "Manifest download non valido per $name"
   }
 }
 Write-Host "Build e download aggiornati per $commit"

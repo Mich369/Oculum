@@ -104,7 +104,8 @@ REQUIRED_STEPS = {
     "Build Windows normal": (
         "Checkout repository", "Verify unzip before Flutter setup", "Setup Flutter",
         "Enable Windows desktop", "Install dependencies", "Build Windows release",
-        "Package Windows release", "Upload Windows artifact"),
+        "Package Windows release", "Compile and test offline installer",
+        "Upload Windows artifact"),
     "Package Windows folders": ("Download normal Windows package",
                                 "Restore unpacked Windows folders",
                                 "Bootstrap normal Windows in an isolated profile",
@@ -213,7 +214,7 @@ def verify_jobs(jobs, required):
         require(len(matches) == 1, f"Required job missing or ambiguous: {name}")
         job = matches[0]
         require(job.get("status") == "completed" and job.get("conclusion") == "success",
-                f"Required job did not pass: {name}")
+                f"Required job did not pass: {name} ({job.get('conclusion') or job.get('status')})")
         steps = job.get("steps", [])
         require(steps and all(step.get("conclusion") not in
                 {"failure", "cancelled", "timed_out", "action_required"} for step in steps),
@@ -245,18 +246,24 @@ def verify_distribution(api, identifier, *, qa_source=False):
     identifier = run_id(identifier)
     run = api.get(f"actions/runs/{identifier}")
     require(run.get("id") == identifier, "Unexpected source run ID")
-    source_sha = verify_run(run, BUILD_PATH, completed=not qa_source)
+    source_sha = verify_run(run, BUILD_PATH, completed=False)
+    require(run.get("status") == "completed", "Build has not finished producing packages")
     require(run.get("event") in {"push", "workflow_dispatch"}, "PR builds cannot be released")
     jobs = api.jobs(identifier)
     verify_jobs(jobs, REQUIRED_JOBS)
     if qa_source:
         # QA can run when only the independent-review gate is still red. It
         # cannot convert any failed test, package, or cancelled job to success.
-        require(run.get("status") == "completed", "Build has not finished producing packages")
+        review = [job for job in jobs if job.get("name") == "Independent release review"]
+        require(run.get("conclusion") == "success" or (
+            run.get("conclusion") == "failure" and len(review) == 1
+            and review[0].get("status") == "completed" and review[0].get("conclusion") == "failure"
+        ), "QA requires a successful build or an isolated review failure")
         require(all(job.get("name") == "Independent release review" or
                     job.get("conclusion") == "success" for job in jobs),
                 "Build contains an unresolved failure outside the review gate")
     else:
+        require(run.get("conclusion") == "success", "Source workflow is not successfully completed")
         verify_jobs(jobs, ("Independent release review",))
     return run, source_sha
 
@@ -500,15 +507,24 @@ def source_artifacts(api, identifier):
     require(not any(row.get("name") in {"Oculum-Test-Windows", "Oculum-Test-Windows-Folder"}
                     for row in artifacts), "Unexpected Windows Test output in normal-only release")
     result = []
+    identifiers = set()
     for name in PUBLIC_ARTIFACTS:
-        matches = [row for row in artifacts if row.get("name") == name and not row.get("expired")]
+        matches = [row for row in artifacts if row.get("name") == name]
         require(len(matches) == 1, "Missing or ambiguous source artifact: " + name)
         row = matches[0]
-        require(row.get("workflow_run", {}).get("id") == int(identifier),
+        require(row.get("expired") is False, "Expired or unavailable source artifact: " + name)
+        origin = row.get("workflow_run")
+        require(isinstance(origin, dict) and origin.get("id") == int(identifier),
                 "Source artifact belongs to another workflow run")
-        require(DIGEST.fullmatch(str(row.get("digest", ""))) and row.get("size_in_bytes", 0) > 0,
+        artifact_id, size = row.get("id"), row.get("size_in_bytes")
+        require(type(artifact_id) is int and artifact_id > 0 and artifact_id not in identifiers,
+                "Invalid or duplicate source artifact ID: " + name)
+        identifiers.add(artifact_id)
+        require(type(size) is int and 0 < size < 2 * 1024**3,
+                "Invalid GitHub Release asset size: " + name)
+        require(DIGEST.fullmatch(str(row.get("digest", ""))),
                 "Source artifact has no GitHub SHA-256 digest: " + name)
-        result.append({"name": name, "id": run_id(row["id"]), "digest": row["digest"]})
+        result.append({"name": name, "id": artifact_id, "digest": row["digest"]})
     return result
 
 

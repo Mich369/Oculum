@@ -33,9 +33,10 @@ void main() {
           ))
           .load();
     }
-    final directory = Directory(
-      'build/afona-test-${DateTime.now().microsecondsSinceEpoch}',
-    )..createSync(recursive: true);
+    final directory = Directory.systemTemp.createTempSync('oculum-afona-');
+    addTearDown(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
       (_) async => directory.absolute.path,

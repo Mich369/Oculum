@@ -1514,13 +1514,11 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
         .map((token) {
           final copy = Map<String, dynamic>.from(token);
           copy['imageBase64'] = realtimeEncounterPortrait(token);
-          final type = '${copy['type'] ?? ''}'.toLowerCase();
-          if (copy['side'] == 'enemy' || type.contains('mostro')) {
-            copy['spriteAssetPath'] = '';
-          }
-          if (!master) {
+          if (!master && token['forgottenByBalena'] != true) {
             final local = encounterPlayerIdentities['${token['id']}'];
             if (local != null) copy.addAll(local);
+            // A private nickname cannot grant discovery of a hidden creature.
+            if (token['name'] == '???') copy['_hideEncounterArt'] = true;
           }
           return copy;
         })
@@ -1561,7 +1559,7 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
                 )
                 .clamp(0, max(0, shown.length - 1)),
             accent: tertiaryColor,
-            participantColor: combatParticipantSideColor,
+            participantColor: oculumTokenTeamColor,
             healthLabel: oculumCombatTokenHealthLabel,
             events: events,
             onNextTurn: master
@@ -1588,19 +1586,11 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
             onOpenSheet: realtimeCanBrowseOtherSheets
                 ? apriSchedaPartecipanteTurnistica
                 : null,
-            portraitBuilder: (token) =>
-                '${token['imageBase64'] ?? ''}'.isEmpty &&
-                    '${token['spriteAssetPath'] ?? ''}'.isEmpty
-                ? Center(
-                    child: Text(
-                      '?',
-                      style: TextStyle(fontSize: 32, color: Color(0xffb5a390)),
-                    ),
-                  )
-                : FittedBox(
-                    fit: BoxFit.cover,
-                    child: initiativeTokenAvatar(token),
-                  ),
+            onOpenPortrait: showInitiativeTokenPortrait,
+            portraitBuilder: (token) => FittedBox(
+              fit: BoxFit.contain,
+              child: initiativeTokenAvatar(token),
+            ),
           ),
         ],
       ),

@@ -148,6 +148,11 @@ void main() {
       );
       expect(state.masterInitiativeGroups.length, countBefore);
       expect(probe.prepareFightCreator(assignments: {owner: 'unknown'}), false);
+      expect(
+        probe.prepareFightCreator(assignments: {owner.toLowerCase(): 'ally'}),
+        false,
+        reason: 'A stale tag must not leave a partial encounter behind',
+      );
       expect(state.masterInitiativeGroups.length, countBefore);
       expect(
         probe.prepareFightCreator(

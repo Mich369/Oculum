@@ -193,39 +193,8 @@ extension _OculumVttPanels on _OculumHomePageState {
     final campaignId = activeCampaignId;
     final selected = await showDialog<OculumVttBundledMap>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(t('Mappe pronte', 'Battle maps')),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final map in oculumVttBundledMaps)
-                  ListTile(
-                    key: ValueKey('vtt-board-${map.id}'),
-                    leading: SizedBox(
-                      width: 72,
-                      child: Image.asset(
-                        map.assetPath,
-                        fit: BoxFit.contain,
-                        cacheWidth: 144,
-                      ),
-                    ),
-                    title: Text(map.name(english: linguaInglese)),
-                    onTap: () => Navigator.pop(dialogContext, map),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(t('Annulla', 'Cancel')),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          _VttMapLibrary(english: linguaInglese, accent: primaryColor),
     );
     if (!mounted || selected == null || activeCampaignId != campaignId) return;
     openBundledVttMap(selected);
@@ -586,31 +555,34 @@ extension _OculumVttPanels on _OculumHomePageState {
     }
   }
 
+  List<OculumVttTool> get vttAvailableTools => <OculumVttTool>[
+    OculumVttTool.pan,
+    OculumVttTool.select,
+    OculumVttTool.ruler,
+    if (vttModuleEnabled('annotations')) ...<OculumVttTool>[
+      OculumVttTool.line,
+      OculumVttTool.rectangle,
+      OculumVttTool.circle,
+      OculumVttTool.cone,
+      OculumVttTool.note,
+    ],
+    if (vttModuleEnabled('ping')) OculumVttTool.ping,
+    if (vttModuleEnabled('fog')) ...<OculumVttTool>[
+      OculumVttTool.fogReveal,
+      OculumVttTool.fogHide,
+    ],
+    if (vttModuleEnabled('walls_doors')) ...<OculumVttTool>[
+      OculumVttTool.wall,
+      OculumVttTool.halfWall,
+      OculumVttTool.door,
+    ],
+    if (vttModuleEnabled('lights')) OculumVttTool.light,
+    if (vttModuleEnabled('triggers')) OculumVttTool.trigger,
+    OculumVttTool.erase,
+  ];
+
   Widget vttToolbarPanel() {
-    final tools = <OculumVttTool>[
-      OculumVttTool.pan,
-      OculumVttTool.select,
-      OculumVttTool.ruler,
-      if (vttModuleEnabled('annotations')) ...<OculumVttTool>[
-        OculumVttTool.line,
-        OculumVttTool.rectangle,
-        OculumVttTool.circle,
-        OculumVttTool.cone,
-        OculumVttTool.note,
-      ],
-      if (vttModuleEnabled('ping')) OculumVttTool.ping,
-      if (vttModuleEnabled('fog')) ...<OculumVttTool>[
-        OculumVttTool.fogReveal,
-        OculumVttTool.fogHide,
-      ],
-      if (vttModuleEnabled('walls_doors')) ...<OculumVttTool>[
-        OculumVttTool.wall,
-        OculumVttTool.door,
-      ],
-      if (vttModuleEnabled('lights')) OculumVttTool.light,
-      if (vttModuleEnabled('triggers')) OculumVttTool.trigger,
-      OculumVttTool.erase,
-    ];
+    final tools = vttAvailableTools;
     return gothicPanel(
       borderColor: primaryColor,
       padding: const EdgeInsets.all(8),
@@ -737,6 +709,7 @@ extension _OculumVttPanels on _OculumHomePageState {
     final scene = activeVttScene;
     var gridType = scene.gridType;
     var gridSize = scene.gridSizePx;
+    final minGrid = scene.bundledMap?.isTerritory == true ? 4.0 : 12.0;
     var distance = scene.distancePerCell;
     var unit = scene.distanceUnit;
     var diagonal = scene.diagonalRule;
@@ -788,10 +761,10 @@ extension _OculumVttPanels on _OculumHomePageState {
                     '${t('Dimensione cella', 'Cell size')}: ${gridSize.round()} px',
                   ),
                   Slider(
-                    value: gridSize.clamp(12, 256),
-                    min: 12,
+                    value: gridSize.clamp(minGrid, 256),
+                    min: minGrid,
                     max: 256,
-                    divisions: 61,
+                    divisions: (256 - minGrid).round(),
                     onChanged: (value) =>
                         setDialogState(() => gridSize = value),
                   ),
@@ -958,7 +931,7 @@ extension _OculumVttPanels on _OculumHomePageState {
     if (result != true || !mounted) return;
     mutateActiveVttScene((active) {
       active.gridType = gridType;
-      active.gridSizePx = gridSize.clamp(12, 512);
+      active.gridSizePx = gridSize.clamp(minGrid, 512);
       active.distancePerCell = distance.clamp(0.001, 100000);
       active.distanceUnit = unit;
       active.diagonalRule = diagonal;
@@ -974,6 +947,7 @@ extension _OculumVttPanels on _OculumHomePageState {
   }
 
   Future<void> showVttModulesDialog() async {
+    var bypass = vttState.masterBypassCollisions;
     final working = Map<String, bool>.from(vttState.modules);
     final result = await showDialog<bool>(
       context: context,
@@ -985,6 +959,24 @@ extension _OculumVttPanels on _OculumHomePageState {
             height: min(560, MediaQuery.of(context).size.height * 0.65),
             child: ListView(
               children: <Widget>[
+                if (modalitaMaster)
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('vtt-master-bypass'),
+                    value: bypass,
+                    onChanged: (value) => setDialogState(() => bypass = value),
+                    title: Text(
+                      t(
+                        'Il Master ignora le collisioni',
+                        'Master ignores collisions',
+                      ),
+                    ),
+                    subtitle: Text(
+                      t(
+                        'Solo quando il Master trascina le pedine.',
+                        'Only when the Master drags tokens.',
+                      ),
+                    ),
+                  ),
                 for (final entry in working.entries)
                   SwitchListTile.adaptive(
                     value: entry.value,
@@ -1010,6 +1002,17 @@ extension _OculumVttPanels on _OculumHomePageState {
     );
     if (result != true || !mounted) return;
     setState(() {
+      if (modalitaMaster) vttState.masterBypassCollisions = bypass;
+      if (working['walls_doors'] != true &&
+          const {
+            OculumVttTool.wall,
+            OculumVttTool.halfWall,
+            OculumVttTool.door,
+          }.contains(vttTool)) {
+        vttTool = OculumVttTool.select;
+        vttDraftPoints.clear();
+        vttPointerStart = null;
+      }
       vttState.modules
         ..clear()
         ..addAll(working);
@@ -1171,4 +1174,259 @@ extension _OculumVttPanels on _OculumHomePageState {
         'secret_images': t('Vedere immagini segrete', 'View secret images'),
       }[permission] ??
       permission;
+}
+
+class _VttMapLibrary extends StatefulWidget {
+  const _VttMapLibrary({required this.english, required this.accent});
+  final bool english;
+  final Color accent;
+
+  @override
+  State<_VttMapLibrary> createState() => _VttMapLibraryState();
+}
+
+class _VttMapLibraryState extends State<_VttMapLibrary> {
+  final search = TextEditingController();
+  final scroll = ScrollController();
+  String query = '';
+
+  @override
+  void dispose() {
+    search.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void filter(String value) {
+    if (scroll.hasClients) scroll.jumpTo(0);
+    setState(() => query = value.trim().toLowerCase());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final english = widget.english;
+    final accent = widget.accent;
+    final words = query.split(RegExp(r'\s+'));
+    final results = oculumVttBundledMaps
+        .where((map) {
+          final names = '${map.nameIt} ${map.nameEn} ${map.id}'.toLowerCase();
+          return words.every(names.contains);
+        })
+        .toList(growable: false);
+    final theme = Theme.of(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: accent.withValues(alpha: .62)),
+      ),
+      child: SizedBox(
+        width: 1060,
+        height: 794,
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final compact = bounds.maxHeight < 360;
+            final columns = bounds.maxWidth >= 830
+                ? 3
+                : bounds.maxWidth >= 524
+                ? 2
+                : 1;
+            final cardWidth =
+                (bounds.maxWidth - 24 - 12 * (columns - 1)) / columns;
+            final fontHeight = MediaQuery.textScalerOf(context).scale(15) * 1.4;
+            final preview = min(
+              cardWidth / OculumVttBundledMap.aspectRatio,
+              220.0,
+            );
+            return Column(
+              children: [
+                if (!compact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 6, 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.map_outlined, color: accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            english ? 'Battle maps' : 'Mappe pronte',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                        ),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${results.length} / ${oculumVttBundledMaps.length}',
+                            style: TextStyle(color: accent),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                          tooltip: english ? 'Cancel' : 'Annulla',
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('vtt-board-search'),
+                          controller: search,
+                          textInputAction: TextInputAction.search,
+                          onChanged: filter,
+                          onSubmitted: (_) {
+                            if (results.length == 1) {
+                              Navigator.pop(context, results.single);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search),
+                            hintText: english
+                                ? 'Search by place or map'
+                                : 'Cerca luogo o mappa',
+                            isDense: true,
+                            suffixIcon: query.isEmpty
+                                ? null
+                                : IconButton(
+                                    key: const ValueKey('vtt-board-clear'),
+                                    tooltip: english
+                                        ? 'Clear search'
+                                        : 'Cancella ricerca',
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () {
+                                      search.clear();
+                                      filter('');
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (compact)
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                          tooltip: english ? 'Cancel' : 'Annulla',
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: results.isEmpty
+                      ? Center(
+                          child: SingleChildScrollView(
+                            child: Text(
+                              english
+                                  ? 'No matching maps'
+                                  : 'Nessuna mappa trovata',
+                            ),
+                          ),
+                        )
+                      : Scrollbar(
+                          controller: scroll,
+                          child: GridView.builder(
+                            controller: scroll,
+                            scrollCacheExtent: ScrollCacheExtent.pixels(
+                              compact ? 96 : 250,
+                            ),
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 12,
+                                  mainAxisExtent: preview + 2 * fontHeight + 20,
+                                ),
+                            itemCount: results.length,
+                            itemBuilder: (context, index) {
+                              final map = results[index];
+                              final name = map.name(english: english);
+                              return Semantics(
+                                button: true,
+                                child: Material(
+                                  color: accent.withValues(alpha: .06),
+                                  clipBehavior: Clip.antiAlias,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    side: BorderSide(
+                                      color: accent.withValues(alpha: .4),
+                                    ),
+                                  ),
+                                  child: InkWell(
+                                    key: ValueKey('vtt-board-${map.id}'),
+                                    onTap: () => Navigator.pop(context, map),
+                                    focusColor: accent.withValues(alpha: .26),
+                                    hoverColor: accent.withValues(alpha: .13),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        SizedBox(
+                                          height: preview,
+                                          child: Image.asset(
+                                            map.assetPath,
+                                            fit: BoxFit.contain,
+                                            cacheWidth:
+                                                (preview *
+                                                        OculumVttBundledMap
+                                                            .aspectRatio *
+                                                        MediaQuery.devicePixelRatioOf(
+                                                          context,
+                                                        ))
+                                                    .ceil()
+                                                    .clamp(1, 1586),
+                                            excludeFromSemantics: true,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    name,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontSize: 15,
+                                                      height: 1.35,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Icon(
+                                                  Icons.chevron_right,
+                                                  color: accent,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

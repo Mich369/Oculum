@@ -356,6 +356,11 @@ extension _OculumMaskedMen on _OculumHomePageState {
         payload['targetTag'] != request['targetTag']) {
       return true;
     }
+    // The interrupter may be another selected target. Charge only after
+    // validating that this pending volley really accepts the interrupt.
+    if (!_applyIncomingCombatTurnResources('combat_defense', payload)) {
+      return true;
+    }
     stopMaskedVolley(request);
     return true;
   }

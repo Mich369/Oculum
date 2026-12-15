@@ -899,6 +899,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (confirmed != true || !mounted) return;
 
     setState(() {
+      for (final token in masterParticipantTokens(id)) {
+        _doppelForToken(token);
+      }
       expireVentusCores(participants: masterParticipantTokens(id));
       masterInitiativeGroups.removeAt(index);
       if (masterInitiativeGroups.isEmpty) {
@@ -979,6 +982,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     group['combatEnded'] = false;
     snapshotCombatFightPlane();
     for (final token in masterInitiativeTokens) {
+      _doppelForToken(token);
+      token.remove('doppelgangerReturned');
       token.remove('cycleGoblinGiftClaimed');
       token.remove('opposingChaosStats');
       token.remove('opposingChaosTurn');
@@ -1637,6 +1642,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     });
     if (safe > previous) {
+      if (_doppelFormAt(schedaCorrente)?['active'] == true) {
+        _restoreDoppelganger(schedaCorrente,
+          combatSubtraitExperienceFightId(onlineCombatEncounterId), turn: true);
+      }
       for (var turn = previous; turn < safe; turn++) {
         if (advanceArt) advanceArtSwitchTurn();
         processConditionTick(OculumConditionTickTrigger.endTurn);
@@ -4412,7 +4421,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final existingIndex = masterInitiativeTokens.indexWhere(
       (item) => '${item['sheetTag'] ?? ''}' == tag,
     );
-    final owner = _initiativeSummoner(summoner);
+    // A Fallen Eye has a separate lifetime and reward model. Inherit its
+    // owner's Fight team without turning it into a generic timed summon.
+    final eye = readBoolValue(schedePersonaggio[index]['occhioCaduto'])
+        ? fallenEyeForId('${schedePersonaggio[index]['occhioCadutoId'] ?? ''}')
+        : null;
+    final owner = _initiativeSummoner(
+      eye?['active'] == true && eye?['summonedSheetTag'] == tag
+          ? '${eye?['ownerSheetId'] ?? ''}'
+          : summoner,
+    );
     if (owner != null &&
         (existingIndex < 0 ||
             masterInitiativeTokens.any(
@@ -4485,6 +4503,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       masterInitiativeTokens[existingIndex] = {...previous, ...token};
     } else {
+      // A late join belongs to the running Fight, not to the next start.
+      if (encounterFightStarted(selectedMasterInitiativeGroupId) &&
+          token['fightInstanceId'] == null) {
+        final instances = masterInitiativeTokens
+            .map((t) => t['fightInstanceId'])
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        if (instances.length == 1) token['fightInstanceId'] = instances.single;
+      }
       masterInitiativeTokens.add(token);
     }
 
@@ -5170,6 +5198,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       normalizeMasterInitiativeTokens();
       if (delta > 0) {
         for (final token in masterInitiativeTokens) {
+          if (_doppelForToken(token, turn: true)) continue;
           if (masterInitiativeTokenIsDowned(token)) {
             resolveMasterInitiativeDeathSaveInPlace(token);
           }

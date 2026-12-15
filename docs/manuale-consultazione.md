@@ -836,7 +836,7 @@ Quando risolvi un’azione, questi valori ti dicono cosa tirare e quale soglia s
 DT, CM, VC, Danno, Difesa, Iniziativa e tiri di statistica contano anche Livello + Grado ×6.
 
 Iniziativa: 1d20 + Materia / 5 + Livello + Grado ×6.
-Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa il 55% al livello 0, il 70% al livello 1, l’85% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
+Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa un terzo al livello 0, la metà al livello 1, il 75% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
 
 Una scheda chiusa usa la propria difficoltà per ricalcolare Accelerato. Nei vecchi salvataggi privi del campo vale Normale. Le condizioni che bloccano il Movimento valgono anche se il totale manca dal salvataggio, con le deroghe previste da Azzeramento.
 
@@ -1261,7 +1261,7 @@ Nel Centro partita trovi le azioni più frequenti:
 - Scudo: porta al campo Scudo.
 - VC: porta ai valori legati a Volontà e attacco.
 - CM: porta ai valori legati a Materia e soglia per colpirti.
-- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce dal 55% del valore ordinario al livello 0 al 100% dal livello 3.
+- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce da un terzo del valore ordinario al livello 0 al 100% dal livello 3.
 - Danno: apre la zona Danno/Cura.
 - Difesa: porta al bonus difesa o ai valori difensivi.
 - Tira VC e Tira CM: tirano subito senza cercare la statistica.
@@ -1803,6 +1803,8 @@ VANTAGGIO E SVANTAGGIO
 
 La scheda può applicare un modificatore globale ai tiri senza cambiare le statistiche base.
 Il comando Vantaggio è accanto a Schivate Oculum nella scheda. Il menu mostra il valore attivo e permette di tornare a Normale (0). La scelta viene salvata per scheda.
+Superiorità numerica. Nel medesimo round, se un compagno ha già attaccato il tuo stesso avversario, hai Vantaggio (+3) al tiro contro quel bersaglio. Solo per la difesa contro questo attacco il bersaglio ha Svantaggio (-3). Vale per entrambe le squadre, anche a distanza e senza mappa. Più colpi dello stesso personaggio non bastano. Il bonus non cresce col numero degli attaccanti e non si somma a un modificatore dello stesso segno già presente. Resta il più forte. Il conteggio riparte a ogni round.
+
 La scala va da Svantaggio Oculum (-12) a Vantaggio Oculum (+12), passando per svantaggi e vantaggi minori, normali, veri, super e ultra.
 Il valore scelto si somma ai tiri di statistica, VC, CM e Iniziativa. Serve per condizioni temporanee, terreno, posizione, aiuti narrativi o pressione della scena.
 
@@ -1925,6 +1927,8 @@ MAPPA E TOKEN
 Nella mappa non online puoi usare token derivati dalle schede o creati da immagini già generate.
 Il token può essere ridimensionato rapidamente con i pulsanti + e - direttamente sulla mappa.
 Con tasto destro o pressione lunga puoi gestire opzioni e turnistica.
+
+Con «Muri e porte» attivo, scegli «Mezzo muro» negli strumenti della mappa e trascina tra due punti. La linea azzurra tratteggiata blocca il passaggio a terra. Si può vedere e tirare oltre. Per cambiare l’altezza o rimuovere il segmento, usa il tasto destro o una pressione prolungata sul muro. Se anche il Master deve fermarsi davanti ai muri quando trascina una pedina, disattiva «Il Master ignora le collisioni» in «Moduli mappa».
 
 I token collegati alla turnistica riprendono le loro statistiche. A ogni nuovo turno il movimento disponibile viene resettato.
 Gli utenti possono muovere solo i propri token, salvo permessi del Master.
@@ -2737,7 +2741,9 @@ Chi vince il Fight sconfiggendo Necthrall ottiene la Passiva Legame di Necthrall
 
 ## Turnistica, Ispirazioni e azioni gratuite
 
-Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
+Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
+
+Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
 Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
 
@@ -2748,3 +2754,26 @@ La pagina acquistabile della Corruzione è disponibile nel Mercato Nero. Nella t
 ## Durata delle Skill d’attacco
 
 Una forma di Skill d’attacco equipaggiata si disattiva dopo l’uso se non riporta una durata. Un effetto preparato per il prossimo attacco vale per quell’attacco e si consuma al suo utilizzo. Una forma con durata esplicita segue la durata indicata. Le Skill passive continuano ad applicarsi e il recupero della forma avanza secondo le sue normali regole.
+
+## Rito di Creazione — 15 dicembre 2026
+
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.

@@ -5,6 +5,7 @@ import 'oculum_theme_presentation.dart';
 import 'oculum_theme_relic.dart';
 import 'oculum_narrative_atmosphere.dart';
 import 'oculum_focal_background.dart';
+import 'oculum_personal_wallpaper.dart';
 
 // The creature catalogue and the canonical ice story use different stable IDs.
 String oculumMonsterPlaneFallbackAsset(String? realmId) {
@@ -79,48 +80,49 @@ class OculumNarrativeBackground extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (portrait || desktopFocus != null)
-                    OculumFocalBackground(
-                      image: ResizeImage.resizeIfNeeded(
-                        viewport.width < 600 ? 960 : 1920,
-                        null,
-                        AssetImage(oculumMonsterArtworkAsset(image)!),
-                      ),
-                      imageKey: ValueKey(
-                        'narrative-background-${monster?.id ?? pack.id}',
-                      ),
-                      focus:
-                          desktopFocus ??
-                          oculumNarrativeSubjectFocus(
-                            monster?.illustration != null
-                                ? monster?.monster.id
-                                : null,
-                            dedicatedMobile:
-                                monster?.illustrationMobile != null ||
-                                (monster == null &&
-                                    pack.storySceneMobileAsset != null),
+                  OculumWallpaperLayer(
+                    fallback: portrait || desktopFocus != null
+                        ? OculumFocalBackground(
+                            image: ResizeImage.resizeIfNeeded(
+                              viewport.width < 600 ? 960 : 1920,
+                              null,
+                              AssetImage(oculumMonsterArtworkAsset(image)!),
+                            ),
+                            imageKey: ValueKey(
+                              'narrative-background-${monster?.id ?? pack.id}',
+                            ),
+                            focus:
+                                desktopFocus ??
+                                oculumNarrativeSubjectFocus(
+                                  monster?.illustration != null
+                                      ? monster?.monster.id
+                                      : null,
+                                  dedicatedMobile:
+                                      monster?.illustrationMobile != null ||
+                                      (monster == null &&
+                                          pack.storySceneMobileAsset != null),
+                                ),
+                          )
+                        : Image.asset(
+                            oculumMonsterArtworkAsset(image)!,
+                            key: ValueKey(
+                              'narrative-background-${monster?.id ?? pack.id}',
+                            ),
+                            // Page backgrounds cover the whole viewport, including the
+                            // sheet's local navigation. Preview art keeps its own framing.
+                            fit: BoxFit.cover,
+                            alignment: monster?.illustration != null
+                                ? Alignment.centerRight
+                                : pack.id == 'plane_diabolico'
+                                ? const Alignment(.3, 0)
+                                : Alignment.center,
+                            cacheWidth: MediaQuery.sizeOf(context).width < 600
+                                ? 960
+                                : 1920,
+                            filterQuality: FilterQuality.medium,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           ),
-                    )
-                  else
-                    Image.asset(
-                      oculumMonsterArtworkAsset(image)!,
-                      key: ValueKey(
-                        'narrative-background-${monster?.id ?? pack.id}',
-                      ),
-                      // Page backgrounds cover the whole viewport, including the
-                      // sheet's local navigation. Preview art keeps its own framing.
-                      fit: BoxFit.cover,
-                      alignment: monster?.illustration != null
-                          ? Alignment.centerRight
-                          : pack.id == 'plane_diabolico'
-                          ? const Alignment(.3, 0)
-                          : Alignment.center,
-                      cacheWidth: MediaQuery.sizeOf(context).width < 600
-                          ? 960
-                          : 1920,
-                      filterQuality: FilterQuality.medium,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
+                  ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(

@@ -167,6 +167,15 @@ void main() {
     },
   );
 
+  test('plain log hides Markdown emphasis and keeps game notation', () {
+    expect(
+      oculumReadableUpdateLog('**Modifica token** e **Movimento**: 2 * 3'),
+      'Modifica token e Movimento: 2 * 3',
+    );
+    expect(oculumReadableUpdateLog('**aperto'), '**aperto');
+    expect(oculumReadableUpdateLog('**uno\ndue**'), '**uno\ndue**');
+  });
+
   for (final width in [320.0, 1440.0]) {
     testWidgets('outside click closes a scrollable version log at $width px', (
       tester,

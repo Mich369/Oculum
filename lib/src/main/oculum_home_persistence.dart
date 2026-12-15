@@ -1,5 +1,25 @@
 part of '../../main.dart';
 
+// A Windows reader can briefly block replace/delete. Keep the same temporary
+// file and the existing fallback. Never unlink the primary to force a rename.
+Future<T> oculumRetrySaveFileLock<T>(
+  Future<T> Function() operation, {
+  bool? windows,
+}) async {
+  final retry = windows ?? (!kIsWeb && Platform.isWindows);
+  for (var attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if (!retry || attempt >= 4 || (code != 5 && code != 32 && code != 33)) {
+        rethrow;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+    }
+  }
+}
+
 const _oculumAnymareapGrantField = 'soulFighterEliteAnymareapGranted';
 
 Iterable<String> _oculumGeneratedMonsterIdentities(
@@ -2245,6 +2265,17 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final runtime = json['planarRuntime'];
     final draft = runtime is Map ? runtime['creationDraft'] : null;
     final savedOrigin = draft is Map ? draft['backgroundId'] : null;
+    final origin = runtime is Map ? runtime['creationOrigin'] : null;
+    restoreTutorialArt(draft is Map ? draft : null);
+    final fate = (draft is Map ? draft['fateId'] : null) ??
+        (origin is Map ? origin['fateId'] : null);
+    tutorialFateId = oculumStarterFateTitles.any((f) => f.id == fate)
+        ? '$fate' : 'avventura';
+    final race = (draft is Map ? draft['raceId'] : null) ??
+        (origin is Map ? origin['raceId'] : null);
+    tutorialRaceId = oculumStarterRaces.any((r) => r.id == race)
+        ? '$race'
+        : 'mhunan';
     final savedDifficulty = draft is Map ? draft['difficultyId'] : null;
     tutorialBackgroundId = sceltaTutorial(
       oculumStarterBackgrounds,
@@ -3242,7 +3273,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       await tempFile.writeAsString(value, flush: true);
       if (await tempFile.readAsString() != value) return false;
       // Replace in the same directory so readers always have a primary file.
-      await tempFile.rename(file.path);
+      await oculumRetrySaveFileLock(() => tempFile.rename(file.path));
       replaced = true;
       return true;
     } on FileSystemException catch (error) {
@@ -3458,12 +3489,12 @@ extension _OculumHomePersistence on _OculumHomePageState {
       try {
         final file = await _saveBlobFileForKey(key);
         if (await file.exists()) {
-          await file.delete();
+          await oculumRetrySaveFileLock(() => file.delete());
           fileRemoved = true;
         }
         final backup = File('${file.path}.bak');
         if (await backup.exists()) {
-          await backup.delete();
+          await oculumRetrySaveFileLock(() => backup.delete());
           fileRemoved = true;
         }
       } catch (error) {
@@ -4216,7 +4247,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     required Stopwatch loadWatch,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(() async {
+      postLoadMaintenance = () async {
         // Lascia completare il primo frame e le prime interazioni prima di
         // iniziare scansioni di backup, archivio diari e firme complete.
         await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -4269,14 +4300,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
           debugPrint('Oculum post-load maintenance skipped: $error');
           if (kDebugMode) debugPrint('$stackTrace');
         }
-      }());
+      }();
     });
   }
 
   Future<void> _archiveDiaryForSheetBeforeRemoval(int index) async {
     if (index < 0 || index >= schedePersonaggio.length) return;
 
-    final sheet = jsonDecode(jsonEncode(schedaJsonAt(index))) as Map;
+    final sheet = oculumCopyJsonTree(schedaJsonAt(index)) as Map;
     final safeSheet = Map<String, dynamic>.from(sheet);
     final pages = _diaryPagesFromSheet(safeSheet);
     if (pages.isEmpty || pages.every(_diaryPageLooksPlaceholder)) return;
@@ -5441,8 +5472,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
     setState(() {
       final archived =
-          jsonDecode(jsonEncode(currentCampaignSnapshot()))
-              as Map<String, dynamic>;
+          oculumCopyJsonTree(currentCampaignSnapshot()) as Map<String, dynamic>;
       archived['id'] = generateCampaignId();
       archived['name'] =
           '${t('Archivio', 'Archive')} - ${activeCampaignName()} - ${DateTime.now().toLocal().toIso8601String().substring(0, 16)}';
@@ -6381,8 +6411,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final globali = catturaImpostazioniGlobali();
     final sourceName = nomeSchedaPersonaggio(index);
     final copy =
-        jsonDecode(jsonEncode(schedePersonaggio[index]))
-            as Map<String, dynamic>;
+        oculumCopyJsonTree(schedePersonaggio[index]) as Map<String, dynamic>;
 
     for (final key in const <String>[
       'id',

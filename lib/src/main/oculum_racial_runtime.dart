@@ -35,6 +35,17 @@ extension _OculumRacialRuntime on _OculumHomePageState {
           ) ==
           true;
 
+  Iterable<String> get fantasyLineages sync* {
+    for (final trait in trattiRazziali) {
+      if (!trait.chiaveSistema.startsWith('tutorial_race_')) continue;
+      final id = trait.chiaveSistema.substring('tutorial_race_'.length);
+      if (!oculumLineages.containsKey(id)) continue;
+      final origin=planarState['creationOrigin'];
+      final passive=origin is Map && origin['raceId']==id ? origin['passive'] : null;
+      yield oculumPassives.containsKey(passive) ? '$passive' : id;
+    }
+  }
+
   int racialSubtraitRollBonus(String id) {
     var bonus = 0;
     for (final match in RegExp(
@@ -44,6 +55,10 @@ extension _OculumRacialRuntime on _OculumHomePageState {
       if (match.group(1)?.toLowerCase() == id.toLowerCase()) {
         bonus = max(bonus, readIntValue(match.group(2)));
       }
+    }
+    for (final race in fantasyLineages) {
+      final level = leggiNumero(livelloController);
+      bonus = max(bonus, oculumLineageBonuses(race, level)[id] ?? 0);
     }
     return bonus;
   }
@@ -171,6 +186,11 @@ extension _OculumRacialRuntime on _OculumHomePageState {
   Widget racialCapabilitiesPanel() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      for (final race in fantasyLineages.toSet())
+        Text(oculumLineageLabel(race, leggiNumero(livelloController))),
+      if (fantasyLineages.contains('doppelganger') ||
+          planarState['doppelgangerForm'] != null)
+        doppelgangerPanel(),
       if (raceBreathesWater)
         const Text('Respirazione acquatica · puoi respirare sott’acqua'),
       if (racePerfectDarkvision)

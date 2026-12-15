@@ -31,6 +31,93 @@ class OculumDownloadArtifact {
   final Uri url;
 }
 
+/// The public menu and the installer must refer to the same distribution.
+/// Test builds are historical and can only be used by the Test client.
+class OculumPublishedBuild {
+  OculumPublishedBuild._(this.run, this.commit, this.group, this.entries);
+  final int run;
+  final String commit;
+  final Map group;
+  final Map<String, Map> entries;
+
+  String get base =>
+      'https://github.com/Mich369/Oculum/releases/download/oculum-build-$run';
+
+  static final _digest = RegExp(r'^(?:sha256:)?[a-f0-9]{64}$');
+
+  static OculumPublishedBuild? parse(Map release) {
+    if (release['draft'] != false || release['prerelease'] == true) return null;
+    final body = release['body'];
+    const marker = '<!-- OCULUM_DOWNLOADS:';
+    if (body is! String) return null;
+    final start = body.indexOf(marker);
+    if (start < 0 || start != body.lastIndexOf(marker)) return null;
+    final payload = body.substring(start + marker.length);
+    final end = payload.indexOf(' -->');
+    if (end < 0) return null;
+    final dynamic catalog;
+    try {
+      catalog = jsonDecode(payload.substring(0, end));
+    } on FormatException {
+      return null;
+    }
+    if (catalog is! Map) return null;
+    // Select before checking completeness. Never substitute an older release
+    // while the current one is incomplete, nor combine different runs.
+    Map? latest;
+    var run = 0;
+    for (final group in catalog.values.whereType<Map>()) {
+      if (group['workflow'] != 'Build distribution') continue;
+      final rawId = '${group['runId']}';
+      final id = int.tryParse(rawId, radix: 10);
+      if (id == null || id < 1 || '$id' != rawId) return null;
+      if (id == run) latest = null;
+      if (id > run) {
+        latest = group;
+        run = id;
+      }
+    }
+    if (latest == null) return null;
+    final commit = latest['commit'];
+    final items = latest['artifacts'];
+    if (commit is! String ||
+        !RegExp(r'^[a-f0-9]{40}$').hasMatch(commit) ||
+        items is! List) {
+      return null;
+    }
+    final entries = <String, Map>{};
+    final build = OculumPublishedBuild._(run, commit, latest, entries);
+    final seen = <String>{};
+    for (final item in items.whereType<Map>()) {
+      final name = item['name'];
+      if (name is! String ||
+          (!_requiredArtifactNames.contains(name) &&
+              !_extraArtifactNames.contains(name) &&
+              name != 'Oculum-Test-Windows' &&
+              name != 'Oculum-Test-Windows-Folder')) {
+        continue;
+      }
+      if (item['url'] != '${build.base}/$name.zip') continue;
+      if (!seen.add(name)) {
+        entries.remove(name);
+        continue;
+      }
+      final bytes = item['bytes'];
+      if (bytes is! int || bytes <= 0 || bytes >= 2 * 1024 * 1024 * 1024) {
+        continue;
+      }
+      // Old menus can lack hashes. The installer always requires one.
+      final digest = item['sha256'];
+      if (item.containsKey('sha256') &&
+          (digest is! String || !_digest.hasMatch(digest))) {
+        continue;
+      }
+      entries[name] = item;
+    }
+    return _requiredArtifactNames.every(entries.containsKey) ? build : null;
+  }
+}
+
 /// Public metadata only: downloading happens on GitHub, never through Supabase.
 Future<List<OculumDownloadArtifact>> oculumFetchDownloadArtifacts(
   http.Client client,
@@ -53,69 +140,33 @@ Future<List<OculumDownloadArtifact>> oculumFetchDownloadArtifacts(
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  final release = await read(api);
-  if (release['draft'] != false) return const [];
-  final body = '${release['body'] ?? ''}';
-  const marker = '<!-- OCULUM_DOWNLOADS:';
-  if (!body.contains(marker)) return const [];
-  final encoded = body.split(marker).last.split(' -->').first;
-  final catalog = jsonDecode(encoded);
-  if (catalog is! Map) return const [];
-  final groups = catalog.values.whereType<Map>().where(
-    (group) => group['workflow'] == 'Build distribution',
-  );
-  for (final group in groups) {
-    final runId = int.tryParse('${group['runId']}');
-    final commit = '${group['commit'] ?? ''}';
-    if (runId == null ||
-        runId <= 0 ||
-        !RegExp(r'^[a-f0-9]{40}$').hasMatch(commit)) {
-      continue;
-    }
-    final found = <String, OculumDownloadArtifact>{};
-    for (final artifact
-        in (group['artifacts'] as List? ?? const []).whereType<Map>()) {
-      final name = '${artifact['name'] ?? ''}';
-      if (!_requiredArtifactNames.contains(name) &&
-          !_extraArtifactNames.contains(name)) {
-        continue;
-      }
-      final expectedUrl =
-          'https://github.com/Mich369/Oculum/releases/download/oculum-build-$runId/$name.zip';
-      if (artifact['url'] != expectedUrl) continue;
-      found[name] = OculumDownloadArtifact(
-        name,
-        int.tryParse('${artifact['bytes']}') ?? 0,
-        Uri.parse(expectedUrl),
-      );
-    }
-    if (_requiredArtifactNames.every(found.containsKey)) {
-      final bootstrap = group['windowsIncrementalBootstrap'];
-      final bootstrapUrl =
-          'https://github.com/Mich369/Oculum/releases/download/oculum-build-$runId/$_windowsIncrementalBootstrapName.zip';
-      final bootstrapBytes = bootstrap is Map ? bootstrap['bytes'] : null;
-      final verifiedBootstrap =
-          bootstrap is Map &&
-          bootstrap['name'] == _windowsIncrementalBootstrapName &&
-          bootstrap['url'] == bootstrapUrl &&
-          bootstrapBytes is int &&
-          bootstrapBytes > 0 &&
-          bootstrapBytes <= 512 * 1024 &&
-          RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch('${bootstrap['sha256']}');
-      return [
-        for (final name in [..._requiredArtifactNames, ..._extraArtifactNames])
-          if (found.containsKey(name)) found[name]!,
-        if (verifiedBootstrap)
-          OculumDownloadArtifact(
-            'Aggiornamento incrementale Windows',
-            bootstrapBytes,
-            Uri.parse(bootstrapUrl),
-          ),
-      ];
-    }
-  }
-
-  // Do not expose a partial release while the publisher is still assembling
-  // the complete cross-platform set.
-  return const [];
+  final build = OculumPublishedBuild.parse(await read(api));
+  if (build == null) return const [];
+  final group = build.group;
+  final bootstrap = group['windowsIncrementalBootstrap'];
+  final bootstrapUrl = '${build.base}/$_windowsIncrementalBootstrapName.zip';
+  final bootstrapBytes = bootstrap is Map ? bootstrap['bytes'] : null;
+  final verifiedBootstrap =
+      bootstrap is Map &&
+      bootstrap['name'] == _windowsIncrementalBootstrapName &&
+      bootstrap['url'] == bootstrapUrl &&
+      bootstrapBytes is int &&
+      bootstrapBytes > 0 &&
+      bootstrapBytes <= 512 * 1024 &&
+      RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch('${bootstrap['sha256']}');
+  return [
+    for (final name in [..._requiredArtifactNames, ..._extraArtifactNames])
+      if (build.entries[name] case final Map item)
+        OculumDownloadArtifact(
+          name,
+          item['bytes'] as int,
+          Uri.parse(item['url'] as String),
+        ),
+    if (verifiedBootstrap)
+      OculumDownloadArtifact(
+        'Aggiornamento incrementale Windows',
+        bootstrapBytes,
+        Uri.parse(bootstrapUrl),
+      ),
+  ];
 }

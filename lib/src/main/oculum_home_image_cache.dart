@@ -148,12 +148,14 @@ class OculumAsyncPortrait extends StatefulWidget {
     required this.raw,
     required this.cache,
     required this.fallback,
+    this.loading,
     required this.cacheSide,
     this.fit = BoxFit.cover,
   });
   final String raw;
   final OculumDecodedImageCache cache;
   final Widget fallback;
+  final Widget? loading;
   final int cacheSide;
   final BoxFit fit;
   @override
@@ -179,18 +181,24 @@ class _OculumAsyncPortraitState extends State<OculumAsyncPortrait> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: bytes,
-    builder: (context, snapshot) =>
-        snapshot.connectionState == ConnectionState.done &&
-            snapshot.data != null
-        ? Image.memory(
-            snapshot.data!,
-            fit: widget.fit,
-            cacheWidth: widget.cacheSide,
-            cacheHeight: widget.cacheSide,
-            gaplessPlayback: true,
-            errorBuilder: (_, error, stack) => widget.fallback,
-          )
-        : widget.fallback,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return widget.loading ?? widget.fallback;
+      }
+      final bytes = snapshot.data;
+      if (bytes == null || bytes.isEmpty) return widget.fallback;
+      return Image(
+        image: ResizeImage(
+          MemoryImage(bytes),
+          width: widget.cacheSide,
+          height: widget.cacheSide,
+          policy: ResizeImagePolicy.fit,
+        ),
+        fit: widget.fit,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => widget.fallback,
+      );
+    },
   );
 }
 

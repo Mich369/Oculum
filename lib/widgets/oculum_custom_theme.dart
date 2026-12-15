@@ -60,6 +60,38 @@ Map<String, dynamic> decodeOculumArtwork(String code) {
 
 String encodeOculumArtwork(Map<String, dynamic> value) =>
     'OCULUM1:${base64Encode(utf8.encode(jsonEncode(value)))}';
+
+/// Keeps the decoded bytes for the lifetime of a displayed layer. Layout and
+/// animation updates can rebuild the layer without changing its image.
+class _OculumLayerImage extends StatefulWidget {
+  const _OculumLayerImage({required this.encoded});
+
+  final String encoded;
+
+  @override
+  State<_OculumLayerImage> createState() => _OculumLayerImageState();
+}
+
+class _OculumLayerImageState extends State<_OculumLayerImage> {
+  late Uint8List bytes = base64Decode(widget.encoded);
+
+  @override
+  void didUpdateWidget(covariant _OculumLayerImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.encoded != widget.encoded) {
+      bytes = base64Decode(widget.encoded);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Image.memory(
+    bytes,
+    gaplessPlayback: true,
+    fit: BoxFit.contain,
+    errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+  );
+}
+
 Color? oculumCustomStatColor(String key) {
   final value = (oculumCustomArtwork.value['colors'] as Map?)?[key];
   return value is int ? Color(value) : null;
@@ -105,12 +137,8 @@ class OculumCustomArtworkLayer extends StatelessWidget {
                                 ) /
                                 layers.length,
                             child: RepaintBoundary(
-                              child: Image.memory(
-                                base64Decode(layer['image']),
-                                gaplessPlayback: true,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, error, stack) =>
-                                    const SizedBox.shrink(),
+                              child: _OculumLayerImage(
+                                encoded: layer['image'] as String,
                               ),
                             ),
                           ),

@@ -1,13 +1,13 @@
 part of '../../main.dart';
 
 int oculumBaseMovement({required int level, required int materia}) {
-  final percent = switch (level) {
-    <= 0 => 55,
-    1 => 70,
-    2 => 85,
-    _ => 100,
+  final meters = max(0, 30 + materia ~/ 6);
+  return switch (level) {
+    <= 0 => (meters + 1) ~/ 3,
+    1 => (meters + 1) ~/ 2,
+    2 => (3 * meters + 2) ~/ 4,
+    _ => meters,
   };
-  return (max(0, 30 + materia ~/ 6) * percent + 50) ~/ 100;
 }
 
 int oculumMonsterBaseMovement({

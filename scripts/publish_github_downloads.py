@@ -102,7 +102,7 @@ def validate_run(run, workflow):
 def asset_name(artifact):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", artifact.get("name", "")):
         raise ValueError("Unsafe artifact name")
-    if artifact.get("expired") is not False or not isinstance(artifact.get("id"), int):
+    if artifact.get("expired") is not False or type(artifact.get("id")) is not int or artifact["id"] <= 0:
         raise ValueError("Missing or expired artifact")
     size = artifact.get("size_in_bytes")
     if type(size) is not int or size <= 0:
@@ -145,6 +145,8 @@ def select_release_archives(artifacts):
         selected.extend(artifact for artifact in artifacts if artifact.get("name") == name)
     for artifact in selected:
         asset_name(artifact)
+    if len({item["id"] for item in selected}) != len(selected):
+        raise ValueError("Duplicate public artifact ID")
     return selected
 
 
@@ -548,13 +550,16 @@ def resolve_run_id(run_id):
         return candidate
     query = urlencode({"branch": PUBLIC_BRANCH, "status": "success", "per_page": 20})
     runs = api(f"actions/workflows/build_distribution.yml/runs?{query}").get("workflow_runs", [])
+    eligible = []
     for run in runs:
         if (run.get("status") == "completed" and run.get("conclusion") == "success"
                 and run.get("head_branch") == PUBLIC_BRANCH
                 and run.get("event") not in {"pull_request", "pull_request_target"}
                 and run.get("head_repository", {}).get("full_name") == REPO
                 and type(run.get("id")) is int and run["id"] > 0):
-            return str(run["id"])
+            eligible.append(run["id"])
+    if eligible:
+        return str(max(eligible))
     raise ValueError("No successful trusted Build distribution available to publish")
 
 
@@ -629,6 +634,8 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
     validate_run(run, workflow)
     if type(run.get("id")) is not int or str(run["id"]) != run_id:
         raise ValueError("Unexpected source run ID")
+    if not dry_run and run["head_branch"] != PUBLIC_BRANCH:
+        raise oculum_release_gate.GateError("Publication requires a main build")
     if android_incremental_updates:
         if run["head_branch"] != PUBLIC_BRANCH or resolve_run_id(None) != run_id:
             raise ValueError("Android incremental publishing requires the latest verified main build")
