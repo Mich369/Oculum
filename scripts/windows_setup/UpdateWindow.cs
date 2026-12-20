@@ -37,7 +37,9 @@ namespace Oculum.Update
         readonly Panel panel = new Panel { BackColor = Light };
         readonly Panel rule = new Panel { BackColor = Line };
         readonly PictureBox emblem = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Oculum" };
-        readonly Label title = LabelOf("Oculum", Contrast ? SystemColors.HighlightText : Color.White);
+        const string NameOnScreen = "Oculum";
+        const string ProfileNote = "";
+        readonly Label title = LabelOf(NameOnScreen, Contrast ? SystemColors.HighlightText : Color.White);
         readonly Label edition = LabelOf("WINDOWS  ·  64 BIT", Gold);
         readonly Label origin = LabelOf("", Ink);
         readonly Label hint = LabelOf("", Body);
@@ -54,6 +56,7 @@ namespace Oculum.Update
         readonly Button change = ActionButton("&Cambia cartella…", false);
         readonly Button next = ActionButton("&Verifica versione", true);
         readonly Button cancel = ActionButton("C&hiudi", false);
+        readonly Button support = InstallSupport.Create();
         readonly ProgressBar bar = new ProgressBar { AccessibleName = "Avanzamento" };
         readonly float factor;
         readonly Font heading, headingLarge, metric, brand;
@@ -93,7 +96,7 @@ namespace Oculum.Update
 
         UpdateWindow()
         {
-            Text = "Installa o aggiorna Oculum";
+            Text = "Installa o aggiorna " + NameOnScreen;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             if (Icon != null) emblem.Image = Icon.ToBitmap();
             AutoScaleMode = AutoScaleMode.None;
@@ -110,9 +113,7 @@ namespace Oculum.Update
             next.FlatAppearance.BorderSize = Px(1);
             BackColor = White;
             StartPosition = FormStartPosition.CenterScreen;
-            Size area = Screen.FromPoint(Cursor.Position).WorkingArea.Size;
-            MinimumSize = new Size(Math.Min(Px(370), area.Width), Math.Min(Px(310), area.Height));
-            ClientSize = new Size(Math.Min(Px(704), area.Width - Px(28)), Math.Min(Px(574), area.Height - Px(60)));
+            FitWorkArea();
             head.Controls.AddRange(new Control[]{ emblem, title, edition, strip });
             panel.Controls.AddRange(new Control[]{ status, detail, bar });
             for (int i = 0; i < amounts.Length; i++)
@@ -121,7 +122,9 @@ namespace Oculum.Update
                 panel.Controls.Add(labels[i]);
                 panel.Controls.Add(amounts[i]);
             }
-            page.Controls.AddRange(new Control[] { head, origin, hint, source, choose, fresh, divider, destination, target, change, safety, panel });
+            support.ForeColor = Contrast ? Ink : Teal;
+            support.TabIndex = 5;
+            page.Controls.AddRange(new Control[] { head, origin, hint, source, choose, fresh, divider, destination, target, change, safety, panel, support });
             viewport.Controls.Add(page);
             footer.Controls.AddRange(new Control[]{rule, next, cancel});
             Controls.AddRange(new Control[]{viewport, footer});
@@ -146,6 +149,7 @@ namespace Oculum.Update
                     ResetPlan();
                 }
             };
+            support.Click += delegate { Arrange(false); viewport.ScrollControlIntoView(support); };
             next.Click += Start;
             cancel.Click += delegate { if (active == null) Close(); else Stop(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
@@ -170,6 +174,14 @@ namespace Oculum.Update
                 folder = parent != null && parent.Parent != null ? parent.FullName : DefaultParent;
                 ResetPlan();
             }
+        }
+
+        void FitWorkArea()
+        {
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            int width = Math.Max(1, area.Width - Px(28)), height = Math.Max(1, area.Height - Px(60));
+            MinimumSize = new Size(Math.Min(Px(370), width), Math.Min(Px(310), height));
+            ClientSize = new Size(Math.Min(Px(704), width), Math.Min(Px(574), height));
         }
 
         int Px(int units) { return (int)Math.Ceiling(units * factor); }
@@ -218,6 +230,9 @@ namespace Oculum.Update
                 cancel.SetBounds(edge, Px(15), cancelWidth, button);
                 next.SetBounds(w - edge - nextWidth, Px(15), nextWidth, button);
                 viewport.SetBounds(0, 0, w, h - foot);
+                // Reset a previous scroll offset before sizing the new content.
+                int previous = -viewport.AutoScrollPosition.Y;
+                viewport.AutoScrollPosition = Point.Empty;
                 int content = LayoutPage(w, edge, button);
                 if (content > viewport.Height)
                 {
@@ -225,7 +240,9 @@ namespace Oculum.Update
                     content = LayoutPage(w, edge, button);
                 }
                 page.Size = new Size(w, content);
-                if (reveal) viewport.AutoScrollPosition = new Point(0, Math.Max(0, content - viewport.Height));
+                // On short screens finish at the launch instructions, never at the optional support control.
+                int end = Math.Max(0, content - viewport.Height);
+                viewport.AutoScrollPosition = new Point(0, reveal ? (installed != null ? 0 : end) : Math.Min(previous, end));
             }
             finally { arranging = false; }
         }
@@ -238,8 +255,10 @@ namespace Oculum.Update
             head.SetBounds(0, 0, w, top);
             strip.SetBounds(0, top - Px(3), w, Px(3));
             emblem.SetBounds(edge, Px(17), Px(38), Px(38));
-            title.SetBounds(emblem.Right + Px(12), 0, Math.Min(Px(180), inner - Px(52)), top - Px(4));
-            edition.Visible = w >= Px(410);
+            int available = inner - Px(50);
+            int brandWidth = TextRenderer.MeasureText(title.Text, title.Font).Width + Px(6);
+            title.SetBounds(emblem.Right + Px(12), 0, Math.Min(brandWidth, available), top - Px(4));
+            edition.Visible = available > brandWidth + Px(194);
             edition.SetBounds(w - edge - Px(182), 0, Px(182), top - Px(4));
             edition.TextAlign = ContentAlignment.MiddleRight;
             int y = top + Px(16);
@@ -299,7 +318,10 @@ namespace Oculum.Update
             }
             if (detail.Text.Length > 0) v = Wrap(detail, x, v + Px(6), span);
             panel.SetBounds(edge, y, inner, v + Px(14));
-            return panel.Bottom + Px(16);
+            if (installed == null) return panel.Bottom + Px(16);
+            support.MaximumSize = new Size(inner, 0);
+            support.Location = new Point(edge, panel.Bottom + Px(10));
+            return support.Bottom + Px(16);
         }
 
         void ResetPlan()
@@ -321,8 +343,9 @@ namespace Oculum.Update
             choose.Text = selected ? "&Scegli un’altra copia…" : "&Scegli oculum.exe…";
             target.Text = done ? Path.GetDirectoryName(installed) : preview ? plan.Destination : folder;
             destination.Text = done ? "Oculum è pronto" : preview ? "Nuova cartella" : "Dove installare";
-            safety.Text = done ? "Chiudi le altre versioni, poi avvia oculum.exe nella nuova cartella." :
-                "Il gioco avrà una cartella separata. I salvataggi restano intatti.";
+            safety.Text = (done ? "Chiudi le altre versioni, poi avvia gratis oculum.exe nella nuova cartella." :
+                "Installazione gratuita in una cartella separata. I salvataggi restano intatti.") + ProfileNote;
+            support.Visible = support.Enabled = done && !busy;
             status.Text = message;
             detail.Text = description;
             detail.Visible = description.Length > 0;

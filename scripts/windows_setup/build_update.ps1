@@ -11,7 +11,7 @@ $icon = Join-Path $root 'windows\runner\resources\app_icon.ico'
 $output = Join-Path $scratch.FullName 'Oculum-Aggiorna.exe'
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /warnaserror+ "/out:$output" "/win32icon:$icon" `
     /reference:System.IO.Compression.dll /reference:System.Web.Extensions.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll `
-    "$PSScriptRoot\UpdateCatalog.cs" "$PSScriptRoot\UpdateFiles.cs" "$PSScriptRoot\UpdateWindow.cs"
+    "$PSScriptRoot\UpdateCatalog.cs" "$PSScriptRoot\UpdateFiles.cs" "$PSScriptRoot\UpdateWindow.cs" "$PSScriptRoot\InstallSupport.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Compilazione aggiornatore Windows non riuscita.' }
 $length = (Get-Item -LiteralPath $output).Length
 if ($length -le 0 -or $length -gt 1MB) { throw 'Dimensione aggiornatore non valida.' }

@@ -16,7 +16,7 @@ $icon = Join-Path $root 'windows\runner\resources\app_icon.ico'
 $output = Join-Path $scratch.FullName 'Oculum-Setup.exe'
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /warnaserror+ "/out:$output" "/win32icon:$icon" `
     /reference:System.IO.Compression.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll `
-    "$PSScriptRoot\Setup.cs" $binding
+    "$PSScriptRoot\Setup.cs" "$PSScriptRoot\InstallSupport.cs" $binding
 if ($LASTEXITCODE -ne 0) { throw 'Compilazione del programma di installazione non riuscita.' }
 [IO.File]::Copy($output, $target, $false)
 Write-Host "Oculum-Setup.exe  $((Get-Item -LiteralPath $target).Length) B  ZIP SHA-256 $hash"

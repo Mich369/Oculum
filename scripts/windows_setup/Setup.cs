@@ -101,10 +101,18 @@ public static class OculumPackage
 
 internal sealed class Setup : Form
 {
-    readonly Label message = new Label { AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false };
-    readonly ProgressBar bar = new ProgressBar { Width = 440, Height = 14 };
+    readonly FlowLayoutPanel panel = new FlowLayoutPanel { Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+    readonly FlowLayoutPanel footer = new FlowLayoutPanel { Dock = DockStyle.Bottom,
+        FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+    readonly Label message = new Label { AutoSize = true, UseMnemonic = false };
+    readonly TextBox pathBox = new TextBox { ReadOnly = true, Multiline = true, WordWrap = true,
+        BorderStyle = BorderStyle.None, AccessibleName = "Percorso di installazione" };
+    readonly ProgressBar bar = new ProgressBar();
     readonly CheckBox desktop = new CheckBox { AutoSize = true, Text = "Crea un collegamento sul desktop" };
-    readonly Button next = new Button { AutoSize = true, Text = "Installa Oculum", Padding = new Padding(12, 4, 12, 4) };
+    readonly Button next = new Button { AutoSize = true, Text = "&Installa gratis" };
+    readonly Button cancel = new Button { AutoSize = true, Text = "C&hiudi" };
+    readonly Button support = InstallSupport.Create();
     readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Oculum");
     string executable;
     bool busy;
@@ -113,21 +121,71 @@ internal sealed class Setup : Form
     {
         Text = "Oculum per Windows";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Font = new Font("Segoe UI", 10);
+        Font = new Font("Segoe UI", Math.Max(10f, SystemFonts.MessageBoxFont.SizeInPoints));
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         MaximizeBox = false;
-        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, Padding = new Padding(20),
-            WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        message.Text = "Installazione offline per questo utente. Tieni lo ZIP accanto all'installer. Le versioni precedenti e i salvataggi restano intatti.\n\n" + root;
+        next.Font = new Font(Font, FontStyle.Bold);
+        if (!SystemInformation.HighContrast)
+        {
+            BackColor = Color.White;
+            ForeColor = Color.FromArgb(12, 38, 45);
+            footer.BackColor = Color.FromArgb(234, 245, 242);
+            support.ForeColor = next.BackColor = Color.FromArgb(9, 99, 94);
+            next.ForeColor = cancel.BackColor = Color.White;
+            next.FlatStyle = cancel.FlatStyle = FlatStyle.Flat;
+            next.FlatAppearance.BorderColor = next.BackColor;
+            cancel.FlatAppearance.BorderColor = Color.FromArgb(104, 134, 133);
+        }
+        Arrange();
+        message.Text = "Installazione offline gratuita. Tieni lo ZIP accanto all'installer. Le versioni precedenti e i salvataggi restano intatti.";
         panel.Controls.AddRange(new Control[] {
-            new Label { Text = "Oculum", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true },
-            message, bar, desktop, next });
-        Controls.Add(panel);
+            new Label { Text = "Oculum", Font = new Font("Georgia", Font.SizeInPoints * 1.9f, FontStyle.Bold), AutoSize = true },
+            message, pathBox, bar, desktop, support });
+        footer.Controls.AddRange(new Control[] { next, cancel });
+        Controls.AddRange(new Control[] { panel, footer });
+        Shown += delegate { SetPath(root); next.Focus(); };
+        AcceptButton = next;
+        CancelButton = cancel;
+        cancel.Click += delegate { if (!busy) Close(); };
+        support.Click += delegate { panel.ScrollControlIntoView(support); };
         next.Click += OnNext;
         FormClosing += (s, e) => e.Cancel = busy;
+    }
+
+    void Arrange()
+    {
+        int line = Font.Height;
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        ClientSize = new Size(Math.Min(31 * line, area.Width - 2 * line), Math.Min(17 * line, area.Height - 3 * line));
+        int inner = ClientSize.Width - line * 3 - SystemInformation.VerticalScrollBarWidth;
+        panel.Padding = new Padding(line);
+        footer.Padding = new Padding(line, line / 2, line, line / 2);
+        footer.Height = 4 * line;
+        next.Padding = cancel.Padding = new Padding(line / 2, line / 4, line / 2, line / 4);
+        pathBox.Width = inner;
+        pathBox.BackColor = BackColor;
+        pathBox.ForeColor = ForeColor;
+        message.MaximumSize = desktop.MaximumSize = support.MaximumSize = new Size(inner, 0);
+        message.Margin = new Padding(3, line / 3, 3, line / 2);
+        bar.Size = new Size(inner, line / 2);
+        support.Margin = new Padding(0, line / 3, 0, 0);
+    }
+
+    void SetPath(string path)
+    {
+        pathBox.Text = path;
+        pathBox.Height = (pathBox.GetLineFromCharIndex(path.Length - 1) + 1) * Font.Height + 3;
+        pathBox.Select(0, 0);
+    }
+
+    void Completed()
+    {
+        next.Text = "&Avvia gratis";
+        message.Text = "Installazione completata. Oculum è gratuito.";
+        SetPath(executable);
+        desktop.Visible = false;
+        support.Enabled = support.Visible = true;
     }
 
     async void OnNext(object sender, EventArgs args)
@@ -142,7 +200,7 @@ internal sealed class Setup : Form
                 return;
             }
             busy = true;
-            desktop.Enabled = next.Enabled = false;
+            desktop.Enabled = next.Enabled = cancel.Enabled = false;
             message.Text = "Verifica dell'integrità dello ZIP…";
             bar.Style = ProgressBarStyle.Marquee;
             string archive = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Oculum-Windows.zip");
@@ -152,8 +210,7 @@ internal sealed class Setup : Form
                     bar.Value = value;
                     message.Text = "Installazione in corso · " + value + "%";
                 }))));
-            next.Text = "Avvia Oculum";
-            message.Text = "Installazione completata.\n" + executable;
+            Completed();
             if (desktop.Checked)
             {
                 try
@@ -177,7 +234,7 @@ internal sealed class Setup : Form
             bar.Value = 0;
             desktop.Enabled = executable == null;
         }
-        finally { busy = false; next.Enabled = true; }
+        finally { busy = false; next.Enabled = cancel.Enabled = true; next.Focus(); }
     }
 
     [STAThread]
