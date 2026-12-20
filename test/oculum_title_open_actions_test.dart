@@ -5,6 +5,7 @@ import 'package:oculum/widgets/oculum_attack_planner.dart';
 import 'oculum_escape_provoker_test.dart' show mountFight;
 import 'oculum_theme_effects_portrait_test.dart' show mountSheet;
 import 'oculum_october27_resources_test.dart' show closeFixture;
+import 'support/fight_three/scenario.dart' show FixedDie;
 
 OculumTitle _title({bool evolved = false}) => OculumTitle(
   nome: 'Scudo vigile',
@@ -422,8 +423,11 @@ void main() {
       await closeFixture(tester, p);
     },
   );
-  testWidgets(
-    'La protezione di Titolo prepara la difesa contro una richiesta senza risolverla da sola',
+
+  void protectionTest(int natural) => testWidgets(
+    natural == 1
+        ? 'La protezione di Titolo con critico negativo lascia la scelta sulla seconda difesa'
+        : 'La protezione di Titolo prepara la difesa contro una richiesta senza risolverla da sola',
     (tester) async {
       final (state, p) = await mountFight(tester);
       state.currentOculumController.text = '10';
@@ -458,12 +462,28 @@ void main() {
       expect(p.activeEffectBonus('difesa'), 7);
       expect(state.currentOculumController.text, '8');
       expect(state.masterInitiativeActiveIndex, 1);
+      // A natural 1 legitimately leaves a failed first defense open for a retry.
+      p.setSheetRollRandom(natural: FixedDie(natural));
       await tester.runAsync(() => p.defendCombat(req, 'cm'));
-      expect(req['status'], 'resolved');
+      if (natural == 1) {
+        expect(req['status'], 'pending');
+        expect(req['firstDefenseNatural'], 1);
+        expect(req['firstDefenseChoice'], 'cm');
+        expect(req['firstDefense'], lessThan(req['attack'] as int));
+        expect(req['damageReceipt'], isNull);
+      } else {
+        expect(req['status'], 'resolved');
+        expect(req['defenseNatural'], natural);
+        expect(req['outcome'], 'avoided');
+      }
+      expect(state.currentOculumController.text, '8');
       expect(state.masterInitiativeActiveIndex, 1);
       await closeFixture(tester, p);
     },
   );
+
+  protectionTest(10);
+  protectionTest(1);
 
   testWidgets(
     'La sola attivazione offensiva di una Open passa i suoi limiti al planner',

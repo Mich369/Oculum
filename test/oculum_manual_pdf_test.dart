@@ -46,7 +46,10 @@ void main() {
       ...oculumManualSections,
       oculumCycleCrisisDungeonManualSection,
       oculumAttackSkillDurationManualSection,
+      oculumCreationRiteManualSection,
     ]);
+    expect(oculumCreationRiteManualSection.contentIt, contains('Doppelganger'));
+    expect(oculumCreationRiteManualSection.contentEn, isNotEmpty);
     expect(
       activeManualSections.map((section) => section.titleIt),
       contains(
