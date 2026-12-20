@@ -254,4 +254,3 @@ class WindowsInstallerTests(unittest.TestCase):
                         [{**index, "url": BASE + "Oculum-Test-Windows-Incrementale.json"}]):
             with self.assertRaises(ValueError):
                 publisher.notes({"7": {**item, "incremental": invalid}})
-

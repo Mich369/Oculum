@@ -23,8 +23,15 @@ class _SessionTransport extends OculumRealtimeService {
   String? userId = 'master-one';
   final snapshots = <Map<String, dynamic>>[];
 
+  bool _closed = false;
+
   @override
-  bool get isConnected => true;
+  bool get isConnected => !_closed;
+
+  @override
+  Future<void> dispose() async {
+    _closed = true;
+  }
 
   @override
   String? get authenticatedUserId => userId;
@@ -120,9 +127,9 @@ void main() {
     (tester) async {
       final state = await mountSheet(tester, const Size(320, 1000));
       final probe = OculumPerformanceProbe(state);
-      final transport = _SessionTransport();
-      state.realtimeService = transport;
       state.activeCampaignId = 'session-one';
+      final firstRoom = _SessionTransport();
+      state.realtimeService = firstRoom;
       await _openMaterialPage(tester, state);
 
       final slot = find.byKey(const ValueKey('session-material-slot-0'));
@@ -168,16 +175,31 @@ void main() {
         null,
         null,
       ]);
-      expect(transport.snapshots, isEmpty);
+      expect(firstRoom.snapshots, isEmpty);
 
       final otherCampaign = {...saved, 'id': 'session-two'}
         ..remove('sessionMaterialByMaster');
       state.updateOculumHomeUi(() => probe.loadCampaign(otherCampaign));
+      expect(state.realtimeService, isNull);
+      expect(firstRoom.isConnected, isFalse);
+      final secondRoom = _SessionTransport();
+      state.updateOculumHomeUi(() => state.realtimeService = secondRoom);
       await tester.pumpAndSettle();
       expect(find.text('Quarzo di Postea'), findsNothing);
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
       state.updateOculumHomeUi(() => probe.loadCampaign(saved));
+      expect(state.realtimeService, isNull);
+      expect(secondRoom.isConnected, isFalse);
+      await tester.pumpAndSettle();
+      expect(find.text('Quarzo di Postea'), findsNothing);
+
+      // Returning to the campaign does not restore the old room's authority.
+      final transport = _SessionTransport();
+      state.updateOculumHomeUi(() => state.realtimeService = transport);
       await tester.pumpAndSettle();
       expect(find.text('Quarzo di Postea'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
 
       state.updateOculumHomeUi(() => transport.userId = 'master-two');
       await tester.pumpAndSettle();
@@ -206,8 +228,6 @@ void main() {
     (tester) async {
       final state = await mountSheet(tester, const Size(1440, 1000));
       final probe = OculumPerformanceProbe(state);
-      final transport = _SessionTransport();
-      state.realtimeService = transport;
       final initial = probe.campaignSnapshot();
       final sheet = probe.snapshot();
       probe.loadCampaign({
@@ -220,6 +240,8 @@ void main() {
             ..remove('id'),
         ],
       });
+      final transport = _SessionTransport();
+      state.realtimeService = transport;
       await _openMaterialPage(tester, state);
       final groupCount = (state.masterInitiativeGroups as List).length;
       final tag = probe.ownerTag();
@@ -245,6 +267,7 @@ void main() {
       expect(draft, isNot(contains('startedEncounterId')));
 
       state.updateOculumHomeUi(() => probe.loadCampaign(saved));
+      expect(state.realtimeService, same(transport));
       await tester.pumpAndSettle();
       final start = find.byKey(
         ValueKey('session-material-start-${draft['id']}'),
