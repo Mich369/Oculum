@@ -4129,8 +4129,9 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     return grams;
   }
 
-  bool canPayArtSkillPayments(Map<String, int> payments) {
-    final costs = normalizedArtSkillPayments(payments);
+  // Read-only, also safe in the Fight bar and payment dialogs. Use the same
+  // reservation of whole lots before loose grams as the actual transaction.
+  bool _artSkillBalancesCover(Map<String, int> costs) {
     if (!costs.entries.every(
       (entry) => artSkillCostResourceAvailable(entry.key) >= entry.value,
     )) {
@@ -4138,11 +4139,14 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     }
     final units = costs[_rawVitaliumItemCost] ?? 0;
     final grams = costs[_rawVitaliumMaterialCost] ?? 0;
-    if (units > 0 &&
-        grams > 0 &&
-        _remainingVitaliumGramsAfterUnits(units) < grams) {
-      return false;
-    }
+    return units == 0 ||
+        grams == 0 ||
+        _remainingVitaliumGramsAfterUnits(units) >= grams;
+  }
+
+  bool canPayArtSkillPayments(Map<String, int> payments) {
+    final costs = normalizedArtSkillPayments(payments);
+    if (!_artSkillBalancesCover(costs)) return false;
     // RES can lower the HP maximum before a separate HP cost is paid. Project
     // that maximum without spending, notifying the UI, or recording any XP.
     final resilienceCost = costs['resilienza'] ?? 0;

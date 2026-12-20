@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,7 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/fight/motion.dart';
 import 'package:oculum/fight/probe.dart';
 import 'package:oculum/fight/settings.dart';
+import 'package:oculum/fight/stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _DelayedPreferences extends FightSettings {
+  final ready = Completer<void>();
+  @override
+  Future<void> load() async {
+    await ready.future;
+    await super.load();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -330,6 +341,74 @@ void main() {
       expect(rerunFightProbe, isNull);
     },
   );
+
+  for (final lateStart in [false, true]) {
+    testWidgets(
+      'Automatic probe never blocks the guest palette, late load $lateStart',
+      (t) async {
+        await t.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        final s = _DelayedPreferences();
+        if (!lateStart) s.ready.complete();
+        await start(t, s);
+        expect(s.probing, !lateStart);
+        final nav = t.state<NavigatorState>(find.byType(Navigator));
+        final route = MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: EivaStage(
+              actors: const [
+                Fighter(
+                  id: 'hero',
+                  name: 'A',
+                  team: 'one',
+                  teamName: 'Alba',
+                  color: mint,
+                ),
+                Fighter(
+                  id: 'rival',
+                  name: 'B',
+                  team: 'two',
+                  teamName: 'Notte',
+                  color: coral,
+                ),
+              ],
+              active: 'hero',
+              round: 1,
+              events: const [],
+              actions: const SizedBox(height: 48),
+              onTap: (_) {},
+              onCue: (_) {},
+            ),
+          ),
+        );
+        nav.push(route);
+        await t.pump();
+        await t.pump(route.transitionDuration);
+        await t.pump();
+        if (lateStart) s.ready.complete();
+        await t.pump();
+        await t.pump();
+        final palette = find.byTooltip('Colori del Fight');
+        expect(palette.hitTestable(), findsOneWidget);
+        expect(find.text('Salta'), findsNothing);
+        expect(s.probing, isFalse);
+        await t.tap(palette);
+        await t.pump();
+        expect(find.byKey(const ValueKey('ink_scene_Eclissi')), findsOneWidget);
+        nav.removeRoute(route);
+        await t.pump();
+        await t.pump();
+        if (lateStart) {
+          expect(s.probing, isTrue);
+          await t.tap(find.text('Salta'));
+          await t.pumpAndSettle();
+          expect(s.benchmark, 'Test saltato');
+        } else {
+          expect(s.benchmark, 'Test interrotto');
+        }
+      },
+    );
+  }
 
   testWidgets('A rerun requested above an opaque route remains skippable', (
     t,

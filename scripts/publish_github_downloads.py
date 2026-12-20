@@ -538,34 +538,151 @@ def checked_windows_installer(item):
     return installer
 
 
+# Set only after verifying the artwork at this exact, public Mich369/Oculum
+# commit. Do not infer it from the workflow's source, a branch or the catalog.
+DOWNLOAD_BANNER_COMMIT = ""
+
+
 def notes(catalog):
-    lines = ["# Oculum — download pubblici", "",
-             "Pacchetti delle ultime build riuscite, scaricabili senza account.",
-             "Ogni gruppo indica il commit verificato. I file ZIP conservano gli artifact originali.", ""]
+    """Render a mobile-friendly release. Only the publisher supplies links."""
+    import unicodedata
+
+    def size(entry):
+        value = entry["bytes"]
+        if type(value) is not int or not 0 < value < 2 ** 31:
+            raise ValueError("Invalid download size")
+        for unit, power in (("GiB", 3), ("MiB", 2), ("KiB", 1)):
+            if value >= 1024 ** power:
+                number = f"{value / 1024 ** power:.2f}".rstrip("0").rstrip(".")
+                return number.replace(".", ",") + " " + unit
+        return f"{value} B"
+
+    def changes(item):
+        # Only plain prose and simple emphasis. Do not offer external links,
+        # @mentions, HTML, new headings or bidi overrides as release actions.
+        for change in (item.get("changes") or [])[:8]:
+            if not isinstance(change, str):
+                continue
+            text = change.strip()
+            if not text or len(text) > 160 or any(unicodedata.category(c)[0] == "C" for c in text):
+                continue
+            # The updater may keep only the first 160 characters of a paragraph.
+            # Finish at a sentence or word boundary without changing that payload.
+            if len(text) == 160 and text[-1] not in ".!?":
+                stop = max(text.rfind(mark) for mark in (". ", "! ", "? "))
+                text = text[:stop + 1] if stop >= 20 else text.rsplit(" ", 1)[0].rstrip(",;:") + "…"
+            text = unicodedata.normalize("NFKC", text)
+            plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+            if (not re.fullmatch(r"""[\w .,;:!?%()/'"«»“”‘’°·+×−–—-]+""", plain)
+                    or re.search(r"(?i)://|//|\w\.[a-z]{2,}\b|^(?:\d+[.)]|[+-])\s", plain)
+                    or re.search(r"(?i)\b(?:GH-[0-9]+|[0-9a-f]{7,40})\b", plain)):
+                continue
+            yield "- " + text.replace("_", r"\_")
+
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*", REPO):
+        raise ValueError("Invalid public repository")
+    github = f"https://github.com/{REPO}"
+    archives = {*PUBLIC_ARTIFACTS, *EXTRA_PUBLIC_ARTIFACTS, *LEGACY_ARCHIVES,
+                *(name.removesuffix(".zip") for name in LEGACY_TEST_ARCHIVES)}
+    lines = []
+    if DOWNLOAD_BANNER_COMMIT:
+        if REPO != "Mich369/Oculum" or not re.fullmatch(r"[a-f0-9]{40}", DOWNLOAD_BANNER_COMMIT):
+            raise ValueError("Invalid public artwork revision")
+        lines += ["![Oculum, gioco di ruolo da tavolo per Master e giocatori]"
+                  f"(https://raw.githubusercontent.com/Mich369/Oculum/{DOWNLOAD_BANNER_COMMIT}"
+                  "/docs/assets/oculum-soglia.png)", ""]
+    lines += ["**Oculum** · Download gratuiti, senza account GitHub.", ""]
     for item in sorted(catalog.values(), key=lambda item: item["workflow"]):
-        lines += [f"## {item.get('runName', item['workflow'])}", "",
-                  f"Commit `{item['commit'][:7]}` · [Build verificata]({item['runUrl']})", ""]
-        if item.get("changelogPath") == "docs/REGISTRO_AGGIORNAMENTI.md":
-            lines += [f"[Registro completo dalla build b917217](https://github.com/{REPO}/blob/{item['commit']}/docs/REGISTRO_AGGIORNAMENTI.md) · [Versione di partenza](https://github.com/{REPO}/actions/runs/40242640717)", ""]
-            lines += [f"[Come installare e aggiornare](https://github.com/{REPO}/blob/main/docs/AGGIORNARE_OCULUM.md)", ""]
-        if item.get("changes"):
-            lines += ["Log aggiornamento:", ""]
-            lines += ["- " + change for change in item["changes"]]
+        installer = checked_windows_installer(item) if "windowsInstaller" in item else None
+        commit = item["commit"]
+        run = re.fullmatch(re.escape(github) + r"/actions/runs/([1-9][0-9]*)", item["runUrl"])
+        if (not run or not re.fullmatch(r"[0-9a-f]{40}", commit)
+                or str(item.get("runId", run[1])) != run[1]):
+            raise ValueError("Invalid build identity")
+        prefix = f"{github}/releases/download/oculum-build-{run[1]}/"
+        packages = {}
+        for entry in item["artifacts"]:
+            name = entry["name"]
+            if (name not in archives or name in packages
+                    or entry.get("url") != prefix + name + ".zip"):
+                raise ValueError("Invalid or duplicate release download")
+            packages[name] = entry
+
+        def link(name, label):
+            entry = packages.pop(name)
+            return f"[{label}]({entry['url']}) · {size(entry)}"
+
+        windows = "Oculum-Windows" in packages
+        android = "Oculum-Android" in packages
+        if installer:
+            lines += [f"## [Installa o aggiorna su Windows]({installer['url']})", "",
+                      f"`Oculum-Aggiorna.exe` · {size(installer)} · Scarica il gioco via Internet.", ""]
+        elif windows:
+            lines += ["## " + link("Oculum-Windows", "Scarica per Windows"), "",
+                      "Pacchetto completo in ZIP con installer offline.", ""]
+        if android:
+            lines += ["**" + link("Oculum-Android", "Android · ZIP con APK") + "**", ""]
+        if "Oculum-Web" in packages and REPO == "Mich369/Oculum":
+            lines += ["**[Apri Oculum nel browser](https://mich369.github.io/Oculum/)** · Senza installazione.", ""]
+
+        others = [("Oculum-macOS", "macOS · ZIP"), ("Oculum-Linux", "Linux · ZIP"),
+                  ("Oculum-iOS-unsigned", "iOS · ZIP non firmato")]
+        if any(name in packages for name, _ in others):
+            lines += ["### Altri sistemi", ""]
+            for name, label in others:
+                if name in packages:
+                    suffix = " · Richiede la firma prima dell’installazione." if name == "Oculum-iOS-unsigned" else ""
+                    lines.append("- " + link(name, label) + suffix)
             lines.append("")
-        if "windowsInstaller" in item:
-            installer = checked_windows_installer(item)
-            lines += [f"### [Installa o aggiorna Windows · Oculum-Aggiorna.exe]({installer['url']})", "",
-                      "Apri il file con un doppio clic e scegli il tuo oculum.exe per riutilizzare i file "
-                      "dell’edizione normale, oppure scegli «Prima installazione».",
-                      "Serve Internet e spazio per una nuova cartella completa e per la cache. "
-                      "La vecchia installazione resta al suo posto.", "",
-                      f"SHA-256 `{installer['sha256'][7:]}`", ""]
-        for artifact in item["artifacts"]:
-            lines.append(f"- [{artifact['name']}]({artifact['url']}) — {artifact['bytes'] / 1024 ** 2:.1f} MB")
+
+        if windows:
+            lines += ["### Guida rapida per Windows", ""]
+            if installer:
+                lines += ["- **Aggiornamento** · Seleziona `oculum.exe` dell’edizione normale per riutilizzare i file identici.",
+                          "- **Prima installazione** · Scegli la destinazione e premi **Verifica versione**.",
+                          "", "Controlla il peso del download prima di premere **Installa Oculum**. "
+                          "Serve spazio per la nuova cartella completa e la cache. La vecchia copia rimane al suo posto.", "",
+                          link("Oculum-Windows", "Installer offline · ZIP completo"), ""]
+            else:
+                lines += ["- **Aggiornamento** · Salva la sessione e scegli **Aggiorna Oculum** nell’app.",
+                          "- **Prima installazione** · Estrai tutto lo ZIP in una nuova cartella. "
+                          "Apri `Oculum-Setup.exe` lasciando accanto lo ZIP incluso.", ""]
+            if "Oculum-Windows-Folder" in packages:
+                lines += [link("Oculum-Windows-Folder", "Cartella portatile · ZIP"), "",
+                          "Estrai l’intera cartella e avvia `oculum.exe`. Tieni insieme `data`, le DLL e il gioco.", ""]
+        if android:
+            lines += ["### Guida rapida per Android", "", "Estrai lo ZIP e apri l’APK. Se Android rifiuta l’aggiornamento, "
+                      "conserva l’app precedente finché non hai verificato il backup delle campagne.", ""]
+        log = item.get("changelogPath") == "docs/REGISTRO_AGGIORNAMENTI.md"
+        if log:
+            lines += [f"[Come installare e aggiornare]({github}/blob/main/docs/AGGIORNARE_OCULUM.md)", ""]
+        if news := list(changes(item)):
+            lines += ["## Novità", "", *news, ""]
+        if log:
+            lines += [f"[Registro completo]({github}/blob/{commit}/docs/REGISTRO_AGGIORNAMENTI.md)", ""]
+
+        lines += ["<details>", "<summary>Altri pacchetti e verifica della versione</summary>", ""]
         if bootstrap := item.get("windowsIncrementalBootstrap"):
-            lines.append(f"- [Aggiornamento incrementale per installazioni Windows esistenti]({bootstrap['url']})")
-        lines.append("")
-    lines.append(MARKER + json.dumps(catalog, ensure_ascii=True, separators=(",", ":")) + " -->")
+            if bootstrap.get("url") != prefix + WINDOWS_BOOTSTRAP_ASSET:
+                raise ValueError("Invalid Windows incremental bootstrap")
+            lines += [f"- [Aggiornamento incrementale per installazioni Windows esistenti]({bootstrap['url']})"
+                      f" · PowerShell · {size(bootstrap)}"]
+        labels = {"Oculum-Web": "Web · Archivio per il server", "Oculum-Android-AAB": "Android · AAB per lo store",
+                  "Oculum-UI-Catture": "Schermate dell’interfaccia", "Oculum-Verifica-Mostri": "Verifica dei mostri",
+                  "Oculum-Test-Windows": "Archivio storico · Windows Test",
+                  "Oculum-Test-Windows-Folder": "Archivio storico · Cartella Windows Test"}
+        for name in sorted(packages):
+            lines.append("- " + link(name, labels.get(name, name)))
+        lines += ["", f"[Commit `{commit[:7]}`]({github}/commit/{commit}) · [Build verificata]({item['runUrl']})", ""]
+        if log:
+            lines += [f"[Versione di partenza · b917217]({github}/actions/runs/40242640717)", ""]
+        if installer:
+            lines += ["**SHA-256 di `Oculum-Aggiorna.exe`**", "", f"`{installer['sha256'][7:]}`", ""]
+        lines += ["</details>", ""]
+    # JSON escapes preserve the updater's decoded catalog while preventing
+    # a changelog, run name or other value from closing or nesting the marker.
+    payload = json.dumps(catalog, ensure_ascii=True, separators=(",", ":"))
+    lines.append(MARKER + payload.replace("<", r"\u003c").replace(">", r"\u003e") + " -->")
     return "\n".join(lines)
 
 

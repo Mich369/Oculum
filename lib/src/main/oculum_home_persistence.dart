@@ -1820,6 +1820,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     assicuraTagSchede();
     recordStatMilestoneOrder();
     final titoloPubblico = titoloSempreVisibile;
+    // The old live editor can reference one lot twice. JSON would turn the
+    // aliases into distinct, spendable packs. Never merge by name or weight.
+    Set<InventoryItem>? savedRawLots;
+    bool keepEntry(InventoryItem item) =>
+        item.nome.trim() != _rawVitalium ||
+        oculumAvailableRawVitaliumGrams(item) == 0 ||
+        !canEquipInventoryItem(item) ||
+        (savedRawLots ??= Set<InventoryItem>.identity()).add(item);
+
     final vitals = OculumPersistentVitalsSnapshot(
       normalCurrentOculum: normalCurrentOculum(),
       temporaryOculum: temporaryOculum,
@@ -2141,7 +2150,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'monsterStatPoints': monsterStatPoints,
       'titoli': titoli.map((x) => x.toJson()).toList(),
       'trattiRazziali': trattiRazziali.map((x) => x.toJson()).toList(),
-      'inventario': inventario.map((x) => x.toJson()).toList(),
+      'inventario': [
+        for (final item in inventario)
+          if (keepEntry(item)) item.toJson(),
+      ],
       if (personalRecipes.isNotEmpty)
         'personalRecipes': personalRecipes
             .map((recipe) => recipe.toJson())

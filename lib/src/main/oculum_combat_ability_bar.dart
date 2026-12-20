@@ -658,9 +658,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       return false;
     }
     bool canPay(Map<String, int> costs) =>
-        normalizedArtSkillPayments(costs).entries.every(
-          (entry) => artSkillCostResourceAvailable(entry.key) >= entry.value,
-        );
+        _artSkillBalancesCover(normalizedArtSkillPayments(costs));
     if (canPay(payments)) return true;
     if (resolved.resource != 'oculum' || mortalKi <= 0) return false;
     final ki = payments.remove('oculum') ?? 0;

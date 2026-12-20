@@ -331,9 +331,11 @@ class DownloadPublicationTests(unittest.TestCase):
         entry = publisher.read_catalog(published[0])["7"]
         self.assertEqual(entry["workflow"], "Build distribution")
         self.assertEqual(entry["runName"], run["name"])
-        self.assertIn("## " + run["name"], published[0])
-        self.assertIn("Oculum — download pubblici", published[0])
-        self.assertIn("Log aggiornamento:",published[0])
+        visible = published[0].split(publisher.MARKER)[0]
+        self.assertNotIn(run["name"], visible)
+        self.assertIn("Download gratuiti, senza account GitHub", visible)
+        self.assertIn("## Novità", visible)
+        self.assertIn(f"[Build verificata]({run['html_url']})", visible)
         self.assertEqual(entry["changes"],["Bug fix","Nuovi mostri"])
         self.assertEqual([a["name"] for a in entry["artifacts"]],
                          list(publisher.PUBLIC_ARTIFACTS + publisher.EXTRA_PUBLIC_ARTIFACTS))
@@ -438,7 +440,10 @@ class DownloadPublicationTests(unittest.TestCase):
         released = dict(tag_name=tag, draft=False, target_commitish=commit, assets=assets)
         old_item = dict(workflow=workflow["name"], commit=commit, runId=42,
                         runUrl=run["html_url"], artifacts=old_entries)
-        channel = dict(body=publisher.notes({"7": old_item, "6": {**old_item, "runId": 41}}))
+        # Simulate the inconsistent historical group without asking the new
+        # renderer to produce a link labelled as a different build.
+        prior = {"7": old_item, "6": {**old_item, "runId": 41}}
+        channel = dict(body=publisher.MARKER + json.dumps(prior) + " -->")
         updated = []
 
         def api(path):
@@ -488,6 +493,130 @@ class DownloadPublicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Release asset"):
                 publisher.verified_release_assets({**release, "assets": [{**asset, **change}]},
                                                   tag, commit, expected)
+
+
+class DownloadNotesTests(unittest.TestCase):
+    def setUp(self):
+        # Keep the no-artwork path covered when an asset is pinned for real.
+        banner = patch.object(publisher, "DOWNLOAD_BANNER_COMMIT", "")
+        banner.start()
+        self.addCleanup(banner.stop)
+        self.base = f"https://github.com/{publisher.REPO}"
+        self.prefix = self.base + "/releases/download/oculum-build-42/"
+        self.item = dict(workflow="Build distribution", runId=42, runUrl=self.base + "/actions/runs/42",
+                         commit="a" * 40, changelogPath="docs/REGISTRO_AGGIORNAMENTI.md",
+                         changes=["Migliora la **Difesa**."], artifacts=[
+                             self.asset(name + ".zip") for name in
+                             (*publisher.PUBLIC_ARTIFACTS, *publisher.EXTRA_PUBLIC_ARTIFACTS)])
+        self.item["windowsIncrementalBootstrap"] = self.asset(publisher.WINDOWS_BOOTSTRAP_ASSET, 21451)
+
+    def asset(self, filename, size=1730 * 1024 ** 2):
+        return dict(name=filename.removesuffix(".zip"), bytes=size,
+                    sha256="sha256:" + "d" * 64, url=self.prefix + filename)
+
+    def render(self):
+        catalog = {"7": self.item}
+        before = json.dumps(catalog)
+        body = publisher.notes(catalog)
+        self.assertEqual(publisher.read_catalog(body), catalog)
+        self.assertEqual(body.count(publisher.MARKER), 1)
+        self.assertEqual(body.count(" -->"), 1)
+        self.assertEqual(json.dumps(catalog), before)
+        self.assertEqual(body, publisher.notes(catalog))
+        return body.split(publisher.MARKER)[0]
+
+    def test_mobile_links_and_every_original_download_including_archives(self):
+        for name in publisher.LEGACY_TEST_ARCHIVES:
+            self.item["artifacts"].append(self.asset(name))
+        text = self.render()
+        top, tech = text.split("<details>")
+        self.assertIn("Windows.zip)", top.split("](", 1)[1].splitlines()[0])
+        self.assertNotIn(publisher.WINDOWS_INSTALLER_ASSET, text)
+        self.assertNotIn("raw.githubusercontent.com", text)
+        self.assertNotIn("Test", top)
+        self.assertNotIn("AAB", top)
+        self.assertIn("Windows Test", tech)
+        self.assertIn("PowerShell", tech)
+        self.assertIn("20,95 KiB", tech)
+        self.assertIn("1,69 GiB", top)
+        self.assertIn("**Difesa**", top)
+        self.assertIn("iOS · ZIP non firmato", top)
+        for link in ("Oculum-Android.zip)", "https://mich369.github.io/Oculum/"):
+            self.assertLess(top.index(link), top.index("### Guida rapida"))
+        for asset in [*self.item["artifacts"], self.item["windowsIncrementalBootstrap"]]:
+            self.assertEqual(text.count("](" + asset["url"] + ")"), 1)
+        self.assertIn(f"/commit/{self.item['commit']}", tech)
+        self.assertIn(self.item["runUrl"], tech)
+
+    def test_verified_installer_first_and_no_retired_edition_on_current_builds(self):
+        self.item["windowsInstaller"] = self.asset(publisher.WINDOWS_INSTALLER_ASSET, 65536)
+        self.item["incremental"] = [{**self.asset("Oculum-Windows-Incrementale.json", 250),
+                                     "artifact": "Oculum-Windows", "edition": "normal"}]
+        text = self.render()
+        top, tech = text.split("<details>")
+        self.assertEqual(top.split("](", 1)[1].split(")", 1)[0], self.item["windowsInstaller"]["url"])
+        self.assertIn("64 KiB", top)
+        self.assertIn("Verifica versione", top)
+        self.assertIn("Prima installazione", top)
+        self.assertIn("oculum.exe", top)
+        self.assertIn("Installer offline", top)
+        self.assertIn("d" * 64, tech)
+        self.assertNotIn("Windows Test", text)
+
+    def test_catalogue_prose_cannot_supply_links_headings_or_markers(self):
+        self.item["runName"] = "Build\n## [Scarica](https://bad.invalid)"
+        self.item["changes"] = [
+            "Migliora la **Difesa**.", "![falso](https://bad.invalid)", "https://bad.invalid",
+            "x -->\n" + publisher.MARKER + "{} -->", "nome\u202eexe", "@alias #42",
+            "<details><summary>Inganno</summary>", "testo\n### Scarica",
+        ]
+        text = self.render()
+        self.assertIn("Migliora la **Difesa**.", text)
+        self.assertEqual(text.count("<details>"), 1)
+        for fake in ("bad.invalid", "Inganno", "@alias", "\u202e", "### Scarica"):
+            self.assertNotIn(fake, text)
+
+    def test_no_github_autolinks_or_noncanonical_repository(self):
+        self.item["changes"] = ["GH-124", "Rif. " + "c" * 40, "www.example.invalid",
+                                "Ripristino dei dati ricevuti."]
+        text = self.render()
+        self.assertIn("Ripristino dei dati ricevuti.", text)
+        for fake in ("GH-124", "c" * 40, "www.example.invalid"):
+            self.assertNotIn(fake, text)
+        with patch.object(publisher, "REPO", "../Oculum"), self.assertRaises(ValueError):
+            self.render()
+
+    def test_rejects_mixed_builds_spoofed_links_and_unknown_packages(self):
+        entry = self.item["artifacts"][0]
+        for edit in (dict(name="Oculum-private"), dict(url=entry["url"] + "#spoof"),
+                     dict(url=entry["url"].replace("-42/", "-99/")),
+                     dict(url=entry["url"] + ")\n[altro](https://bad.invalid"), dict(bytes=True)):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                publisher.notes({"7": {**self.item, "artifacts": [{**entry, **edit}]}})
+        for edit in (dict(runId=99), dict(commit="bad\n"), dict(runUrl="https://bad.invalid"),
+                     dict(windowsIncrementalBootstrap=dict(url="https://bad.invalid"))):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                publisher.notes({"7": {**self.item, **edit}})
+
+    def test_verified_artwork_is_pinned_independently_of_the_build(self):
+        with patch.object(publisher, "DOWNLOAD_BANNER_COMMIT", "b" * 40):
+            text = self.render()
+            self.assertIn("![Oculum", text)
+            self.assertIn("https://raw.githubusercontent.com/Mich369/Oculum/" + "b" * 40 +
+                          "/docs/assets/oculum-soglia.png", text)
+        with patch.object(publisher, "DOWNLOAD_BANNER_COMMIT", "main"), self.assertRaises(ValueError):
+            self.render()
+
+    def test_truncated_prose_ends_on_a_sentence_and_web_requires_an_archive(self):
+        self.item["artifacts"] = []
+        self.item.pop("windowsIncrementalBootstrap")
+        complete = "Il Master può cambiare squadra durante il Fight."
+        self.item["changes"] = [(complete + " Tagliato a metà " + "x" * 160)[:160]]
+        text = self.render()
+        self.assertIn("- " + complete + "\n", text)
+        self.assertNotIn("Tagliato", text)
+        self.assertNotIn("github.io", text)
+        self.assertNotIn("Setup.exe", text)
 
 
 class DownloadRecoveryTests(unittest.TestCase):

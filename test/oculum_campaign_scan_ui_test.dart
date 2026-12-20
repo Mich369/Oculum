@@ -12,6 +12,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'oculum_october27_resources_test.dart' show closeFixture;
 import 'oculum_theme_effects_portrait_test.dart' show mountSheet;
 
+// Windows may briefly retain a directory handle after the scan or a
+// background preferences write. Retry only transient sharing/locking errors.
+// Do this in the real tear-down zone, after the widget has been disposed.
+Future<void> _deleteScanFixture(Directory folder) async {
+  for (var attempt = 0; ; attempt++) {
+    try {
+      await folder.delete(recursive: true);
+      return;
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if (!Platform.isWindows ||
+          !const {32, 33, 145}.contains(code) ||
+          attempt >= 6) {
+        rethrow;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+    }
+  }
+}
+
 void _stubArtwork(WidgetTester tester) {
   // This fixture only checks interaction. The artwork lives in the asset bundle.
   final png = img.encodePng(img.Image(width: 2, height: 2));
@@ -124,7 +144,7 @@ void main() {
       final folder = Directory.systemTemp.createTempSync(
         'oculum-scan-confirm-',
       );
-      addTearDown(() => folder.deleteSync(recursive: true));
+      addTearDown(() => _deleteScanFixture(folder));
       final active = state.activeCampaignId;
       final count = state.campagneOculum.length;
       final row = {
@@ -246,7 +266,7 @@ void main() {
         await SharedPreferences.getInstance(),
       );
       final temp = Directory.systemTemp.createTempSync('oculum-first-launch-');
-      addTearDown(() => temp.deleteSync(recursive: true));
+      addTearDown(() => _deleteScanFixture(temp));
       for (final channel in [
         'plugins.flutter.io/path_provider',
         'dev.fluttercommunity.plus/connectivity',
@@ -381,7 +401,7 @@ void main() {
         await SharedPreferences.getInstance(),
       );
       final temp = Directory.systemTemp.createTempSync('oculum-ui-');
-      addTearDown(() => temp.deleteSync(recursive: true));
+      addTearDown(() => _deleteScanFixture(temp));
       final id = state.activeCampaignId;
       final count = state.campagneOculum.length;
       final save = jsonEncode({

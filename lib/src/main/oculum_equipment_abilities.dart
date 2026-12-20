@@ -1256,11 +1256,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
             final allAvailable =
                 extrasValid &&
                 payments.values.every((value) => value >= 0) &&
-                normalizedArtSkillPayments(payments).entries.every(
-                  (entry) =>
-                      entry.value >= 0 &&
-                      artSkillCostResourceAvailable(entry.key) >= entry.value,
-                );
+                _artSkillBalancesCover(normalizedArtSkillPayments(payments));
             final accepted =
                 allAvailable &&
                 selected != null &&

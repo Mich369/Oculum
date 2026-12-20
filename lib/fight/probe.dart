@@ -174,6 +174,7 @@ class LocalFightProbe extends StatefulWidget {
 class _ProbeState extends State<LocalFightProbe> with WidgetsBindingObserver {
   late final prefs = widget.settings ?? fightSettings;
   OverlayEntry? _entry;
+  bool _deferred = false;
   bool get _foreground {
     final state = WidgetsBinding.instance.lifecycleState;
     return state == null || state == AppLifecycleState.resumed;
@@ -191,10 +192,28 @@ class _ProbeState extends State<LocalFightProbe> with WidgetsBindingObserver {
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_deferred || ModalRoute.isCurrentOf(context) == false) return;
+    _deferred = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && prefs.needsProbe) _run(false);
+    });
+  }
+
   void _again() => _run(true);
 
   void _run(bool requested) {
     if (!mounted || _entry != null) return;
+    // The automatic trial belongs to the home page. Its root-overlay
+    // skip button would otherwise intercept Fight controls on phones.
+    // Only the explicit rerun may appear above another route.
+    final home = requested ? null : ModalRoute.of(context);
+    if (home?.isCurrent == false) {
+      _deferred = true;
+      return;
+    }
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final reason = switch (true) {
       _ when !_foreground => 'Torna in primo piano e riprova.',
@@ -237,6 +256,7 @@ class _ProbeState extends State<LocalFightProbe> with WidgetsBindingObserver {
         allowed: () =>
             mounted &&
             identical(_entry, entry) &&
+            home?.isCurrent != false &&
             widget.graphics.value &&
             prefs.motion &&
             prefs.flame == flame &&

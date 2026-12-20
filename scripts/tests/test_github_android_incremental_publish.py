@@ -1,6 +1,7 @@
 from base64 import b64encode
 from copy import deepcopy
 from io import BytesIO
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -181,7 +182,10 @@ class AndroidReleaseTests(unittest.TestCase):
         saved = deepcopy(saved)
         if changed == "other_run":
             saved["runId"] -= 1
-        channel = publisher.notes({"7": saved})
+        # Inject mismatched historical metadata at the wire boundary. A new
+        # release note must not link to a different run.
+        channel = (publisher.MARKER + json.dumps({"7": saved}) + " -->"
+                   if changed == "other_run" else publisher.notes({"7": saved}))
         previous_downloads, wire, mutations = [], [], []
 
         def release(tag):
