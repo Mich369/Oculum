@@ -166,6 +166,15 @@ class BootstrapIncrementalWindowsTests(unittest.TestCase):
             if mode != "dry":
                 content = runtime["data/app.so"]
                 content_digest = hashlib.sha256(content).hexdigest()
+                if mode in ("stage", "shrink"):
+                    # The second confirmation is the last point at which the
+                    # runtime is live. Cancellation must discard staging.
+                    replacements["AFTER_STAGE"] = (
+                        "if ($Prompt -notlike '*versione affiancata*') { throw 'Unexpected confirmation' };"
+                        "$snapshot = Join-Path $prepared.RuntimeRoot 'data/app.so';"
+                        f"[IO.File]::Copy($snapshot, {quote(root / 'staged-app.so')}, $false);"
+                        "return 'ANNULLA'"
+                    )
                 seed = (
                     "[void][IO.Directory]::CreateDirectory($objectsDir);"
                     f"[IO.File]::WriteAllBytes((Join-Path $objectsDir '{content_digest}.bin'),"
@@ -220,7 +229,11 @@ class BootstrapIncrementalWindowsTests(unittest.TestCase):
                 self.assertEqual(preview["downloadCount"], 1 if mode == "shrink" else 0)
                 receipt = json.loads((local_work / "incremental-stage.json").read_text(encoding="utf-8-sig"))
                 stage = local_work / receipt["runtimeDirectoryName"]
-                self.assertEqual((stage / "data/app.so").read_bytes(), runtime["data/app.so"])
+                self.assertEqual((root / "staged-app.so").read_bytes(), runtime["data/app.so"])
+                self.assertFalse(stage.exists(), "cancellation must discard temporary files")
+                self.assertFalse(list(local_work.glob("incremental-runtime-*")))
+                self.assertEqual([p for p in root.iterdir() if p.is_dir() and (p / exe).is_file()],
+                                 [installed], "cancellation must not create another installation")
                 self.assertEqual(receipt["changedPaths"], ["data/app.so"])
                 self.assertEqual(receipt["removedPaths"], [])
                 self.assertEqual((receipt["downloadCount"], receipt["downloadBytes"]), (0, 0))
