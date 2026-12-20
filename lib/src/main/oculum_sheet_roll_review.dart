@@ -19,6 +19,7 @@ class _SheetRollReview {
     required this.succeeds,
     required this.isCurrent,
     required this.chainedFate,
+    required this.chaosAtRoll,
     required this.reservedFortune,
   });
 
@@ -28,6 +29,7 @@ class _SheetRollReview {
   final bool Function(int, int) succeeds;
   final bool Function() isCurrent;
   final bool chainedFate;
+  final bool chaosAtRoll;
   final int reservedFortune;
   final completion = Completer<_ReviewedSheetRoll?>();
   int natural;
@@ -73,6 +75,7 @@ extension _OculumSheetRollReview on _OculumHomePageState {
     required bool Function(int natural, int total) succeeds,
     int reservedFortune = 0,
     bool fortuneAlreadyUsed = false,
+    bool chaosAtRoll = false,
     bool Function()? canCommit,
   }) async {
     final index = schedaCorrente;
@@ -101,6 +104,7 @@ extension _OculumSheetRollReview on _OculumHomePageState {
       succeeds: succeeds,
       isCurrent: current,
       chainedFate: chainedFateExperienceMultiplier() > 1,
+      chaosAtRoll: chaosAtRoll || identityIsChaos,
       reservedFortune: reservedFortune,
     )..fortuneWasSpent = fortuneAlreadyUsed;
     if (natural == 1 && faces > 1 && currentCombatIsActive() &&
@@ -145,7 +149,7 @@ extension _OculumSheetRollReview on _OculumHomePageState {
       oculum: leggiNumero(ispirazioniOculumController),
       fortune: availableFortune,
       fortuneCanHelp: _sheetRollFortuneCanHelp(review, availableFortune),
-      pactAvailable: !identityIsChaos && !fatePactUsed,
+      pactAvailable: !review.chaosAtRoll && !identityIsChaos && !fatePactUsed,
       inspirationUsed: review.inspirationUsed,
       chainedFate: review.chainedFate,
       rebirthAvailable: rebirthCriticalAvailable,
@@ -266,7 +270,7 @@ extension _OculumSheetRollReview on _OculumHomePageState {
                 !review.isCurrent()) {
               return;
             }
-            final accepts = await showDialog<bool>(
+            final accepts = !identityIsChaos && await showDialog<bool>(
               context: context,
               builder: (dialog) => AlertDialog(
                 title: Text(label),
@@ -289,11 +293,11 @@ extension _OculumSheetRollReview on _OculumHomePageState {
                   ),
                 ],
               ),
-            );
+            ) == true;
             if (!identical(sheetRollReview, review) || !review.isCurrent()) {
               return;
             }
-            if (accepts == true) {
+            if (accepts && !identityIsChaos) {
               ispirazioniController.text =
                   '${max(0, leggiNumero(ispirazioniController) - 1)}';
               _replaceSheetRoll(

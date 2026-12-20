@@ -70,6 +70,102 @@ Finder _action(String label) =>
     find.descendant(of: _review(), matching: find.text(label));
 
 void main() {
+  testWidgets('Chaos cannot unlock the Pact by changing identity mid-roll', (
+    tester,
+  ) async {
+    final rescue = _FixedRoll(19);
+    final (state, probe) = await _sheet(
+      tester,
+      natural: _FixedRoll(7),
+      rescue: rescue,
+      base: 1,
+      fortune: 2,
+      pactUsed: false,
+    );
+    probe.chooseChaos(true);
+    await _rollFromSheet(tester);
+    expect(_action('Patto del Fato'), findsNothing);
+    expect(_action('Fortuna magica +1'), findsWidgets);
+    probe.chooseChaos(false);
+    state.notifyDiceResultChanged();
+    await tester.pump();
+    expect(_action('Patto del Fato'), findsNothing);
+    tester
+        .widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Ispirazione').first,
+        )
+        .onPressed!();
+    await tester.pump();
+    expect(state.ispirazioniController.text, '0');
+    expect(state.fatePactUsed, isFalse);
+    expect(rescue.draws, 1);
+    await closeFixture(tester, probe);
+  });
+
+  testWidgets('A stale Pact button cannot be used after choosing Chaos', (
+    tester,
+  ) async {
+    final rescue = _FixedRoll(19);
+    final (state, probe) = await _sheet(
+      tester,
+      natural: _FixedRoll(7),
+      rescue: rescue,
+      base: 1,
+      pactUsed: false,
+    );
+    await _rollFromSheet(tester);
+    final use = tester
+        .widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Patto del Fato').first,
+        )
+        .onPressed!;
+    probe.chooseChaos(true);
+    use();
+    state.notifyDiceResultChanged();
+    await tester.pump();
+    expect(_action('Patto del Fato'), findsNothing);
+    expect(_action('Ispirazione'), findsWidgets);
+    expect(state.fatePactUsed, isFalse);
+    expect(rescue.draws, 0);
+    await closeFixture(tester, probe);
+  });
+
+  for (final switchToChaos in [false, true]) {
+    testWidgets(
+      'Pact critical confirmation checks Chaos again ($switchToChaos)',
+      (tester) async {
+        final rescue = _FixedRoll(0);
+        final (state, probe) = await _sheet(
+          tester,
+          natural: _FixedRoll(0),
+          rescue: rescue,
+          pactUsed: false,
+        );
+        await _rollFromSheet(tester);
+        state.datiCaricati = false;
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Patto del Fato').first,
+            )
+            .onPressed!();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(state.ispirazioniController.text, '1');
+        expect(state.fatePactUsed, isTrue);
+        if (switchToChaos) probe.chooseChaos(true);
+        await tester.tap(find.text('Ritira come critico'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(rescue.draws, switchToChaos ? 1 : 2);
+        expect(state.ispirazioniController.text, switchToChaos ? '1' : '0');
+        expect(state.tiroCriticoUno, switchToChaos);
+        expect(state.tiroCriticoVenti, !switchToChaos);
+        expect(_review(), findsNothing);
+        await closeFixture(tester, probe);
+      },
+    );
+  }
+
   testWidgets('ordinary failure offers only the owned applicable resources', (
     tester,
   ) async {

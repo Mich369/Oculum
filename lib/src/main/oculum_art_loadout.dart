@@ -61,7 +61,7 @@ extension _OculumArtLoadout on _OculumHomePageState {
     int level,
   ) => switch (oculumRecognizedArtKind(art)) {
     'emblem' => 'nessuna',
-    'illness' => 'follia',
+    'illness' when !oculumRiteIsIllness(art) => 'follia',
     _ => skill.risorsaCostoPerLivello(level),
   };
 
@@ -193,6 +193,8 @@ extension _OculumArtLoadout on _OculumHomePageState {
   String artSwitchExplanation(
     CharacterArt art,
   ) => switch (oculumRecognizedArtKind(art)) {
+    'illness' when oculumRiteIsIllness(art) =>
+      'Cambio: −1 azione e −2 reazioni, anche sotto zero. Recupero nei turni successivi. Selezionata: +5 a tutte le statistiche. Le Skill conservano i costi indicati. Puoi sostituire ogni gruppo di 4 Oculum con 1 stato di Follia.',
     'illness' =>
       'Cambio: −1 azione e −2 reazioni, anche sotto zero. Recupero nei turni successivi. Selezionata: +5 a tutte le statistiche. Le Skill spendono Follia.',
     'emblem' =>

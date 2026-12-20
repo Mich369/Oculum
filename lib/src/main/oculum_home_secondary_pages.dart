@@ -2200,11 +2200,18 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     );
   }
 
+  String get _inspirationPanelTitle => identityIsChaos
+      ? t('Ispirazioni, Fortuna e Chaos', 'Inspirations, Luck and Chaos')
+      : t(
+          'Ispirazioni, Fortuna e Patto del Fato',
+          'Inspirations, Luck and Fate Pact',
+        );
+
   Widget inspirationAndFateAccessPanel() => gothicPanel(
     borderColor: Colors.amber,
     child: ListTile(
       leading: const Icon(Icons.lightbulb_outline, color: Colors.amber),
-      title: const Text('Ispirazioni, Fortuna e Patto del Fato'),
+      title: Text(_inspirationPanelTitle),
       subtitle: Text(
         'Base ${leggiNumero(ispirazioniController)} · Super ${leggiNumero(superIspirazioniController)} · Oculum ${leggiNumero(ispirazioniOculumController)} · Fortuna $fortuna',
       ),
@@ -2217,7 +2224,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     context: context,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      title: const Text('Ispirazioni, Fortuna e Patto del Fato'),
+      title: Text(_inspirationPanelTitle),
       content: SizedBox(
         width: min(880, MediaQuery.sizeOf(dialogContext).width - 48),
         child: Column(
@@ -6596,7 +6603,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         final identified = monsterBookPartyKnowsName(entry.id);
         nameDisplayed = identified;
         final weakPointKnown = identified && knowledge?['weakPoint'] == true;
-        final showPurchasedPage = identified && knowledge?['pagePurchased'] == true;
+        final showPurchasedPage =
+            identified && knowledge?['pagePurchased'] == true;
         final knownDropIds = haPermessiMaster
             ? null
             : oculumPartyKnownMonsterDropIds(partyChest, entry.id);
@@ -7913,6 +7921,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                         ),
                       ),
                     ),
+                  _quickRiteOptions(),
                   ElevatedButton.icon(
                     onPressed: createQuickSheet,
                     icon: const Icon(Icons.add_circle),
@@ -9286,12 +9295,18 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     required ArtSkill skill,
     required int targetLevel,
     required String costResource,
+    _IllnessChoice? illness,
   }) async {
     if (skillOculumUseDialogOpen || !mounted) return null;
     if (skill.oculumMinimoPerLivello(targetLevel) ==
             skill.oculumMassimoPerLivello(targetLevel) &&
         oculumSkillStatStealAmount(skill.testoEvoluzione(targetLevel)) > 0) {
-      return askFixedStatTheftTargets(skill, targetLevel);
+      return askFixedStatTheftTargets(
+        skill,
+        targetLevel,
+        illness: illness,
+        resource: costResource,
+      );
     }
     final normalizedResource = oculumNormalizeArtSkillCostResource(
       costResource,
@@ -9313,7 +9328,9 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         barrierDismissible: true,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setLocalState) => AnimatedBuilder(
-            animation: normalizedResource == 'oculum'
+            animation: illness != null
+                ? Listenable.merge([currentOculumController, folliaController])
+                : normalizedResource == 'oculum'
                 ? currentOculumController
                 : currentStatController(normalizedResource),
             builder: (context, _) {
@@ -9327,10 +9344,21 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               final available = artSkillCostResourceAvailable(
                 normalizedResource,
               );
+              final investment = illness == null
+                  ? const <String, int>{}
+                  : normalizedArtSkillPayments({
+                      normalizedResource: selected ?? 0,
+                    });
+              final debit = illness?.debit(investment);
+              final charged = normalizedResource == 'oculum' && debit != null
+                  ? debit['oculum'] ?? 0
+                  : selected ?? 0;
               final limits = OculumSkillUseLimits(
                 minimum: minimum,
                 maximum: maximum,
-                available: available,
+                available: illness == null
+                    ? available
+                    : _illnessCeiling(normalizedResource, available),
               );
               final limitsChanged =
                   minimum != initialMinimum || maximum != initialMaximum;
@@ -9382,6 +9410,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                 validation = t(
                   'Seleziona un valore fra $minimum e ${limits.effectiveMaximum}.',
                   'Select a value between $minimum and ${limits.effectiveMaximum}.',
+                );
+              } else if (illness != null && !_illnessBalancesCover(debit)) {
+                validation = t(
+                  'Risorse insufficienti per il pagamento scelto.',
+                  'Insufficient resources for the selected payment.',
                 );
               }
               final canConfirm =
@@ -9455,8 +9488,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                         if (limits.unlimited)
                           Text(
                             t(
-                              '0/0: nessun limite, puoi spendere fino a $available $resourceLabel.',
-                              '0/0: no limit, you can spend up to $available $resourceLabel.',
+                              '0/0: nessun limite, puoi spendere fino a ${limits.effectiveMaximum} $resourceLabel.',
+                              '0/0: no limit, you can spend up to ${limits.effectiveMaximum} $resourceLabel.',
                             ),
                             style: TextStyle(color: tertiaryColor),
                           ),
@@ -9526,6 +9559,17 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                             ),
                           ],
                         ),
+                        if (illness != null)
+                          _illnessControl(
+                            illness,
+                            investment,
+                            setLocalState,
+                            canRaiseOculum:
+                                normalizedResource
+                                    .split('+')
+                                    .contains('oculum') &&
+                                limits.effectiveMaximum >= _oculumPerMadness,
+                          ),
                         Text(
                           'MAX: +${maxPreview.appliedIncrease} ${t('Maestria', 'Mastery')}',
                           style: TextStyle(
@@ -9539,7 +9583,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                         Text(
                           '${t('Risorsa rimanente', 'Remaining resource')} '
                           '($resourceLabel): '
-                          '${selected == null ? available : max(0, available - selected)}',
+                          '${max(0, available - charged)}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         Text(
@@ -9619,6 +9663,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     required int skillIndex,
     required int nuovoLivello,
     bool riutilizza = false,
+    bool Function(int)? grimoirePage,
+    ValueChanged<int>? onIllnessInvestment,
   }) async {
     if (artIndex < 0 || artIndex >= arti.length) return;
     if (skillIndex < 0 || skillIndex >= arti[artIndex].skills.length) return;
@@ -9632,7 +9678,9 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       notifyDiceResultChanged();
       return;
     }
-    if (nuovoLivello > 0 && !art.inUso) {
+    final borrowed = !art.inUso && grimoirePage != null;
+    bool available() => grimoirePage?.call(nuovoLivello) ?? art.inUso;
+    if (nuovoLivello > 0 && !available()) {
       risultato =
           'Art incorporata non in uso: selezionala prima di usare le Skill.';
       aggiungiLog(risultato);
@@ -9650,10 +9698,12 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     final spineOculumBefore = oculumTotale();
     final livelloNuovo = nuovoLivello.clamp(0, artMaxLevel(art)).toInt();
     final activating =
+        borrowed ||
         livelloNuovo > livelloPrecedente ||
-        (riutilizza &&
-            livelloNuovo > 0 &&
-            livelloNuovo == livelloPrecedente &&
+        (livelloNuovo > 0 &&
+            ((riutilizza && livelloNuovo == livelloPrecedente) ||
+                (livelloNuovo < livelloPrecedente &&
+                    const {'emblem', 'defiled'}.contains(art.riteKind))) &&
             !skill
                 .tipoPerLivello(livelloNuovo)
                 .toLowerCase()
@@ -9711,7 +9761,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ? 0
         : artUseCost(
             oculumArtSkillLevelChangeCost(
-              previousLevel: riutilizza ? 0 : livelloPrecedente,
+              previousLevel: riutilizza || borrowed ? 0 : livelloPrecedente,
               nextLevel: livelloNuovo,
             ),
           );
@@ -9719,6 +9769,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ? effectiveArtCostResource(art, skill, livelloNuovo)
         : 'nessuna';
     final hasStatCost = costResource != 'nessuna';
+    final illness = activating ? _illnessChoice(art) : null;
     final costResourceLabel = oculumArtSkillCostResourceLabel(
       costResource,
       english: linguaInglese,
@@ -9785,6 +9836,12 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       final used = await useConfiguredAbility(
         source: '${art.nome} / ${skill.nome}',
         effects: skill.effettiEvoluzione(livelloNuovo),
+        illness: illness,
+        onPaid: illness == null
+            ? null
+            : (debit) => onIllnessInvestment?.call(
+                (debit['oculum'] ?? 0) + _oculumPerMadness * illness.states,
+              ),
         cost: OculumSkillCost(
           resource: costResource,
           amountExpression: '${skill.oculumMinimoPerLivello(livelloNuovo)}',
@@ -9811,11 +9868,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
             : null,
         valid: () =>
             arti.contains(art) &&
-            art.inUso &&
+            available() &&
             skill.livello == livelloPrecedente,
       );
       if (!used || !mounted) return;
-      skill.livello = livelloNuovo;
+      if (!borrowed) skill.livello = livelloNuovo;
       for (final cd in skill.cooldownPerLivello) {
         cd.remaining = structuredCooldown?.remaining ?? 4;
       }
@@ -9878,6 +9935,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       final paid = await useConfiguredAbility(
         source: '${art.nome} / ${skill.nome}',
         effects: skill.effettiEvoluzione(livelloNuovo),
+        illness: illness,
         cost: OculumSkillCost(
           resource: costResource,
           additionalCosts: skill.additionalCostsPerLevel[livelloNuovo - 1],
@@ -9888,12 +9946,20 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ),
         cooldown: structuredCooldown,
         paymentOnly: true,
-        onPaid: (resources) => tearPayment = resources,
+        // Postpone payment until the same target and integrity guards used
+        // by single-resource Skill activations have passed.
+        commitPayment: illness == null
+            ? null
+            : (resources) {
+                tearPayment = resources;
+                return true;
+              },
+        onPaid: illness == null ? (resources) => tearPayment = resources : null,
         valid: () =>
             arti.contains(art) &&
             art.skills.contains(skill) &&
             skill.livello == livelloPrecedente &&
-            art.inUso &&
+            available() &&
             (!art.hasIntegrity ||
                 !art.sbloccata ||
                 oculumArtCanActivate(
@@ -9915,6 +9981,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     var learningTitleCreated = false;
     if (activating &&
         !hasStatCost &&
+        (illness == null || tearPayment == null) &&
         skill
             .effettiEvoluzione(livelloNuovo)
             .any(
@@ -9967,7 +10034,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           !identical(arti[artIndex], art) ||
           !art.skills.contains(skill) ||
           skill.livello != livelloPrecedente ||
-          !art.inUso) {
+          !available()) {
         return;
       }
     }
@@ -9977,6 +10044,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         skill: skill,
         targetLevel: livelloNuovo,
         costResource: costResource,
+        illness: illness,
       );
       if (resourceUse == null || !mounted) return;
       if (artIndex >= arti.length ||
@@ -10004,7 +10072,12 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       final liveLimits = OculumSkillUseLimits(
         minimum: resourceUse.minimum,
         maximum: resourceUse.maximum,
-        available: artSkillCostResourceAvailable(costResource),
+        available: illness == null
+            ? artSkillCostResourceAvailable(costResource)
+            : _illnessCeiling(
+                costResource,
+                artSkillCostResourceAvailable(costResource),
+              ),
       );
       if (!liveLimits.accepts(resourceUse.selected)) {
         risultato = t(
@@ -10040,6 +10113,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       );
     }
 
+    if (grimoirePage != null && tearPayment == null && !available()) return;
     if (activating && _eivaAim != null) {
       final opponentsOnly = skill
           .effettiEvoluzione(livelloNuovo)
@@ -10064,7 +10138,51 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     final requestedResourceSpend = resourceUse?.selected ?? 0;
     var resourceSpent = tearPayment?.values.fold<int>(0, (a, b) => a + b) ?? 0;
     String? fatigueMessage;
+    String? paidLabel;
     if (resourceUse != null) {
+      if (illness != null) {
+        final investment =
+            tearPayment ??
+            normalizedArtSkillPayments({costResource: requestedResourceSpend});
+        final debit = illness.debit(investment);
+        if (debit == null ||
+            artIndex >= arti.length ||
+            !identical(arti[artIndex], art) ||
+            skillIndex >= art.skills.length ||
+            !identical(art.skills[skillIndex], skill) ||
+            skill.livello != livelloPrecedente ||
+            (structuredCooldown != null && !structuredCooldown.ready) ||
+            (art.hasIntegrity &&
+                !oculumArtCanActivate(
+                  art.integritaCorrente,
+                  cost: activationCost,
+                )) ||
+            !spendArtSkillPayments(debit)) {
+          aggiungiLog(
+            t(
+              'Pagamento annullato. Verifica Skill, risorse e Follia.',
+              'Payment cancelled. Check Skill, resources and Madness.',
+            ),
+          );
+          return;
+        }
+        // Keep the nominal investment for every target/effect. Never count
+        // both the substituted Oculum and the voluntary states as fuel.
+        tearPayment = investment;
+        onIllnessInvestment?.call(investment['oculum'] ?? 0);
+        resourceSpent = requestedResourceSpend;
+        paidLabel = _illnessReceipt(debit);
+        final spent = debit['oculum'] ?? 0;
+        if (spent > 0 &&
+            costResource == 'oculum' &&
+            oculumShouldApplyHalfResourceFatigue(
+              before: availableBefore,
+              after: availableBefore - spent,
+              maximum: oculumMassimo(),
+            )) {
+          fatigueMessage = modificaCenereControllata(1);
+        }
+      }
       if (resourceUse.limitsChanged) {
         skill.impostaLimitiOculumPerLivello(
           livelloNuovo,
@@ -10129,8 +10247,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           skill.oculumMinimoPerLivello(livelloNuovo).clamp(0, 999);
     }
 
-    skill.livello = livelloNuovo;
-    if (artIndex == 0 &&
+    // A borrowed page spends the original Skill's resources, mastery,
+    // integrity and cooldown. Its Art stays incorporated at the old level.
+    if (!borrowed) skill.livello = livelloNuovo;
+    if (!borrowed &&
+        artIndex == 0 &&
         skillIndex >= 0 &&
         skillIndex < 3 &&
         livelloNuovo >= skillIndex + 1 &&
@@ -10139,11 +10260,16 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         '[SLOT TITOLO DEL FATO] Ottenuto dalla forma ${skillIndex + 1} della skill ${skillIndex + 1} della Prima Art.',
       );
     }
-    skill.activeTurnsRemaining =
-        livelloNuovo > 0 &&
-            !skill.tipoPerLivello(livelloNuovo).toLowerCase().contains('passiv')
-        ? 6
-        : 0;
+    if (!borrowed) {
+      skill.activeTurnsRemaining =
+          livelloNuovo > 0 &&
+              !skill
+                  .tipoPerLivello(livelloNuovo)
+                  .toLowerCase()
+                  .contains('passiv')
+          ? 6
+          : 0;
+    }
     final statiOculumAttivati = activating
         ? applicaStatiOculumDaTestoSkill(
             skill.toJson().toString(),
@@ -10167,7 +10293,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           )
         : 0;
 
-    if (art.sbloccata) {
+    if (!borrowed && art.sbloccata) {
       applicaBonusArtSkillAttuali(skill, livelloNuovo - livelloPrecedente);
       rimarginaHpDaAumentoResilienza(
         artSkillQuickResilienzaBonusAtLevel(skill, livelloNuovo) -
@@ -10175,24 +10301,29 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       );
     }
 
-    if (!artOpenSbloccata(art)) {
+    if (!borrowed && !artOpenSbloccata(art)) {
       if (art.sbloccata && openEraAttiva) {
         rimarginaHpDaAumentoResilienza(-artOpenQuickResilienzaBonus(art));
       }
       art.openAttiva = false;
     }
 
+    paidLabel ??= '$costResourceLabel -$resourceSpent';
     risultato = livelloNuovo > 0
         ? t(
             activationCost > 0
-                ? !hasStatCost
+                ? !hasStatCost && (illness == null || resourceSpent == 0)
                       ? 'Skill attivata: ${arti[artIndex].nome} / ${skill.nome} → livello ${artLevelRoman(livelloNuovo)}. Art -$activationCost. Nessun consumo di statistiche.'
-                      : 'Skill attivata: ${arti[artIndex].nome} / ${skill.nome} → livello ${artLevelRoman(livelloNuovo)}. Art -$activationCost. $costResourceLabel -$resourceSpent. Maestria +${masteryPreview?.appliedIncrease ?? 0} (${skill.oculumMinimoPerLivello(livelloNuovo)}/${skill.oculumMassimoPerLivello(livelloNuovo)}).'
+                      : 'Skill attivata: ${arti[artIndex].nome} / ${skill.nome} → livello ${artLevelRoman(livelloNuovo)}. Art -$activationCost. $paidLabel. Maestria +${masteryPreview?.appliedIncrease ?? 0} (${skill.oculumMinimoPerLivello(livelloNuovo)}/${skill.oculumMassimoPerLivello(livelloNuovo)}).'
+                : activating && art.riteKind == 'emblem'
+                ? 'Skill attivata · ${art.nome} / ${skill.nome} · ${artLevelRoman(livelloNuovo)} · Solo ricarica.'
                 : 'Livello Skill ridotto: ${arti[artIndex].nome} / ${skill.nome} → livello ${artLevelRoman(livelloNuovo)}.',
             activationCost > 0
-                ? !hasStatCost
+                ? !hasStatCost && (illness == null || resourceSpent == 0)
                       ? 'Skill activated: ${arti[artIndex].nome} / ${skill.nome} → level ${artLevelRoman(livelloNuovo)}. Art -$activationCost. No stat cost.'
-                      : 'Skill activated: ${arti[artIndex].nome} / ${skill.nome} → level ${artLevelRoman(livelloNuovo)}. Art -$activationCost. $costResourceLabel -$resourceSpent. Mastery +${masteryPreview?.appliedIncrease ?? 0} (${skill.oculumMinimoPerLivello(livelloNuovo)}/${skill.oculumMassimoPerLivello(livelloNuovo)}).'
+                      : 'Skill activated: ${arti[artIndex].nome} / ${skill.nome} → level ${artLevelRoman(livelloNuovo)}. Art -$activationCost. $paidLabel. Mastery +${masteryPreview?.appliedIncrease ?? 0} (${skill.oculumMinimoPerLivello(livelloNuovo)}/${skill.oculumMassimoPerLivello(livelloNuovo)}).'
+                : activating && art.riteKind == 'emblem'
+                ? 'Skill activated · ${art.nome} / ${skill.nome} · ${artLevelRoman(livelloNuovo)} · Cooldown only.'
                 : 'Skill level reduced: ${arti[artIndex].nome} / ${skill.nome} → level ${artLevelRoman(livelloNuovo)}.',
           )
         : t(
@@ -10320,7 +10451,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     if (resourceSpent > 0) {
       invalidateDerivedDataCaches(notifyHiddenEyeCards: false);
       scheduleHiddenEyeDerivedCardsRefresh();
-      if (costResource == 'oculum') {
+      if (costResource == 'oculum' ||
+          (illness != null && tearPayment?.containsKey('oculum') == true)) {
         scheduleRealtimeOculumChanged();
         recordCurrentOculumProgress();
       } else {
@@ -10379,15 +10511,16 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               ),
               onSelected:
                   lvl == livelloAttuale ||
-                      !oculumArtCanActivate(
-                        integrity,
-                        cost: artUseCost(
-                          oculumArtSkillLevelChangeCost(
-                            previousLevel: livelloAttuale,
-                            nextLevel: lvl,
-                          ),
-                        ),
-                      )
+                      (!_riteUsesNoIntegrity(arti[artIndex]) &&
+                          !oculumArtCanActivate(
+                            integrity,
+                            cost: artUseCost(
+                              oculumArtSkillLevelChangeCost(
+                                previousLevel: livelloAttuale,
+                                nextLevel: lvl,
+                              ),
+                            ),
+                          ))
                   ? null
                   : (_) {
                       unawaited(
@@ -10460,225 +10593,221 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       );
 
     final content = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (onAutomaticCostChanged != null)
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: automaticCost,
-              onChanged: onAutomaticCostChanged,
-              title: Text(t('Costo dal testo', 'Cost from text')),
-              subtitle: Text(
-                t(
-                  'Costo: (1/10) Oculum; massimo crescita: 20. I bonus seguono il costo.',
-                  'Cost: (1/10) Oculum; massimo crescita: 20. Bonuses follow the cost.',
-                ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (onAutomaticCostChanged != null)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: automaticCost,
+            onChanged: onAutomaticCostChanged,
+            title: Text(t('Costo dal testo', 'Cost from text')),
+            subtitle: Text(
+              t(
+                'Costo: (1/10) Oculum; massimo crescita: 20. I bonus seguono il costo.',
+                'Cost: (1/10) Oculum; massimo crescita: 20. Bonuses follow the cost.',
               ),
             ),
-          if (onCostResourceChanged != null) ...[
-            Text(
-              normalizedCostResource == 'nessuna'
-                  ? t('Costo: nessuno', 'Cost: none')
-                  : '${t('Costo', 'Cost')}: $oculumMinimum/$oculumMaximum $costResourceLabel',
-              style: TextStyle(color: colore, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: normalizedCostResource,
-              dropdownColor: const Color(0xFF10121A),
-              isExpanded: true,
-              decoration: fieldDecoration(
-                t('Costo — risorsa consumata', 'Cost — consumed resource'),
-              ),
-              items: [
-                for (final resource in costResourceOptions)
-                  DropdownMenuItem<String>(
-                    value: resource,
-                    child: Text(
-                      oculumArtSkillCostResourceLabel(
-                        resource,
-                        english: linguaInglese,
-                      ),
-                    ),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value != null) onCostResourceChanged(value);
-              },
-            ),
-            const SizedBox(height: 5),
-            smallInfoText(
-              normalizedCostResource == 'nessuna'
-                  ? t(
-                      'Questa evoluzione non consuma statistiche. Il costo Integrità Art resta invariato.',
-                      'This evolution consumes no stats. Its Art Integrity cost is unchanged.',
-                    )
-                  : t(
-                      'Min e Max indicano quanta $costResourceLabel può essere consumata durante l’attivazione.',
-                      'Min and Max define how much $costResourceLabel can be consumed on activation.',
-                    ),
-            ),
-          ],
-          if (onCostResourceChanged == null &&
-              onOculumCostDisabledChanged != null) ...[
-            const SizedBox(height: 8),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: oculumCostDisabled,
-              onChanged: onOculumCostDisabledChanged,
-              title: Text(
-                t('Disabilita costo Oculum', 'Disable Oculum cost'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                t(
-                  'Questa evoluzione si attiva senza spendere Oculum. Il costo Integrita Art resta invariato.',
-                  'This evolution activates without spending Oculum. Its Art Integrity cost is unchanged.',
-                ),
-              ),
-            ),
-          ],
-          if (onMasteryGrowthEnabledChanged != null) ...[
-            const SizedBox(height: 4),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: masteryGrowthEnabled,
-              onChanged: onMasteryGrowthEnabledChanged,
-              title: Text(
-                t('Aumento massimo Oculum', 'Oculum maximum growth'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                masteryGrowthEnabled
-                    ? t(
-                        'Attivo: il massimo può crescere fino alla forma successiva.',
-                        'Enabled: the maximum can grow up to the next form.',
-                      )
-                    : t(
-                        'Bloccato: il costo funziona, ma il massimo non aumenta.',
-                        'Locked: the cost still works, but the maximum does not grow.',
-                      ),
-              ),
-              secondary: Icon(
-                masteryGrowthEnabled ? Icons.trending_up : Icons.lock_outline,
-                color: masteryGrowthEnabled
-                    ? tertiaryColor
-                    : Colors.orangeAccent,
-              ),
-            ),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$livello / $cleanedValue',
-                  style: TextStyle(
-                    color: active ? tertiaryColor : colore,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              if (active)
-                Tooltip(
-                  message: t(
-                    'Forma attiva: i tag rapidi qui scritti sono nei calcoli.',
-                    'Active form: quick tags written here are counted.',
-                  ),
-                  child: Icon(Icons.bolt, color: tertiaryColor, size: 18),
-                ),
-            ],
+          ),
+        if (onCostResourceChanged != null) ...[
+          Text(
+            normalizedCostResource == 'nessuna'
+                ? t('Costo: nessuno', 'Cost: none')
+                : '${t('Costo', 'Cost')}: $oculumMinimum/$oculumMaximum $costResourceLabel',
+            style: TextStyle(color: colore, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: campoModello(
-                  fieldKey: textFieldKey,
-                  label: '$livello / ???',
-                  initialValue: cleanedValue,
-                  onChanged: onChanged,
-                  maxLines: 3,
-                  helper: t(
-                    'Costo: (1/10) Oculum; massimo crescita: 20. Poi descrivi i bonus: @VC+10 @Difesa+15',
-                    'Describe the evolution and use real commands. Example: @VC+10 @Difesa+15',
+          DropdownButtonFormField<String>(
+            initialValue: normalizedCostResource,
+            dropdownColor: const Color(0xFF10121A),
+            isExpanded: true,
+            decoration: fieldDecoration(
+              t('Costo — risorsa consumata', 'Cost — consumed resource'),
+            ),
+            items: [
+              for (final resource in costResourceOptions)
+                DropdownMenuItem<String>(
+                  value: resource,
+                  child: Text(
+                    oculumArtSkillCostResourceLabel(
+                      resource,
+                      english: linguaInglese,
+                    ),
                   ),
-                  showCommandHelp: true,
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) onCostResourceChanged(value);
+            },
+          ),
+          const SizedBox(height: 5),
+          smallInfoText(
+            normalizedCostResource == 'nessuna'
+                ? t(
+                    'Questa evoluzione non consuma statistiche. Il costo Integrità Art resta invariato.',
+                    'This evolution consumes no stats. Its Art Integrity cost is unchanged.',
+                  )
+                : t(
+                    'Min e Max indicano quanta $costResourceLabel può essere consumata durante l’attivazione.',
+                    'Min and Max define how much $costResourceLabel can be consumed on activation.',
+                  ),
+          ),
+        ],
+        if (onCostResourceChanged == null &&
+            onOculumCostDisabledChanged != null) ...[
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: oculumCostDisabled,
+            onChanged: onOculumCostDisabledChanged,
+            title: Text(
+              t('Disabilita costo Oculum', 'Disable Oculum cost'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              t(
+                'Questa evoluzione si attiva senza spendere Oculum. Il costo Integrita Art resta invariato.',
+                'This evolution activates without spending Oculum. Its Art Integrity cost is unchanged.',
+              ),
+            ),
+          ),
+        ],
+        if (onMasteryGrowthEnabledChanged != null) ...[
+          const SizedBox(height: 4),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: masteryGrowthEnabled,
+            onChanged: onMasteryGrowthEnabledChanged,
+            title: Text(
+              t('Aumento massimo Oculum', 'Oculum maximum growth'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              masteryGrowthEnabled
+                  ? t(
+                      'Attivo: il massimo può crescere fino alla forma successiva.',
+                      'Enabled: the maximum can grow up to the next form.',
+                    )
+                  : t(
+                      'Bloccato: il costo funziona, ma il massimo non aumenta.',
+                      'Locked: the cost still works, but the maximum does not grow.',
+                    ),
+            ),
+            secondary: Icon(
+              masteryGrowthEnabled ? Icons.trending_up : Icons.lock_outline,
+              color: masteryGrowthEnabled ? tertiaryColor : Colors.orangeAccent,
+            ),
+          ),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$livello / $cleanedValue',
+                style: TextStyle(
+                  color: active ? tertiaryColor : colore,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
                 ),
               ),
-              if (oculumMinimum != null &&
-                  oculumMaximum != null &&
-                  onOculumMinimumChanged != null &&
-                  onOculumMaximumChanged != null) ...[
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 68,
-                  child: campoModello(
-                    fieldKey: ValueKey('${textFieldKey}_oculum_min'),
-                    label: 'Min',
-                    initialValue: '$oculumMinimum',
-                    onChanged: (value) =>
-                        onOculumMinimumChanged(readIntValue(value)),
-                    enableCommandAutocomplete: false,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: oculumNonNegativeIntegerFormatters,
+            ),
+            if (active)
+              Tooltip(
+                message: t(
+                  'Forma attiva: i tag rapidi qui scritti sono nei calcoli.',
+                  'Active form: quick tags written here are counted.',
+                ),
+                child: Icon(Icons.bolt, color: tertiaryColor, size: 18),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: campoModello(
+                fieldKey: textFieldKey,
+                label: '$livello / ???',
+                initialValue: cleanedValue,
+                onChanged: onChanged,
+                maxLines: 3,
+                helper: t(
+                  'Costo: (1/10) Oculum; massimo crescita: 20. Poi descrivi i bonus: @VC+10 @Difesa+15',
+                  'Describe the evolution and use real commands. Example: @VC+10 @Difesa+15',
+                ),
+                showCommandHelp: true,
+              ),
+            ),
+            if (oculumMinimum != null &&
+                oculumMaximum != null &&
+                onOculumMinimumChanged != null &&
+                onOculumMaximumChanged != null) ...[
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 68,
+                child: campoModello(
+                  fieldKey: ValueKey('${textFieldKey}_oculum_min'),
+                  label: 'Min',
+                  initialValue: '$oculumMinimum',
+                  onChanged: (value) =>
+                      onOculumMinimumChanged(readIntValue(value)),
+                  enableCommandAutocomplete: false,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: oculumNonNegativeIntegerFormatters,
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 68,
+                child: campoModello(
+                  fieldKey: ValueKey('${textFieldKey}_oculum_max'),
+                  label: 'Max',
+                  initialValue: '$oculumMaximum',
+                  onChanged: (value) =>
+                      onOculumMaximumChanged(readIntValue(value)),
+                  enableCommandAutocomplete: false,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: oculumNonNegativeIntegerFormatters,
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (quickCommands.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final entry in quickCommands)
+                Chip(
+                  label: Text(
+                    '@${entry.key} ${entry.value >= 0 ? '+' : ''}${entry.value}',
+                  ),
+                  avatar: Icon(
+                    active ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 16,
+                  ),
+                  backgroundColor: active
+                      ? tertiaryColor.withValues(alpha: 0.18)
+                      : Colors.black26,
+                  side: BorderSide(
+                    color: active ? tertiaryColor : Colors.grey.shade700,
+                  ),
+                  labelStyle: TextStyle(
+                    color: active ? tertiaryColor : Colors.grey.shade300,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 68,
-                  child: campoModello(
-                    fieldKey: ValueKey('${textFieldKey}_oculum_max'),
-                    label: 'Max',
-                    initialValue: '$oculumMaximum',
-                    onChanged: (value) =>
-                        onOculumMaximumChanged(readIntValue(value)),
-                    enableCommandAutocomplete: false,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: oculumNonNegativeIntegerFormatters,
-                  ),
-                ),
-              ],
             ],
           ),
-          if (quickCommands.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                for (final entry in quickCommands)
-                  Chip(
-                    label: Text(
-                      '@${entry.key} ${entry.value >= 0 ? '+' : ''}${entry.value}',
-                    ),
-                    avatar: Icon(
-                      active
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 16,
-                    ),
-                    backgroundColor: active
-                        ? tertiaryColor.withValues(alpha: 0.18)
-                        : Colors.black26,
-                    side: BorderSide(
-                      color: active ? tertiaryColor : Colors.grey.shade700,
-                    ),
-                    labelStyle: TextStyle(
-                      color: active ? tertiaryColor : Colors.grey.shade300,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-          ?structuredEffects,
         ],
+        ?structuredEffects,
+      ],
     );
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -11177,6 +11306,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         final used = await useConfiguredAbility(
           source: '${artOpenDisplayName(art, artIndex)} · Skill Open',
           effects: effects,
+          illness: _illnessChoice(art),
           cost: parsedCost == null
               ? null
               : OculumSkillCost(
@@ -11723,6 +11853,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                     ? t(
                         'Open sbloccata: puoi attivarla. I tag rapidi scritti nella Open valgono finche resta attiva.',
                         'Open unlocked: you can activate it. Quick tags written in the Open count while it stays active.',
+                      )
+                    : art.riteKind == 'defiled'
+                    ? t(
+                        'Sblocca la forma V di ogni Skill per accedere all’Open. Puoi poi scegliere qualsiasi forma.',
+                        'Unlock form V of every Skill to access this Open. You can then select any form.',
                       )
                     : weakOpen
                     ? t('Richiede livello 3.', 'Requires level 3.')
@@ -13080,6 +13215,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
             ],
           ),
         ),
+        _LocalAbilityReview(home: this, arts: false),
         OutlinedButton.icon(
           onPressed: showAbilityCatalogue,
           icon: const Icon(Icons.library_add),
@@ -13135,6 +13271,9 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
 
   Widget _artDashboardPanelContent(int artIndex) {
     if (!arti[artIndex].sbloccata) return artLockedPanel(artIndex);
+    if (arti[artIndex].riteGrimoire != null) {
+      return riteGrimoirePanel(arti[artIndex]);
+    }
     if (oculumIsMonsterWeakOpen(arti[artIndex])) return artOpenPanel(artIndex);
 
     return LayoutBuilder(
@@ -13173,6 +13312,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
             ],
           ),
         ),
+        _LocalAbilityReview(home: this, arts: true),
         artSummaryStrip(),
         artOverviewPanel(),
         for (int artIndex = 0; artIndex < arti.length; artIndex++)

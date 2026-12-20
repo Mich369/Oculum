@@ -507,6 +507,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         ) ||
         !progressionRequirementsMet(form.unlockRequirements) ||
         !itemTitleFormAvailable(item, form) ||
+        _ritePowerBlock(item, form) != null ||
         !oculumAllEquipmentAbilities(item).any((s) => s.forme.contains(form))) {
       return;
     }
@@ -628,6 +629,8 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
             effect,
       ];
     }
+    final personal = _ritePersonalForm(form);
+    final practiceRound = personal ? _ritePracticeRound() : null;
     final previousSupport = combatSupportTargeting;
     final beforeCycleAttack = cyclePreparedAttackSignature;
     final before = activeStructuredEffects
@@ -649,9 +652,13 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                   exceptItemOpen: titleOwner,
                 );
               }
+            : personal
+            ? (payments) => _ritePaid(item, practiceRound, payments)
             : null,
         valid: () =>
             inventario.contains(item) &&
+            _ritePowerBlock(item, form) == null &&
+            (!personal || practiceRound == _ritePracticeRound()) &&
             item.quantita > 0 &&
             item.equipaggiata &&
             canEquipInventoryItem(item) &&
@@ -703,9 +710,16 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       await planOnlineAttack();
       return;
     }
-    if (pending.isEmpty) return;
+    // A personal weapon adds damage to the next attack. This is an ongoing
+    // effect rather than a pending_target and must still open the planner.
+    final primedWeapon = personal && item.arma && effects.any(
+      (e) => e.enabled && e.type == 'danno' && e.mode == 'prossima_azione',
+    );
+    if (pending.isEmpty && !primedWeapon) return;
     if (role == OculumCombatAbilityRole.support) {
-      await deliverPendingSupport();
+      await deliverPendingSupport(
+        sourcePrefix: personal ? '${item.nome} · ${form.nome}' : null,
+      );
     } else if (role == OculumCombatAbilityRole.attack &&
         onlineAttackTokens().isNotEmpty) {
       await planOnlineAttack();
@@ -794,6 +808,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     OculumAbilityCooldown? cooldown,
     bool Function()? valid,
     bool paymentOnly = false,
+    _IllnessChoice? illness,
     Widget? paymentSummary,
     bool freeActivation = false,
     String? turnResourceOverride,
@@ -1191,6 +1206,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         ),
     ];
     Map<String, int> selectedPayments = {};
+    final paymentGuard = OculumSingleConfirmationGuard();
     final mixedPayment =
         resource == 'obser' && effects.any((e) => e.id.startsWith('tear_'));
     final oculumInput = TextEditingController(text: '0');
@@ -1253,10 +1269,12 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                       0) +
                   (value ?? 0);
             }
+            final investment = normalizedArtSkillPayments(payments);
+            final debit = illness == null ? investment : illness.debit(investment);
             final allAvailable =
                 extrasValid &&
                 payments.values.every((value) => value >= 0) &&
-                _artSkillBalancesCover(normalizedArtSkillPayments(payments));
+                _illnessBalancesCover(debit);
             final accepted =
                 allAvailable &&
                 selected != null &&
@@ -1265,11 +1283,13 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                 oculumPart >= 0 &&
                 total >= minimum &&
                 total <= maximum &&
-                selected <= available &&
-                oculumPart <=
-                    (mixedPayment
-                        ? artSkillCostResourceAvailable('oculum')
-                        : 0);
+                !paymentGuard.started &&
+                (illness != null ||
+                    (selected <= available &&
+                        oculumPart <=
+                            (mixedPayment
+                                ? artSkillCostResourceAvailable('oculum')
+                                : 0)));
             return AlertDialog(
               title: Text(source),
               content: SingleChildScrollView(
@@ -1418,6 +1438,18 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                           onChanged: (_) => refresh(() {}),
                         ),
                       ),
+                    if (illness != null)
+                      _illnessControl(
+                        illness,
+                        investment,
+                        refresh,
+                        canRaiseOculum: mixedPayment ||
+                            (resolved.variable && resource == 'oculum' &&
+                                maximum >= _oculumPerMadness) ||
+                            extraCosts.any((extra) =>
+                                extra.variable && extra.resource == 'oculum' &&
+                                extra.maximum >= _oculumPerMadness),
+                      ),
                     if (paymentSummary != null)
                       paymentSummary
                     else ...[
@@ -1439,6 +1471,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                   style: paymentSummary == null ? null : _vitaliumConfirmStyle,
                   onPressed: accepted
                       ? () {
+                          if (!paymentGuard.tryStart()) return;
                           selectedPayments = Map.of(payments);
                           oculumPaid = mixedPayment
                               ? int.parse(oculumInput.text)
@@ -1493,7 +1526,12 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     selectedPayments = normalizedArtSkillPayments(selectedPayments);
     // Validate the complete payment before consuming a turn resource. A
     // composite primary cost and an additional cost may name the same stat.
-    if (!canPayArtSkillPayments(selectedPayments)) return false;
+    final debit = illness == null
+        ? selectedPayments
+        : illness.debit(selectedPayments);
+    if (debit == null || !canPayArtSkillPayments(debit)) return false;
+    // A caller staging an Art still needs the contract of the Skill. It
+    // rechecks the chosen debit after target, cooldown and integrity guards.
     if (commitPayment != null) return commitPayment(selectedPayments);
     if (!bellAvailable()) return false;
     if (usesWeldSpiderBeam && !weldSpiderBeamAvailable()) return false;
@@ -1622,11 +1660,9 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       }
       onTurnSpent?.call();
     }
-    if (!canPayArtSkillPayments(selectedPayments)) {
-      return false;
-    }
-    if (!spendArtSkillPayments(selectedPayments)) return false;
-    onPaid?.call(selectedPayments);
+    if (illness != null && illness.debit(selectedPayments) == null) return false;
+    if (!spendArtSkillPayments(debit)) return false;
+    onPaid?.call(debit);
     if (paymentOnly) return true;
     // Consume existing one-action conditions before adding new self effects.
     // A condition just granted by this ability starts with its full duration.
@@ -1672,7 +1708,8 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       );
     }
     setState(() {
-      risultato = '$source · spesi $paid $resource.\n${messages.join("\n")}';
+      final paidLabel = illness == null ? '$paid $resource' : _illnessReceipt(debit);
+      risultato = '$source · spesi $paidLabel.\n${messages.join("\n")}';
       aggiungiLog(risultato);
       invalidateDerivedDataCaches();
     });
@@ -1759,6 +1796,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     return ExpansionTile(
       title: Text('Skill dell’oggetto · ${ability.nome}'),
       children: [
+        if (ability.forme.any(_ritePersonalForm)) _riteProgressText(item),
         if (!title &&
             abilityOverride == null &&
             item.craftData['titleItem'] == true) ...[
@@ -1827,6 +1865,8 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                 storageId: 'gear_${identityHashCode(ability)}_$i',
                 onChanged: changed,
               ),
+              if (_ritePowerBlock(item, form) case final String reason)
+                smallInfoText(reason),
               if (oculumIsVitaliumInlay(form))
                 if (vitaliumInlayBlockReason(item, form) case final String reason)
                   smallInfoText(reason),
@@ -1835,6 +1875,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                 label: const Text('Usa skill dell’oggetto'),
                 onPressed:
                     !item.equipaggiata ||
+                        _ritePowerBlock(item, form) != null ||
                         (oculumIsVitaliumInlay(form) &&
                             vitaliumInlayBlockReason(item, form) != null) ||
                         !canEquipInventoryItem(item) ||

@@ -75,6 +75,7 @@ _open(
   int attack = 999,
   bool inspire = true,
   bool reactions = true,
+  bool chaos = false,
 }) async {
   final (state, p) = await mountFight(tester);
   state.activeCampaignId = 'synthetic-fight';
@@ -126,7 +127,8 @@ _open(
     state.superIspirazioniController.text = inspire ? '1' : '0';
     state.ispirazioniOculumController.text = inspire ? '1' : '0';
     state.fortuna = 0;
-    state.fatePactUsed = true;
+    state.fatePactUsed = !chaos;
+    if (chaos) p.chooseChaos(true);
     state.proponiFortunaDopoTiro = false;
     state.slotMachineRollsEnabled = false;
   });
@@ -844,6 +846,30 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'Eiva Chaos keeps manual rerolls and second defense without Pact',
+    (tester) async {
+      final (state, p, _, _) = await _open(
+        tester,
+        guest: false,
+        roll: 12,
+        chaos: true,
+      );
+      try {
+        await _tap(tester, find.widgetWithText(OutlinedButton, 'CM'));
+        await _tap(tester, find.byKey(const ValueKey('eiva_manual_rerolls')));
+        expect(_choice('Ispirazione'), findsOneWidget);
+        expect(_choice('Super Ispirazione'), findsOneWidget);
+        expect(_choice('Patto del Fato'), findsNothing);
+        await _tap(tester, _choice('Conferma tiro'));
+        expect(find.text(_retry), findsOneWidget);
+        expect(state.fatePactUsed, isFalse);
+      } finally {
+        await _close(tester, state, p);
+      }
+    },
+  );
+
   for (final roll in [1, 11, 12]) {
     testWidgets('Eiva guest d20 $roll, natural threshold and manual rerolls', (
       tester,

@@ -2310,6 +2310,7 @@ extension _OculumHomeCalculations on _OculumHomePageState {
   }
 
   bool artOpenSbloccata(CharacterArt art) {
+    if (art.riteKind == 'defiled') return _riteDefiledOpenAvailable(art);
     if (oculumIsMonsterWeakOpen(art)) {
       return art.sbloccata &&
           leggiNumero(livelloController) >= _monsterWeakOpenLevel;

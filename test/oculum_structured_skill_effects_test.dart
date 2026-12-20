@@ -115,6 +115,47 @@ void main() {
       }
     });
 
+    test('il costo Fortuna usa la riserva e non il sottotratto omonimo', () {
+      final tratti = [
+        ...subtraits,
+        HiddenEyeStat(
+          id: 'fortuna',
+          nome: 'Fortuna',
+          descrizione: 'Valore derivato',
+          valore: 12,
+        ),
+      ];
+      for (final cost in ['fortuna', 'Fortuna', 'fortuna+oculum']) {
+        expect(
+          oculumIsConsumableEffectResource(cost, subtraits: tratti),
+          isTrue,
+        );
+      }
+      expect(
+        OculumSkillCost(
+          resource: 'fortuna',
+          amountExpression: '2',
+        ).isValid(subtraits: tratti),
+        isTrue,
+      );
+      expect(
+        oculumIsConsumableEffectResource('@Fortuna', subtraits: tratti),
+        isFalse,
+      );
+      expect(
+        oculumIsConsumableEffectResource('Velo', subtraits: tratti),
+        isFalse,
+      );
+      expect(
+        oculumEvaluateStructuredEffectValue(
+          OculumStructuredEffect(type: 'danno', valueExpression: '@Fortuna+2'),
+          variables: {...variables, 'fortuna': 12},
+          subtraits: tratti,
+        ),
+        14,
+      );
+    });
+
     test('un sottotratto non può mai essere una risorsa consumabile', () {
       expect(
         oculumIsConsumableEffectResource('Velo', subtraits: subtraits),

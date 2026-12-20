@@ -863,6 +863,8 @@ extension _EivaTurnStrip on _EivaViewState {
               ),
             if (master)
               fit(h._monsterSwitch(a, group)),
+            if (master)
+              fit(_monsterPilot.control(group)),
             if (clock != null)
               fit(
                 ValueListenableBuilder<_QuickReading>(

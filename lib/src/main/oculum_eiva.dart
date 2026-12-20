@@ -475,6 +475,8 @@ class _EivaViewState extends State<_EivaView> {
     });
   }
 
+  late final _monsterPilot = _MonsterPilot(this);
+
   late final updates = Listenable.merge([
     OculumAuthService.instance.stateNotifier,
     h.activeSheetSummaryRevision,
@@ -982,6 +984,7 @@ class _EivaViewState extends State<_EivaView> {
 
   @override
   void dispose() {
+    _monsterPilot.dispose();
     _passRetry?.cancel();
     _panels.close();
     super.dispose();
@@ -1482,6 +1485,8 @@ class _EivaViewState extends State<_EivaView> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: updates,
     builder: (context, _) {
+      final held = _monsterPilot.held;
+      if (held != null) return held;
       if (!valid) {
         final route = ModalRoute.of(context);
         _panels.close();
@@ -1532,7 +1537,7 @@ class _EivaViewState extends State<_EivaView> {
                 !oculumCombatRequestIsObservation(r) &&
                 h._onlineCombatFightIsCurrent(r),
           );
-      return Scaffold(
+      return _monsterPilot.display(Scaffold(
         backgroundColor: const Color(0xff04151d),
         body: eiva_probe.fightMotion(context, Column(
           children: [
@@ -1652,7 +1657,7 @@ class _EivaViewState extends State<_EivaView> {
         )),
         ],
       )),
-      );
+      ));
     },
   );
 }

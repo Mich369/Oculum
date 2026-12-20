@@ -18,8 +18,10 @@ int oculumSkillStatStealAmount(String text) {
 extension _OculumSkillTargetAutomation on _OculumHomePageState {
   Future<OculumSkillUseDialogResult?> askFixedStatTheftTargets(
     ArtSkill skill,
-    int level,
-  ) async {
+    int level, {
+    _IllnessChoice? illness,
+    String resource = 'oculum',
+  }) async {
     var count = 1;
     final selected = <String>{};
     final candidates = schedePersonaggio
@@ -33,6 +35,7 @@ extension _OculumSkillTargetAutomation on _OculumHomePageState {
         )
         .toList();
     final cost = skill.oculumMinimoPerLivello(level);
+    final investment = normalizedArtSkillPayments({resource: cost});
     return showDialog<OculumSkillUseDialogResult>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -47,6 +50,8 @@ extension _OculumSkillTargetAutomation on _OculumHomePageState {
                   Text(
                     'Costo fisso: $cost Oculum. Indica quante entità viventi vengono colpite, oppure seleziona le schede per applicare anche la sottrazione.',
                   ),
+                  if (illness != null)
+                    _illnessControl(illness, investment, refresh),
                   TextFormField(
                     initialValue: '1',
                     keyboardType: TextInputType.number,
@@ -83,7 +88,9 @@ extension _OculumSkillTargetAutomation on _OculumHomePageState {
               child: const Text('Annulla'),
             ),
             FilledButton(
-              onPressed: selected.isEmpty && count < 1
+              onPressed: selected.isEmpty && count < 1 ||
+                      illness != null &&
+                          !_illnessBalancesCover(illness.debit(investment))
                   ? null
                   : () => Navigator.pop(
                       context,

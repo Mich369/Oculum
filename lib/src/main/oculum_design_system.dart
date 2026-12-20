@@ -473,9 +473,13 @@ extension _OculumPageGuidance on _OculumHomePageState {
         'Seleziona un oggetto per equipaggiarlo o consumarlo. Il mercato e il crafting restano accessibili qui.',
         'Select an item to equip or consume it. The market and crafting remain accessible here.',
       ),
+      7 when identityIsChaos => (
+        'Le Ispirazioni permettono di ritirare i dadi. Ogni 9 ore di gioco il Chaos può dartene un’altra.',
+        'Inspirations let you reroll dice. Chaos can grant another every 9 in-game hours.',
+      ),
       7 => (
-        'Usa le risorse quando servono: le Ispirazioni ritirano i dadi, l’Accordo col Fato vale una sola volta.',
-        'Use resources when needed: Inspirations reroll dice, the Pact with Fate works once.',
+        'Le Ispirazioni permettono di ritirare i dadi. Il Patto del Fato vale una sola volta.',
+        'Inspirations let you reroll dice. The Fate Pact works once.',
       ),
       8 => (
         'Cerca una regola o apri la Guida speciale dell’app per raggiungere il comando spiegato.',

@@ -537,6 +537,8 @@ extension _OculumCreationProgression on _OculumHomePageState {
     final origin = sceltaTutorial(oculumStarterBackgrounds, id);
     final chosen =
         path ?? (tutorialBackgroundId == id ? tutorialBackgroundPath : null);
+    final followOrigin =
+        _creationRite != null && creationDraft['riteSuggested'] == true;
     tutorialBackgroundId = origin.id;
     creationDraft['backgroundId'] = origin.id;
     creationDraft['difficultyId'] = tutorialDifficultyId;
@@ -546,6 +548,9 @@ extension _OculumCreationProgression on _OculumHomePageState {
       creationDraft['backgroundPath'] = origin.percorsi.contains(chosen)
           ? chosen
           : origin.percorsi.first;
+    }
+    if (followOrigin) {
+      _chooseRiteVariant(element: _riteSuggestion, suggest: true);
     }
   }
 
@@ -687,6 +692,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
   ];
 
   String get tutorialElement {
+    if (_creationRite case final r?) return r.element;
     final stored = creationDraft['element'];
     return _starterElements.contains(stored) ? '$stored' : 'acqua';
   }
@@ -696,7 +702,10 @@ extension _OculumCreationProgression on _OculumHomePageState {
       (a) => a.nome == name,
     );
     final martial = selected.tipo == 'Martial Art';
-    final changed = tutorialArtName != name;
+    final changed =
+        tutorialArtName != name || creationDraft.containsKey('ritePath');
+    creationDraft.remove('ritePath');
+    creationDraft.remove('riteSuggested');
     tutorialArtName = name;
     creationDraft['artName'] = name;
     if (!martial) {
@@ -714,6 +723,15 @@ extension _OculumCreationProgression on _OculumHomePageState {
   void restoreTutorialArt(Map? draft) {
     final stored = draft?['artName'];
     final element = draft?['element'];
+    final rite = OculumRitePath.read(draft?['ritePath']);
+    if (rite != null) {
+      tutorialArtName = rite.artName;
+      final bonus = readIntValue(draft?['martialBonus']);
+      tutorialMartialBonus = rite.martial && bonus >= 3 && bonus <= 12
+          ? bonus
+          : 0;
+      return;
+    }
     final selected = stored is String
         ? oculumStarterArtChoices().where((a) => a.nome == stored).firstOrNull
         : null;
@@ -764,10 +782,12 @@ extension _OculumCreationProgression on _OculumHomePageState {
           _naturalMonsterSkill(monster, ids[i], skill),
       ];
     }
-    final art = oculumStarterArtChoices().firstWhere(
-      (a) => a.nome == tutorialArtName,
-      orElse: oculumStarterWaterArt,
-    );
+    final art =
+        _creationRite?.art() ??
+        oculumStarterArtChoices().firstWhere(
+          (a) => a.nome == tutorialArtName,
+          orElse: oculumStarterWaterArt,
+        );
     final element = tutorialElement;
     final species = MonsterBookEntry(
       id: 'starter_$element',
@@ -827,21 +847,6 @@ extension _OculumCreationProgression on _OculumHomePageState {
         final slots = List.generate(6, (i) => i)..shuffle(random);
         creationDraft['racialSkills_$tutorialRaceId'] = slots.take(2).toList();
       }
-      const elements = [
-        'acqua',
-        'fuoco',
-        'terra',
-        'vento',
-        'ghiaccio',
-        'fulmine',
-        'luce',
-        'buio',
-        'natura',
-        'luna',
-        'spirituale',
-      ];
-      creationDraft['element'] = elements[random.nextInt(elements.length)];
-      chooseTutorialArt(tutorialElementArt(tutorialElement).nome);
       final backgrounds = oculumStarterBackgrounds
           .where((b) => !b.conMaster)
           .toList();
@@ -849,6 +854,14 @@ extension _OculumCreationProgression on _OculumHomePageState {
       chooseTutorialBackground(
         origin.id,
         path: origin.percorsi[random.nextInt(origin.percorsi.length)],
+      );
+      _selectRitePath(
+        oculumRollRite(
+          random,
+          backgroundId: origin.id,
+          path: tutorialBackgroundPath,
+        ),
+        random: random,
       );
       creationDraft['name'] = [
         'Neris',
@@ -885,6 +898,33 @@ extension _OculumCreationProgression on _OculumHomePageState {
             )
             .toList()
           ..shuffle(random);
+    final path = _creationRite;
+    if (path != null) {
+      final focus = <String>{
+        if (path.martial) 'forza',
+        if (path.element == 'cura' || _riteSuggestion == 'cura') 'medicina',
+        if (const ['metallo', 'postea', 'tecnologia'].contains(_riteSuggestion))
+          'crafting',
+        if (const [
+          'vento',
+          'natura',
+          'bestiale',
+          'acqua',
+        ].contains(_riteSuggestion))
+          'percezione',
+        if (const [
+          'sogno',
+          'magia',
+          'psichico',
+          'lunare',
+        ].contains(_riteSuggestion))
+          'concentrazione',
+        for (final effect in path.art().openBuffEffects)
+          if (effect.type == 'modifica_sottotratto') effect.target,
+      };
+      traits.removeWhere((s) => focus.contains(s.id));
+      traits.insertAll(0, hiddenEyeStats.where((s) => focus.contains(s.id)));
+    }
     tutorialSubtraitPoints.clear();
     for (final s in traits.take(3)) {
       tutorialSubtraitPoints[s.id] = 3;
@@ -894,6 +934,12 @@ extension _OculumCreationProgression on _OculumHomePageState {
         if (tutorialSubtraitPoints.length == 3) break;
         tutorialSubtraitPoints[s.id] = 3;
       }
+    }
+    if (path != null) {
+      // Three authored skills were selected with the school. Never replace
+      // the second eye or an evolved skill with a generic pool entry.
+      creationDraft['guided'] = true;
+      return;
     }
     final pool = tutorialSkillPool();
     final skillLevel = tutorialSkillLevel;
@@ -965,7 +1011,11 @@ extension _OculumCreationProgression on _OculumHomePageState {
               ),
             ),
         ],
-        tutorialStartingWeapons(update),
+        if (_pendingRiteKit)
+          _riteOutfitPicker(_creationOutfit(), creationDraft, update)
+        else if (tutorialGeneraMostro || oculusModActive ||
+            !planarState.containsKey(_riteReceipt))
+          tutorialStartingWeapons(update),
         for (final field in const [
           ('name', 'Nome'),
           ('age', 'Età'),
@@ -1014,6 +1064,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
         ],
       );
     }
+    if (_creationRite case final choice?) return _ritePreview(choice);
     final skillLevel = tutorialSkillLevel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1264,6 +1315,22 @@ extension _OculumCreationProgression on _OculumHomePageState {
         'Livello ${tutorialLevelController.text} · ${tutorialGeneraMostro ? 'Grado dal livello della creatura' : tutorialArtName}',
       ),
       if (!tutorialGeneraMostro) ...[
+        if (_creationRite case final path?) ...[
+          Text(
+            '${path.family.label} · ${path.schoolName} · ${elementDisplayName(path.element)}',
+          ),
+          if (path.mixed)
+            Text(
+              'Secondo occhio · ${elementDisplayName(path.secondary)} · Skill ${path.foreignSlot + 1}',
+            ),
+          if (path.words.isNotEmpty)
+            Text(
+              runeArtOfficialWords
+                  .where((w) => path.words.contains(w.id))
+                  .map(runeWordLabel)
+                  .join(' · '),
+            ),
+        ],
         Text(tutorialBackgroundTitle),
         if (tutorialBackground.luogo.isNotEmpty)
           Text('Luogo di origine · ${tutorialBackground.luogo}'),

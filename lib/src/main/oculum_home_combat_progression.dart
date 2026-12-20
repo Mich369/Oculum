@@ -82,6 +82,7 @@ typedef _OpposedSheetRollReview =
       int faces,
       int total,
       int Function(int natural) totalForNatural,
+      bool chaosAtRoll,
     );
 
 String oculumRollZeroOutcomeText({
@@ -1009,6 +1010,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       ]) {
         token.remove(key);
       }
+      _clearEmblemTurn(token, restart: true);
       token['fightInstanceId'] = fightInstanceId;
       token.remove(_quickGuard);
       token.remove('eyeMemoryEscapeFightId');
@@ -2058,6 +2060,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         canCommit: canCommit,
       );
     }
+    // Keep the identity that rolled, even while waiting for Luck or defenses.
+    final chaosAtRoll = identityIsChaos;
     final fortune =
         canOfferMagicalLuckOnRoll(schedaCorrente, reserved: reservedFortune)
         ? await offerMagicalLuckOnRoll(
@@ -2082,6 +2086,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       faces,
       total + fortune,
       (replacement) => totalForNatural(replacement) + fortune,
+      chaosAtRoll,
     );
     if (!mounted || revised == null || canCommit?.call() == false) return null;
     return (
@@ -5244,8 +5249,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           .toInt();
       if (delta > 0) {
         sampleFightRewardPowerToken(masterInitiativeTokens[current]);
+        advanceEncounterParticipantTurn(current);
+        _completeEmblemTurn(group, masterInitiativeTokens[current]);
       }
-      if (delta > 0) advanceEncounterParticipantTurn(current);
       if (masterInitiativeTokenCanAct(masterInitiativeTokens[current])) {
         masterInitiativeTokens[current]['status'] =
             masterInitiativeTokens[current]['outsideFight'] == true
@@ -8508,6 +8514,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       oculumGradeForLevel(livello, rebirth: rebirth);
 
   void aggiornaGradoAutomatico() {
+    _syncGatheringLevels();
     final livello = leggiNumero(livelloController);
     final nuovoGrado = gradoAutomaticoDaLivello(livello, rebirthato);
     final gradoAttuale = max(0, leggiNumero(gradoController));

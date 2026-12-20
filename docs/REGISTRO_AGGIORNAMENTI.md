@@ -1,5 +1,14 @@
 # Registro cumulativo per i giocatori
 
+## Dal Rito alla prima avventura · 20 dicembre 2026
+
+- Nel **Rito di Creazione** scegli una scuola oppure affida al d100 il cammino. Controlla in anticipo le tre Skill. Le nuove schede distinguono Grimorio, Grimorio truccato, Rune, Illness, Emblem, Defiled, Arti marziali e i due tipi di Oculum Art. Chi riprende una vecchia scheda conserva le tecniche già scelte.
+- Il **corredo personale** segue l’origine, il mestiere, il livello e il Grado. Puoi cambiare il pezzo distintivo prima di confermare. Ricevi una volta 5 + livello + 3 × Grado Obser oltre agli eventuali bonus d’origine. Armi, abiti e scudi sviluppano tecniche proprie con l’uso in Fight e il lavoro del Fabbro.
+- In **Oculus II** il Master sceglie fra 30 PG per Rivaferma, Portorame e Hidenas. Puoi creare una scheda, copiarne una precedente senza sovrascriverla, scegliere una Skill a I, segnare le imprese, sbloccare le tre forme e aprire l’Open separatamente. La copia di Nilo e il Mancino di Ivo tirano in modi diversi. Nello zaino trovi 12 bottini e ricette con due o tre componenti.
+- Con **Revisione locale** confronti e copi un testo proposto per una tua Art o Skill. Le preferenze si ricordano solo se le autorizzi. I controlli base funzionano offline. Su Windows x64 e Linux x64 puoi scegliere il download facoltativo di Qwen, circa 1,3 GB. Non occorre comprare crediti.
+- Nella **Visuale Fight** il Master può provare un comando assistito per un mostro o attivare il controllo continuo. Il mostro reagisce alle azioni osservate. Puoi tornare ai comandi manuali. L’Allenamento modifica le schede selezionate. La corona di fuoco intorno al bersaglio dura 0,15 secondi in più.
+- **Raccolta e costi** distinguono il peso trasportabile dalla resa. Il Fato registra il proprio d3 di capacità e il Chaos usa il 150% della base. Il pagamento in Fortuna attinge alla riserva magica. La formula del sottotratto rimane disponibile per i tiri.
+
 ## Campagne e aggiornamenti · 20 dicembre 2026
 
 - A ogni nuova versione Oculum confronta le campagne con le copie locali conosciute. Se ci sono tutte, il controllo rimane invisibile. Se manca un riferimento, puoi controllare le copie in **Impostazioni** e scegliere se recuperare una campagna separata.

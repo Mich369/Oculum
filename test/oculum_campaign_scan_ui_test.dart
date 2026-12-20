@@ -16,7 +16,9 @@ import 'oculum_theme_effects_portrait_test.dart' show mountSheet;
 // background preferences write. Retry only transient sharing/locking errors.
 // Do this in the real tear-down zone, after the widget has been disposed.
 Future<void> _deleteScanFixture(Directory folder) async {
-  for (var attempt = 0; ; attempt++) {
+  final elapsed = Stopwatch()..start();
+  var waitMs = 25;
+  for (;;) {
     try {
       await folder.delete(recursive: true);
       return;
@@ -24,10 +26,12 @@ Future<void> _deleteScanFixture(Directory folder) async {
       final code = error.osError?.errorCode;
       if (!Platform.isWindows ||
           !const {32, 33, 145}.contains(code) ||
-          attempt >= 6) {
+          elapsed.elapsed >= const Duration(seconds: 9)) {
         rethrow;
       }
-      await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+      if (!await folder.exists()) return;
+      await Future<void>.delayed(Duration(milliseconds: waitMs));
+      if (waitMs < 400) waitMs *= 2;
     }
   }
 }
@@ -60,6 +64,22 @@ Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
     );
     await tester.pump(const Duration(milliseconds: 25));
   }
+}
+
+// A reboot shares the storage path with the next boot. Removing the
+// widget cancels timers, but it does not join any I/O already in flight.
+Future<void> _closeScanBoot(WidgetTester tester, dynamic state) async {
+  await closeFixture(tester, OculumPerformanceProbe(state));
+  final maintenance = state.postLoadMaintenance as Future<void>?;
+  final queue = state.saveRequestQueue as OculumSaveRequestQueue;
+  var finished = maintenance == null;
+  maintenance?.then((_) {
+    finished = true;
+  });
+  await tester.pump();
+  await _waitFor(tester, () => finished && !queue.isRunning);
+  expect(finished, isTrue, reason: 'post-load storage work must finish');
+  expect(queue.isRunning, isFalse, reason: 'complete all fixture writes');
 }
 
 void main() {
@@ -308,7 +328,7 @@ void main() {
       await tester.tap(find.byTooltip('Non ora'));
       await tester.pump();
       expect(offer, findsNothing);
-      await closeFixture(tester, OculumPerformanceProbe(first));
+      await _closeScanBoot(tester, first);
 
       final folder = Directory('${temp.path}/consenso')..createSync();
       File('${folder.path}/oculum_backup_A.json').writeAsStringSync(
@@ -351,7 +371,7 @@ void main() {
       await tester.tap(toggle);
       await tester.pump();
       expect(prefs.autoRefresh, isFalse);
-      await closeFixture(tester, OculumPerformanceProbe(second));
+      await _closeScanBoot(tester, second);
 
       final third = await boot();
       expect(offer, findsNothing);
@@ -385,7 +405,7 @@ void main() {
       expect(entry, findsOneWidget);
       expect(prefs.autoRefresh, isFalse);
       expect(third.campagneOculum.where((c) => c['id'] == 'prova-1'), isEmpty);
-      await closeFixture(tester, OculumPerformanceProbe(third));
+      await _closeScanBoot(tester, third);
     },
   );
 

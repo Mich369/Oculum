@@ -29,6 +29,7 @@ class OculumPerformanceProbe {
       expectedFightId: _state.masterParticipantFightId(encounterId),
     );
   }
+
   Future<void> showFightCreator() => _state.showFightCreator();
   int fightCreatorPowerAt(int index) => _state.scoutTotalPowerAt(index);
   bool prepareFightCreator({
@@ -273,7 +274,8 @@ class OculumPerformanceProbe {
       long ? _state.referenceLongRest() : _state.referenceShortRest();
   int shieldTotal() => _state.scudo();
   int criticalShieldTotal() => _state.scudoCritico();
-  void changeCriticalShields(int amount) => _state.modificaScudoCriticoRapido(amount);
+  void changeCriticalShields(int amount) =>
+      _state.modificaScudoCriticoRapido(amount);
   void breakCriticalShield() => _state.rompiScudoCritico();
   bool cannonBreak() => _state.granBreakShields({'granCannon': true});
   void checkAutomaticGrade() => _state.aggiornaGradoAutomatico();
@@ -433,15 +435,13 @@ class OculumPerformanceProbe {
   Widget firstKillOwnerPanel() => _state._firstKillOwnerPanel();
   Widget firstKillReviews(String encounter) =>
       Wrap(children: _state._firstKillReviewButtons(encounter).toList());
-  Map<String, dynamic> firstKillSafeCopy() =>
-      _state.realtimeSafeSheetJson(
-        _state.schedePersonaggio[_state.schedaCorrente],
-      );
+  Map<String, dynamic> firstKillSafeCopy() => _state.realtimeSafeSheetJson(
+    _state.schedePersonaggio[_state.schedaCorrente],
+  );
   void firstKillEffectReceipt(
     Map<String, dynamic> payload,
     Map<String, dynamic> original,
   ) => _state.applyRewardSupportReceipt(payload, original);
-
 
   void recordSubtraitFightXp(String trait, int gain, String receipt) =>
       _state.recordCombatSubtraitExperience(trait, gain, receiptId: receipt);
@@ -885,6 +885,12 @@ class OculumPerformanceProbe {
   Future<void> readRecipeBook(InventoryItem item) =>
       _state.readRecipeBook(item);
   bool recipeKnown(OculumRecipe recipe) => _state.recipeKnown(recipe);
+  int get gatheringCapacity => _state.presaMaterialiMassimoGrammi();
+  Future<void> gatherMaterials() => _state._usaPresaMateriali();
+  void addGatheringExperience(int amount) =>
+      _state.applicaEsperienzaFlat(amount, motivo: 'Test raccolta');
+  void replayGatheringProgress(Map sheet, Map<String, dynamic> patch) =>
+      _state._applyProgressPatchToSheet(sheet, patch);
   Future<double?> requestMaterialWeight() => _state._chiediKg(
     title: 'Raccogli materiali',
     label: 'Quanto prendi/spendi (kg)',
@@ -1248,6 +1254,7 @@ class OculumPerformanceProbe {
     }
     _state.loadCampaignSnapshot(data);
   }
+
   Future<void> createCampaign() => _state.createCampaign();
   Future<void> archiveCampaign() => _state.cancellaSalvataggio();
   Future<void> switchCampaign(String id) => _state.switchCampaign(id);
@@ -1255,13 +1262,18 @@ class OculumPerformanceProbe {
   Widget campaignPanel() => _state.campaignPanel();
   Widget campaignWarning() => _state._campaignReferenceNotice();
   Future<void> checkCampaignUpdate(
-    String version, List<OculumBackupSource> sources,
+    String version,
+    List<OculumBackupSource> sources,
   ) async {
     final session = _state._localCampaigns;
     await _state._checkCampaignsAfterUpdate(
-      session, await _state._prefs(), version: version, testSources: sources,
+      session,
+      await _state._prefs(),
+      version: version,
+      testSources: sources,
     );
   }
+
   void protectRecoveredFight(Map<String, dynamic> data) =>
       _state._markRecoveredInitiativePrivate(data);
   Future<void> recoverCampaignCopy(
@@ -1682,9 +1694,27 @@ class OculumPerformanceProbe {
   void beginRewardPowerTurn(Map<String, dynamic> token) =>
       _state.beginFightRewardPowerTurn(token);
   void showTutorial() => _state.mostraTutorial();
+  Future<void> startRiteSheet() => _state.creaNuovaSchedaPersonaggio(
+    prepareRite: !_state.oculusModActive,
+  );
+  Widget quickRiteEquipment() => _state._quickRiteOptions();
+  Future<void> generateQuickRiteSheet() => _state.creaSchedaRapidaMaster();
   Map<String, dynamic> get creationDraft => _state.creationDraft;
   List<CharacterSkill> creationPool() => _state.tutorialSkillPool();
   void generateCreation() => _state.generateTutorialDraft();
+  void chooseRite(OculumRitePath path) => _state._selectRitePath(path);
+  OculumRitePath? get currentRite => _state._creationRite;
+  void riteSuggestion() =>
+      _state._chooseRiteVariant(element: _state._riteSuggestion, suggest: true);
+  void riteOrigin(String id, String path) =>
+      _state.chooseTutorialBackground(id, path: path);
+  Widget riteSection(StateSetter update) => Column(
+    children: [
+      _state._riteOptions(update),
+      if (currentRite case final path?) _state._ritePreview(path),
+    ],
+  );
+
   bool applyCreation() => _state.applicaSettaggioTutorial();
   int creationPercent() => _state.tutorialCompletionPercent();
   bool requirementsMet(Map<String, dynamic> requirements) =>

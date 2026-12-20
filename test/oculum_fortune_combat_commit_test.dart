@@ -642,7 +642,8 @@ void main() {
           state.superIspirazioniController.text = '0';
           state.ispirazioniOculumController.text = '0';
           state.fortuna = 0;
-          state.fatePactUsed = true;
+          state.fatePactUsed = turnChanges;
+          if (!turnChanges) p.chooseChaos(true);
         });
         p.setSheetRollRandom(
           natural: _FixedOpposedDie(7),
@@ -705,9 +706,16 @@ void main() {
         expect(review, findsNothing);
         expect(attacks(), isEmpty);
 
+        // Changing identity while awaiting a defense cannot unlock a Fate
+        // reroll on the original Chaos attack.
+        if (!turnChanges) p.chooseChaos(false);
         respond('TARGET-B', 2);
         await tester.pump();
         expect(review, findsWidgets);
+        expect(
+          find.descendant(of: review, matching: find.text('Patto del Fato')),
+          findsNothing,
+        );
         expect(attacks(), isEmpty);
         if (turnChanges) {
           snapshot['activeIndex'] = 1;

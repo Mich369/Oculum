@@ -69,6 +69,7 @@ extension _OculumEscape on _OculumHomePageState {
         .firstOrNull;
     if (member == null) return;
     setState(() {
+      _clearEmblemTurn(member, group: group);
       member['outsideFight'] = true;
       member['status'] = 'fled';
       member.remove('eyeMemoryEscapeFightId');
@@ -2036,6 +2037,7 @@ extension _OculumEscape on _OculumHomePageState {
   void markOutsideFight(String tag, {bool critical = false}) {
     final token = escapeToken(tag);
     if (token == null) return;
+    _clearEmblemTurn(token, group: _activeQuickGroup);
     token.addAll({
       'outsideFight': true,
       'status': 'fled',

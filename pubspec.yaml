@@ -2,13 +2,16 @@ name: oculum
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 0.9.99+4
+version: 0.9.99+5
 
 
 environment:
   sdk: ^3.11.5
 
 dependencies:
+  archive: ^4.0.9
+  crypto: ^3.0.7
+  ffi: ^2.2.0
   flame: 1.38.2
   file_selector: ^1.1.0
   audioplayers: ^6.8.1

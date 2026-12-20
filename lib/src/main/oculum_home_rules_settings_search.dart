@@ -2403,7 +2403,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
 
   String tutorialStatSummary() {
     final calculation = _tutorialCharacterStats(
-      martial: oculumStarterArtChoices().any(
+      martial: _creationRite?.martial??oculumStarterArtChoices().any(
         (art) => art.nome == tutorialArtName && art.tipo == 'Martial Art',
       ),
     );
@@ -2620,7 +2620,26 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final wizard = readIntValue(creationDraft['wizardVersion']) >= 2;
     final fixedSoulFighterKit =
         wizard && oculumIsSoulFighter(selectedMonster?.id ?? '');
-    final chooseStartingSkills = wizard && !fixedSoulFighterKit;
+    final path=_creationRite;
+    if(!tutorialGeneraMostro && creationDraft.containsKey('ritePath') && path==null){
+      setState(()=>risultato='La bozza contiene un cammino incompleto. Riseleziona la famiglia dell’Art.');
+      return false;
+    }
+    final selectArt = path?.art();
+    if (selectArt != null) {
+      final choices = tutorialChosenSkills;
+      if (choices.length != 3 || choices.toSet().length != 3) {
+        setState(() => risultato =
+            'Scegli esattamente tre Skill diverse. Riseleziona la scuola per ripristinarle.');
+        return false;
+      }
+      if (!selectArt.skills.every((s) => choices.contains(s.nome))) {
+        setState(() => risultato =
+            'Le tecniche non corrispondono alla scuola. Riseleziona la scuola.');
+        return false;
+      }
+    }
+    final chooseStartingSkills = wizard && !fixedSoulFighterKit && path==null;
     final selectedPool = chooseStartingSkills
         ? tutorialSkillPool()
               .where((s) => tutorialChosenSkills.contains(s.nome))
@@ -2665,13 +2684,13 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final razza = sceltaTutorial(oculumStarterRaces, tutorialRaceId);
     final racialSkills = selectedRacialSkills();
     final fato = sceltaTutorial(oculumStarterFateTitles, tutorialFateId);
-    final art = oculumStarterArtForMaster(
+    final art = selectArt??oculumStarterArtForMaster(
       oculumStarterArtChoices().firstWhere(
         (art) => art.nome == tutorialArtName,
         orElse: oculumStarterWaterArt,
       ),
     );
-    if (wizard && !tutorialGeneraMostro) {
+    if (wizard && !tutorialGeneraMostro && path==null) {
       art.skills = selectedPool.map(oculumArtSkillFromCharacter).toList();
       art.descrizione = art.descrizione.replaceAll('[Richiede: ???]\n', '');
       art.openDescription = art.openDescription.replaceAll(
@@ -2753,13 +2772,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final firstOrigin = character != null &&
         !previousOrigin &&
         !planarState.containsKey('creationStartingObser');
-    final obserIniziale = firstOrigin
-        ? switch (background.id) {
-            'povero_citta' => Random().nextInt(4) + 1,
-            'benestante' => Random().nextInt(50) + 21,
-            _ => background.obser,
-          }
-        : 0;
+    final obserIniziale = firstOrigin ? _riteOriginObser(background, Random()) : 0;
+    final outfit = _pendingRiteKit ? _creationOutfit() : null;
     final expIniziale = oculumStarterInitialExperience(Random());
     final artChoice = tutorialGeneraMostro ? '' : _tutorialArtChoice(art);
     if (!tutorialGeneraMostro) _recoverLegacyTutorialChoice();
@@ -3072,12 +3086,20 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       monsterStatPoints = 0;
       refullaHp();
 
+      if (outfit != null) {
+        _giveRiteOutfit(outfit);
+        refullaHp();
+      } else if (tutorialGeneraMostro) {
+        planarState.remove(_ritePending);
+      }
       tutorialCompletato = true;
       if (wizard) {
         final draft = Map<String, dynamic>.from(creationDraft);
         if (tutorialGeneraMostro) {
           draft.remove('backgroundId');
           draft.remove('backgroundPath');
+          draft.remove('ritePath');
+          draft.remove('riteSuggested');
         }
         if ('${draft['name'] ?? ''}'.trim().isNotEmpty) {
           nomeController.text = '${draft['name']}'.trim();
@@ -3103,7 +3125,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         }
         schedePersonaggio[schedaCorrente]['creationProfile'] = draft;
         planarState['creationProfile'] = draft;
-        applyTutorialStartingWeapons();
+        if (tutorialGeneraMostro || oculusModActive ||
+            !planarState.containsKey(_riteReceipt)) {
+          applyTutorialStartingWeapons();
+        }
         planarState['creationSkillPool'] = [
           for (final s in tutorialSkillPool()) s.toJson(),
         ];
@@ -3794,6 +3819,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                          _riteOptions(setDialogState),
+                          if(_creationRite==null)...[
                           DropdownButtonFormField<String>(
                             isExpanded: true,
                             key: ValueKey('starter_art_$tutorialArtName'),
@@ -3823,6 +3850,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                                 ? 'Martial Art: bonus estratto 1d10+2 = $tutorialMartialBonus punti liberi. Puoi metterli in RES, VOL o MAT: OCU resta 0.'
                                 : 'Con un’Oculum Art puoi investire normalmente anche in OCU.',
                           ),
+                          ],
                           const SizedBox(height: 8),
                           const Text(
                             'Livello, sottotratti, uccisioni e critici possono sbloccare nuove forme. I requisiti sono modificabili negli editor.',
@@ -3838,6 +3866,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                           tutorialSkillsPage(setDialogState, pool!, chosen),
                         if (readIntValue(creationDraft['step']) == 6) ...[
                           tutorialReviewPage(chosen),
+                          if (_pendingRiteKit)
+                            _riteOutfitPicker(_creationOutfit(), creationDraft, setDialogState),
                           Text(
                             t('Regole fondamentali', 'Core rules'),
                             style: TextStyle(

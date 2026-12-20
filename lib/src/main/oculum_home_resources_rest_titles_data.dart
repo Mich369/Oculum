@@ -2021,9 +2021,9 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
       final recuperoPresa = presaMassima <= 0
           ? 0
           : max(500, (presaMassima / 4).ceil());
-      presaMaterialiGrammi = min(
-        presaMassima,
-        presaMaterialiGrammi + recuperoPresa,
+      _presaMaterialiSpesiGrammi = max(
+        0,
+        _presaMaterialiSpesiGrammi - recuperoPresa,
       );
       malusTiriOculumPostEsplosione = 0;
       final risvegliato = registraRiposoOculumAddormentato(lungo: false);
@@ -2236,7 +2236,7 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
       raccoltaMateriaSpesa = 0;
       raccoltaOculumSpesa = 0;
       presaMaterialiBonusTemporaneoGrammi = 0;
-      presaMaterialiGrammi = presaMaterialiMassimoBaseGrammi();
+      _presaMaterialiSpesiGrammi = 0;
 
       if (fulfillSleepNeed) satisfyPersonalNeed('sleep');
 
@@ -2499,7 +2499,7 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
       raccoltaMateriaSpesa = 0;
       raccoltaOculumSpesa = 0;
       presaMaterialiBonusTemporaneoGrammi = 0;
-      presaMaterialiGrammi = presaMaterialiMassimoBaseGrammi();
+      _presaMaterialiSpesiGrammi = 0;
 
       sessioniSenzaBisogniController.text = '0';
       giorniSenzaCiboAcquaController.text = '0';

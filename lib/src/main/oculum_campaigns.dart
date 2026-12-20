@@ -657,7 +657,7 @@ extension _OculumCampaigns on _OculumHomePageState {
         for (final entry in sheetSidebarPlacements.entries)
           entry.key: Map<String, dynamic>.from(entry.value),
       },
-      'schedaCorrente': schedaCorrente,
+      'schedaCorrente': _monsterSelectedSheet,
       'schedePersonaggio': schedePersonaggio.map(_copySheetWithShieldLimit).toList(),
       'occhiCaduti': occhiCaduti
           .map((x) => Map<String, dynamic>.from(x))
@@ -1180,7 +1180,12 @@ extension _OculumCampaigns on _OculumHomePageState {
       'id': generateCampaignId(),
       'name': name,
       _campaignDirectoryOwnerKey: ?directoryOwner,
-      'schedePersonaggio': [statoVuotoPersonaggio()],
+      'schedePersonaggio': [
+        {
+          ...statoVuotoPersonaggio(),
+          if (!oculusModActive) 'planarRuntime': <String, dynamic>{_ritePending: true},
+        },
+      ],
       'schedaCorrente': 0,
       'modalitaMaster': master,
       'masterInitiativeRound': 0,
@@ -1188,6 +1193,7 @@ extension _OculumCampaigns on _OculumHomePageState {
       for (final field in _campaignMonsterBookFields) field: <dynamic>[],
     };
     loadCampaignSnapshot(fresh);
+    _registerOculusOrigin(master: master);
     newCampaignNameController.clear();
     saveActiveCampaignInMemory();
   }

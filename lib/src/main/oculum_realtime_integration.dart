@@ -3439,6 +3439,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
                 tokens[i]['shadowCloneExpired'],
               ),
             },
+            if (!_isPrivateTurnOrder(group) &&
+                tokens[i].containsKey(_emblemLedgerKey) &&
+                !campaignHasForgottenCharacter(
+                  publicInitiativeSourceTag(tokens[i]),
+                ))
+              _emblemCyclesKey: ?_publicEmblemCycles(tokens[i]),
             'reportedTurn': max(0, readIntValue(tokens[i]['reportedTurn'])),
             'actionUsed': readBoolValue(tokens[i]['actionUsed']),
             // The Master keeps the turn until the last extra action is used.
@@ -3968,6 +3974,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     }
     syncCurrentSheetEncounterTurn();
     syncOwnedEncounterTurns();
+    if (session.isNotEmpty && payload['campaignId'] == permissionCampaignId) {
+      _receiveEmblemCycles(incomingFights);
+    }
     scheduleWingEscapeFallDrain();
     scheduleOculiathDamageDrain();
     shareOwnedEncounterSheetsToStaff();

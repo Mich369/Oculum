@@ -3058,6 +3058,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       ..clear()
       ..addAll(allies);
     for (final token in masterInitiativeTokens) {
+      _clearEmblemTurn(token);
       token['outsideFight'] = true;
       // Fight round zero and Role round zero are different personal turns.
       // Later actors receive their Role pool when initiative reaches them.

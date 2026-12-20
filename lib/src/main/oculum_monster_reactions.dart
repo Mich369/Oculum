@@ -34,6 +34,17 @@ class _MonsterOption {
   final CharacterSkillForm? form;
   final OculumStructuredEffect? effect;
   final Map<String, int> cost;
+
+  _MonsterOption ranked(({int score, String reason}) result) => _MonsterOption(
+    move,
+    result.score,
+    result.reason,
+    target: target,
+    skill: skill,
+    form: form,
+    effect: effect,
+    cost: cost,
+  );
 }
 
 class _MonsterResponse {
@@ -177,8 +188,9 @@ extension _OculumMonsterReactions on _OculumHomePageState {
   bool _monsterFormFits(
     CharacterSkill skill,
     CharacterSkillForm form,
-    bool fast,
-  ) {
+    bool fast, {
+    required bool action,
+  }) {
     // There is no general interpreter for narrative prerequisites. Keep
     // action-only, free, multi-stage or explicitly triggered moves manual.
     final text = oculumNormalizeText(
@@ -193,8 +205,13 @@ extension _OculumMonsterReactions on _OculumHomePageState {
     );
     if (form.azioneGratuita ||
         RegExp(
-          r'\b(azione|azioni|open|gratuita|contrattacco|controattacco|solo se|quando|una volta|durante il proprio turno|nel proprio turno)\b',
+          r'\b(open|gratuita|contrattacco|controattacco|solo se|quando|una volta)\b',
         ).hasMatch(text) ||
+        (action
+            ? RegExp(r'\breazion[ei]\b').hasMatch(text)
+            : RegExp(
+                r'\b(azione|azioni|durante il proprio turno|nel proprio turno)\b',
+              ).hasMatch(text)) ||
         fast && RegExp(r'\breazione (normale|ordinaria)\b').hasMatch(text) ||
         !fast && RegExp(r'\breazione (veloce|rapida)\b').hasMatch(text)) {
       return false;
@@ -208,6 +225,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
     required bool guarded,
     required bool another,
     required bool fast,
+    bool action = false,
   }) {
     if (!_monsterCanSpend()) return null;
     final hp = hpCorrenti();
@@ -260,9 +278,49 @@ extension _OculumMonsterReactions on _OculumHomePageState {
     final baseDamage = rivals.isEmpty || hasCondition('disarmato')
         ? 0
         : dannoTotale();
+    final tactics = _monsterMind(actor, rivals);
+    final basicElement = elementoDannoDominante();
     _MonsterOption? best;
-    void consider(_MonsterOption item) {
-      if (best == null || item.score > best!.score) best = item;
+    void consider(
+      _MonsterOption item, {
+      bool finisher = false,
+      int? healing,
+      bool? urgent,
+    }) {
+      final effect = item.effect;
+      final stat = effect == null
+          ? ''
+          : effect.type == 'scudo'
+          ? 'scudo'
+          : normalizedStructuredTarget(oculumStructuredEffectTargetKey(effect));
+      final amount =
+          int.tryParse(effect?.valueExpression.trim() ?? '')?.abs() ?? 0;
+      final effective = healing == null ? amount : min(amount, healing);
+      final ranked = item.ranked(
+        tactics.assess(
+          move: item.move.name,
+          base: item.score,
+          reason: item.reason,
+          target: item.target ?? '',
+          stat: stat,
+          effective: effective,
+          costPercent: _monsterCostShare(item.cost),
+          urgent: urgent ?? vulnerable,
+          another: another,
+          finisher: finisher,
+          skill: effect != null,
+          element: item.move == _MonsterMove.attack
+              ? oculumNormalizeElementId(
+                  effect != null && effect.elementType.isNotEmpty
+                      ? effect.elementType
+                      : basicElement,
+                )
+              : '',
+        ),
+      );
+      if (ranked.score > 0 && (best == null || ranked.score > best!.score)) {
+        best = ranked;
+      }
     }
 
     if (!guarded && cm() ~/ 4 > 0 && rivals.isNotEmpty) {
@@ -290,19 +348,13 @@ extension _OculumMonsterReactions on _OculumHomePageState {
       CharacterSkillForm? form,
       OculumStructuredEffect? effect,
       Map<String, int> cost = const {},
-      int extra = 0,
     }) {
       final tag = onlineCombatTokenTag(rival);
-      final life = readIntValue(rival['currentHp']);
-      final capacity = readIntValue(rival['maxHp']);
-      final exposed = life > 0 && capacity > life;
-      final armor =
-          max(0, readIntValue(rival['shield'])) +
-          max(0, readIntValue(rival['oculumShield'])) +
-          max(0, readIntValue(rival['hpTemp']));
-      final close = exposed && life + armor <= baseDamage + extra;
-      final wounded =
-          rival['wounded'] == true || exposed && life * 2 <= capacity;
+      // Use exactly the public wound description, never inspect a player's
+      // private HP, equipment, resistances or remaining shield charges.
+      final health = oculumCombatTokenHealthLabel(rival);
+      final close = health == 'Morente';
+      final wounded = health == 'Gravemente ferito' || rival['wounded'] == true;
       final imminentThreat = imminent == tag;
       final score =
           (close
@@ -335,6 +387,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
           effect: effect,
           cost: cost,
         ),
+        finisher: close,
       );
     }
 
@@ -358,7 +411,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
             .where((e) => e.enabled)
             .toList();
         if (effects.length != 1 ||
-            !_monsterFormFits(skill, form, fast) ||
+            !_monsterFormFits(skill, form, fast, action: action) ||
             !combatNaturalFormAvailable(form) ||
             !meccanioSkillAllowed(effects) ||
             !armadilloCanUseAbility(effects)) {
@@ -420,7 +473,14 @@ extension _OculumMonsterReactions on _OculumHomePageState {
               'tiro_attacco',
               'tiro_difesa',
             }.contains(target);
-        void option(_MonsterMove move, int score, String reason, {String? to}) {
+        void option(
+          _MonsterMove move,
+          int score,
+          String reason, {
+          String? to,
+          int? healing,
+          bool? urgent,
+        }) {
           consider(
             _MonsterOption(
               move,
@@ -432,6 +492,8 @@ extension _OculumMonsterReactions on _OculumHomePageState {
               effect: e,
               cost: cost,
             ),
+            healing: healing,
+            urgent: urgent,
           );
         }
 
@@ -454,6 +516,12 @@ extension _OculumMonsterReactions on _OculumHomePageState {
                   ? 100
                   : 75,
               'recupera Vita',
+              healing: min(
+                maximum - hp,
+                curse == null || statoForzaRimuoveMalus()
+                    ? value
+                    : oculumCursedHealing(value, curse.stage),
+              ),
             );
           }
         } else if (self && value > 0 && (shield || timed)) {
@@ -505,6 +573,16 @@ extension _OculumMonsterReactions on _OculumHomePageState {
                 (urgent ? 110 : 74) + min(10, capacity - life),
                 'soccorre un alleato ferito',
                 to: tag,
+                urgent: urgent,
+                healing: min(
+                  capacity - life,
+                  curse == null
+                      ? value
+                      : oculumCursedHealing(
+                          value,
+                          readIntValue(curse['stage']),
+                        ),
+                ),
               );
             } else if (!shield || sheetNormalShieldAt(index) == 0) {
               option(
@@ -512,6 +590,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
                 urgent ? 98 : 62,
                 shield ? 'protegge un alleato' : 'potenzia un alleato',
                 to: tag,
+                urgent: urgent,
               );
             }
           }
@@ -521,15 +600,8 @@ extension _OculumMonsterReactions on _OculumHomePageState {
             timed) {
           for (final rival in rivals) {
             final tag = onlineCombatTokenTag(rival);
-            final index = localSheetIndexForOculumTag(tag);
-            if (index >= 0 &&
-                ((schedePersonaggio[index]['activeStructuredEffects']
-                            as List? ??
-                        const [])
-                    .whereType<Map>()
-                    .any((v) => v['effectId'] == e.id))) {
-              continue;
-            }
+            // Do not inspect an opponent's private effects to select a move.
+            if (_monsterRecentlyApplied(owner, tag, e, duration)) continue;
             option(
               _MonsterMove.weaken,
               imminent == tag ? 70 : 59,
@@ -544,14 +616,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
             value > 0 &&
             !hasCondition('disarmato')) {
           for (final rival in rivals) {
-            strike(
-              rival,
-              skill: skill,
-              form: form,
-              effect: e,
-              cost: cost,
-              extra: value,
-            );
+            strike(rival, skill: skill, form: form, effect: e, cost: cost);
           }
         }
       }
@@ -599,6 +664,13 @@ extension _OculumMonsterReactions on _OculumHomePageState {
         )) {
       return null;
     }
+    return _monsterPlay(next, stamp);
+  }
+
+  _MonsterResponse? _monsterPlay(int next, String stamp, {_QuickKey? action}) {
+    final actor = masterInitiativeTokens[next];
+    final tag = publicInitiativeSourceTag(actor);
+    final instance = '${actor['fightInstanceId'] ?? ''}';
     final window = _MonsterResponse(tag, stamp);
     faunaForOwnedSheet(tag, () {
       if (!_monsterCanSpend()) return;
@@ -607,19 +679,30 @@ extension _OculumMonsterReactions on _OculumHomePageState {
           masterInitiativeFastReactionMax(actor) >
           masterInitiativeFastReactionUsedThisTurn(actor);
       for (final resource in [
-        if (normal) 'reazione',
-        if (fast) 'reazione_veloce',
+        if (action != null) 'azione',
+        if (action == null && normal) 'reazione',
+        if (action == null && fast) 'reazione_veloce',
       ]) {
-        if (!_controlsMonsterTurn || !masterInitiativeCanUseReaction(next)) {
+        if (!(action == null ? _controlsMonsterTurn : _controlsMonsterOrders) ||
+            (action == null
+                ? !masterInitiativeCanUseReaction(next)
+                : _masterQuickKey != action || _quickBusy(action))) {
           break;
         }
         final move = _monsterChoose(
           actor,
-          guarded: window.guard,
+          guarded:
+              window.guard || action != null && _currentGuard(actor) != null,
+          action: action != null,
           fast: resource == 'reazione_veloce',
           another: resource == 'reazione' && fast,
         );
         if (move == null) continue;
+        if (action != null && move.move == _MonsterMove.guard) {
+          window.guard = true;
+          window.details.add(move.reason);
+          break;
+        }
         final attack =
             move.move == _MonsterMove.attack ||
             move.move == _MonsterMove.weaken;
@@ -647,10 +730,14 @@ extension _OculumMonsterReactions on _OculumHomePageState {
         )) {
           break;
         }
-        actor['monsterReactionTurn'] = stamp;
+        if (action == null) actor['monsterReactionTurn'] = stamp;
         consumeSwordBreakerDisarmAction();
         if (consumeOblivionForget(resource)) {
-          window.details.add('Oblio · Reazione persa senza pagare la tecnica');
+          window.details.add(
+            action == null
+                ? 'Oblio · Reazione persa senza pagare la tecnica'
+                : 'Oblio · Azione persa senza pagare la tecnica',
+          );
           continue;
         }
         final name = move.skill?.nome ?? (attack ? 'Attacco VC' : 'Parata');
@@ -689,7 +776,11 @@ extension _OculumMonsterReactions on _OculumHomePageState {
             ? ''
             : ' → ${oculumReferenceEncounterTokenName(target)}';
         window.details.add(
-          '${resource == "reazione" ? "Reazione" : "Veloce"} · $source$destination · ${move.reason}',
+          '${action != null
+              ? "Azione"
+              : resource == "reazione"
+              ? "Reazione"
+              : "Veloce"} · $source$destination · ${move.reason}',
         );
         if (target == null) continue;
         if (!attack) {
@@ -781,6 +872,8 @@ extension _OculumMonsterReactions on _OculumHomePageState {
           'effects': frozen,
           'status': 'pending',
           'activityResource': resource,
+          if (activeMasterOnlyDraft) 'localTrainingOnly': true,
+          'focusRound': masterInitiativeRound,
           'turnResourceSpends': <Map<String, dynamic>>[],
           'abilityName': source,
           'createdAt': DateTime.now().toIso8601String(),
@@ -811,15 +904,18 @@ extension _OculumMonsterReactions on _OculumHomePageState {
     return window;
   }
 
-  void _finishMonsterReactions(_MonsterResponse response) {
-    if (!_controlsMonsterTurn ||
+  void _finishMonsterReactions(
+    _MonsterResponse response, {
+    bool action = false,
+  }) {
+    if (!(action ? _controlsMonsterOrders : _controlsMonsterTurn) ||
         masterInitiativeActiveIndex < 0 ||
         masterInitiativeActiveIndex >= masterInitiativeTokens.length) {
       return;
     }
     final actor = masterInitiativeTokens[masterInitiativeActiveIndex];
     if (publicInitiativeSourceTag(actor) != response.actor) return;
-    actor['monsterReactionTurn'] = response.turn;
+    if (!action) actor['monsterReactionTurn'] = response.turn;
     if (response.guard) {
       actor[_quickGuard] =
           '${response.turn}:${readIntValue(_activeQuickGroup?['passRevision'])}';
@@ -861,6 +957,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
         !service.isConnected ||
         !_controlsMonsterTurn ||
         request['attackAcknowledged'] == true ||
+        request['localTrainingOnly'] == true ||
         request['closedForFightRestart'] == true ||
         !identical(onlineCombatRequests[request['id']], request) ||
         request['scope'] != permissionScope ||

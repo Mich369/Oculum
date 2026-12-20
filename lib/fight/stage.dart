@@ -851,6 +851,7 @@ class _Shot {
   final AnimationController clock;
   final int start;
   double get ms => start + (beat.length - start) * clock.value;
+  double get speed => (beat.length - start) / clock.duration!.inMilliseconds;
   late final cues = soundCues(beat)..removeWhere((c) => c.at < start);
 }
 
@@ -859,6 +860,8 @@ class _EivaState extends State<EivaStage>
   final _portraits = SnapshotController(allowSnapshotting: true);
   final _ledger = FightLedger();
   final _shots = <_Shot>[];
+  final _embers =
+      <String, ({FightBeat beat, AnimationController clock, double speed})>{};
   FightSettings get prefs => widget.previewSettings ?? fightSettings;
   final _sound = FightSound();
   FieldInk? _draft;
@@ -1067,6 +1070,11 @@ class _EivaState extends State<EivaStage>
     for (final s in _shots.where((s) => !visible(s.beat)).toList()) {
       _drop(s);
     }
+    if (_embers.isNotEmpty) {
+      for (final e in _embers.values.toList()) {
+        if (!visible(e.beat)) _endEmbers(e.beat.from);
+      }
+    }
     if (_shots.isNotEmpty) _last = _shots.last.beat;
     final fresh = _ledger.diff(widget.events).where(visible).toList();
     final sounds = <(String, String, String)>{};
@@ -1105,6 +1113,7 @@ class _EivaState extends State<EivaStage>
       );
       final s = _Shot(beat, clock, start, _begin(beat));
       _shots.add(s);
+      if (s.launch) _trackEmbers(s);
       clock.addListener(() {
         while (s.cues.isNotEmpty && s.cues.first.at <= s.ms) {
           _emit(s.cues.removeAt(0), s.beat);
@@ -1220,7 +1229,35 @@ class _EivaState extends State<EivaStage>
     _falls.remove(id)?.clock.dispose();
   }
 
+  // A pending cast normally leaves the stage at 300 ms. Its extra
+  // brush frames are decoration only, never a projectile or a longer
+  // wait for the defence. A receipt immediately replaces this tail.
+  void _trackEmbers(_Shot s) {
+    final b = s.beat;
+    _endEmbers(b.from);
+    if (!b.pending || fightElement(b) != 'fuoco') return;
+    if (_embers.length >= _activeLimit) _endEmbers(_embers.keys.first);
+    final clock = AnimationController(
+      vsync: this,
+      duration: s.clock.duration! + FlightPainter.fireExtra,
+    );
+    _embers[b.from] = (beat: b, clock: clock, speed: s.speed);
+    clock.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() => _endEmbers(b.from));
+      }
+    });
+    clock.forward();
+  }
+
+  void _endEmbers(String id) {
+    _embers.remove(id)?.clock.dispose();
+  }
+
   void _drop(_Shot s) {
+    if (!s.clock.isCompleted && _embers[s.beat.from]?.beat == s.beat) {
+      _endEmbers(s.beat.from);
+    }
     _shots.remove(s);
     s.clock.dispose();
   }
@@ -1228,6 +1265,9 @@ class _EivaState extends State<EivaStage>
   void _clear() {
     _sound.stopEffects();
     _audible.clear();
+    for (final id in _embers.keys.toList()) {
+      _endEmbers(id);
+    }
     for (final id in _falls.keys.toList()) {
       _endFall(id);
     }
@@ -1647,12 +1687,31 @@ class _EivaState extends State<EivaStage>
                                 : (widget.demo ? null : _openEditor),
                           ),
                         for (final a in actors.values) actorToken(a),
-                        if (_shots.isNotEmpty)
+                        if (_shots.isNotEmpty || _embers.isNotEmpty)
                           Positioned.fill(
                             key: ValueKey(('flight', prefs.flame)),
                             child: FlightLayer(
                               flame: prefs.flame,
                               data: FlightBatch([
+                                for (final e in _embers.values)
+                                  if (!playing.containsKey(e.beat.id))
+                                    FlightPainter(
+                                      e.clock,
+                                      e.beat,
+                                      ImpactGeometry(
+                                        positions[e.beat.from]!,
+                                        positions[e.beat.to]!,
+                                        radii[e.beat.to]!,
+                                        sourceRadius: radii[e.beat.from]!,
+                                      ),
+                                      _embers.length > 3
+                                          ? Detail.light
+                                          : prefs.detail,
+                                      actors[e.beat.from]!.color,
+                                      speed: e.speed,
+                                      pose: pose,
+                                      pendingEmbers: true,
+                                    ),
                                 for (final s in _shots)
                                   FlightPainter(
                                     s.clock,
@@ -1666,6 +1725,7 @@ class _EivaState extends State<EivaStage>
                                         : prefs.detail,
                                     actors[s.beat.from]!.color,
                                     start: s.start,
+                                    speed: s.speed,
                                     pose: pose,
                                     showLaunch: sources[s.beat.from] == s,
                                     finishingCut:

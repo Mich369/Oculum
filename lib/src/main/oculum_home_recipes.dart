@@ -2,6 +2,59 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 
+// One digit for each level, starting at zero. A zero records a level
+// reached as Chaos, so switching identity cannot grant historical dice.
+// Bound work on malformed saves and pasted level values.
+const _gatherHistoryLimit = 65536;
+int _gatherLevelCount(int level) => level.clamp(0, _gatherHistoryLimit - 1) + 1;
+
+String _readGatherHistory(Object? raw) {
+  if (raw is! String) return '';
+  final length = min(raw.length, _gatherHistoryLimit);
+  return raw.substring(0, length).replaceAll(RegExp('[^0-3]'), '0');
+}
+
+String oculumGatherLevelRolls({
+  required String history,
+  required int level,
+  required bool chaosIdentity,
+  Random? random,
+}) {
+  final count = _gatherLevelCount(level);
+  if (count <= history.length) return history;
+  if (chaosIdentity) return history.padRight(count, '0');
+  final dice = random ?? Random.secure();
+  final result = StringBuffer(history);
+  for (var index = history.length; index < count; index++) {
+    result.write(dice.nextInt(3) + 1);
+  }
+  return result.toString();
+}
+
+int _gatherFateKg(String history, int level) {
+  final count = min(history.length, _gatherLevelCount(level));
+  var kilos = 0;
+  for (var index = 0; index < count; index++) {
+    final die = history.codeUnitAt(index) - 48;
+    if (die >= 1 && die <= 3) kilos += die;
+  }
+  return kilos;
+}
+
+int oculumGatherCapacityGrams({
+  required int will,
+  required int level,
+  required String history,
+  required bool chaosIdentity,
+  int temporaryGrams = 0,
+}) {
+  final base = max(0, will) * 500;
+  final capacity = chaosIdentity
+      ? base + base ~/ 2
+      : base + _gatherFateKg(history, level) * 1000;
+  return capacity + max(0, temporaryGrams);
+}
+
 int oculumGatherEffortWillCost(int currentWill) =>
     max(1, max(0, currentWill) ~/ 5);
 
@@ -130,12 +183,81 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     return added;
   }
 
-  int presaMaterialiMassimoBaseGrammi() =>
-      max(0, currentStatValue('volonta')) * 500;
+  bool _syncGatheringLevels({Map<String, dynamic>? loading}) {
+    final level = leggiNumero(livelloController);
+    if (_presaMaterialiLivelli.length >= _gatherLevelCount(level) ||
+        applyingRealtimeRemoteSheet ||
+        schedaCorrente < 0 ||
+        schedaCorrente >= schedePersonaggio.length) {
+      return false;
+    }
+    final sheet = loading ?? schedePersonaggio[schedaCorrente];
+    if (readBoolValue(sheet['realtimeSharedSheet']) ||
+        readBoolValue(sheet['realtimeReadOnlyByMaster']) ||
+        readBoolValue(sheet['realtimeRestrictedByMaster'])) {
+      return false;
+    }
+    final runtime = sheet['planarRuntime'];
+    _presaMaterialiLivelli = oculumGatherLevelRolls(
+      history: _presaMaterialiLivelli,
+      level: level,
+      chaosIdentity: runtime is Map && runtime['identityFateChaos'] == 'Chaos',
+    );
+    return true;
+  }
+
+  void _restoreGathering(Map<String, dynamic> sheet) {
+    _presaMaterialiLivelli = _readGatherHistory(sheet['presaMaterialiLivelli']);
+    final changed = _syncGatheringLevels(loading: sheet);
+    // Older versions stored the remainder only. Reconstruct consumption
+    // using the old maximum before adding any new identity benefit.
+    final previousMaximum = sheet.containsKey('presaMaterialiLivelli')
+        ? presaMaterialiMassimoGrammi()
+        : max(0, currentStatValue('volonta')) * 500 +
+              presaMaterialiBonusTemporaneoGrammi;
+    final previousRemaining = sheet.containsKey('presaMaterialiGrammi')
+        ? readIntValue(sheet['presaMaterialiGrammi'])
+        : sheet.containsKey('presaMaterialiMezziKg')
+        ? readIntValue(sheet['presaMaterialiMezziKg']) * 500
+        : previousMaximum;
+    _presaMaterialiSpesiGrammi = sheet.containsKey('presaMaterialiSpesiGrammi')
+        ? max(0, readIntValue(sheet['presaMaterialiSpesiGrammi']))
+        : previousMaximum - previousRemaining.clamp(0, previousMaximum);
+    if (changed) {
+      sheet['presaMaterialiLivelli'] = _presaMaterialiLivelli;
+      sheet['presaMaterialiSpesiGrammi'] = _presaMaterialiSpesiGrammi;
+      programmaSalvataggio(invalidateCaches: false);
+    }
+  }
+
+  int presaMaterialiMassimoBaseGrammi() => oculumGatherCapacityGrams(
+    will: currentStatValue('volonta'),
+    level: leggiNumero(livelloController),
+    history: _presaMaterialiLivelli,
+    chaosIdentity: identityIsChaos,
+  );
 
   int presaMaterialiMassimoGrammi() =>
       presaMaterialiMassimoBaseGrammi() +
       max(0, presaMaterialiBonusTemporaneoGrammi);
+
+  String _gatheringCapacityDetail() {
+    final will = max(0, currentStatValue('volonta'));
+    final base = formatoPesoMateriali(will * 500);
+    final fate = _gatherFateKg(
+      _presaMaterialiLivelli,
+      leggiNumero(livelloController),
+    );
+    return [
+      t('Volontà $will ÷ 2 = $base', 'Will $will ÷ 2 = $base'),
+      if (identityIsChaos)
+        'Chaos 150%'
+      else
+        t('Fato +$fate kg', 'Fate +$fate kg'),
+      if (presaMaterialiBonusTemporaneoGrammi > 0)
+        '+${formatoPesoMateriali(presaMaterialiBonusTemporaneoGrammi)} ${t("temporanei", "temporary")}',
+    ].join(' · ');
+  }
 
   String formatoPesoMateriali(int grammi) {
     final safe = max(0, grammi);
@@ -175,7 +297,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     bool allowZero = false,
   }) async {
     final controller = TextEditingController(text: initial);
-    final result = await showDialog<double>(
+    final result = await oculumShowDialogUntilClosed<double>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
@@ -235,14 +357,28 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     return result;
   }
 
+  Object get _gatheringOrigin => (
+    _campaignTransitionToken,
+    activeCampaignId,
+    permissionScope,
+    currentSheetScrollId(),
+    schedaCorrente,
+    identityIsChaos,
+    currentStatValue('volonta'),
+    currentSpendableStatValue('volonta'),
+  );
+
   Future<void> _usaPresaMateriali() async {
+    final origin = _gatheringOrigin;
     final kg = await _chiediKg(
       title: t('Raccogli materiali', 'Gather materials'),
       label: t('Quanto prendi/spendi (kg)', 'Amount taken/spent (kg)'),
     );
-    if (kg == null || !mounted) return;
+    if (kg == null || !mounted || origin != _gatheringOrigin) return;
     final resourceGrade = await _chiediGradoMateriale();
-    if (resourceGrade == null || !mounted) return;
+    if (resourceGrade == null || !mounted || origin != _gatheringOrigin) {
+      return;
+    }
     final requested = (kg * 1000).round();
     if (requested > presaMaterialiGrammi) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -265,7 +401,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
       chaosIdentity: identityIsChaos,
     );
     setState(() {
-      presaMaterialiGrammi -= requested;
+      _presaMaterialiSpesiGrammi += requested;
       risultato = t(
         'Materiali di Grado $resourceGrade raccolti: ${formatoPesoMateriali(collected)}${collected > requested
             ? identityIsChaos
@@ -327,6 +463,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
   );
 
   Future<void> _usaPresaMaterialiOltreILimite() async {
+    final origin = _gatheringOrigin;
     final volontaDisponibile = currentSpendableStatValue('volonta');
     final costoVolonta = oculumGatherEffortWillCost(
       currentStatValue('volonta'),
@@ -352,9 +489,11 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         'Normal amount (effort adds the same amount)',
       ),
     );
-    if (kg == null || !mounted) return;
+    if (kg == null || !mounted || origin != _gatheringOrigin) return;
     final resourceGrade = await _chiediGradoMateriale();
-    if (resourceGrade == null || !mounted) return;
+    if (resourceGrade == null || !mounted || origin != _gatheringOrigin) {
+      return;
+    }
     final normale = (kg * 1000).round();
     if (normale > presaMaterialiGrammi) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -380,7 +519,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
       chaosIdentity: identityIsChaos,
     );
     setState(() {
-      presaMaterialiGrammi -= normale;
+      _presaMaterialiSpesiGrammi += normale;
       setCurrentStatFromVisibleInput(
         'volonta',
         max(0, volontaTotale() - costoVolonta).toString(),
@@ -403,15 +542,15 @@ extension _OculumHomeRecipes on _OculumHomePageState {
   }
 
   Future<void> _aumentaPresaMaterialiTemporanea() async {
+    final origin = _gatheringOrigin;
     final kg = await _chiediKg(
       title: t('Aumento temporaneo', 'Temporary increase'),
       label: t('Bonus temporaneo (kg)', 'Temporary bonus (kg)'),
     );
-    if (kg == null || !mounted) return;
+    if (kg == null || !mounted || origin != _gatheringOrigin) return;
     final added = (kg * 1000).round();
     setState(() {
       presaMaterialiBonusTemporaneoGrammi += added;
-      presaMaterialiGrammi += added;
       risultato = t(
         'Presa materiali aumentata temporaneamente di ${formatoPesoMateriali(added)}.',
         'Material capacity temporarily increased by ${formatoPesoMateriali(added)}.',
@@ -423,7 +562,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
 
   void _refullaPresaMateriali() {
     setState(() {
-      presaMaterialiGrammi = presaMaterialiMassimoGrammi();
+      _presaMaterialiSpesiGrammi = 0;
       risultato = t(
         'Presa materiali ricaricata manualmente a ${formatoPesoMateriali(presaMaterialiGrammi)}.',
         'Material capacity manually refilled to ${formatoPesoMateriali(presaMaterialiGrammi)}.',
@@ -1375,9 +1514,11 @@ extension _OculumHomeRecipes on _OculumHomePageState {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        cleanUiText(recipe.name),
-                        style: const TextStyle(color: Colors.white),
+                      Flexible(
+                        child: Text(
+                          cleanUiText(recipe.name),
+                          style: const TextStyle(color: Colors.white),
+                        ),
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
@@ -1441,82 +1582,115 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     );
   }
 
+  Widget _recipeLayout({
+    required Widget title,
+    required Widget actions,
+    required List<Widget> controls,
+    required Widget results,
+  }) => LayoutBuilder(
+    builder: (context, box) {
+      final stacked =
+          box.maxWidth < 800 || MediaQuery.textScalerOf(context).scale(14) > 18;
+      final header = [
+        if (stacked) ...[
+          title,
+          const SizedBox(height: 8),
+          actions,
+        ] else
+          Row(
+            children: [
+              Expanded(child: title),
+              Flexible(child: actions),
+            ],
+          ),
+        ...controls,
+      ];
+      if (stacked || box.maxHeight < 640) {
+        return NestedScrollView(
+          headerSliverBuilder: (_, _) => [SliverList.list(children: header)],
+          body: results,
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...header,
+          Expanded(child: results),
+        ],
+      );
+    },
+  );
+
   Widget recipesPage() {
     final isMaster = canManageRecipes;
     final gatherableMaterialKg = formatoPesoMateriali(presaMaterialiGrammi);
     final gatherableMaterialMaxKg = formatoPesoMateriali(
       presaMaterialiMassimoGrammi(),
     );
+    final capacityDetail = _gatheringCapacityDetail();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t('Ricette', 'Recipes'),
-                      style: TextStyle(
-                        color: primaryColor,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      isMaster
-                          ? t(
-                              'Crea e gestisci il ricettario della campagna.',
-                              'Create and manage the campaign cookbook.',
-                            )
-                          : t(
-                              'Consulta le ricette condivise dal Master.',
-                              'Browse recipes shared by the Game Master.',
-                            ),
-                      style: const TextStyle(color: Colors.white60),
-                    ),
-                  ],
-                ),
+      child: _recipeLayout(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t('Ricette', 'Recipes'),
+              style: TextStyle(
+                color: primaryColor,
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (isMaster)
-                    FilledButton.icon(
-                      key: const ValueKey<String>('recipe_create_button'),
-                      onPressed: () => _openRecipeEditor(),
-                      icon: const Icon(Icons.add),
-                      label: Text(t('Nuova campagna', 'New campaign recipe')),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              isMaster
+                  ? t(
+                      'Crea e gestisci il ricettario della campagna.',
+                      'Create and manage the campaign cookbook.',
+                    )
+                  : t(
+                      'Consulta le ricette condivise dal Master.',
+                      'Browse recipes shared by the Game Master.',
                     ),
-                  OutlinedButton.icon(
-                    onPressed: () => _createBlankPersonalRecipe(),
-                    icon: const Icon(Icons.person_add_alt_1),
-                    label: Text(t('Nuova personale', 'New personal recipe')),
-                  ),
-                  if (selectedForgeTemplateId.isNotEmpty)
-                    FilledButton.icon(
-                      onPressed: () {
-                        final index = recipes.indexWhere(
-                          (recipe) =>
-                              recipe.id == selectedForgeTemplateId &&
-                              recipe.recipeKind == 'forge',
-                        );
-                        if (index >= 0) {
-                          _createPersonalRecipe(recipes[index]);
-                        }
-                      },
-                      icon: const Icon(Icons.auto_fix_high),
-                      label: Text(t('Forgia selezionata', 'Forge selected')),
-                    ),
-                ],
+              style: const TextStyle(color: Colors.white60),
+            ),
+          ],
+        ),
+        actions: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (isMaster)
+              FilledButton.icon(
+                key: const ValueKey<String>('recipe_create_button'),
+                onPressed: () => _openRecipeEditor(),
+                icon: const Icon(Icons.add),
+                label: Text(t('Nuova campagna', 'New campaign recipe')),
               ),
-            ],
-          ),
+            OutlinedButton.icon(
+              onPressed: () => _createBlankPersonalRecipe(),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: Text(t('Nuova personale', 'New personal recipe')),
+            ),
+            if (selectedForgeTemplateId.isNotEmpty)
+              FilledButton.icon(
+                onPressed: () {
+                  final index = recipes.indexWhere(
+                    (recipe) =>
+                        recipe.id == selectedForgeTemplateId &&
+                        recipe.recipeKind == 'forge',
+                  );
+                  if (index >= 0) {
+                    _createPersonalRecipe(recipes[index]);
+                  }
+                },
+                icon: const Icon(Icons.auto_fix_high),
+                label: Text(t('Forgia selezionata', 'Forge selected')),
+              ),
+          ],
+        ),
+        controls: [
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
@@ -1539,9 +1713,9 @@ extension _OculumHomeRecipes on _OculumHomePageState {
                   child: Text(
                     t(
                       'Presa materiali: $gatherableMaterialKg / $gatherableMaterialMaxKg '
-                          '(Volontà ${currentStatValue('volonta')} ÷ 2)',
+                          '($capacityDetail)',
                       'Material capacity: $gatherableMaterialKg / $gatherableMaterialMaxKg '
-                          '(Will ${currentStatValue('volonta')} ÷ 2)',
+                          '($capacityDetail)',
                     ),
                     style: const TextStyle(
                       color: Colors.white,
@@ -1614,89 +1788,116 @@ extension _OculumHomeRecipes on _OculumHomePageState {
             ),
           ),
           const SizedBox(height: 14),
-          Expanded(
-            child: ValueListenableBuilder<int>(
-              valueListenable: recipesRevision,
-              builder: (context, revision, child) =>
-                  ValueListenableBuilder<String>(
-                    valueListenable: recipeSearchQuery,
-                    builder: (context, query, child) {
-                      final visiblePersonal = oculumVisibleRecipes(
-                        recipes: personalRecipes,
-                        isMaster: true,
-                        query: query,
-                      );
-                      final visibleCampaign = oculumVisibleRecipes(
-                        recipes: recipes,
-                        isMaster: isMaster,
-                        knownRecipeIds: knownRecipeIds,
-                        query: query,
-                      );
-                      visiblePersonal.sort(_sortRecipesForCrafting);
-                      visibleCampaign.sort(_sortRecipesForCrafting);
-                      if (visiblePersonal.isEmpty && visibleCampaign.isEmpty) {
-                        return Center(
-                          child: Text(
-                            query.trim().isNotEmpty
-                                ? t(
-                                    'Nessuna ricetta corrisponde alla ricerca.',
-                                    'No recipes match your search.',
-                                  )
-                                : isMaster
-                                ? t(
-                                    'Nessuna ricetta. Crea la prima ricetta.',
-                                    'No recipes yet. Create the first one.',
-                                  )
-                                : t(
-                                    'Il Master non ha ancora condiviso ricette.',
-                                    'The Game Master has not shared recipes yet.',
-                                  ),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 16,
-                            ),
-                          ),
-                        );
-                      }
-                      return ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        children: [
-                          if (visibleCampaign.isNotEmpty) ...[
-                            _recipeSectionTitle(
-                              t('Ricette della campagna', 'Campaign recipes'),
-                            ),
-                            const SizedBox(height: 8),
-                            for (final recipe in visibleCampaign) ...[
-                              _recipeCard(recipe, isMaster: isMaster),
-                              const SizedBox(height: 12),
-                            ],
-                          ],
-                          if (visiblePersonal.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            _recipeSectionTitle(
-                              t('Ricette personali', 'Personal recipes'),
-                            ),
-                            const SizedBox(height: 8),
-                            for (final recipe in visiblePersonal) ...[
-                              _recipeCard(recipe, isMaster: isMaster),
-                              const SizedBox(height: 12),
-                            ],
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-            ),
-          ),
         ],
+        results: ValueListenableBuilder<int>(
+          valueListenable: recipesRevision,
+          builder: (context, revision, child) => ValueListenableBuilder<String>(
+            valueListenable: recipeSearchQuery,
+            builder: (context, query, child) {
+              final visiblePersonal = oculumVisibleRecipes(
+                recipes: personalRecipes,
+                isMaster: true,
+                query: query,
+              );
+              final visibleCampaign = oculumVisibleRecipes(
+                recipes: recipes,
+                isMaster: isMaster,
+                knownRecipeIds: knownRecipeIds,
+                query: query,
+              );
+              visiblePersonal.sort(_sortRecipesForCrafting);
+              visibleCampaign.sort(_sortRecipesForCrafting);
+              if (visiblePersonal.isEmpty && visibleCampaign.isEmpty) {
+                return Center(
+                  child: Text(
+                    query.trim().isNotEmpty
+                        ? t(
+                            'Nessuna ricetta corrisponde alla ricerca.',
+                            'No recipes match your search.',
+                          )
+                        : isMaster
+                        ? t(
+                            'Nessuna ricetta. Crea la prima ricetta.',
+                            'No recipes yet. Create the first one.',
+                          )
+                        : t(
+                            'Il Master non ha ancora condiviso ricette.',
+                            'The Game Master has not shared recipes yet.',
+                          ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white54, fontSize: 16),
+                  ),
+                );
+              }
+              return ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  if (visibleCampaign.isNotEmpty) ...[
+                    _recipeSectionTitle(
+                      t('Ricette della campagna', 'Campaign recipes'),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final recipe in visibleCampaign) ...[
+                      _recipeCard(
+                        recipe,
+                        isMaster: isMaster,
+                        gatherableMaterialKg: gatherableMaterialKg,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                  if (visiblePersonal.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    _recipeSectionTitle(
+                      t('Ricette personali', 'Personal recipes'),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final recipe in visiblePersonal) ...[
+                      _recipeCard(
+                        recipe,
+                        isMaster: isMaster,
+                        gatherableMaterialKg: gatherableMaterialKg,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
 
-  Widget _recipeCard(OculumRecipe recipe, {required bool isMaster}) {
-    final gatherableMaterialKg = formatoPesoMateriali(presaMaterialiGrammi);
+  Widget _recipeCardHeading({
+    required Widget title,
+    required List<Widget> actions,
+  }) => LayoutBuilder(
+    builder: (context, box) {
+      final badges = Wrap(spacing: 6, runSpacing: 4, children: actions);
+      if (box.maxWidth < 620) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [title, badges],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: title),
+          Flexible(child: badges),
+        ],
+      );
+    },
+  );
+
+  Widget _recipeCard(
+    OculumRecipe recipe, {
+    required bool isMaster,
+    required String gatherableMaterialKg,
+  }) {
     final vitalium = recipe.recipeKind == 'forge' ? _recipeVitaliumGrams(recipe) : 0;
     final availableVitalium = vitalium > 0
         ? _availableRecipeMaterialGrams()[_recipeMaterialKey(_rawVitalium)] ?? 0
@@ -1725,19 +1926,16 @@ extension _OculumHomeRecipes on _OculumHomePageState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      cleanUiText(recipe.name),
-                      style: TextStyle(
-                        color: categoryColor,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+              _recipeCardHeading(
+                title: Text(
+                  cleanUiText(recipe.name),
+                  style: TextStyle(
+                    color: categoryColor,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
                   ),
+                ),
+                actions: [
                   if (recipe.personal)
                     const Chip(
                       avatar: Icon(Icons.person_outline, size: 16),
@@ -1763,7 +1961,6 @@ extension _OculumHomeRecipes on _OculumHomePageState {
                       color: Colors.amberAccent,
                     ),
                   ),
-                  const SizedBox(width: 6),
                   Chip(
                     label: Text(switch (recipe.recipeKind) {
                       'forge' => t('Forgia', 'Forge'),

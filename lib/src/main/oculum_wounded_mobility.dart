@@ -83,7 +83,9 @@ bool refreshEncounterWoundedInitiative(
   final percent = oculumWoundedInitiativePercent(hp: hp, maxHp: maxHp);
   token['initiativeUnwoundedTotal'] = raw;
   token['initiativeWoundPercent'] = percent;
-  token['initiativeTotal'] = oculumWoundedInitiative(raw, hp: hp, maxHp: maxHp);
+  token['initiativeTotal'] =
+      oculumWoundedInitiative(raw, hp: hp, maxHp: maxHp) +
+      _emblemInitiativeBonus(token);
   return before != token['initiativeTotal'];
 }
 

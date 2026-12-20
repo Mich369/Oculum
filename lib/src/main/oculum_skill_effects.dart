@@ -61,8 +61,8 @@ int oculumDamageWithPercentage(int damage, int percent) =>
 
 /// Solo queste chiavi possono rappresentare un costo strutturato.
 ///
-/// I sottotratti non sono inclusi e [oculumIsConsumableEffectResource] non
-/// accetta mai una chiave dinamica proveniente da un sottotratto.
+/// I riferimenti ai sottotratti sono di sola lettura. Il costo Fortuna
+/// consuma esclusivamente la riserva di Fortuna magica.
 const List<String> oculumEffectConsumableResourceKeys = <String>[
   'ki_mortale',
   'oculum',
@@ -378,6 +378,10 @@ bool oculumIsConsumableEffectResource(
   String resource, {
   Iterable<HiddenEyeStat> subtraits = const <HiddenEyeStat>[],
 }) {
+  // The canonical cost draws only from the optional Fortune pool.
+  // @Fortuna remains a read-only reference to the derived subtrait.
+  if (resource.trim().toLowerCase() == 'fortuna') return true;
+  if (resource.contains('@')) return false;
   final dynamicKey = oculumDynamicFormulaKey(resource);
   for (final stat in subtraits) {
     if (dynamicKey == oculumDynamicFormulaKey(stat.id) ||

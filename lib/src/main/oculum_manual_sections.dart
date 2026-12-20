@@ -5,6 +5,112 @@ part of '../../main.dart';
 
 const List<ManualSection> oculumManualSections = [
   ManualSection(
+    titleIt: 'Rito di Creazione · nove cammini e corredo',
+    titleEn: 'Creation Rite · nine paths and personal gear',
+    contentIt: r'''
+Nel passo delle Art puoi preparare la scuola e verificare le tre Skill. Le scelte precedenti restano nei Cammini originali. Se scegli il sorteggio, il risultato del d100 decide la famiglia indipendentemente da luogo e livello. L’origine orienta l’elemento. Apri l’anteprima prima della conferma.
+
+| d100 | Cammino | Cosa cambia |
+|---|---|---|
+| 1-25 | Oculum Art | Tre Skill e un Open dello stesso elemento. |
+| 26-41 | Martial Art | Oculum a zero. Ricevi 1d10 + 2 punti liberi. |
+| 42-56 | Occhi diversi | Una delle tre Skill proviene da un altro elemento. L’Open resta del primo occhio. |
+| 57-66 | Grimorio | Sei pagine di cui tre iniziali. Sostituiscile con tecniche delle tue Art. |
+| 67-76 | Rune Art | Una parola per sezione e Intensità II già accessibile. |
+| 77-86 | Illness Art | Per ogni Follia che spendi copri 4 Oculum. Gli altri costi restano dovuti. |
+| 87-92 | Emblem Art | A ogni terzo turno personale completato ottieni +1 Iniziativa fino a fine Fight. |
+| 93-97 | Defiled Art | Cinque forme ai livelli 0, 3, 6, 15 e 20. Completa le tre Skill per l’Open. |
+| 98-100 | Grimorio truccato | Tre pagine tue e tre di tecniche avversarie osservate. Restano costi e recuperi. |
+
+Con Emblem ogni sei turni completati recuperi anche 3 + 2 × livello Oculum e 30 + 2 × livello Vita entro i limiti della scheda e delle condizioni. Se stai usando Illness e la tecnica costa 10 Oculum, puoi pagarne 6 con 1 Follia o 2 con 2 Follia. Rimane possibile pagare tutti i 10 Oculum.
+
+**Corredo personale**
+
+Conferma il Rito o genera un nuovo personaggio da tavolo per ricevere il corredo e gli Obser. Il mestiere e il luogo d’origine suggeriscono una famiglia. La storia orienta il pezzo distintivo e il sottotratto della forma III. Puoi cambiare la scelta e aprire i dettagli di ciascun pezzo prima della conferma. I Regni offrono armi, scudi e abiti medievali. Chi proviene da Postea riceve armi al plasma, scudi tecnici e capi da lavoro.
+
+Ai livelli 0 e 1 ricevi un pezzo, dal 2 al 9 ne ricevi due e dal 10 ottieni arma, scudo e abito. Se scegli la doppia arma dal livello 2, la seconda occupa un posto fino al livello 9 e si aggiunge al set completo dal 10. La seconda arma non concede un’altra Azione. Gli Obser iniziali sono 5 + livello + 3 × Grado, oltre al bonus d’origine. Un PG di livello 10 e Grado 1 parte con 18 Obser più il bonus d’origine. Il corredo e gli Obser vengono assegnati una sola volta. Riaprire il Rito, spendere gli Obser o vendere l’equipaggiamento non li ripristina. Le schede precedenti restano invariate.
+
+Ogni pezzo equipaggiato offre una Skill legata al PG che lo ha ricevuto. La forma I si usa subito, la II dopo 5 usi pagati in Fight e 3 livelli di crescita, la III dopo 15 usi e 8 livelli, con due combinazioni distinte dal Fabbro e almeno il 75% di usi residui. Se il PG raggiunge il livello 200 gli ulteriori requisiti di crescita di livello sono soddisfatti. Riparare il pezzo permette di recuperare la III se manca soltanto l’integrità. Ogni pezzo registra al massimo un uso pagato per round di Fight e condivide il recupero fra le sue tre forme. Le armi e gli abiti usano Volontà, gli scudi Materia, per 1, 2 o 3 punti secondo la forma. Caratteristiche e Skill restano modificabili nella scheda.
+''',
+    contentEn: r'''
+At the Art step, preview your school and its three Skills. Original Paths preserves previous choices. A random d100 selects the family independently from origin and level. The background influences the element.
+
+| d100 | Path | Changes |
+|---|---|---|
+| 1-25 | Oculum Art | Three Skills and an Open of one element. |
+| 26-41 | Martial Art | Oculum drops to zero. You gain 1d10 + 2 free points. |
+| 42-56 | Different eyes | One Skill draws from a second element. The first eye keeps the Open. |
+| 57-66 | Grimoire | Six pages, three already filled. Exchange the techniques for ones from your own Arts. |
+| 67-76 | Rune Art | Start at Intensity II with one word per section. |
+| 77-86 | Illness Art | Each Madness spent covers 4 Oculum. All other costs still apply. |
+| 87-92 | Emblem Art | Gain +1 Initiative every third personal turn completed until the Fight ends. |
+| 93-97 | Defiled Art | Five forms at levels 0, 3, 6, 15 and 20. Complete all three Skills to unlock the Open. |
+| 98-100 | Tricked Grimoire | Three personal pages and three from observed enemy techniques. Costs and cooldowns apply. |
+
+Every sixth completed personal turn Emblem also restores 3 + 2 × level Oculum and 30 + 2 × level Life within each cap and subject to conditions. For an Illness cost of 10 Oculum you may pay in full, use 1 Madness and 6 Oculum, or use 2 Madness and 2 Oculum.
+
+**Personal gear**
+
+Confirm the Rite or automatically generate a new tabletop player character to receive personal equipment and Obser. Occupation and birthplace suggest a set. The character’s story guides the signature piece and the subtrait of form III. You can change the selection and inspect each item before confirming. The Realms provide medieval weapons, shields and garments. Characters from Postea receive plasma weapons, technical shields and workwear.
+
+At levels 0 and 1 you receive one piece, at levels 2–9 two, and from level 10 a weapon, shield and garment. If you choose two weapons from level 2, the second takes a slot until level 9 and accompanies the full set from level 10. It grants no extra Action. Starting Obser equal 5 + level + 3 × Grade, plus the background bonus. A level 10, Grade 1 character receives 18 Obser plus the background bonus. You receive these grants once. Repeating the Rite, spending Obser or selling equipment cannot restore them. Existing sheets remain unchanged.
+
+Each equipped piece grants a Skill bound to its first recipient. Form I is immediately available. Form II requires 5 paid uses in a Fight and 3 levels of growth. Form III requires 15 uses and 8 levels, two distinct blacksmith combinations and at least 75% durability. At level 200 the extra level requirements are met. Repairing the item restores access to III when only durability is missing. Each item records at most one paid use per Fight round and shares one cooldown across all three forms. Weapons and garments cost 1, 2 or 3 Willpower according to their form, shields the same amount of Matter. Item attributes and Skills remain editable on the sheet.
+''',
+  ),
+  ManualSection(
+    titleIt: 'Oculus II · una sera di gioco',
+    titleEn: 'Oculus II · one night of play',
+    contentIt: r'''
+Attiva la mod Oculus. Da Master scegli Nuova scheda per creare un personaggio libero o scegliere uno dei 30 già pronti. In Rivaferma e Hidenas sono sei per avventura. Gli Oculus e le loro capacità speciali ne offre diciotto. I filtri riguardano la difficoltà di gestione. Tutti i PG pronti sono di livello 2. Puoi dare al giocatore il personaggio selezionato. Il catalogo di preparazione rimane del Master.
+
+Le schede precedenti conservano le proprie regole. Per provare la seconda edizione usa una copia, controlla il nome, la Vita attuale e quella massima, le protezioni e i dadi. Se parti da zero tira 3 + Resilienza per la Vita. Scegli due sottotratti a d6. Le quattro Stat, gli altri sottotratti e la Forza iniziano a d4. In un gesto comune un sottotratto pertinente può sostituire la Stat. A 3 Progressi cresci di un livello, scegli una Stat e due sottotratti diversi da alzare. La Forza passa a d6, d8, d10, d12 e d20 ai livelli 2, 4, 6, 10 e 12.
+
+Prima di rischiare stabilite l’intento e il prezzo. Tira un dado personale e uno di Fato o Chaos. La soglia comune è 3. Un aiuto la riduce di 1, un ostacolo la aumenta di 1. Conta i dadi che la raggiungono. Con entrambi ottieni ciò che vuoi. Con il tuo riesci e paghi. Con la sola Forza riesci e scegli fra quel prezzo e uno scambio di pari peso. Il Fato porta quiete prendendo su di te il costo, il Chaos scompiglia le cose rompendo un vincolo. Con nessuno, perdi l’intento e il prezzo cambia la scena.
+
+Dopo la creazione scegli una delle tre Skill a I. Ogni impresa distinta apre un solo grado. Per ciascuna Skill le forme II e III condividono un uso per scena. Una III e un’ulteriore impresa decisiva aprono l’Open separato. Lo recuperi con il riposo sicuro.
+
+Il clone di Ivo compie un gesto comune al suo posto. Leggi due tiri personali separati senza Forza. La copia di Nilo, invece, aggiunge al personale la metà per difetto di un altro tiro dello stesso dado. Con 2 e 5 ottieni 4 e la Forza resta intatta. La copia sparisce al primo colpo ricevuto o a fine scena.
+
+Da una carcassa raggiungibile il gruppo può prendere una porzione di carne a parte e tirare un solo d6. Da 1 a 3 ottiene il materiale, con 4 un’arma, con 5 un’armatura, con 6 uno scudo. Smontare il pezzo dà il materiale al posto del pezzo. Ogni ricetta usa due o tre componenti diversi. Il Master tiene per sé le cause della minaccia e le soluzioni.
+''',
+    contentEn: r'''
+Enable the Oculus mod. As Master, use New sheet to make a free character or choose one of 30 ready to play. Rivaferma and Hidenas have six each. Gli Oculus e le loro capacità speciali has eighteen. Filters indicate complexity. Every prepared character is level 2. Assign only the selected character. Preparation stays with the Master.
+
+Existing sheets retain their own rules. Make a separate copy for the second edition and check name, current and maximum Life, protection and dice. At level 0 roll Resilience and add 3 for Life. Choose two subtraits at d6. The four Stats, other subtraits and Force start at d4. For a common action a relevant subtrait can replace the Stat. At three Progress gain a level and raise one Stat and two distinct subtraits. Force becomes d6, d8, d10, d12 and d20 at levels 2, 4, 6, 10 and 12.
+
+Agree on intent and cost. Roll a personal die and a Fate or Chaos die. The common threshold is 3. Help lowers it by one. An obstacle raises it by one. If both dice reach it you succeed. With only your die you succeed and pay. With only Force you succeed and can exchange the price for one of equal weight. Fate brings calm at a personal cost. Chaos breaks a bond and creates disorder. With neither, the intent fails and the cost changes the scene.
+
+After creation choose one of three Skills at I. Each distinct deed opens one step. Forms II and III share one use per Skill each scene. After a III, another decisive deed opens a separate Open. Safe rest refreshes it.
+
+Ivo’s double acts in his place for one common action using two personal rolls without Force. Nilo’s ash copy adds half its own matching die, rounded down, to his personal result. A 2 and a 5 become 4. Force stays unchanged. One hit on the copy or the end of the scene disperses it.
+
+A reachable carcass yields optional meat separately from one d6 for the party. On 1 to 3 take the material, on 4 a weapon, on 5 armor, on 6 a shield. Salvage trades gear for material. Each recipe uses two or three distinct components. The Master keeps the cause and solutions private.
+''',
+  ),
+  ManualSection(
+    titleIt: 'Assistenza in Fight e Revisione locale',
+    titleEn: 'Fight help and local review',
+    contentIt: r'''
+Il pulsante IA nella Visuale Fight permette al Master di affidare un singolo comando o le decisioni successive dei propri mostri alla logica locale. Si può riprendere il controllo. L’avvio continuo richiede una scelta esplicita e si ferma uscendo dalla visuale. L’Allenamento usa le schede selezionate e ne aggiorna davvero i valori.
+
+Le decisioni usano gli scambi già risolti e visibili nello scontro. Si controllano costi, recuperi, alleati e avversari. I PG, i mostri prestati, le copie temporanee e le schede senza titolarità chiara restano sotto controllo manuale. Le decisioni complesse come l’Open restano al Master.
+
+Sulle tue Art e Skill modificabili, la Revisione locale confronta il nome o la descrizione con una proposta. Controlla la spiegazione, leggi la variante quando compare e copia il testo che vuoi usare. La scheda non cambia da sola. I controlli di base funzionano anche senza connessione.
+
+Su Windows x64 e Linux x64 puoi scegliere il modello locale Qwen. Il download separato di circa 1,3 GB richiede conferma. Puoi annullare o disinstallare. Il modello interpreta la categoria dell’effetto sul tuo computer. I valori tecnici e le formule sono protetti dal confronto locale. Con il tuo consenso puoi ricordare preferenze di stile, lunghezza e priorità. Non si conservano i testi nella memoria di Revisione. Puoi azzerarla.
+''',
+    contentEn: r'''
+In Fight view the Master can let local logic handle one action or the next decisions of eligible monsters. Resume control at any time. Continuous mode is opt-in and stops when leaving this view. Training uses the selected sheets and updates their values.
+
+Decisions use visible exchanges already resolved during this encounter. Costs, cooldowns and teams are checked. PCs, loaned monsters, temporary copies and sheets without clear ownership stay under manual control. The Master handles complex decisions such as Open.
+
+Local review compares a name or description from your own editable Art or Skill with a suggestion. Read the explanation, compare an alternative if available, then copy your choice. Your sheet never changes automatically. Basic checks work offline.
+
+On Windows x64 or Linux x64 you may opt into Qwen. Its separate download of roughly 1.3 GB needs confirmation. You can cancel or uninstall it. It interprets effect categories locally. Local checks protect formulas and technical values. With permission, review remembers preferences for style, length and priorities. It stores no reviewed text and can be reset.
+''',
+  ),
+  ManualSection(
     titleIt: 'Visuale Fight · integrazione di dicembre 2026',
     titleEn: 'Fight view · December 2026 update',
     contentIt: r'''
@@ -1235,7 +1341,8 @@ Parassita larvale: 1/0/0/0 statistiche, Riflessi +9–15 e Vita fissa. Unico att
 Martire Mortale dà metà EXP e alla morte potenzia massimo tre alleati scelti dal Master: +10% a tutte le statistiche, +10% ogni dieci livelli, durata livello/5 per difetto (minimo uno).
 Rusty a Postea vende Anti malus (50 Obser, prima copia omaggio), Curatore vivente (Medicina propria 150/100/75/50% del compratore, prezzi proposti 95/80/70/60), Pawn Postea (250), Core autoriparabile (90 + Livello + Grado ×2), Katana del Fato (200), Guanti da combattimento (60) e Runa d’impatto (+20 Danni, 50 Obser, 20 utilizzi modificabili). Le creature entrano in iniziativa; il Curatore cura il proprietario ogni proprio turno, il Core recupera al Riposo Lungo e il Pawn cresce dopo rinascita soltanto a vittoria. Anti malus consente di scegliere la condizione rimossa e la blocca fino alla fine del fight corrente o prossimo. Katana e Guanti rinnovano i benefici per sessione dal comando Nuova sessione. Bonus e limiti restano modificabili.
 Identità Fato / Chaos: Fato è predefinito. A ogni nuovo Grado un solo tiro: 6% niente, 14% una Ispirazione normale, 30% normale e Super, 40% normale/Super/Oculum, 9% le tre più una Schivata Oculum, 1% le tre più Schivata, Scudo pari al 20% della Vita attuale e Scudo Oculum aggiuntivo pari al 25% di quello Scudo, per eccesso. Cambiare identità o abbassare il Grado non ripete i premi; nessun premio retroattivo.
-Se hai identità Chaos raccogli 1,8 volte i grammi dei materiali estratti, arrotondati per eccesso. Il bonus sostituisce quello del Raccoglitore, non si somma e non moltiplica i drop dei mostri.
+Il limite di presa dei materiali parte da mezzo kg per punto di Volontà. Il Fato aggiunge 1d3 kg al livello 0 e a ogni nuovo livello. Ogni risultato resta legato al suo livello. Il Chaos ha il 150% del limite base. Gli aumenti temporanei si aggiungono dopo e svaniscono al riposo lungo.
+La resa è separata. Se hai identità Chaos raccogli 1,8 volte i grammi dei materiali estratti, arrotondati per eccesso. Il bonus sostituisce quello del Raccoglitore, non si somma e non moltiplica i drop dei mostri.
 Chaos: a inizio fight e a ogni turno personale estrae indipendentemente da −3 a +3 sulle quattro statistiche; sostituisce i bonus precedenti e li rimuove a fine fight. Dopo un attacco riuscito o una difesa riuscita, 25% di infliggere −3 a tutti i tiri all’avversario per un turno, una sola estrazione per avversario nel proprio turno. I valori di base salvati non vengono alterati.
 Il malus Chaos coinvolge anche chi ha aiutato l’avversario nello stesso confronto.
 Gli occhi seguono il mouse muovendosi leggermente. Solo il clic sul ruolo Master li fa guardare dalla parte opposta in 0,4 secondi; a 0,6 secondi dal clic riprendono a seguire. La cornice del ritratto è più larga del 20%, con bordo proporzionato.
@@ -1257,6 +1364,7 @@ I premi speciali dei mostri assegnano scroll con apprendimento normale. Sharp us
 Gli aggiornamenti controllano i download pubblici GitHub, senza traffico Supabase, e riconoscono il commit della build. La stessa versione, una versione precedente o un ramo divergente non sostituiscono automaticamente l’app installata. Prima di installare viene salvata e verificata una copia JSON dei salvataggi. Windows mantiene anche il runtime precedente per il ripristino. Android usa la stessa firma e richiede la conferma del sistema; una firma diversa interrompe l’aggiornamento senza disinstallare.
 ''',
     contentEn: r'''
+Material gathering capacity starts at half a kilogram per Will point. Fate adds 1d3 kg at level 0 and each new level. The same rolls are reused when returning to an earlier level. Chaos grants 150% of base capacity. Temporary increases are added afterwards and expire at long rest. Yield is separate. Chaos multiplies extracted grams by 1.8, rounded up, in place of the Collector bonus.
 The planar bestiary contains 380 entries including authored variants without duplicates, including Piranha Mortale and the Angelic Ray herald. Piranha attack as a coordinated group, can inflict Bleeding, and summon up to two weak minions with their own initiative. Angelic Ray adds the attacker's Karma and the absolute value of a target's negative Karma to base damage, then deals ×2 to Demons, ×1.5 to Devils, and ×1.3 to Archdevils. Skill costs, forms, duration, cooldown and starting values remain editable on the saved sheet. Explicit costs in skill text are parsed before other numbers; when no cost is specified, Monster Book uses a positive resource appropriate to the creature or no cost, never an assumed Oculum or Materia cost. Variable maximum costs are allowed only when the effect scales with the spent resource. Fluttuare grants flight for 1d4 turns, +3 Defence and +3 Movement, costs two Oculum and has a three-personal-turn cooldown. It uses an Action on your turn or a Reaction outside it, without automatic immunity.
 Three campaign quests pay Obser into the party chest and use one confirmed percentile draw for the personal reward. Historical kills and summons do not count; receipts prevent duplicate rewards. Special monster rewards grant scrolls using normal learning rules. Annihilation lasts three Long Rests as a @res-30% Ailment Title.
 Gambio is a cuddly monster from Orea Zalira with peach-colored fur and two leaf-shaped ears. It starts neutral when created from the Monster Book and tends to flee when frightened, shoving only if cornered. Its starting level is 1, and its stats and techniques can be edited.
@@ -5758,7 +5866,7 @@ Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una
 
 Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
-Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
+Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» o «Ispirazioni, Fortuna e Chaos», secondo la tua identità. Ogni riquadro spiega quali tiri puoi ritirare con quella riserva. Sotto le Ispirazioni trovi la Fortuna magica e, a fianco o più in basso, il Patto del Fato oppure il sorteggio del Chaos. Per i requisiti consulta «Risorse dopo un tiro fallito».
 
 Nell’editor di una forma Skill puoi attivare «Azione gratuita» per qualsiasi tipo di Skill. L’uso non consuma Azione o Reazione. Requisiti, costi, effetti e recupero impostati per la forma restano validi. Una Skill gratuita può comunque essere limitata da condizioni che bloccano ogni attivazione.
 
@@ -5769,7 +5877,7 @@ Map attack range. If the attacker and target both have visible tokens on the sam
 
 Map and initiative tokens have a hexagonal frame in the team color. The centered portrait fills the frame without stretching. An enemy without a portrait uses its own theme artwork when available. Select the portrait in initiative to open the full image. Players discover monster names and pictures in a started Fight. The Monster Book keeps track of discoveries.
 
-Open “Inspirations, Luck and Fate Pact” on the sheet to review and use the three Inspiration resources. Each panel explains eligible rolls. Magical Luck appears below; Fate Pact sits beside it on wide screens and below on narrow screens. Its existing use requirements still apply.
+On your sheet, open “Inspirations, Luck and Fate Pact” or “Inspirations, Luck and Chaos”, depending on your identity. Each panel explains which rolls you can reroll using that resource. Below the Inspirations you will find Magical Luck and, beside or below it, the Fate Pact or the Chaos draw. For eligibility, see “Resources after a failed roll”.
 
 In a Skill form editor, enable “Free Action” for any Skill type. Use does not spend an Action or Reaction. The form’s requirements, costs, effects and cooldown remain in force. A free Skill can still be blocked by conditions that prevent all activations.
 

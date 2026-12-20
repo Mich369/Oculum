@@ -538,6 +538,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
     'raccoltaMateriaSpesa',
     'raccoltaOculumSpesa',
     'presaMaterialiGrammi',
+    'presaMaterialiSpesiGrammi',
+    'presaMaterialiLivelli',
     'presaMaterialiBonusTemporaneoGrammi',
   ];
 
@@ -906,6 +908,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'raccoltaMateriaSpesa': raccoltaMateriaSpesa,
       'raccoltaOculumSpesa': raccoltaOculumSpesa,
       'presaMaterialiGrammi': presaMaterialiGrammi,
+      'presaMaterialiSpesiGrammi': _presaMaterialiSpesiGrammi,
+      if (_presaMaterialiLivelli.isNotEmpty)
+        'presaMaterialiLivelli': _presaMaterialiLivelli,
       'presaMaterialiBonusTemporaneoGrammi':
           presaMaterialiBonusTemporaneoGrammi,
       if (skillActivationSpentResources.isNotEmpty)
@@ -1444,6 +1449,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   }
 
   void _fillEmptyArtOpenFields(CharacterArt art, CharacterArt baseArt) {
+    if(art.riteGrimoire!=null)return;
     if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
     if (art.openDescription.trim().isEmpty) {
       art.openDescription = baseArt.openDescription;
@@ -1885,7 +1891,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'conditionControlProtectionUntilTurn':
             conditionControlProtectionUntilTurn,
       if (activeGameMod.isNotEmpty) 'activeGameMod': activeGameMod,
-      'oculusModData': oculusModData,
+      'oculusModData': oculusModActive
+          ? _oculusSnapshot(oculusModData)
+          : oculusModData,
       'maxOculum': oculumMassimo(),
       'partialAwakeningHalfHpTriggered':
           schedePersonaggio.isNotEmpty &&
@@ -2140,6 +2148,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'raccoltaMateriaSpesa': raccoltaMateriaSpesa,
       'raccoltaOculumSpesa': raccoltaOculumSpesa,
       'presaMaterialiGrammi': presaMaterialiGrammi,
+      'presaMaterialiSpesiGrammi': _presaMaterialiSpesiGrammi,
+      if (_presaMaterialiLivelli.isNotEmpty)
+        'presaMaterialiLivelli': _presaMaterialiLivelli,
       'presaMaterialiBonusTemporaneoGrammi':
           presaMaterialiBonusTemporaneoGrammi,
       if (skillActivationSpentResources.isNotEmpty)
@@ -2899,19 +2910,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
           ? readIntValue(json['presaMaterialiBonusTemporaneoGrammi'])
           : readIntValue(json['presaMaterialiBonusTemporaneoMezziKg']) * 500,
     );
-    final presaMaterialiMassimoCaricato =
-        max(0, currentStatValue('volonta')) * 500 +
-        presaMaterialiBonusTemporaneoGrammi;
-    presaMaterialiGrammi = json.containsKey('presaMaterialiGrammi')
-        ? readIntValue(
-            json['presaMaterialiGrammi'],
-          ).clamp(0, presaMaterialiMassimoCaricato)
-        : json.containsKey('presaMaterialiMezziKg')
-        ? (readIntValue(json['presaMaterialiMezziKg']) * 500).clamp(
-            0,
-            presaMaterialiMassimoCaricato,
-          )
-        : presaMaterialiMassimoCaricato;
+    _presaMaterialiLivelli = '';
+    _presaMaterialiSpesiGrammi = 0;
     skillActivationSpentResources
       ..clear()
       ..addAll(
@@ -3473,6 +3473,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     // e valori derivati calcolati per la scheda precedente.
     invalidateDerivedDataCaches(notifyHiddenEyeCards: false);
     clearNormalShieldBreakPenaltyIfProtected();
+    _restoreGathering(json);
     notifyExperienceChanged();
     notifyOculumResourceChanged();
     recipesRevision.value++;
@@ -5298,6 +5299,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     if (index < 0 || index >= schedePersonaggio.length) return;
 
     final sheet = oculumCopyJsonTree(rawSheet) as Map<String, dynamic>;
+    // Undo restores the level and spending, never the right to roll it again.
+    final tag = '${sheet['sheetTag'] ?? sheet['id'] ?? ''}';
+    if (tag.isNotEmpty && tag == sheetTagAt(index)) {
+      final current = _readGatherHistory(
+        schedePersonaggio[index]['presaMaterialiLivelli'],
+      );
+      final saved = _readGatherHistory(sheet['presaMaterialiLivelli']);
+      if (current.length > saved.length) sheet['presaMaterialiLivelli'] = current;
+    }
     applyingHistorySnapshot = true;
     try {
       schedePersonaggio[index] = sheet;
@@ -5362,7 +5372,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'saveRevision': revision,
       'savedAt': DateTime.now().toIso8601String(),
       'multiScheda': true,
-      'schedaCorrente': schedaCorrente,
+      'schedaCorrente': _monsterSelectedSheet,
       'schedePersonaggio': schedePersonaggio,
       'occhiCaduti': occhiCaduti,
       'activeCampaignId': activeCampaignId,
@@ -6629,6 +6639,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     bool aggiungiAlMasterParty = false,
     String summonOwnerTag = '',
     bool masterOnlyDraft = false,
+    bool prepareRite = false,
   }) async {
     salvaSchedaCorrenteInMemoria();
     final globali = catturaImpostazioniGlobali();
@@ -6654,7 +6665,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       caricaStatoDaJson(schedePersonaggio[schedaCorrente]);
       ripristinaImpostazioniGlobali(globali);
 
-      if (tipo.toLowerCase() == 'personaggio') {
+      if (prepareRite && tipo == 'Personaggio' && !oculusModActive &&
+          !masterOnlyDraft && summonOwnerTag.isEmpty) {
+        planarState[_ritePending] = true;
+      } else if (tipo.toLowerCase() == 'personaggio') {
         final starter = starterArmorForNewSheet(Random.secure());
         if (starter != null) {
           inventario.add(starter);
@@ -6929,6 +6943,17 @@ extension _OculumHomePersistence on _OculumHomePageState {
     int index, {
     Future<void> Function()? onActivated,
   }) async {
+    final monsterDefense = _monsterControl[this];
+    if (monsterDefense != null &&
+        monsterDefense.anchor.campaignTransition == _campaignTransitionToken) {
+      final destination = sheetTagAt(index);
+      await monsterDefense.done.future;
+      if (!mounted ||
+          monsterDefense.anchor.campaignTransition != _campaignTransitionToken ||
+          sheetTagAt(index) != destination) {
+        return;
+      }
+    }
     final piovraDamage = _piovraRemoteDamage[this];
     if (piovraDamage != null) await piovraDamage;
     if (!mounted) return;
@@ -8827,9 +8852,19 @@ extension _OculumHomePersistence on _OculumHomePageState {
           ? (humanoidChoice?.artMode ??
                 generatedArtModeForDescription(description))
           : systemMonsterPresetArtMode(matchedMonster);
+      final outfit = !createWithOculusRules &&
+              selectedType == 'Personaggio' &&
+              monsterBookSource == null &&
+              matchedMonster == null &&
+              fightCreatorScope == null &&
+              summonOwnerTag.isEmpty &&
+              !enemyProfile
+          ? _quickOutfit(livello, description)
+          : null;
       await creaNuovaSchedaPersonaggio(
         nome: nome,
         tipo: selectedType,
+        prepareRite: outfit != null,
         livello: livello,
         grado: grado,
         aggiungiAlMasterParty: true,
@@ -9959,6 +9994,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
             grado,
             elementDisplayName(elements.first),
           );
+          currentHpController.text = maxHp().toString();
+        }
+        if (outfit != null) {
+          _giveRiteOutfit(outfit);
           currentHpController.text = maxHp().toString();
         }
         oculusModData['entityKind'] =

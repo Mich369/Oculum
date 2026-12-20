@@ -129,10 +129,13 @@ export 'game/oculum_sleep_rules.dart';
 import 'catalog/monsters/monster_book.dart';
 import 'pages/oculum_dungeon_game.dart';
 import 'pages/hero_path_page.dart';
+import 'review/local_editor_panel.dart';
+import 'game/oculus_adventure_catalog.dart';
 import 'game/oculus_rules.dart';
 export 'game/oculus_rules.dart' show oculusPowerDieForTitleLevel;
 import 'src/main/oculum_network_probe.dart';
 import 'src/oculum_first_kill_reward.dart';
+import 'src/oculum_monster_tactics.dart';
 import 'src/main/oculum_web_download_stub.dart'
     if (dart.library.js_interop) 'src/main/oculum_web_download_web.dart';
 import 'src/main/oculum_web_save_store_stub.dart'
@@ -162,6 +165,8 @@ part 'src/main/oculum_home_force_state.dart';
 part 'src/main/oculum_conditions.dart';
 part 'src/main/oculum_home_quick_conditions.dart';
 part 'src/main/oculum_mod.dart';
+part 'src/main/oculum_oculus_v2.dart';
+part 'src/main/oculum_oculus_v2_ui.dart';
 part 'src/main/oculum_home_death_rules.dart';
 part 'src/main/oculum_resurrection_stone.dart';
 part 'src/main/oculum_home_damage_impact.dart';
@@ -184,10 +189,13 @@ part 'src/main/oculum_eiva_vitalium.dart';
 part 'src/main/oculum_eiva_escape.dart';
 part 'src/main/oculum_quick_turn.dart';
 part 'src/main/oculum_monster_reactions.dart';
+part 'src/main/oculum_monster_ai.dart';
 part 'src/main/oculum_art_loadout.dart';
+part 'src/main/oculum_rite_grimoire.dart';
 part 'src/main/oculum_home_colors_and_base_widgets.dart';
 part 'src/main/oculum_home_sheet_page.dart';
 part 'src/main/oculum_home_secondary_pages.dart';
+part 'src/main/oculum_local_ability_checks.dart';
 part 'src/main/oculum_dodge_dialog.dart';
 part 'src/main/oculum_vtt.dart';
 part 'src/main/oculum_vtt_original_features.dart';
@@ -363,6 +371,16 @@ part 'src/main/oculum_home_rules_settings_search.dart';
 part 'src/main/oculum_home_dialogs_quick_edit.dart';
 part 'src/main/oculum_fallen_eyes.dart';
 part 'src/main/oculum_summoning_emblem.dart';
+part 'src/main/oculum_rite_emblem.dart';
+part 'src/main/oculum_rite_catalog.dart';
+part 'src/main/oculum_rite.dart';
+part 'src/main/oculum_rite_selector.dart';
+part 'src/main/oculum_rite_equipment_catalog.dart';
+part 'src/main/oculum_rite_equipment.dart';
+part 'src/main/oculum_rite_equipment_abilities.dart';
+part 'src/main/oculum_rite_equipment_ui.dart';
+part 'src/main/oculum_rite_forms.dart';
+part 'src/main/oculum_rite_illness.dart';
 part 'src/main/oculum_starter_creation.dart';
 part 'src/main/oculum_fantasy_races.dart';
 part 'src/main/oculum_fantasy_guide.dart';
@@ -1138,6 +1156,7 @@ class _OculumHomePageState extends State<OculumHomePage>
   bool artActivationAvailable(int artIndex) {
     if (artIndex < 0 || artIndex >= arti.length) return false;
     if (oculumIsMonsterWeakOpen(arti[artIndex])) return true;
+    if (_riteUsesNoIntegrity(arti[artIndex])) return true;
     final current = arti[artIndex].integritaCorrente;
     final effectiveCurrent = current < 0
         ? oculumArtMaximumValue(
@@ -1306,6 +1325,7 @@ class _OculumHomePageState extends State<OculumHomePage>
     if (!mounted) return;
     claimQueuedEncounterRewards();
     claimLevelMilestoneRewards();
+    _syncGatheringLevels();
     oculumProgressProfileCount('expNotifications');
     experienceRevision.value++;
   }
@@ -2435,7 +2455,13 @@ class _OculumHomePageState extends State<OculumHomePage>
   int raccoltaMateriaSpesa = 0;
   int raccoltaOculumSpesa = 0;
   // Risorsa separata dai contatori "Raccolta", salvata in grammi interi.
-  int presaMaterialiGrammi = 0;
+  // Track spending even when switching to an identity with a lower limit.
+  String _presaMaterialiLivelli = '';
+  int _presaMaterialiSpesiGrammi = 0;
+  int get presaMaterialiGrammi =>
+      max(0, presaMaterialiMassimoGrammi() - _presaMaterialiSpesiGrammi);
+  set presaMaterialiGrammi(int value) => _presaMaterialiSpesiGrammi =
+      max(0, presaMaterialiMassimoGrammi() - max(0, value));
   int presaMaterialiBonusTemporaneoGrammi = 0;
   // Risorse dell'ultima attivazione, separate per Skill/Forma. Non sostituisce
   // i contatori generali di riposo: serve ai parser @OculumImmesso e StatsSkill.
@@ -4200,6 +4226,7 @@ class _OculumHomePageState extends State<OculumHomePage>
           Expanded(
             child:
                 referenceCampaignStyle &&
+                    !(oculusModActive && oculusIsV2(oculusModData)) &&
                     modalitaDesktop &&
                     !phoneCompactUi &&
                     {0, 1, 2, 3, 4, 5, 6, 7, 15, 16}.contains(page)
@@ -4892,7 +4919,7 @@ class _OculumHomePageState extends State<OculumHomePage>
                             ),
                             IconButton(
                               tooltip: t('Nuova scheda', 'New sheet'),
-                              onPressed: creaNuovaSchedaPersonaggio,
+                              onPressed: _newSheetFromHome,
                               icon: Icon(
                                 Icons.add_circle,
                                 color: tertiaryColor,
@@ -4953,7 +4980,7 @@ class _OculumHomePageState extends State<OculumHomePage>
                         Tooltip(
                           message: t('Nuova scheda', 'New sheet'),
                           child: IconButton(
-                            onPressed: creaNuovaSchedaPersonaggio,
+                            onPressed: _newSheetFromHome,
                             icon: Icon(Icons.add_circle, color: tertiaryColor),
                           ),
                         ),
@@ -5044,8 +5071,17 @@ class _OculumHomePageState extends State<OculumHomePage>
     final visiblePages = oculusModActive
         ? <int>[0, settingsPageIndex]
         : visiblePageIndexes();
-    final compactPhone = MediaQuery.of(context).size.shortestSide < 600;
-    final secondaryToolbar = MediaQuery.sizeOf(context).width < 1100;
+    final viewport = MediaQuery.sizeOf(context);
+    // Keep the side rail when it fits. The primary action row, including a
+    // Master's extra buttons, needs more width than the navigation rail.
+    final compactNavigation = viewport.shortestSide < 600 ||
+        (!oculusModActive && viewport.width < 700);
+    final compactPhone = compactNavigation ||
+        (!oculusModActive &&
+            (viewport.width < 980 ||
+                (viewport.width < 1200 &&
+                    MediaQuery.textScalerOf(context).scale(14) > 18)));
+    final secondaryToolbar = viewport.width < 1100;
     final appFontFamily = switch (stileCarattereApp) {
       'gotico' => 'Copperplate Gothic Light',
       'manoscritto' => 'Garamond',
@@ -5217,7 +5253,11 @@ class _OculumHomePageState extends State<OculumHomePage>
                       Text(
                         cleanUiText(
                           oculusModActive && safePage != settingsPageIndex
-                              ? 'OCULUS - ${t('SCHEDA LIBERA', 'FREE SHEET')}'
+                              ? (oculusIsV2(oculusModData)
+                                    ? (MediaQuery.sizeOf(context).width < 355
+                                          ? 'OC II'
+                                          : 'OCULUS · II')
+                                    : 'OCULUS - ${t('SCHEDA LIBERA', 'FREE SHEET')}')
                               : titles[safePage],
                         ),
                         style: TextStyle(
@@ -5412,7 +5452,7 @@ class _OculumHomePageState extends State<OculumHomePage>
                           if ((paginaCorrente != onlinePageIndex ||
                                   realtimeCanBrowseOtherSheets) &&
                               requireConfirmedSheetRoll()) {
-                            creaNuovaSchedaPersonaggio();
+                            _newSheetFromHome(prepareRite: true);
                           }
                           return;
                         }
@@ -5465,7 +5505,9 @@ class _OculumHomePageState extends State<OculumHomePage>
                                   size: 18,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(t('Cammino dell’Eroe', 'Hero’s Path')),
+                                Expanded(
+                                  child: Text(t('Cammino dell’Eroe', 'Hero’s Path')),
+                                ),
                               ],
                             ),
                           ),
@@ -5648,7 +5690,7 @@ class _OculumHomePageState extends State<OculumHomePage>
                           ? null
                           : () {
                               if (requireConfirmedSheetRoll()) {
-                                creaNuovaSchedaPersonaggio();
+                                _newSheetFromHome(prepareRite: true);
                               }
                             },
                       icon: Icon(
@@ -5833,7 +5875,7 @@ class _OculumHomePageState extends State<OculumHomePage>
               ),
 
               bottomNavigationBar:
-                  oculusModActive || (modalitaDesktop && !compactPhone)
+                  oculusModActive || (modalitaDesktop && !compactNavigation)
                   ? null
                   : OculumBottomNav(
                       currentIndex: paginaCorrente,

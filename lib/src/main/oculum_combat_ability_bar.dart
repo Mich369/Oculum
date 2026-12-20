@@ -636,7 +636,12 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     return Theme.of(context).colorScheme.onSurface;
   }
 
-  bool combatAbilityCostAvailable(OculumSkillCost? cost, String text) {
+  bool combatAbilityCostAvailable(
+    OculumSkillCost? cost,
+    String text, {
+    CharacterArt? art,
+    bool tearSplit = false,
+  }) {
     final resolved = cost ?? oculumStructuredCostFromText(text);
     if (resolved == null) return true;
     if (!resolved.isValid(subtraits: hiddenEyeStats)) return false;
@@ -659,7 +664,13 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     }
     bool canPay(Map<String, int> costs) =>
         _artSkillBalancesCover(normalizedArtSkillPayments(costs));
-    if (canPay(payments)) return true;
+    if (art != null && oculumRiteIsIllness(art)) {
+      if (_illnessAffordable(payments, resolved, tearSplit: tearSplit)) {
+        return true;
+      }
+    } else if (canPay(payments)) {
+      return true;
+    }
     if (resolved.resource != 'oculum' || mortalKi <= 0) return false;
     final ki = payments.remove('oculum') ?? 0;
     payments['ki_mortale'] = (payments['ki_mortale'] ?? 0) + ki;
@@ -715,15 +726,25 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       (!form.usaOculumConfigurabile ||
           currentOculum() >= form.oculumMinimoUtilizzabile);
 
-  bool _combatArtUnlocked(CharacterArt art, ArtSkill skill, int form) =>
+  bool _combatArtUnlocked(
+    CharacterArt art,
+    ArtSkill skill,
+    int form, {
+    bool fromGrimoire = false,
+  }) =>
       art.sbloccata &&
-      art.inUso &&
+      (art.inUso || (fromGrimoire && art.incorporata)) &&
       progressionRequirementsMet(skill.unlockRequirementsPerLevel[form - 1]) &&
       !skill.tipoPerLivello(form).toLowerCase().contains('passiv') &&
       combatTextRequirementsMet(skill.testoEvoluzione(form));
 
-  bool combatArtFormAvailable(CharacterArt art, ArtSkill skill, int form) {
-    if (!_combatArtUnlocked(art, skill, form) ||
+  bool combatArtFormAvailable(
+    CharacterArt art,
+    ArtSkill skill,
+    int form, {
+    bool fromGrimoire = false,
+  }) {
+    if (!_combatArtUnlocked(art, skill, form, fromGrimoire: fromGrimoire) ||
         !skill.cooldownPerLivello[form - 1].ready) {
       return false;
     }
@@ -733,6 +754,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         resource == 'obser' &&
         skill.effettiEvoluzione(form).any((e) => e.id.startsWith('tear_'));
     if (mix &&
+        !oculumRiteIsIllness(art) &&
         artSkillCostResourceAvailable(resource) + currentOculum() < paid) {
       return false;
     }
@@ -740,9 +762,17 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       OculumSkillCost(
         resource: resource,
         amountExpression: mix ? '0' : '$paid',
+        minimum: paid,
+        maximum: skill.oculumMassimoPerLivello(form),
+        variable:
+            !mix &&
+            oculumRiteIsIllness(art) &&
+            skill.oculumMassimoPerLivello(form) > paid,
         additionalCosts: skill.additionalCostsPerLevel[form - 1],
       ),
       '',
+      art: art,
+      tearSplit: mix,
     );
   }
 
@@ -752,6 +782,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     ArtSkill? artSkill,
     bool Function(CharacterSkillForm)? naturalFormFilter,
     bool Function(int)? artFormFilter,
+    bool Function(int)? grimoirePage,
   }) async {
     final origin = currentSheetScrollId();
     final threshold = _thresholdAttacks.containsKey(
@@ -780,7 +811,8 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 }
                 final available = natural != null
                     ? combatNaturalFormAvailable(effectForm!)
-                    : combatArtFormAvailable(art!, artSkill!, form + 1);
+                    : grimoirePage?.call(form + 1) ??
+                          combatArtFormAvailable(art!, artSkill!, form + 1);
                 final mastery = effectForm == null
                     ? ''
                     : oculumTheftMasteryProgress(effectForm.unlockRequirements);
@@ -876,7 +908,8 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     }
     if (art != null &&
         artSkill != null &&
-        (!combatArtFormAvailable(art, artSkill, chosen + 1) ||
+        (!(grimoirePage?.call(chosen + 1) ??
+                combatArtFormAvailable(art, artSkill, chosen + 1)) ||
             artFormFilter?.call(chosen + 1) == false)) {
       return;
     }
@@ -884,6 +917,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         natural?.forme[chosen].descrizione ??
         artSkill!.testoEvoluzione(chosen + 1);
     final oculumBefore = currentOculum();
+    int? riteInvestment;
     final beforeEffects = jsonEncode(activeStructuredEffects);
     final beforeMasked = jsonEncode(pendingMaskedAttack);
     final beforeSandTail = jsonEncode(pendingSandTailAttack);
@@ -916,12 +950,15 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           skillIndex: art.skills.indexOf(artSkill),
           nuovoLivello: chosen + 1,
           riutilizza: artSkill.livello == chosen + 1,
+          grimoirePage: grimoirePage,
+          onIllnessInvestment: (amount) => riteInvestment = amount,
         );
       }
     } finally {
       combatSupportTargeting = false;
     }
-    final spentOculum = max(0, oculumBefore - currentOculum());
+    final spentOculum =
+        riteInvestment ?? max(0, oculumBefore - currentOculum());
     final oculumPowered = spentOculum > 0;
 
     if (mounted &&
@@ -1397,19 +1434,40 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           ? '×${stock.refinedUnits}'
           : '${stock.totalGrams} g';
       void use() {
-        if (!mounted || panels?.closed == true || currentSheetScrollId() != ownSheet) return;
-        unawaited(useVitalium(refined: refined, encounterId: encounterId, panels: panels));
+        if (!mounted ||
+            panels?.closed == true ||
+            currentSheetScrollId() != ownSheet) {
+          return;
+        }
+        unawaited(
+          useVitalium(
+            refined: refined,
+            encounterId: encounterId,
+            panels: panels,
+          ),
+        );
       }
+
       return FilledButton.icon(
         key: ValueKey('fight-vitalium-${refined ? "refined" : "raw"}'),
         style: oculumFightActionStyle(defend: true).copyWith(
-          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12,vertical: 9)),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          ),
         ),
         onPressed: () => onChoose == null ? use() : onChoose(use),
-        icon: Icon(refined ? Icons.auto_awesome : Icons.water_drop_outlined,size: 18),
-        label: Text('$label   $quantity',textAlign: TextAlign.center,softWrap:true),
+        icon: Icon(
+          refined ? Icons.auto_awesome : Icons.water_drop_outlined,
+          size: 18,
+        ),
+        label: Text(
+          '$label   $quantity',
+          textAlign: TextAlign.center,
+          softWrap: true,
+        ),
       );
     }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
@@ -1417,7 +1475,10 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         children: [
           Text(
             [
-              t('Cura personale · ${stock.turnCost}', 'Self-heal · ${stock.turnCost}'),
+              t(
+                'Cura personale · ${stock.turnCost}',
+                'Self-heal · ${stock.turnCost}',
+              ),
               if (defensesToRoll == 1)
                 t('La difesa resta da tirare', 'Defense roll still required')
               else if (defensesToRoll > 1)
@@ -1427,7 +1488,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 ),
             ].join('\n'),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13,fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 7),
           Wrap(
@@ -1458,13 +1519,17 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     if (!requireConfirmedSheetRoll()) return;
     if (encounterId == null) alignCombatEncounterForRoll();
     final anchor = encounterId == null ? null : _eivaAnchor(encounterId);
-    if (encounterId != null && (anchor == null || !_eivaSheetEditable(anchor))) {
+    if (encounterId != null &&
+        (anchor == null || !_eivaSheetEditable(anchor))) {
       return;
     }
     Widget liveCommands(Widget child) {
       if (anchor == null) return child;
       return ListenableBuilder(
-        listenable: Listenable.merge([_eivaRevision, activeSheetSummaryRevision]),
+        listenable: Listenable.merge([
+          _eivaRevision,
+          activeSheetSummaryRevision,
+        ]),
         child: child,
         builder: (context, controls) {
           if (current() && _eivaSheetEditable(anchor)) return controls!;
@@ -1480,6 +1545,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         },
       );
     }
+
     if (parasiteOwnerLocked) {
       await showDialog<void>(
         context: context,
@@ -1502,340 +1568,370 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       context: context,
       builder: (dialog) => panels?.track(dialog) == false
           ? const SizedBox.shrink()
-          : liveCommands(StatefulBuilder(
-        builder: (context, refresh) => AlertDialog(
-          scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-          title: Text(switch (role) {
-            OculumCombatAbilityRole.attack => t('Attacco', 'Attack'),
-            OculumCombatAbilityRole.defense => t('Difesa', 'Defense'),
-            OculumCombatAbilityRole.support => t(
-              'Supporto e utilità',
-              'Help and utility',
-            ),
-          }),
-          content: SizedBox(
-            width: min(720, max(0, MediaQuery.sizeOf(dialog).width - 48)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _vitaliumActions(
-                  encounterId: encounterId,
-                  panels: panels,
-                  onChoose: (action) => Navigator.pop(dialog, action),
-                ),
-                combatAbilityQuickBar(
-                  onlyRole: role,
-                  panels: panels,
-                  onChoose: (action) => Navigator.pop(dialog, action),
-                ),
-                ...stat35ActionWidgets(
-                  role,
-                  select: (action) => Navigator.pop(dialog, action),
-                ),
-                ...stat20ActionWidgets(
-                  role,
-                  select: (action) => Navigator.pop(dialog, action),
-                ),
-                ...statOpenActionWidgets(
-                  role,
-                  select: (action) => Navigator.pop(dialog, action),
-                ),
-                if (role != OculumCombatAbilityRole.defense)
-                  ...elementalSphereOpportunityActions(
-                    (action) => Navigator.pop(dialog, action),
+          : liveCommands(
+              StatefulBuilder(
+                builder: (context, refresh) => AlertDialog(
+                  scrollable: true,
+                  insetPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 16,
                   ),
-                if (role == OculumCombatAbilityRole.attack)
-                  ...imbrytoadSpitActions(
-                    (action) => Navigator.pop(dialog, action),
-                  ),
-                if (isLunarGuardianCoreCreature &&
-                    role != OculumCombatAbilityRole.attack)
-                  lunarGuardianCorePanel(),
-                if (role == OculumCombatAbilityRole.support) ...[
-                  totalPowerBurstStatus(),
-                  provokerShieldStatus(),
-                  guardianGoldificationControls(),
-                  if (hasCondition(oculumSolarGoldCondition))
-                    solarObserverGoldificationControls(
-                      refresh: () {
-                        if (context.mounted) refresh(() {});
-                      },
+                  title: Text(switch (role) {
+                    OculumCombatAbilityRole.attack => t('Attacco', 'Attack'),
+                    OculumCombatAbilityRole.defense => t('Difesa', 'Defense'),
+                    OculumCombatAbilityRole.support => t(
+                      'Supporto e utilità',
+                      'Help and utility',
                     ),
-                  if (elementalSphereFrozen)
-                    elementalSphereIceControls(
-                      refresh: () {
-                        if (context.mounted) refresh(() {});
-                      },
+                  }),
+                  content: SizedBox(
+                    width: min(
+                      720,
+                      max(0, MediaQuery.sizeOf(dialog).width - 48),
                     ),
-                  if (canShatterElementalSphereIceForAlly)
-                    ListTile(
-                      leading: const Icon(Icons.ac_unit),
-                      title: Text(t('Colpisci il ghiaccio', 'Shatter the ice')),
-                      subtitle: Text(
-                        t('Fuoco o Lava · 1 Azione', 'Fire or Lava · 1 Action'),
-                      ),
-                      onTap: () => Navigator.pop(
-                        dialog,
-                        () => unawaited(selectElementalSphereIceAlly()),
-                      ),
-                    ),
-                  wingFlightUtilityControls(),
-                  ...oculiathHoldControls(
-                    (action) => Navigator.pop(dialog, action),
-                  ),
-                  ...piovraGripControls(
-                    (action) => Navigator.pop(dialog, action),
-                  ),
-                  ...necthrallFightControls(
-                    (action) => Navigator.pop(dialog, action),
-                  ),
-                  escapeUtilityControls(),
-                  escapeRequestsPanel(),
-                  if (canSharpenWeapons && inventario.any(_isSharpenableWeapon))
-                    ListTile(
-                      leading: const Icon(Icons.handyman_outlined),
-                      enabled: !_weaponSharpeningInProgress,
-                      title: Text(t('Riaffila', 'Sharpen')),
-                      subtitle: Text(
-                        t(
-                          'Recupera usi di un’arma non ancora rotta.',
-                          'Restore uses to a weapon that has not broken.',
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _vitaliumActions(
+                          encounterId: encounterId,
+                          panels: panels,
+                          onChoose: (action) => Navigator.pop(dialog, action),
                         ),
-                      ),
-                      onTap: _weaponSharpeningInProgress
-                          ? null
-                          : () => Navigator.pop(
-                              dialog,
-                              () => unawaited(sharpenWeapon()),
+                        combatAbilityQuickBar(
+                          onlyRole: role,
+                          panels: panels,
+                          onChoose: (action) => Navigator.pop(dialog, action),
+                        ),
+                        ...stat35ActionWidgets(
+                          role,
+                          select: (action) => Navigator.pop(dialog, action),
+                        ),
+                        ...stat20ActionWidgets(
+                          role,
+                          select: (action) => Navigator.pop(dialog, action),
+                        ),
+                        ...statOpenActionWidgets(
+                          role,
+                          select: (action) => Navigator.pop(dialog, action),
+                        ),
+                        if (role != OculumCombatAbilityRole.defense)
+                          ...elementalSphereOpportunityActions(
+                            (action) => Navigator.pop(dialog, action),
+                          ),
+                        if (role == OculumCombatAbilityRole.attack)
+                          ...imbrytoadSpitActions(
+                            (action) => Navigator.pop(dialog, action),
+                          ),
+                        if (isLunarGuardianCoreCreature &&
+                            role != OculumCombatAbilityRole.attack)
+                          lunarGuardianCorePanel(),
+                        if (role == OculumCombatAbilityRole.support) ...[
+                          totalPowerBurstStatus(),
+                          provokerShieldStatus(),
+                          guardianGoldificationControls(),
+                          if (hasCondition(oculumSolarGoldCondition))
+                            solarObserverGoldificationControls(
+                              refresh: () {
+                                if (context.mounted) refresh(() {});
+                              },
                             ),
-                    ),
-                  if (canShowMeditation)
-                    ListTile(
-                      leading: const Icon(Icons.self_improvement),
-                      enabled: !meditationSpent && !_meditationInProgress,
-                      title: Text(t('Meditazione', 'Meditation')),
-                      subtitle: Text(
-                        meditationSpent
-                            ? t(
-                                'Disponibile dopo il prossimo Riposo Lungo.',
-                                'Available after the next Long Rest.',
-                              )
-                            : t(
-                                'Tira 1d20 naturale. Recuperi due terzi del risultato, arrotondati per difetto, sia in Vita sia in Oculum. Un uso per Riposo Lungo.',
-                                'Roll a natural d20. Restore two thirds of the result, rounded down, to both Life and Oculum. Once per Long Rest.',
+                          if (elementalSphereFrozen)
+                            elementalSphereIceControls(
+                              refresh: () {
+                                if (context.mounted) refresh(() {});
+                              },
+                            ),
+                          if (canShatterElementalSphereIceForAlly)
+                            ListTile(
+                              leading: const Icon(Icons.ac_unit),
+                              title: Text(
+                                t('Colpisci il ghiaccio', 'Shatter the ice'),
                               ),
-                      ),
-                      onTap: meditationSpent || _meditationInProgress
-                          ? null
-                          : () => Navigator.pop(
-                              dialog,
-                              () => unawaited(useMeditation()),
+                              subtitle: Text(
+                                t(
+                                  'Fuoco o Lava · 1 Azione',
+                                  'Fire or Lava · 1 Action',
+                                ),
+                              ),
+                              onTap: () => Navigator.pop(
+                                dialog,
+                                () => unawaited(selectElementalSphereIceAlly()),
+                              ),
                             ),
+                          wingFlightUtilityControls(),
+                          ...oculiathHoldControls(
+                            (action) => Navigator.pop(dialog, action),
+                          ),
+                          ...piovraGripControls(
+                            (action) => Navigator.pop(dialog, action),
+                          ),
+                          ...necthrallFightControls(
+                            (action) => Navigator.pop(dialog, action),
+                          ),
+                          escapeUtilityControls(),
+                          escapeRequestsPanel(),
+                          if (canSharpenWeapons &&
+                              inventario.any(_isSharpenableWeapon))
+                            ListTile(
+                              leading: const Icon(Icons.handyman_outlined),
+                              enabled: !_weaponSharpeningInProgress,
+                              title: Text(t('Riaffila', 'Sharpen')),
+                              subtitle: Text(
+                                t(
+                                  'Recupera usi di un’arma non ancora rotta.',
+                                  'Restore uses to a weapon that has not broken.',
+                                ),
+                              ),
+                              onTap: _weaponSharpeningInProgress
+                                  ? null
+                                  : () => Navigator.pop(
+                                      dialog,
+                                      () => unawaited(sharpenWeapon()),
+                                    ),
+                            ),
+                          if (canShowMeditation)
+                            ListTile(
+                              leading: const Icon(Icons.self_improvement),
+                              enabled:
+                                  !meditationSpent && !_meditationInProgress,
+                              title: Text(t('Meditazione', 'Meditation')),
+                              subtitle: Text(
+                                meditationSpent
+                                    ? t(
+                                        'Disponibile dopo il prossimo Riposo Lungo.',
+                                        'Available after the next Long Rest.',
+                                      )
+                                    : t(
+                                        'Tira 1d20 naturale. Recuperi due terzi del risultato, arrotondati per difetto, sia in Vita sia in Oculum. Un uso per Riposo Lungo.',
+                                        'Roll a natural d20. Restore two thirds of the result, rounded down, to both Life and Oculum. Once per Long Rest.',
+                                      ),
+                              ),
+                              onTap: meditationSpent || _meditationInProgress
+                                  ? null
+                                  : () => Navigator.pop(
+                                      dialog,
+                                      () => unawaited(useMeditation()),
+                                    ),
+                            ),
+                        ],
+                        if (role == OculumCombatAbilityRole.defense)
+                          for (final volley
+                              in maskedInterruptibleVolleys.toList())
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                unawaited(interruptMaskedVolley(volley));
+                              },
+                              icon: const Icon(Icons.front_hand),
+                              label: Text(
+                                'Interrompi raffica · colpo ${readIntValue(volley['maskedHitIndex']) + 1} · serve critico',
+                              ),
+                            ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            isMountedInMecha)
+                          OutlinedButton(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(exitMecha());
+                            },
+                            child: const Text('Esci dal mecha · Azione'),
+                          ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            planarState['mechaExplosion'] is Map)
+                          OutlinedButton(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(showMechaExplosionEscape());
+                            },
+                            child: const Text('Fuga dall’esplosione del mecha'),
+                          ),
+                        if (readIntValue(planarState['scostuRifleAmmo']) > 0)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.gps_fixed),
+                            label: Text(
+                              '${planarState['scostuRifleHolstered'] == true ? 'Impugna' : 'Riponi'} fucile · ${planarState['scostuRifleAmmo']} colpi',
+                            ),
+                            onPressed: () {
+                              setState(
+                                () => planarState['scostuRifleHolstered'] =
+                                    planarState['scostuRifleHolstered'] != true,
+                              );
+                              Navigator.pop(dialog);
+                              programmaSalvataggio();
+                            },
+                          ),
+                        if (rabbitHatReady &&
+                            (role == OculumCombatAbilityRole.attack ||
+                                role == OculumCombatAbilityRole.support)) ...[
+                          Text(
+                            'Cappello · ${const ['Instabile', 'Stabile', 'Perfetto'][readIntValue(planarState['rabbitHatStage']) - 1]}',
+                          ),
+                          OutlinedButton(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(useRabbitHat(release: true));
+                            },
+                            child: const Text('Lancia · incluso nell’Azione'),
+                          ),
+                          if (readIntValue(planarState['rabbitHatStage']) <
+                              3) ...[
+                            OutlinedButton(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                unawaited(useRabbitHat(charge: true));
+                              },
+                              child: const Text('Carica ancora · una Azione'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                unawaited(
+                                  useRabbitHat(charge: true, release: true),
+                                );
+                              },
+                              child: const Text(
+                                'Carica e lancia · una sola Azione',
+                              ),
+                            ),
+                          ],
+                        ],
+                        if (planarState['rabbitChains'] == true &&
+                            role == OculumCombatAbilityRole.support)
+                          for (final id in ['forza', 'riflessi'])
+                            OutlinedButton(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                unawaited(escapeRabbitChains(id));
+                              },
+                              child: Text('Liberati dalle catene · $id'),
+                            ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            readIntValue(planarState['oblivionMemoryStage']) >
+                                0)
+                          for (final stat in hiddenEyeStats.where(
+                            (s) => const {
+                              'resistenza',
+                              'canalizzazione',
+                              'memoria',
+                              'controllo_corporeo',
+                              'crepa',
+                            }.contains(s.id),
+                          ))
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                unawaited(controlOblivionMemory(stat.id));
+                              },
+                              icon: const Icon(Icons.psychology),
+                              label: Text(
+                                'Controlla Oblio · ${stat.nome} · stadio ${planarState['oblivionMemoryStage']}/5',
+                              ),
+                            ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            ownsMeccanio(sheetTagAt(schedaCorrente)))
+                          OutlinedButton.icon(
+                            onPressed: canUseMeccanioEmpathy
+                                ? () {
+                                    Navigator.pop(dialog);
+                                    unawaited(useMeccanioEmpathy());
+                                  }
+                                : null,
+                            icon: const Icon(Icons.favorite_outline),
+                            label: Text(
+                              canUseMeccanioEmpathy
+                                  ? 'Empatia · riduci il rifiuto comandi'
+                                  : 'Empatia · recupera con un riposo',
+                            ),
+                          ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            ownsMeccanio(sheetTagAt(schedaCorrente)))
+                          OutlinedButton.icon(
+                            onPressed: canUseMeccanioEmpathy
+                                ? () {
+                                    Navigator.pop(dialog);
+                                    unawaited(
+                                      useMeccanioEmpathy(deception: true),
+                                    );
+                                  }
+                                : null,
+                            icon: const Icon(Icons.theater_comedy_outlined),
+                            label: const Text(
+                              'Inganno · stesso uso di Empatia · dado <12: +10% rifiuto',
+                            ),
+                          ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            !ownsMeccanio(sheetTagAt(schedaCorrente)) &&
+                            schedePersonaggio.any(
+                              (s) =>
+                                  isMeccanioBookId(
+                                    '${s['monsterBookSourceId'] ?? ''}',
+                                  ) &&
+                                  '${s['meccanioOwnerTag'] ?? ''}'.isEmpty,
+                            ))
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(tryTameMeccanio());
+                            },
+                            icon: const Icon(Icons.build_outlined),
+                            label: const Text('Meccanica · addestra Meccanio'),
+                          ),
+                        if (role == OculumCombatAbilityRole.support)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(parasiteMedicineTreatment());
+                            },
+                            icon: const Icon(Icons.healing),
+                            label: const Text('Medicina · cura infestazione'),
+                          ),
+                        if (feralisFuryActive)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              stopFeralisFury();
+                            },
+                            icon: const Icon(Icons.close),
+                            label: const Text('Termina Furia · gratuito'),
+                          ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            haPermessiMaster)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(createLavastrelloNest());
+                            },
+                            icon: const Icon(Icons.volcano_outlined),
+                            label: const Text(
+                              'Crea tana Lavastrello · 5 uscite',
+                            ),
+                          ),
+                        if (role == OculumCombatAbilityRole.support &&
+                            knowsLavastrelloNest)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(dialog);
+                              unawaited(searchLavastrelloNest());
+                            },
+                            icon: const Icon(Icons.search),
+                            label: const Text(
+                              'Cerca tana · Percezione con Vantaggio',
+                            ),
+                          ),
+                        if (role == OculumCombatAbilityRole.defense)
+                          defenseRollControls(refresh, origin),
+                      ],
                     ),
-                ],
-                if (role == OculumCombatAbilityRole.defense)
-                  for (final volley in maskedInterruptibleVolleys.toList())
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(dialog);
-                        unawaited(interruptMaskedVolley(volley));
-                      },
-                      icon: const Icon(Icons.front_hand),
-                      label: Text(
-                        'Interrompi raffica · colpo ${readIntValue(volley['maskedHitIndex']) + 1} · serve critico',
-                      ),
-                    ),
-                if (role == OculumCombatAbilityRole.support && isMountedInMecha)
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(exitMecha());
-                    },
-                    child: const Text('Esci dal mecha · Azione'),
                   ),
-                if (role == OculumCombatAbilityRole.support &&
-                    planarState['mechaExplosion'] is Map)
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(showMechaExplosionEscape());
-                    },
-                    child: const Text('Fuga dall’esplosione del mecha'),
-                  ),
-                if (readIntValue(planarState['scostuRifleAmmo']) > 0)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.gps_fixed),
-                    label: Text(
-                      '${planarState['scostuRifleHolstered'] == true ? 'Impugna' : 'Riponi'} fucile · ${planarState['scostuRifleAmmo']} colpi',
-                    ),
-                    onPressed: () {
-                      setState(
-                        () => planarState['scostuRifleHolstered'] =
-                            planarState['scostuRifleHolstered'] != true,
-                      );
-                      Navigator.pop(dialog);
-                      programmaSalvataggio();
-                    },
-                  ),
-                if (rabbitHatReady &&
-                    (role == OculumCombatAbilityRole.attack ||
-                        role == OculumCombatAbilityRole.support)) ...[
-                  Text(
-                    'Cappello · ${const ['Instabile', 'Stabile', 'Perfetto'][readIntValue(planarState['rabbitHatStage']) - 1]}',
-                  ),
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(useRabbitHat(release: true));
-                    },
-                    child: const Text('Lancia · incluso nell’Azione'),
-                  ),
-                  if (readIntValue(planarState['rabbitHatStage']) < 3) ...[
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(dialog);
-                        unawaited(useRabbitHat(charge: true));
-                      },
-                      child: const Text('Carica ancora · una Azione'),
-                    ),
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(dialog);
-                        unawaited(useRabbitHat(charge: true, release: true));
-                      },
-                      child: const Text('Carica e lancia · una sola Azione'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog),
+                      child: Text(t('Chiudi', 'Close')),
                     ),
                   ],
-                ],
-                if (planarState['rabbitChains'] == true &&
-                    role == OculumCombatAbilityRole.support)
-                  for (final id in ['forza', 'riflessi'])
-                    OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(dialog);
-                        unawaited(escapeRabbitChains(id));
-                      },
-                      child: Text('Liberati dalle catene · $id'),
-                    ),
-                if (role == OculumCombatAbilityRole.support &&
-                    readIntValue(planarState['oblivionMemoryStage']) > 0)
-                  for (final stat in hiddenEyeStats.where(
-                    (s) => const {
-                      'resistenza',
-                      'canalizzazione',
-                      'memoria',
-                      'controllo_corporeo',
-                      'crepa',
-                    }.contains(s.id),
-                  ))
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(dialog);
-                        unawaited(controlOblivionMemory(stat.id));
-                      },
-                      icon: const Icon(Icons.psychology),
-                      label: Text(
-                        'Controlla Oblio · ${stat.nome} · stadio ${planarState['oblivionMemoryStage']}/5',
-                      ),
-                    ),
-                if (role == OculumCombatAbilityRole.support &&
-                    ownsMeccanio(sheetTagAt(schedaCorrente)))
-                  OutlinedButton.icon(
-                    onPressed: canUseMeccanioEmpathy
-                        ? () {
-                            Navigator.pop(dialog);
-                            unawaited(useMeccanioEmpathy());
-                          }
-                        : null,
-                    icon: const Icon(Icons.favorite_outline),
-                    label: Text(
-                      canUseMeccanioEmpathy
-                          ? 'Empatia · riduci il rifiuto comandi'
-                          : 'Empatia · recupera con un riposo',
-                    ),
-                  ),
-                if (role == OculumCombatAbilityRole.support &&
-                    ownsMeccanio(sheetTagAt(schedaCorrente)))
-                  OutlinedButton.icon(
-                    onPressed: canUseMeccanioEmpathy
-                        ? () {
-                            Navigator.pop(dialog);
-                            unawaited(useMeccanioEmpathy(deception: true));
-                          }
-                        : null,
-                    icon: const Icon(Icons.theater_comedy_outlined),
-                    label: const Text(
-                      'Inganno · stesso uso di Empatia · dado <12: +10% rifiuto',
-                    ),
-                  ),
-                if (role == OculumCombatAbilityRole.support &&
-                    !ownsMeccanio(sheetTagAt(schedaCorrente)) &&
-                    schedePersonaggio.any(
-                      (s) =>
-                          isMeccanioBookId(
-                            '${s['monsterBookSourceId'] ?? ''}',
-                          ) &&
-                          '${s['meccanioOwnerTag'] ?? ''}'.isEmpty,
-                    ))
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(tryTameMeccanio());
-                    },
-                    icon: const Icon(Icons.build_outlined),
-                    label: const Text('Meccanica · addestra Meccanio'),
-                  ),
-                if (role == OculumCombatAbilityRole.support)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(parasiteMedicineTreatment());
-                    },
-                    icon: const Icon(Icons.healing),
-                    label: const Text('Medicina · cura infestazione'),
-                  ),
-                if (feralisFuryActive)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      stopFeralisFury();
-                    },
-                    icon: const Icon(Icons.close),
-                    label: const Text('Termina Furia · gratuito'),
-                  ),
-                if (role == OculumCombatAbilityRole.support && haPermessiMaster)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(createLavastrelloNest());
-                    },
-                    icon: const Icon(Icons.volcano_outlined),
-                    label: const Text('Crea tana Lavastrello · 5 uscite'),
-                  ),
-                if (role == OculumCombatAbilityRole.support &&
-                    knowsLavastrelloNest)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialog);
-                      unawaited(searchLavastrelloNest());
-                    },
-                    icon: const Icon(Icons.search),
-                    label: const Text('Cerca tana · Percezione con Vantaggio'),
-                  ),
-                if (role == OculumCombatAbilityRole.defense)
-                  defenseRollControls(refresh, origin),
-              ],
+                ),
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(t('Chiudi', 'Close')),
-            ),
-          ],
-        ),
-      )),
     );
     if (current() &&
         selected != null &&
@@ -2350,6 +2446,12 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       ));
     }
     for (final art in arti) {
+      if (art.riteGrimoire != null) {
+        if (!onlyOpens && canAccess()) {
+          entries.addAll(_riteGrimoireCommands(art, onlyRole, panels));
+        }
+        continue;
+      }
       for (final skill in onlyOpens ? const <ArtSkill>[] : art.skills) {
         Set<OculumCombatAbilityRole> formRoles(int form) => rolesFor(
           oculumResolveAbilityEffects(
@@ -2506,7 +2608,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                   art.openSkillEffects.isNotEmpty) &&
               combatTextRequirementsMet(art.openSkill) &&
               (art.openSkillCooldown?.ready == false ||
-                  !combatAbilityCostAvailable(null, art.openSkill))) {
+                  !combatAbilityCostAvailable(null, art.openSkill, art: art))) {
             unavailable(
               '$openName · Skill Open',
               skillRoles,
@@ -2576,7 +2678,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 art.inUso &&
                 combatTextRequirementsMet(art.openSkill) &&
                 (art.openSkillCooldown?.ready ?? true) &&
-                combatAbilityCostAvailable(null, art.openSkill),
+                combatAbilityCostAvailable(null, art.openSkill, art: art),
             hint: onlyOpens && art.openSkillCooldown?.ready == false
                 ? 'Recupero · ${art.openSkillCooldown!.remaining} ${art.openSkillCooldown!.unit}'
                 : 'Skill Open · cooldown originale',
@@ -2701,7 +2803,13 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                   form.descrizione,
                   subtraits: hiddenEyeStats,
                 ).effects;
-          final roles = rolesFor(effects, explicitType: form.tipo);
+          // Personal weapon precision and reflex boosts accompany the attack.
+          // Routing these self effects to Support would hand them to an ally.
+          final roles = _ritePersonalForm(form) && item.arma &&
+                  oculumCombatAbilityRole(effects, explicitType: form.tipo) ==
+                      OculumCombatAbilityRole.attack
+              ? {OculumCombatAbilityRole.attack}
+              : rolesFor(effects, explicitType: form.tipo);
           final itemSkillLevelReady = oculumEquipmentSkillLevelAvailable(
             characterLevel: leggiNumero(livelloController),
             itemLevel: oculumEquipmentSkillItemLevel(item, form),
@@ -2717,7 +2825,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
               : '${ability.nome} ${index + 1} · ${item.nome}';
           final inlayBlock = inlay
               ? vitaliumInlayBlockReason(item, form)
-              : null;
+              : _ritePowerBlock(item, form);
 
           if (onlyRole != null &&
               itemSkillLevelReady &&
@@ -2746,9 +2854,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
               !itemOpenLifecycle(item, ability, persist: false).ready;
           entries.add((
             origin: _CombatOrigin.gear,
-            name: onlyOpens
-                ? '${form.nome} · ${item.nome}'
-                : abilityLabel,
+            name: onlyOpens ? '${form.nome} · ${item.nome}' : abilityLabel,
             roles: roles,
             color: combatAbilityResourceColor([
               form.costoStrutturato?.resource ?? form.costo,
@@ -2768,9 +2874,11 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                   itemLevel: oculumEquipmentSkillItemLevel(item, form),
                   formLevel: form.livello,
                 ),
-            hint: inlayBlock ?? (recoveringOpen
-                ? t('Recupero ai riposi', 'Recovers with rests')
-                : '${itemSkillLevelReady ? '' : 'Richiede livello $requiredEquipmentLevel dell’oggetto/personaggio.\n'}${item.titleAbility?.forme.contains(form) == true ? '${oculumItemTitleSummary(item)}\n' : ''}${form.descrizione}'),
+            hint:
+                inlayBlock ??
+                (recoveringOpen
+                    ? t('Recupero ai riposi', 'Recovers with rests')
+                    : '${itemSkillLevelReady ? '' : 'Richiede livello $requiredEquipmentLevel dell’oggetto/personaggio.\n'}${item.titleAbility?.forme.contains(form) == true ? '${oculumItemTitleSummary(item)}\n' : ''}${form.descrizione}'),
             details: () => showCombatAbilityDetails(
               panels: panels,
               name: '${ability.nome} ${index + 1}',

@@ -106,6 +106,8 @@ class FlightPainter extends CustomPainter {
     this.finishingCut = false,
     this.pose,
     this.showLaunch = true,
+    this.speed = 1,
+    this.pendingEmbers = false,
   }) : super(repaint: clock);
   final Animation<double> clock;
   final FightBeat beat;
@@ -113,15 +115,29 @@ class FlightPainter extends CustomPainter {
   final Detail detail;
   final Color tint;
   final int start;
-  final bool finishingCut, showLaunch;
+  final bool finishingCut, showLaunch, pendingEmbers;
+  final double speed;
+  static const fireExtra = Duration(milliseconds: 150);
   final TokenPose Function(String actor)? pose;
   int get density => [6, 18, 34][detail.index];
   late final String signature = fightElement(beat);
   late final Color ink = elementInk(signature, tint);
+
+  // Only the caster's last brush lift is longer. Up to the start of
+  // fade (.62 in paintFightCorona) preserve every original frame. Speed
+  // converts the extra wall time to the local visual clock, never to dice.
+  double _sourcePhase(double f) {
+    final t = f / 24;
+    const fade = .62, span = (1 - fade) * 800;
+    if (t <= fade || beat.pending || signature != 'fuoco') return t;
+    return fade + (t - fade) * span / (span + fireExtra.inMilliseconds * speed);
+  }
+
   @override
   void paint(Canvas c, Size size) {
-    if (size.isEmpty) return;
-    final ms = start + (beat.length - start) * clock.value;
+    if (size.isEmpty || (pendingEmbers && clock.value >= 1)) return;
+    final extra = pendingEmbers ? fireExtra.inMilliseconds * speed : 0.0;
+    final ms = start + (beat.length - start + extra) * clock.value;
     final f = (ms - beat.lead) * .03;
     if (f < 0) return;
     final r = geo.radius;
@@ -138,9 +154,9 @@ class FlightPainter extends CustomPainter {
     final wards = beat.wards;
     c.save();
     c.clipRect(Offset.zero & size);
-    if (showLaunch && f < 24) {
+    final phase = showLaunch ? _sourcePhase(f) : 1.0;
+    if (phase < 1) {
       final sourceRadius = geo.sourceRadius;
-      final phase = f / 24;
       final pigment = fightPigments[signature];
       if (pigment != null) {
         if (!light) {
@@ -159,6 +175,10 @@ class FlightPainter extends CustomPainter {
         _windup(c, a, f, sourceRadius);
         glow(c, a, sourceRadius * 1.61, ink, .39 * sin(phase * pi));
       }
+    }
+    if (pendingEmbers) {
+      c.restore();
+      return;
     }
     final blocked = wards.isNotEmpty || beat.contact == Contact.parry;
     final end = blocked ? geo.surface + (b - geo.b) : b;

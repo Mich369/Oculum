@@ -53,6 +53,11 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       }
     }
     for (final art in arti) {
+      for (final page in art.riteGrimoire?._pages ?? const <_RitePage?>[]) {
+        if (page?.copy case final copy?) {
+          yield (name: '${art.nome} / ${copy.title}', cooldown: copy.cooldown);
+        }
+      }
       for (final skill in art.skills) {
         for (final (i, cooldown) in skill.cooldownPerLivello.indexed) {
           yield (
@@ -227,6 +232,9 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       }
     }
     for (final art in arti) {
+      for (final page in art.riteGrimoire?._pages ?? const <_RitePage?>[]) {
+        changed = (page?.copy?.cooldown.tick(unit) ?? false) || changed;
+      }
       for (final skill in art.skills) {
         for (final cooldown in skill.cooldownPerLivello) {
           changed = cooldown.tick(unit) || changed;

@@ -1112,46 +1112,48 @@ class TitleOpenEntry {
 
   factory TitleOpenEntry.fromJson(Map<String, dynamic> json) {
     return TitleOpenEntry(
-      nome: json['nome'] ?? '',
-      descrizione: json['descrizione'] ?? '',
-      openBuff: json['openBuff'] ?? '',
-      openSkill: json['openSkill'] ?? '',
-      openSkillConfig: json['openSkillConfig'] is Map
-          ? TitleExtraSkillEntry.fromJson(
-              Map<String, dynamic>.from(json['openSkillConfig']),
+        nome: json['nome'] ?? '',
+        descrizione: json['descrizione'] ?? '',
+        openBuff: json['openBuff'] ?? '',
+        openSkill: json['openSkill'] ?? '',
+        openSkillConfig: json['openSkillConfig'] is Map
+            ? TitleExtraSkillEntry.fromJson(
+                Map<String, dynamic>.from(json['openSkillConfig']),
+              )
+            : null,
+        attiva: readBoolValue(json['attiva']),
+        usedSinceLongRest: readBoolValue(
+          json['usedSinceLongRest'],
+          fallback: readBoolValue(json['attiva']),
+        ),
+        openLifecycle: Map<String, dynamic>.from(
+          json['openLifecycle'] as Map? ?? const {},
+        ),
+        combatRole: '${json['combatRole'] ?? ''}',
+        conditionalBuffs: ((json['conditionalBuffs'] ?? []) as List)
+            .map(
+              (x) =>
+                  ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
             )
-          : null,
-      attiva: readBoolValue(json['attiva']),
-      usedSinceLongRest: readBoolValue(
-        json['usedSinceLongRest'],
-        fallback: readBoolValue(json['attiva']),
-      ),
-      openLifecycle: Map<String, dynamic>.from(
-        json['openLifecycle'] as Map? ?? const {},
-      ),
-      combatRole: '${json['combatRole'] ?? ''}',
-      conditionalBuffs: ((json['conditionalBuffs'] ?? []) as List)
-          .map(
-            (x) => ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
-          )
-          .toList(),
-      effects: oculumReadStructuredEffects(
-        json['effects'] ?? json['openEffects'],
-      ),
-    ).._extraFields = _oculumTitleExtraFields(json, const {
-      'nome',
-      'descrizione',
-      'openBuff',
-      'openSkill',
-      'openSkillConfig',
-      'attiva',
-      'usedSinceLongRest',
-      'openLifecycle',
-      'combatRole',
-      'conditionalBuffs',
-      'effects',
-      'openEffects',
-    });
+            .toList(),
+        effects: oculumReadStructuredEffects(
+          json['effects'] ?? json['openEffects'],
+        ),
+      )
+      .._extraFields = _oculumTitleExtraFields(json, const {
+        'nome',
+        'descrizione',
+        'openBuff',
+        'openSkill',
+        'openSkillConfig',
+        'attiva',
+        'usedSinceLongRest',
+        'openLifecycle',
+        'combatRole',
+        'conditionalBuffs',
+        'effects',
+        'openEffects',
+      });
   }
 }
 
@@ -1191,26 +1193,27 @@ class TitleExtraSkillEntry {
 
   factory TitleExtraSkillEntry.fromJson(Map<String, dynamic> json) {
     return TitleExtraSkillEntry(
-      nome: json['nome'] ?? '',
-      descrizione: json['descrizione'] ?? '',
-      cost: json['cost'] is Map
-          ? OculumSkillCost.fromJson(Map<String, dynamic>.from(json['cost']))
-          : null,
-      effects: oculumReadStructuredEffects(json['effects']),
-      cooldown: json['cooldown'] is Map
-          ? OculumAbilityCooldown.fromJson(
-              Map<String, dynamic>.from(json['cooldown']),
-            )
-          : null,
-      combatRole: '${json['combatRole'] ?? ''}',
-    ).._extraFields = _oculumTitleExtraFields(json, const {
-      'nome',
-      'descrizione',
-      'cost',
-      'effects',
-      'cooldown',
-      'combatRole',
-    });
+        nome: json['nome'] ?? '',
+        descrizione: json['descrizione'] ?? '',
+        cost: json['cost'] is Map
+            ? OculumSkillCost.fromJson(Map<String, dynamic>.from(json['cost']))
+            : null,
+        effects: oculumReadStructuredEffects(json['effects']),
+        cooldown: json['cooldown'] is Map
+            ? OculumAbilityCooldown.fromJson(
+                Map<String, dynamic>.from(json['cooldown']),
+              )
+            : null,
+        combatRole: '${json['combatRole'] ?? ''}',
+      )
+      .._extraFields = _oculumTitleExtraFields(json, const {
+        'nome',
+        'descrizione',
+        'cost',
+        'effects',
+        'cooldown',
+        'combatRole',
+      });
   }
 }
 
@@ -1384,143 +1387,147 @@ class OculumTitle {
 
   factory OculumTitle.fromJson(Map<String, dynamic> json) {
     return OculumTitle(
-      nome: json['nome'] ?? '',
-      tipo: json['tipo'] ?? '',
-      ottenimento: json['ottenimento'] ?? '',
-      leggenda: json['leggenda'] ?? '',
-      buff: json['buff'] ?? '',
-      puntoCieco: json['puntoCieco'] ?? '',
-      skill: json['skill'] ?? '',
-      richiede: json['richiede'] ?? '',
-      resilienza: readIntValue(json['resilienza']),
-      volonta: readIntValue(json['volonta']),
-      materia: readIntValue(json['materia']),
-      oculum: readIntValue(json['oculum']),
-      karma: readIntValue(json['karma']),
-      equipaggiato: readBoolValue(json['equipaggiato']),
-      evoluto: readBoolValue(json['evoluto']),
-      sempreVisibile: readBoolValue(json['sempreVisibile']),
-      evolvedVisibleBonusClaimed: readBoolValue(
-        json['evolvedVisibleBonusClaimed'],
-      ),
-      evolvedVisibleBonusActive: readBoolValue(
-        json['evolvedVisibleBonusActive'],
-      ),
-      visibleSelectionManual: json.containsKey('visibleSelectionManual')
-          ? readBoolValue(json['visibleSelectionManual'])
-          : readBoolValue(json['sempreVisibile']),
-      openName: json['openName'] ?? '',
-      openDescription: json['openDescription'] ?? '',
-      openBuff: json['openBuff'] ?? '',
-      openSkill: json['openSkill'] ?? '',
-      openSkillConfig: json['openSkillConfig'] is Map
-          ? TitleExtraSkillEntry.fromJson(
-              Map<String, dynamic>.from(json['openSkillConfig']),
-            )
-          : null,
-      openAttiva: readBoolValue(json['openAttiva']),
-      openUsedSinceLongRest: readBoolValue(
-        json['openUsedSinceLongRest'],
-        fallback: readBoolValue(json['openAttiva']),
-      ),
-      openLifecycle: Map<String, dynamic>.from(
-        json['openLifecycle'] as Map? ?? const {},
-      ),
-      openCombatRole: '${json['openCombatRole'] ?? ''}',
-      chiaveSistema: json['chiaveSistema'] ?? '',
-      openExperienceClaimed: json.containsKey('openExperienceClaimed')
-          ? readIntValue(json['openExperienceClaimed'])
-          : oculumTitleOpenExperienceTarget(
-              readBoolValue(json['evoluto'])
-                  ? 1 +
-                        ((json['openExtra'] ?? const <dynamic>[]) as List)
-                            .length
-                  : 0,
-            ),
-      openExtra: ((json['openExtra'] ?? []) as List)
-          .map((x) => TitleOpenEntry.fromJson(Map<String, dynamic>.from(x)))
-          .toList(),
-      skillExtra: ((json['skillExtra'] ?? []) as List)
-          .map(
-            (x) => TitleExtraSkillEntry.fromJson(Map<String, dynamic>.from(x)),
-          )
-          .toList(),
-      titleConditionalBuffs: ((json['titleConditionalBuffs'] ?? []) as List)
-          .map(
-            (x) => ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
-          )
-          .toList(),
-      openConditionalBuffs: ((json['openConditionalBuffs'] ?? []) as List)
-          .map(
-            (x) => ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
-          )
-          .toList(),
-      openEffects: oculumReadStructuredEffects(json['openEffects']),
-      skillEffects: oculumReadStructuredEffects(json['skillEffects']),
-      skillCooldown: json['skillCooldown'] is Map
-          ? OculumAbilityCooldown.fromJson(
-              Map<String, dynamic>.from(json['skillCooldown']),
-            )
-          : null,
-      skillCombatRole: '${json['skillCombatRole'] ?? ''}',
-      equippedSlotPool: '${json['equippedSlotPool'] ?? ''}',
-      grade: readIntValue(json['grade']).clamp(0, 12).toInt(),
-      gradeStatAllocation: json['gradeStatAllocation'] is Map
-          ? Map<String, int>.from(
-              (json['gradeStatAllocation'] as Map).map(
-                (key, value) => MapEntry('$key', readIntValue(value)),
+        nome: json['nome'] ?? '',
+        tipo: json['tipo'] ?? '',
+        ottenimento: json['ottenimento'] ?? '',
+        leggenda: json['leggenda'] ?? '',
+        buff: json['buff'] ?? '',
+        puntoCieco: json['puntoCieco'] ?? '',
+        skill: json['skill'] ?? '',
+        richiede: json['richiede'] ?? '',
+        resilienza: readIntValue(json['resilienza']),
+        volonta: readIntValue(json['volonta']),
+        materia: readIntValue(json['materia']),
+        oculum: readIntValue(json['oculum']),
+        karma: readIntValue(json['karma']),
+        equipaggiato: readBoolValue(json['equipaggiato']),
+        evoluto: readBoolValue(json['evoluto']),
+        sempreVisibile: readBoolValue(json['sempreVisibile']),
+        evolvedVisibleBonusClaimed: readBoolValue(
+          json['evolvedVisibleBonusClaimed'],
+        ),
+        evolvedVisibleBonusActive: readBoolValue(
+          json['evolvedVisibleBonusActive'],
+        ),
+        visibleSelectionManual: json.containsKey('visibleSelectionManual')
+            ? readBoolValue(json['visibleSelectionManual'])
+            : readBoolValue(json['sempreVisibile']),
+        openName: json['openName'] ?? '',
+        openDescription: json['openDescription'] ?? '',
+        openBuff: json['openBuff'] ?? '',
+        openSkill: json['openSkill'] ?? '',
+        openSkillConfig: json['openSkillConfig'] is Map
+            ? TitleExtraSkillEntry.fromJson(
+                Map<String, dynamic>.from(json['openSkillConfig']),
+              )
+            : null,
+        openAttiva: readBoolValue(json['openAttiva']),
+        openUsedSinceLongRest: readBoolValue(
+          json['openUsedSinceLongRest'],
+          fallback: readBoolValue(json['openAttiva']),
+        ),
+        openLifecycle: Map<String, dynamic>.from(
+          json['openLifecycle'] as Map? ?? const {},
+        ),
+        openCombatRole: '${json['openCombatRole'] ?? ''}',
+        chiaveSistema: json['chiaveSistema'] ?? '',
+        openExperienceClaimed: json.containsKey('openExperienceClaimed')
+            ? readIntValue(json['openExperienceClaimed'])
+            : oculumTitleOpenExperienceTarget(
+                readBoolValue(json['evoluto'])
+                    ? 1 +
+                          ((json['openExtra'] ?? const <dynamic>[]) as List)
+                              .length
+                    : 0,
               ),
+        openExtra: ((json['openExtra'] ?? []) as List)
+            .map((x) => TitleOpenEntry.fromJson(Map<String, dynamic>.from(x)))
+            .toList(),
+        skillExtra: ((json['skillExtra'] ?? []) as List)
+            .map(
+              (x) =>
+                  TitleExtraSkillEntry.fromJson(Map<String, dynamic>.from(x)),
             )
-          : <String, int>{},
-      skillCost: json['skillCost'] is Map
-          ? OculumSkillCost.fromJson(
-              Map<String, dynamic>.from(json['skillCost']),
+            .toList(),
+        titleConditionalBuffs: ((json['titleConditionalBuffs'] ?? []) as List)
+            .map(
+              (x) =>
+                  ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
             )
-          : null,
-    ).._extraFields = _oculumTitleExtraFields(json, const {
-      'nome',
-      'tipo',
-      'ottenimento',
-      'leggenda',
-      'buff',
-      'puntoCieco',
-      'skill',
-      'richiede',
-      'resilienza',
-      'volonta',
-      'materia',
-      'oculum',
-      'karma',
-      'equipaggiato',
-      'evoluto',
-      'sempreVisibile',
-      'evolvedVisibleBonusClaimed',
-      'evolvedVisibleBonusActive',
-      'visibleSelectionManual',
-      'openName',
-      'openDescription',
-      'openBuff',
-      'openSkill',
-      'openSkillConfig',
-      'openAttiva',
-      'openUsedSinceLongRest',
-      'openLifecycle',
-      'openCombatRole',
-      'chiaveSistema',
-      'openExperienceClaimed',
-      'openExtra',
-      'skillExtra',
-      'titleConditionalBuffs',
-      'openConditionalBuffs',
-      'openEffects',
-      'skillEffects',
-      'skillCooldown',
-      'skillCombatRole',
-      'equippedSlotPool',
-      'grade',
-      'gradeStatAllocation',
-      'skillCost',
-    });
+            .toList(),
+        openConditionalBuffs: ((json['openConditionalBuffs'] ?? []) as List)
+            .map(
+              (x) =>
+                  ConditionalBuffEntry.fromJson(Map<String, dynamic>.from(x)),
+            )
+            .toList(),
+        openEffects: oculumReadStructuredEffects(json['openEffects']),
+        skillEffects: oculumReadStructuredEffects(json['skillEffects']),
+        skillCooldown: json['skillCooldown'] is Map
+            ? OculumAbilityCooldown.fromJson(
+                Map<String, dynamic>.from(json['skillCooldown']),
+              )
+            : null,
+        skillCombatRole: '${json['skillCombatRole'] ?? ''}',
+        equippedSlotPool: '${json['equippedSlotPool'] ?? ''}',
+        grade: readIntValue(json['grade']).clamp(0, 12).toInt(),
+        gradeStatAllocation: json['gradeStatAllocation'] is Map
+            ? Map<String, int>.from(
+                (json['gradeStatAllocation'] as Map).map(
+                  (key, value) => MapEntry('$key', readIntValue(value)),
+                ),
+              )
+            : <String, int>{},
+        skillCost: json['skillCost'] is Map
+            ? OculumSkillCost.fromJson(
+                Map<String, dynamic>.from(json['skillCost']),
+              )
+            : null,
+      )
+      .._extraFields = _oculumTitleExtraFields(json, const {
+        'nome',
+        'tipo',
+        'ottenimento',
+        'leggenda',
+        'buff',
+        'puntoCieco',
+        'skill',
+        'richiede',
+        'resilienza',
+        'volonta',
+        'materia',
+        'oculum',
+        'karma',
+        'equipaggiato',
+        'evoluto',
+        'sempreVisibile',
+        'evolvedVisibleBonusClaimed',
+        'evolvedVisibleBonusActive',
+        'visibleSelectionManual',
+        'openName',
+        'openDescription',
+        'openBuff',
+        'openSkill',
+        'openSkillConfig',
+        'openAttiva',
+        'openUsedSinceLongRest',
+        'openLifecycle',
+        'openCombatRole',
+        'chiaveSistema',
+        'openExperienceClaimed',
+        'openExtra',
+        'skillExtra',
+        'titleConditionalBuffs',
+        'openConditionalBuffs',
+        'openEffects',
+        'skillEffects',
+        'skillCooldown',
+        'skillCombatRole',
+        'equippedSlotPool',
+        'grade',
+        'gradeStatAllocation',
+        'skillCost',
+      });
   }
 }
 
@@ -3638,6 +3645,8 @@ class CharacterArt {
     required this.tipo,
     required this.descrizione,
     required this.skills,
+    this.riteGrimoire,
+    this.riteKind = '',
     this.starterArtChoice = '',
     this.sbloccata = true,
     this.openName = '',
@@ -3698,6 +3707,8 @@ class CharacterArt {
   List<ArtSkill> skills;
   // Solo per le Art create dal Rito. Non cambia con le modifiche alla scheda.
   String starterArtChoice;
+  final OculumRiteGrimoire? riteGrimoire;
+  String riteKind;
   bool sbloccata;
   String openName;
   String openDescription;
@@ -3740,6 +3751,8 @@ class CharacterArt {
       'tipo': tipo,
       'descrizione': descrizione,
       'skills': skills.map((x) => x.toJson()).toList(),
+      if (riteGrimoire != null) 'riteGrimoire': riteGrimoire!.toJson(),
+      if (riteKind.isNotEmpty) 'riteKind': riteKind,
       if (starterArtChoice.isNotEmpty) 'starterArtChoice': starterArtChoice,
       'sbloccata': sbloccata,
       'openName': openName,
@@ -3792,6 +3805,8 @@ class CharacterArt {
 
   factory CharacterArt.fromJson(Map<String, dynamic> json) {
     return CharacterArt(
+      riteGrimoire: OculumRiteGrimoire.fromJson(json['riteGrimoire']),
+      riteKind: json['riteKind'] is String ? json['riteKind'] as String : '',
       starterArtChoice: '${json['starterArtChoice'] ?? ''}',
       nome: oculumCleanMojibakeText('${json['nome'] ?? ''}'),
       tipo: oculumCleanMojibakeText('${json['tipo'] ?? ''}'),

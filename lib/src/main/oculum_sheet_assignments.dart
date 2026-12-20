@@ -330,9 +330,22 @@ extension _OculumSheetAssignments on _OculumHomePageState {
     salvaSchedaCorrenteInMemoria();
     final sheets = <String, String>{
       for (var i = 0; i < schedePersonaggio.length; i++)
-        if (!readBoolValue(schedePersonaggio[i]['realtimeSharedSheet']))
-          sheetTagAt(i): nomeSchedaPersonaggio(i),
+        if (_oculusAssignable(i)) sheetTagAt(i): nomeSchedaPersonaggio(i),
     };
+    final oculusTags = {
+      for (var i = 0; i < schedePersonaggio.length; i++)
+        if (oculusIsV2(schedePersonaggio[i]['oculusModData']) &&
+            sheets.containsKey(sheetTagAt(i)))
+          sheetTagAt(i),
+    };
+    final scope = _oculusScope;
+    var expired = false;
+    bool valid() =>
+        !expired &&
+        mounted &&
+        scope == _oculusScope &&
+        _oculusMaster &&
+        realtimeAuthenticatedMaster;
     final players = <String, Map<String, dynamic>>{
       for (final user in realtimeUsers)
         if (user['role'] == 'player' &&
@@ -351,7 +364,10 @@ extension _OculumSheetAssignments on _OculumHomePageState {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialog) => StatefulBuilder(
+      builder: (dialog) => _guardOculusAssignment(
+        restricted: oculusTags.isNotEmpty,
+        valid: valid,
+        onRevoke: () => expired = true,
         builder: (dialog, update) => PopScope(
           canPop: !sending,
           child: AlertDialog(
@@ -430,6 +446,10 @@ extension _OculumSheetAssignments on _OculumHomePageState {
                 onPressed: sending || recipient == null || selected.isEmpty
                     ? null
                     : () async {
+                        if (!dialog.mounted ||
+                            (oculusTags.isNotEmpty && !valid())) {
+                          return;
+                        }
                         update(() {
                           sending = true;
                           errorText = null;
@@ -441,9 +461,11 @@ extension _OculumSheetAssignments on _OculumHomePageState {
                             for (final tag in selected) {
                               final index = localSheetIndexForOculumTag(tag);
                               if (index < 0 ||
-                                  readBoolValue(
-                                    schedePersonaggio[index]['realtimeSharedSheet'],
-                                  )) {
+                                  !_oculusAssignable(index) ||
+                                  oculusTags.contains(tag) !=
+                                      oculusIsV2(
+                                        schedePersonaggio[index]['oculusModData'],
+                                      )) {
                                 throw StateError(
                                   'La selezione è cambiata. Riapri l’assegnazione.',
                                 );
@@ -456,7 +478,8 @@ extension _OculumSheetAssignments on _OculumHomePageState {
                             }
                           }
                           if (realtimeService != service ||
-                              !realtimeIsMasterRole) {
+                              !realtimeIsMasterRole ||
+                              (oculusTags.isNotEmpty && !valid())) {
                             throw StateError(
                               'La connessione o il ruolo Master sono cambiati.',
                             );

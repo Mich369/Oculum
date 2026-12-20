@@ -183,8 +183,9 @@ oculusArtSkillCatalog = <String, List<(String, String)>>{
 };
 
 Map<String, dynamic> oculusNormalizeCharacterData(Object? raw) {
+  if (oculusIsV2(raw)) return OculusV2.restore(raw as Map).data;
   final result = oculusDefaultCharacterData();
-  if (raw is Map) result.addAll(Map<String, dynamic>.from(raw));
+  if (raw is Map) result.addAll(_oculusSnapshot(raw));
   // Old sheets already spent their existing levels: never award them twice.
   if (raw is Map && !raw.containsKey('growthAwardedLevel')) {
     result['growthAwardedLevel'] = readIntValue(raw['level']).clamp(0, 12);
@@ -203,31 +204,37 @@ Map<String, dynamic> oculusNormalizeCharacterData(Object? raw) {
     '',
     '',
     '',
-  ].take(3).toList(growable: true);
+  ].take(max(3, rawSkills.length)).toList(growable: true);
   result['missions'] = <String>[
     ...rawMissions.map((value) => '$value'),
     ...List<String>.filled(12, ''),
-  ].take(12).toList(growable: true);
-  final rawArtSkills = result['artSkills'] is List
+  ].take(max(12, rawMissions.length)).toList(growable: true);
+  final rawArtSkills = raw is Map && raw['artSkills'] is List
       ? List<dynamic>.from(result['artSkills'] as List)
       : <dynamic>[];
   final legacySkills = List<String>.from(result['skills'] as List<String>);
-  result['artSkills'] = List<Map<String, dynamic>>.generate(3, (index) {
-    final raw = index < rawArtSkills.length && rawArtSkills[index] is Map
-        ? Map<String, dynamic>.from(rawArtSkills[index] as Map)
-        : <String, dynamic>{};
-    return <String, dynamic>{
-      'name':
-          '${raw['name'] ?? (index < legacySkills.length ? legacySkills[index].split('\n').first : '')}',
-      'cost': '${raw['cost'] ?? ''}',
-      'formI': '${raw['formI'] ?? ''}',
-      'questI': '${raw['questI'] ?? ''}',
-      'formII': '${raw['formII'] ?? ''}',
-      'questII': '${raw['questII'] ?? ''}',
-      'formIII': '${raw['formIII'] ?? ''}',
-      'questIII': '${raw['questIII'] ?? ''}',
-    };
-  }, growable: true);
+  result['artSkills'] = List<Map<String, dynamic>>.generate(
+    max(3, rawArtSkills.length),
+    (index) {
+      final raw = index < rawArtSkills.length && rawArtSkills[index] is Map
+          ? Map<String, dynamic>.from(rawArtSkills[index] as Map)
+          : <String, dynamic>{};
+      if (index >= 3) return raw;
+      return <String, dynamic>{
+        ...raw,
+        'name':
+            '${raw['name'] ?? (index < legacySkills.length ? legacySkills[index].split('\n').first : '')}',
+        'cost': '${raw['cost'] ?? ''}',
+        'formI': '${raw['formI'] ?? ''}',
+        'questI': '${raw['questI'] ?? ''}',
+        'formII': '${raw['formII'] ?? ''}',
+        'questII': '${raw['questII'] ?? ''}',
+        'formIII': '${raw['formIII'] ?? ''}',
+        'questIII': '${raw['questIII'] ?? ''}',
+      };
+    },
+    growable: true,
+  );
   // Oculus ha dodici soli livelli. Le vecchie schede restano leggibili, ma
   // non possono più oltrepassare il tetto della mod.
   result['level'] = readIntValue(result['level']).clamp(0, 12).toInt();
@@ -299,13 +306,7 @@ extension _OculumGameModUi on _OculumHomePageState {
       return;
     }
 
-    await creaNuovaSchedaPersonaggio(
-      nome: t('Scheda Oculus', 'Oculus Sheet'),
-      tipo: 'Personaggio',
-    );
-    setActiveGameMod('oculus');
-    salvaSchedaCorrenteInMemoria();
-    await salvaDati();
+    await _startOculusCreation();
   }
 
   Future<void> openFirstOculumSheet() async {
@@ -361,7 +362,12 @@ extension _OculumGameModUi on _OculumHomePageState {
       skills.add(<String, dynamic>{});
     }
     skills[index][key] = value;
-    oculusModData['artSkills'] = skills;
+    oculusModData['artSkills'] = <Map<String, dynamic>>[
+      ...skills,
+      ...(oculusModData['artSkills'] as List)
+          .skip(3)
+          .whereType<Map<String, dynamic>>(),
+    ];
     // Il vecchio campo resta aggiornato per i salvataggi e gli export
     // precedenti. Quando si compila una Forma non tocchiamo il testo legacy;
     // quando si cambia solo il nome, conserviamo l'eventuale descrizione
@@ -371,6 +377,7 @@ extension _OculumGameModUi on _OculumHomePageState {
         skillIndex < legacySkills.length
             ? legacySkills[skillIndex]
             : '${skills[skillIndex]['name'] ?? ''}',
+      ...legacySkills.skip(3),
     ];
     if (key == 'name') {
       final previous = nextLegacy[index];
@@ -767,7 +774,10 @@ extension _OculumGameModUi on _OculumHomePageState {
     );
     if (choice == null) return;
     oculusModData['art'] = choice.$1;
-    oculusModData['skills'] = choice.$2;
+    oculusModData['skills'] = <String>[
+      ...choice.$2,
+      ...(oculusModData['skills'] as List<String>).skip(3),
+    ];
     gameModRevision.value++;
     programmaSalvataggio(invalidateCaches: false);
   }
@@ -1502,6 +1512,13 @@ extension _OculumGameModUi on _OculumHomePageState {
                   ],
                 ),
               ),
+              if (_canCopyOculus)
+                IconButton(
+                  key: const ValueKey('oc2-copy-legacy'),
+                  tooltip: t('Copia con regole nuove', 'Copy with new rules'),
+                  onPressed: () => _startOculusCreation(copy: true),
+                  icon: const Icon(Icons.copy_all_outlined),
+                ),
               IconButton(
                 tooltip: t('Colori e stile', 'Colors and style'),
                 onPressed: () => vaiAllaFunzione(
@@ -2126,6 +2143,13 @@ extension _OculumGameModUi on _OculumHomePageState {
     return ValueListenableBuilder<int>(
       valueListenable: gameModRevision,
       builder: (context, revision, child) {
+        if (oculusIsV2(oculusModData)) {
+          return ListenableBuilder(
+            listenable: OculumAuthService.instance.stateNotifier,
+            builder: (_, _) =>
+                _OculusV2Page(key: ValueKey(_oculusScope), home: this),
+          );
+        }
         final page = oculusInt('oculusPage').clamp(0, 3).toInt();
         final help = readBoolValue(
           oculusModData['helpEnabled'],
@@ -2189,6 +2213,21 @@ extension _OculumGameModUi on _OculumHomePageState {
                 icon: const Icon(Icons.visibility),
                 label: Text(t('Attiva mod Oculus', 'Enable Oculus mod')),
               ),
+              OutlinedButton.icon(
+                key: const ValueKey('oc2-create'),
+                onPressed: _startOculusCreation,
+                icon: const Icon(Icons.person_add_alt_1),
+                label: Text(t('Nuovo PG Oculus · II', 'New Oculus PC · II')),
+              ),
+              if (_canCopyOculus)
+                OutlinedButton.icon(
+                  key: const ValueKey('oc2-copy'),
+                  onPressed: () => _startOculusCreation(copy: true),
+                  icon: const Icon(Icons.copy_all),
+                  label: Text(
+                    t('Copia con regole nuove', 'Copy with new rules'),
+                  ),
+                ),
               OutlinedButton.icon(
                 onPressed: oculusModActive ? openFirstOculumSheet : null,
                 icon: const Icon(Icons.undo),
