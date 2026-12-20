@@ -18,6 +18,7 @@ const _extraArtifactNames = <String>[
   'Oculum-UI-Catture',
   'Oculum-Verifica-Mostri',
 ];
+const _windowsInstallerName = 'Oculum-Aggiorna.exe';
 const _windowsIncrementalBootstrapName =
     'Oculum-Aggiornamento-Incrementale-Windows';
 
@@ -25,10 +26,13 @@ const oculumCumulativeUpdateLogUrl =
     'https://github.com/Mich369/Oculum/blob/main/docs/REGISTRO_AGGIORNAMENTI.md';
 
 class OculumDownloadArtifact {
-  const OculumDownloadArtifact(this.name, this.bytes, this.url);
+  const OculumDownloadArtifact(this.name, this.bytes, this.url, {this.sha256});
   final String name;
   final int bytes;
   final Uri url;
+  final String? sha256;
+
+  bool get isWindowsInstaller => name == _windowsInstallerName;
 }
 
 /// The public menu and the installer must refer to the same distribution.
@@ -44,6 +48,51 @@ class OculumPublishedBuild {
       'https://github.com/Mich369/Oculum/releases/download/oculum-build-$run';
 
   static final _digest = RegExp(r'^(?:sha256:)?[a-f0-9]{64}$');
+
+  static bool _hasDigest(Object? value) =>
+      value is String &&
+      value.length == 71 &&
+      RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch(value);
+
+  /// No generic executable links. Match the installer to the same normal index
+  /// and runtime used by the desktop client, leaving historical ZIPs available.
+  OculumDownloadArtifact? get windowsInstaller {
+    final installer = group['windowsInstaller'];
+    final references = group['incremental'];
+    if (installer is! Map ||
+        installer.length != 4 ||
+        installer['name'] != _windowsInstallerName ||
+        installer['url'] != '$base/$_windowsInstallerName' ||
+        !_hasDigest(installer['sha256']) ||
+        !_hasDigest(entries['Oculum-Windows']?['sha256']) ||
+        !_hasDigest(entries['Oculum-Windows-Folder']?['sha256']) ||
+        references is! List) {
+      return null;
+    }
+    final bytes = installer['bytes'];
+    if (bytes is! int || bytes < 1 || bytes > 1024 * 1024) return null;
+    final options = references.whereType<Map>().where(
+      (i) => i['artifact'] == 'Oculum-Windows' || i['edition'] == 'normal',
+    );
+    if (options.length != 1) return null;
+    final index = options.single;
+    final size = index['bytes'];
+    if (index['artifact'] != 'Oculum-Windows' ||
+        index['edition'] != 'normal' ||
+        index['url'] != '$base/Oculum-Windows-Incrementale.json' ||
+        size is! int ||
+        size < 1 ||
+        size > 12 * 1024 * 1024 ||
+        !_hasDigest(index['sha256'])) {
+      return null;
+    }
+    return OculumDownloadArtifact(
+      _windowsInstallerName,
+      bytes,
+      Uri.parse('$base/$_windowsInstallerName'),
+      sha256: installer['sha256'] as String,
+    );
+  }
 
   static OculumPublishedBuild? parse(Map release) {
     if (release['draft'] != false || release['prerelease'] == true) return null;
@@ -97,11 +146,12 @@ class OculumPublishedBuild {
               name != 'Oculum-Test-Windows-Folder')) {
         continue;
       }
-      if (item['url'] != '${build.base}/$name.zip') continue;
+      // A malformed duplicate still makes this package ambiguous.
       if (!seen.add(name)) {
         entries.remove(name);
         continue;
       }
+      if (item['url'] != '${build.base}/$name.zip') continue;
       final bytes = item['bytes'];
       if (bytes is! int || bytes <= 0 || bytes >= 2 * 1024 * 1024 * 1024) {
         continue;
@@ -155,6 +205,7 @@ Future<List<OculumDownloadArtifact>> oculumFetchDownloadArtifacts(
       bootstrapBytes <= 512 * 1024 &&
       RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch('${bootstrap['sha256']}');
   return [
+    ?build.windowsInstaller,
     for (final name in [..._requiredArtifactNames, ..._extraArtifactNames])
       if (build.entries[name] case final Map item)
         OculumDownloadArtifact(

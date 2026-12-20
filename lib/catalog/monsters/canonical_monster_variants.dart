@@ -724,6 +724,332 @@ final oculumCanonicalBasicTechniqueIds = <String>{
     ],
 };
 
+// Localized presentation by permanent species ID. Italian terms also feed
+// legacy Precision matching. Keep the existing targets in the regression test.
+// The three retired species retain their original text for older saves.
+const _basicWeakPointDescriptions = <String, (String, String)>{
+  'base_mezzano_01': (
+    'Il lato del collo sotto la cresta chiara, scoperto quando il cervo si volta.',
+    'The side of the neck beneath the pale crest, exposed as the stag turns.',
+  ),
+  'base_mezzano_02': (
+    'Le giunture anteriori, scoperte quando la volpe scatta fra i rovi.',
+    'The front joints, exposed as the fox darts through the brambles.',
+  ),
+  'base_mezzano_03': (
+    'Punto debole: la membrana sotto l’arto destro, visibile quando si solleva.',
+    '',
+  ),
+  'base_mezzano_04': (
+    'Il dorso basso, appena sotto il collare luminoso, quando il rospo si accuccia.',
+    'The lower back just below the glowing collar as the toad crouches.',
+  ),
+  'base_mezzano_05': (
+    'La sacca luminosa sul fianco, esposta quando la talpa spinge via la terra.',
+    'The glowing sac on the flank, exposed as the mole pushes soil aside.',
+  ),
+  'base_mezzano_06': (
+    'Il garretto sinistro, sotto sforzo quando la lepre cambia direzione.',
+    'The left hock as the hare pivots sharply.',
+  ),
+  'base_mezzano_07': (
+    'La placca più sottile lungo la striscia che attraversa la corazza della faina.',
+    'The thinnest plate along the stripe that crosses the marten’s armour.',
+  ),
+  'base_mezzano_08': (
+    'Le antenne sensibili sul grugno, esposte quando il cinghiale fruga nel muschio.',
+    'The sensitive antennae on the snout, exposed as the boar roots through moss.',
+  ),
+  'base_mezzano_09': (
+    'La gola chiara, visibile quando la lucertola alza il muso.',
+    'The pale throat, visible as the lizard raises its snout.',
+  ),
+  'base_mezzano_10': (
+    'Punto debole: la coda alla base, poco protetta e necessaria per l’equilibrio.',
+    '',
+  ),
+  'base_sotterraneo_01': (
+    'Il margine laterale del carapace, scoperto quando il granchio ruota per difendersi.',
+    'The side of the carapace, exposed when the crab turns to defend itself.',
+  ),
+  'base_sotterraneo_02': (
+    'Le giunture delle membrane, tese quando il pipistrello frena in volo.',
+    'The joints supporting the membranes, stretched as the bat brakes in flight.',
+  ),
+  'base_sotterraneo_03': (
+    'La membrana sotto la placca destra, visibile quando lo scarabeo si solleva.',
+    'The membrane beneath the right plate, visible as the beetle rises.',
+  ),
+  'base_sotterraneo_04': (
+    'Il tratto del dorso dietro il collare, scoperto quando la serpe si infila in una fessura.',
+    'The back just behind the collar, exposed as the snake enters a narrow crack.',
+  ),
+  'base_sotterraneo_05': (
+    'La sacca luminosa sul fianco, fra la pelliccia e le scaglie di ossidiana.',
+    'The glowing sac on the flank, between the fur and the obsidian scales.',
+  ),
+  'base_sotterraneo_06': (
+    'Le zampe, meno protette quando il ragno cambia direzione sulla parete.',
+    'The legs, less protected as the spider changes direction on a wall.',
+  ),
+  'base_sotterraneo_07': (
+    'La placca centrale del dorso, più sottile dei segmenti di quarzo vicini.',
+    'The central dorsal plate, thinner than the neighbouring quartz segments.',
+  ),
+  'base_sotterraneo_08': (
+    'Le antenne che il rospo tende in avanti per orientarsi al buio.',
+    'The antennae the toad extends to find its way in the dark.',
+  ),
+  'base_sotterraneo_09': (
+    'La gola, scoperta quando la falena solleva la testa dalla polvere.',
+    'The throat, exposed as the moth lifts its head out of the dust.',
+  ),
+  'base_sotterraneo_10': (
+    'La base della coda, esposta mentre la lucertola scava nella roccia friabile.',
+    'The base of the tail, exposed as the lizard digs through loose rock.',
+  ),
+  'base_ghiaccio_01': (
+    'Il lato del collo dove la cresta di pelo si divide quando la lince si volta.',
+    'The side of the neck where the ridge of fur parts as the lynx turns.',
+  ),
+  'base_ghiaccio_02': (
+    'Le giunture anteriori, scoperte quando la volpe si slancia sul ghiaccio.',
+    'The front joints, exposed as the fox springs across the ice.',
+  ),
+  'base_ghiaccio_03': (
+    'La membrana sotto l’arto anteriore destro, tesa quando la lepre salta.',
+    'The membrane beneath the right forelimb, stretched as the hare leaps.',
+  ),
+  'base_ghiaccio_04': (
+    'Il dorso basso, esposto quando il cervo china il capo per caricare.',
+    'The lower back, exposed as the stag lowers its head to charge.',
+  ),
+  'base_ghiaccio_05': (
+    'La sacca luminosa sul fianco, visibile fra le piume quando il gufo prende quota.',
+    'The glowing sac on the flank, visible between the feathers as the owl climbs.',
+  ),
+  'base_ghiaccio_06': (
+    'L’attacco della pinna posteriore sinistra, scoperto quando la foca cambia direzione.',
+    'The base of the left hind flipper, exposed as the seal changes direction.',
+  ),
+  'base_ghiaccio_07': (
+    'La placca più sottile della corazza, sopra la curva del dorso della marmotta.',
+    'The thinnest armour plate, just above the curve of the marmot’s back.',
+  ),
+  'base_ghiaccio_08': (
+    'Le antenne, esposte quando la falena le libera dalla brina.',
+    'The antennae, exposed as the moth shakes off the frost.',
+  ),
+  'base_ghiaccio_09': (
+    'La gola sotto il becco, scoperta quando il corvo lancia il richiamo.',
+    'The throat beneath the beak, exposed when the raven calls.',
+  ),
+  'base_ghiaccio_10': (
+    'La base della coda, esposta quando il cane si gira di scatto sul ghiaccio.',
+    'The base of the tail, exposed as the hound turns sharply on the ice.',
+  ),
+  'base_nuvole_01': (
+    'Il lato del collo sotto la cresta, esposto quando lo stambecco abbassa la testa.',
+    'The side of the neck beneath the crest, exposed as the ibex lowers its head.',
+  ),
+  'base_nuvole_02': (
+    'Le giunture fra le prime scaglie, scoperte quando la serpe si distende.',
+    'The joints between the front scales, exposed as the snake uncoils.',
+  ),
+  'base_nuvole_03': (
+    'La membrana sotto la placca destra, tesa quando il rondone vira.',
+    'The membrane beneath the right plate, stretched as the swift banks.',
+  ),
+  'base_nuvole_04': (
+    'Il tratto posteriore del carapace, scoperto quando il granchio alza le chele.',
+    'The rear of the carapace, exposed when the crab raises its claws.',
+  ),
+  'base_nuvole_05': (
+    'La sacca luminosa sul fianco della campana, esposta quando la medusa si contrae.',
+    'The glowing sac on the side of the bell, exposed as the jellyfish contracts.',
+  ),
+  'base_nuvole_06': (
+    'Il garretto sinistro, teso quando la rana si lancia nella corrente.',
+    'The left hock, stretched as the frog leaps into the current.',
+  ),
+  'base_nuvole_07': (
+    'La placca centrale della corazza, esposta quando l’ariete prende la rincorsa.',
+    'The central armour plate, exposed as the ram gathers speed.',
+  ),
+  'base_nuvole_08': (
+    'Le antenne, tese verso la corrente quando la falena affronta una raffica.',
+    'The antennae, held into the wind as the moth meets a gust.',
+  ),
+  'base_nuvole_09': (
+    'La gola sotto il mento, scoperta quando la lucertola guarda verso l’alto.',
+    'The throat beneath the chin, exposed as the lizard looks up.',
+  ),
+  'base_nuvole_10': (
+    'Punto debole: la coda alla base, poco protetta e necessaria per l’equilibrio.',
+    '',
+  ),
+  'base_affogato_01': (
+    'Il tratto dietro la mandibola, scoperto quando l’anguilla curva per voltarsi.',
+    'The area behind the jaw, exposed as the eel bends to turn.',
+  ),
+  'base_affogato_02': (
+    'Le giunture delle chele, scoperte quando il granchio le spalanca.',
+    'The claw joints, exposed as the crab spreads its pincers.',
+  ),
+  'base_affogato_03': (
+    'La membrana sotto la pinna destra, tesa quando la razza si solleva dal fondale.',
+    'The membrane beneath the right fin, stretched as the ray rises from the seabed.',
+  ),
+  'base_affogato_04': (
+    'Il dorso dietro il collare luminoso, esposto quando la carpa vira.',
+    'The back just behind the glowing collar, exposed as the carp turns.',
+  ),
+  'base_affogato_05': (
+    'La sacca luminosa sul fianco del mantello, scoperta quando il polpo si allunga.',
+    'The glowing sac on the side of the mantle, exposed as the octopus stretches.',
+  ),
+  'base_affogato_06': (
+    'Lo spazio fra gli anelli della corazza, scoperto quando cambia direzione.',
+    'The gap between the armour rings, exposed as the seahorse changes direction.',
+  ),
+  'base_affogato_07': (
+    'La placca più sottile sul dorso, riconoscibile dalla striscia che la attraversa.',
+    'The thinnest dorsal plate, marked by the stripe running across it.',
+  ),
+  'base_affogato_08': (
+    'Le antenne sensibili sotto la campana di vetro, esposte quando la medusa pulsa.',
+    'The sensitive antennae beneath the glass bell, exposed as the jellyfish pulses.',
+  ),
+  'base_affogato_09': (
+    'La gola sotto il rostro, scoperta quando il delfino risale verso la superficie.',
+    'The throat beneath the snout, exposed as the dolphin rises to the surface.',
+  ),
+  'base_affogato_10': (
+    'La base della pinna caudale, esposta quando lo squaletto gira fra le anfore.',
+    'The base of the tail fin, exposed as the young shark turns among the amphorae.',
+  ),
+  'base_foresta_01': (
+    'Il lato del collo sotto la cresta, scoperto quando il cervo scosta i rami.',
+    'The side of the neck beneath the crest, exposed as the stag pushes branches aside.',
+  ),
+  'base_foresta_02': (
+    'Le giunture anteriori, scoperte quando il riccio si distende fra gli aculei.',
+    'The front joints, exposed between the spines as the hedgehog uncurls.',
+  ),
+  'base_foresta_03': (
+    'La membrana sotto l’arto destro, visibile quando la volpe balza oltre un ostacolo.',
+    'The membrane beneath the right forelimb, visible as the fox clears an obstacle.',
+  ),
+  'base_foresta_04': (
+    'Il dorso dietro il collare di filamenti, scoperto quando il tasso si abbassa.',
+    'The back behind the filament collar, exposed when the badger crouches.',
+  ),
+  'base_foresta_05': (
+    'La sacca luminosa sul fianco, visibile quando la serpe si distende fra i fiori.',
+    'The glowing sac on the flank, visible as the snake stretches among the flowers.',
+  ),
+  'base_foresta_06': (
+    'La base della zampa posteriore sinistra, esposta quando la coccinella si volta.',
+    'The base of the left hind leg, exposed as the ladybird turns.',
+  ),
+  'base_foresta_07': (
+    'La placca centrale della corazza, esposta quando la rana si prepara a saltare.',
+    'The central armour plate, exposed as the frog prepares to jump.',
+  ),
+  'base_foresta_08': (
+    'Le antenne fra le piume della fronte, tese quando il corvo scruta il sottobosco.',
+    'The antennae among the brow feathers, extended as the raven scans the undergrowth.',
+  ),
+  'base_foresta_09': (
+    'La gola fra le guance, scoperta quando la lepre si alza per fiutare l’aria.',
+    'The throat between the cheeks, exposed as the hare rises to scent the air.',
+  ),
+  'base_foresta_10': (
+    'La membrana alla base dell’organo sonoro, tesa quando la falena emette il richiamo.',
+    'The membrane at the base of the sound organ, stretched as the moth calls.',
+  ),
+  'base_postea_01': (
+    'Il tratto esterno della rondella, esposto quando cambia inclinazione per saltare.',
+    'The outer arc of the washer, exposed as it tilts to jump.',
+  ),
+  'base_postea_02': (
+    'Le giunture anteriori del telaio, scoperte quando il grillo tende la molla.',
+    'The front joints of the frame, exposed as the cricket tensions its spring.',
+  ),
+  'base_postea_03': (
+    'La membrana sotto la placca destra, tesa quando la talpa aziona la trivella.',
+    'The membrane beneath the right plate, stretched as the mole engages its drill.',
+  ),
+  'base_postea_04': (
+    'Il dorso di rame dietro il collare, scoperto quando il geco si appiattisce.',
+    'The copper back behind the collar, exposed as the gecko flattens itself.',
+  ),
+  'base_postea_05': (
+    'La sacca luminosa sul fianco, scoperta quando la civetta tende la molla.',
+    'The glowing sac on the flank, exposed as the owl tensions its spring.',
+  ),
+  'base_postea_06': (
+    'Le zampe, scoperte quando lo scarabeo si volta per raccogliere un pezzo.',
+    'The legs, exposed as the beetle turns to retrieve a part.',
+  ),
+  'base_postea_07': (
+    'La placca centrale del telaio, più sottile lungo la striscia colorata.',
+    'The central frame plate, thinner along the coloured stripe.',
+  ),
+  'base_postea_08': (
+    'Le antenne che il geco tende davanti a sé per rilevare le vibrazioni.',
+    'The antennae the gecko extends to detect vibrations.',
+  ),
+  'base_postea_09': (
+    'Il supporto del lume, scoperto quando il ragnetto lo solleva.',
+    'The lamp mount, exposed as the little spider lifts it.',
+  ),
+  'base_postea_10': (
+    'La membrana dell’organo sonoro, esposta quando la falena lancia il segnale.',
+    'The membrane of the sound organ, exposed as the moth sends its signal.',
+  ),
+  'base_caramella_01': (
+    'Il lato del collo sotto la cresta di zucchero, esposto quando la lepre si volta.',
+    'The side of the neck beneath the sugar crest, exposed as the hare turns.',
+  ),
+  'base_caramella_02': (
+    'Le giunture anteriori, visibili tra gli aculei di caramello quando il riccio si apre.',
+    'The front joints, visible between the caramel spines as the hedgehog uncurls.',
+  ),
+  'base_caramella_03': (
+    'La membrana sotto l’arto destro, tesa quando la volpe si slancia.',
+    'The membrane beneath the right forelimb, stretched as the fox springs.',
+  ),
+  'base_caramella_04': (
+    'Il dorso di gelatina dietro il collare, scoperto quando la coccinella si abbassa.',
+    'The jelly back behind the collar, exposed as the ladybird crouches.',
+  ),
+  'base_caramella_05': (
+    'La sacca luminosa sul fianco, esposta quando il rospo si gonfia.',
+    'The glowing sac on the flank, exposed as the toad inflates.',
+  ),
+  'base_caramella_06': (
+    'Il garretto sinistro, dove il biscotto si assottiglia quando il cervo curva.',
+    'The left hock, where the biscuit thins as the stag turns.',
+  ),
+  'base_caramella_07': (
+    'La placca più sottile sul dorso, visibile lungo la striscia color menta.',
+    'The thinnest dorsal plate, visible along the mint-green stripe.',
+  ),
+  'base_caramella_08': (
+    'Le antenne che sporgono fra le chele di cioccolato quando il granchio avanza.',
+    'The antennae protruding between the chocolate claws as the crab advances.',
+  ),
+  'base_caramella_09': (
+    'La gola sotto il becco, esposta quando il corvo di liquirizia gracchia.',
+    'The throat beneath the beak, exposed as the liquorice raven croaks.',
+  ),
+  'base_caramella_10': (
+    'La parte posteriore del piede muscolare, meno protetta quando la lumaca si allunga.',
+    'The rear of the muscular foot, less protected as the snail stretches.',
+  ),
+};
+
 MonsterBookEntry _canonicalBasicCreature(_CanonicalBasicGroup group, int i) {
   final id = 'base_${group.id}_${(i + 1).toString().padLeft(2, '0')}';
   final name = group.names[i];
@@ -739,18 +1065,7 @@ MonsterBookEntry _canonicalBasicCreature(_CanonicalBasicGroup group, int i) {
     'occhi chiari e grandi, capaci di seguire movimenti rapidi',
     'un piccolo organo sonoro che emette richiami distinti',
   ][i];
-  final weakPoints = const [
-    'il lato del collo, scoperto quando si volta verso un rumore',
-    'le giunture anteriori, meno protette durante uno scatto',
-    'la membrana sotto l’arto destro, visibile quando si solleva',
-    'il dorso basso, esposto quando si accuccia per difendersi',
-    'la sacca luminosa sul fianco, priva di corazza',
-    'il piede posteriore sinistro, che cede quando cambia direzione',
-    'la placca centrale, più sottile delle altre',
-    'le antenne, che perde di vista quando vengono ostacolate',
-    'la gola, scoperta nell’istante in cui emette il suo richiamo',
-    'la coda alla base, poco protetta e necessaria per l’equilibrio',
-  ][i];
+  final (weakIt, weakEn) = _basicWeakPointDescriptions[id]!;
   final stats = [2 + i % 3, 1 + (i + 1) % 3, 2 + (i * 2) % 4, i % 3];
   return _canonicalCreature(
     id,
@@ -761,11 +1076,11 @@ MonsterBookEntry _canonicalBasicCreature(_CanonicalBasicGroup group, int i) {
     stats,
     i % 4,
     '$name è una creatura comune del piano ${group.plane}, ${group.habitat}. Presenta $anatomy. Si muove con cautela, difende il proprio territorio e usa un solo attacco alla volta; quando è ferita cerca copertura invece di inseguire il party. Non possiede immunità automatiche.',
-    'Punto debole: $weakPoints.',
+    weakIt,
     ['${id}_colpo', '${id}_riparo'],
     '${id}_materiale',
     peaceful: i % 4 == 0,
-  );
+  ).copyWith(weakPointEn: weakEn);
 }
 
 MonsterBookEntry _canonicalCreature(

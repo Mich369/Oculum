@@ -109,13 +109,27 @@ class _OculumWebDownloadsState extends State<OculumWebDownloads> {
         for (final artifact in _artifacts ?? <OculumDownloadArtifact>[])
           MenuItemButton(
             onPressed: () => _open(artifact.url),
-            leadingIcon: const Icon(Icons.download_outlined),
+            leadingIcon: Icon(
+              artifact.isWindowsInstaller
+                  ? Icons.system_update_alt
+                  : Icons.download_outlined,
+            ),
             child: SizedBox(
               width: 230,
-              child: Text(
-                '${artifact.name}\n${(artifact.bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
-                maxLines: 3,
-              ),
+              child: artifact.isWindowsInstaller
+                  ? Tooltip(
+                      message:
+                          'Serve Internet. Oculum viene installato in una nuova cartella.\n'
+                          'SHA-256 ${artifact.sha256!.substring(7)}',
+                      child: Text(
+                        'Installa o aggiorna Windows\n'
+                        '${artifact.name} · ${(artifact.bytes / 1024).ceil()} KiB',
+                      ),
+                    )
+                  : Text(
+                      '${artifact.name}\n${(artifact.bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+                      maxLines: 3,
+                    ),
             ),
           ),
         const Divider(),

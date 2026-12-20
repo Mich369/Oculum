@@ -1042,12 +1042,28 @@ class ConditionalBuffEntry {
   }
 }
 
+// Retain extensions from other sheet versions without reviving an optional
+// field (for instance a cleared cost) that this version already understands.
+Map<String, dynamic>? _oculumTitleExtraFields(
+  Map<String, dynamic> json,
+  Set<String> known,
+) {
+  Map<String, dynamic>? extra;
+  for (final entry in json.entries) {
+    if (!known.contains(entry.key)) {
+      (extra ??= {})[entry.key] = entry.value;
+    }
+  }
+  return extra;
+}
+
 class TitleOpenEntry {
   TitleOpenEntry({
     this.nome = '',
     this.descrizione = '',
     this.openBuff = '',
     this.openSkill = '',
+    this.openSkillConfig,
     this.attiva = false,
     this.usedSinceLongRest = false,
     Map<String, dynamic>? openLifecycle,
@@ -1064,6 +1080,8 @@ class TitleOpenEntry {
   String descrizione;
   String openBuff;
   String openSkill;
+  // Optional. Legacy Open text and activation effects stay independent.
+  TitleExtraSkillEntry? openSkillConfig;
   bool attiva;
   bool usedSinceLongRest;
   late Map<String, dynamic> openLifecycle;
@@ -1072,12 +1090,16 @@ class TitleOpenEntry {
   late List<ConditionalBuffEntry> conditionalBuffs;
   late List<OculumStructuredEffect> effects;
 
+  Map<String, dynamic>? _extraFields;
+
   Map<String, dynamic> toJson() {
     return {
+      ...?_extraFields,
       'nome': nome,
       'descrizione': descrizione,
       'openBuff': openBuff,
       'openSkill': openSkill,
+      if (openSkillConfig != null) 'openSkillConfig': openSkillConfig!.toJson(),
       'attiva': attiva,
       'usedSinceLongRest': usedSinceLongRest,
       if (openLifecycle.isNotEmpty) 'openLifecycle': openLifecycle,
@@ -1094,6 +1116,11 @@ class TitleOpenEntry {
       descrizione: json['descrizione'] ?? '',
       openBuff: json['openBuff'] ?? '',
       openSkill: json['openSkill'] ?? '',
+      openSkillConfig: json['openSkillConfig'] is Map
+          ? TitleExtraSkillEntry.fromJson(
+              Map<String, dynamic>.from(json['openSkillConfig']),
+            )
+          : null,
       attiva: readBoolValue(json['attiva']),
       usedSinceLongRest: readBoolValue(
         json['usedSinceLongRest'],
@@ -1111,7 +1138,20 @@ class TitleOpenEntry {
       effects: oculumReadStructuredEffects(
         json['effects'] ?? json['openEffects'],
       ),
-    );
+    ).._extraFields = _oculumTitleExtraFields(json, const {
+      'nome',
+      'descrizione',
+      'openBuff',
+      'openSkill',
+      'openSkillConfig',
+      'attiva',
+      'usedSinceLongRest',
+      'openLifecycle',
+      'combatRole',
+      'conditionalBuffs',
+      'effects',
+      'openEffects',
+    });
   }
 }
 
@@ -1134,8 +1174,11 @@ class TitleExtraSkillEntry {
   String combatRole;
   List<OculumStructuredEffect> effects;
 
+  Map<String, dynamic>? _extraFields;
+
   Map<String, dynamic> toJson() {
     return {
+      ...?_extraFields,
       'nome': nome,
       'descrizione': descrizione,
       if (cost != null) 'cost': cost!.toJson(),
@@ -1160,7 +1203,14 @@ class TitleExtraSkillEntry {
             )
           : null,
       combatRole: '${json['combatRole'] ?? ''}',
-    );
+    ).._extraFields = _oculumTitleExtraFields(json, const {
+      'nome',
+      'descrizione',
+      'cost',
+      'effects',
+      'cooldown',
+      'combatRole',
+    });
   }
 }
 
@@ -1189,6 +1239,7 @@ class OculumTitle {
     this.openDescription = '',
     this.openBuff = '',
     this.openSkill = '',
+    this.openSkillConfig,
     this.openAttiva = false,
     this.openUsedSinceLongRest = false,
     Map<String, dynamic>? openLifecycle,
@@ -1249,6 +1300,8 @@ class OculumTitle {
   String openDescription;
   String openBuff;
   String openSkill;
+  // Optional. Legacy Open text and activation effects stay independent.
+  TitleExtraSkillEntry? openSkillConfig;
   bool openAttiva;
   bool openUsedSinceLongRest;
   late Map<String, dynamic> openLifecycle;
@@ -1272,8 +1325,11 @@ class OculumTitle {
   int grade;
   Map<String, int> gradeStatAllocation;
 
+  Map<String, dynamic>? _extraFields;
+
   Map<String, dynamic> toJson() {
     return {
+      ...?_extraFields,
       'nome': nome,
       'tipo': tipo,
       'ottenimento': ottenimento,
@@ -1304,6 +1360,7 @@ class OculumTitle {
       'openDescription': openDescription,
       'openBuff': openBuff,
       'openSkill': openSkill,
+      if (openSkillConfig != null) 'openSkillConfig': openSkillConfig!.toJson(),
       'openAttiva': openAttiva,
       'openUsedSinceLongRest': openUsedSinceLongRest,
       if (openLifecycle.isNotEmpty) 'openLifecycle': openLifecycle,
@@ -1356,6 +1413,11 @@ class OculumTitle {
       openDescription: json['openDescription'] ?? '',
       openBuff: json['openBuff'] ?? '',
       openSkill: json['openSkill'] ?? '',
+      openSkillConfig: json['openSkillConfig'] is Map
+          ? TitleExtraSkillEntry.fromJson(
+              Map<String, dynamic>.from(json['openSkillConfig']),
+            )
+          : null,
       openAttiva: readBoolValue(json['openAttiva']),
       openUsedSinceLongRest: readBoolValue(
         json['openUsedSinceLongRest'],
@@ -1415,7 +1477,50 @@ class OculumTitle {
               Map<String, dynamic>.from(json['skillCost']),
             )
           : null,
-    );
+    ).._extraFields = _oculumTitleExtraFields(json, const {
+      'nome',
+      'tipo',
+      'ottenimento',
+      'leggenda',
+      'buff',
+      'puntoCieco',
+      'skill',
+      'richiede',
+      'resilienza',
+      'volonta',
+      'materia',
+      'oculum',
+      'karma',
+      'equipaggiato',
+      'evoluto',
+      'sempreVisibile',
+      'evolvedVisibleBonusClaimed',
+      'evolvedVisibleBonusActive',
+      'visibleSelectionManual',
+      'openName',
+      'openDescription',
+      'openBuff',
+      'openSkill',
+      'openSkillConfig',
+      'openAttiva',
+      'openUsedSinceLongRest',
+      'openLifecycle',
+      'openCombatRole',
+      'chiaveSistema',
+      'openExperienceClaimed',
+      'openExtra',
+      'skillExtra',
+      'titleConditionalBuffs',
+      'openConditionalBuffs',
+      'openEffects',
+      'skillEffects',
+      'skillCooldown',
+      'skillCombatRole',
+      'equippedSlotPool',
+      'grade',
+      'gradeStatAllocation',
+      'skillCost',
+    });
   }
 }
 
@@ -1588,7 +1693,11 @@ class InventoryItem {
     this.materialAbilities = const [],
   }) {
     if (!peso.isFinite || peso <= 0) {
-      peso = arma
+      // The generic 100 g display default must never replenish an empty
+      // Vitalium lot. Missing weights in historical saves are handled below.
+      peso = nome.trim() == _rawVitalium && !arma && !protegge
+          ? 0
+          : arma
           ? 1.5
           : protegge
           ? 2
@@ -1680,6 +1789,18 @@ class InventoryItem {
   }
 
   factory InventoryItem.fromJson(Map<String, dynamic> json) {
+    var weight = readDoubleValue(json['peso']);
+    if (!json.containsKey('peso') &&
+        '${json['nome'] ?? ''}'.trim() == _rawVitalium &&
+        !readBoolValue(json['arma']) &&
+        !readBoolValue(json['protegge'])) {
+      final craft = json['craftData'];
+      // Old consumables represented one 100 g pack per unit. For loose
+      // material only use its recorded mass, never an assumed pack size.
+      weight = craft is Map && craft['material'] == 'vitalium_grezzo'
+          ? max(0, readIntValue(craft['grams'])) / 1000
+          : .1;
+    }
     return InventoryItem(
       titleExtraAbilities: (json['titleExtraAbilities'] as List? ?? [])
           .whereType<Map>()
@@ -1706,7 +1827,7 @@ class InventoryItem {
       statGemStat: '${json['statGemStat'] ?? ''}',
       statGemDieFaces: readIntValue(json['statGemDieFaces']),
       nome: oculumCleanMojibakeText('${json['nome'] ?? ''}'),
-      peso: readDoubleValue(json['peso']),
+      peso: weight,
       quantita: readIntValue(json['quantita'], fallback: 1),
       note: oculumCleanMojibakeText('${json['note'] ?? ''}'),
       buff: oculumCleanMojibakeText('${json['buff'] ?? ''}'),

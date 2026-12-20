@@ -61,6 +61,8 @@ const _mechaBodyFields = <String>[
   'hiddenEyeStats',
   'incomingDamagePresets',
   'dannoSubitoPercentPerTipo',
+  'dannoSubitoPercentuale',
+  'dannoSubitoPercentualePerTipo',
   'buffMalusRapidi',
   'manualHpMaximumAdjustment',
   'activeStructuredEffects',
@@ -92,7 +94,7 @@ Map<String, dynamic> oculumMechaRobotSource(
       stat: '${stats[stat] ?? 0}',
     'currentHp': '$hp',
     'mechaMaxHp': hp,
-    'incomingDamagePresets': monster.incomingDamageResistancePresets,
+    'incomingDamagePresets': oculumMonsterResolvedDamagePresets(monster),
     'skills': oculumMonsterBookSkills(monster).map((s) => s.toJson()).toList(),
     'arti': [oculumMonsterBookArt(monster).toJson()],
   };

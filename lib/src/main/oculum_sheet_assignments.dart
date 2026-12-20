@@ -7,6 +7,7 @@ String oculumSheetAssignmentReceipt(Map receipt, {required bool local}) =>
 
 Map<String, dynamic> oculumAssignedLocalSheet(Map receipt, Map raw) {
   final sheet = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
+  oculumClampSheetCriticalShields(sheet);
   sheet.removeWhere((key, _) => key.startsWith('realtime'));
   for (final key in const [
     'relayServerUrl',
@@ -83,7 +84,7 @@ extension _OculumSheetAssignments on _OculumHomePageState {
 
   Future<bool> applySheetAssignment(
     Map<String, dynamic> receipt,
-    Map<String, dynamic> body, {
+    Map<String, dynamic> rawBody, {
     bool? preserveConflictingCopy,
   }) async {
     await initialSheetLoad;
@@ -102,12 +103,16 @@ extension _OculumSheetAssignments on _OculumHomePageState {
       return true;
     }
     salvaSchedaCorrenteInMemoria();
+    // Compare and register the same normalized version on both devices.
+    final body = Map<String, dynamic>.from(rawBody);
+    oculumClampSheetCriticalShields(body);
     final tag = '${body['sheetTag'] ?? body['id'] ?? receipt['sheet_tag']}';
     if (!oculumSameSheetIdentity(tag, receipt['sheet_tag'])) return false;
     var index = localSheetIndexForOculumTag(tag);
     final previous = index >= 0
         ? Map<String, dynamic>.from(schedePersonaggio[index])
         : null;
+    if (previous != null) oculumClampSheetCriticalShields(previous);
     final alreadyApplied = previous?['sheetAssignmentReceipt'] == marker;
     final sameContent =
         index >= 0 &&
@@ -119,7 +124,15 @@ extension _OculumSheetAssignments on _OculumHomePageState {
           await confirmAssignmentConflict(
             '${previous?['nome'] ?? receipt['sheet_name']}',
           );
-      if (!accepted || !mounted || realtimeService != service) return false;
+      // A room can lose its authenticated identity while this dialog is open
+      // without replacing the service instance. Leave the receipt pending.
+      if (!accepted ||
+          !mounted ||
+          realtimeService != service ||
+          service?.isConnected != true ||
+          service?.authenticatedUserId != user) {
+        return false;
+      }
       // Preserve the pre-existing character; never overwrite that saved work.
       final used = schedePersonaggio
           .map((s) => '${s['sheetTag'] ?? s['id']}'.toUpperCase())
@@ -159,6 +172,7 @@ extension _OculumSheetAssignments on _OculumHomePageState {
         ...?previous,
         ...jsonDecode(jsonEncode(body)) as Map<String, dynamic>,
       };
+      oculumClampSheetCriticalShields(incoming);
       if (previous != null && previous.containsKey('logEventi')) {
         incoming['logEventi'] = previous['logEventi'];
       }

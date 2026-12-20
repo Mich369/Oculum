@@ -1,5 +1,36 @@
 # Registro cumulativo per i giocatori
 
+## Campagne e aggiornamenti · 20 dicembre 2026
+
+- A ogni nuova versione Oculum confronta le campagne con le copie locali conosciute. Se ci sono tutte, il controllo rimane invisibile. Se manca un riferimento, puoi controllare le copie in **Impostazioni** e scegliere se recuperare una campagna separata.
+- **Nuova campagna** parte con turni, cartelle, note, mappa e orologio indipendenti. **Archivia e riparti** mantiene il collegamento al vecchio archivio. I riferimenti dubbi rimangono disponibili per la verifica del Master, anche quando si tratta di ospiti.
+- Su Windows l’aggiornatore mostra il peso del download prima della conferma. Riusa i file integri e scarica quelli cambiati o mancanti. Una copia separata contiene i soli file della versione scelta. Conserva la vecchia cartella fino a quando hai verificato le tue campagne.
+
+## Azioni, difese e ricompense · 20 dicembre 2026
+
+- Nella visuale Fight trovi le Skill favorite, le altre divise per origine e il motivo per cui una tecnica è temporaneamente indisponibile. Il Vitalium si usa anche da Difesa, con conferma separata dal tiro.
+- **Vitalium Grezzo** ha una sola scorta in grammi per cure, sblocchi e forgia. Per ogni Vita base spendi 5 g e 1 Oculum, poi applichi Medicina. Un intarsio attivato cura una volta per uso riuscito, anche contro più nemici. Con 8 Oculum disponibili su 12 massimi recuperi 4 Vita, oppure 6 da 3 kg di Grezzo nell’oggetto.
+- Solo a zero Oculum puoi pagare 2 Materia e 2 Volontà per Vita, sempre con 5 g di Grezzo. Il Ridefinito usa una unità. Ogni uso diretto costa una sola Azione nel tuo turno oppure una Reazione fuori turno.
+- Puoi avere fino a tre Scudi critici complessivi, inclusi quelli collegati. Lo Scudo e lo Scudo Oculum conservano i loro valori.
+- Appena prima del proprio turno un mostro può usare le Reazioni rimaste scegliendo mosse valide. Il Master può disattivare questa opzione indipendentemente dal timer.
+- La prima morte nemica confermata premia l’uccisore e fino a due aiutanti. Contano anche cure, protezioni e sostegno effettivi. Il Master verifica i casi dubbi e il giocatore sceglie fra i sottotratti a pari utilizzo.
+- Se una squadra si ritira, le altre due possono continuare a combattere. Nelle sfide fra soli PG il Master conferma esito e premi.
+
+## Visuale Fight e squadre · 20 dicembre 2026
+
+- Tocca il nome di una squadra o apri **Colori del Fight**. Scegli due tinte per ciascun gruppo, la direzione della sfumatura e l’intensità dell’alone. Puoi cambiare anche tutto il campo. Le scelte restano sul tuo dispositivo, legate al tuo account, alla campagna e alla scheda. Vale anche per il Master.
+- Per cambiare i nomi o i colori di base per tutti, il Master può usare **Squadre** o il Fight Creator. Il tuo gruppo resta a sinistra anche con tre squadre. Le pedine restano esagonali e i neutrali aggiuntivi hanno uno spazio laterale.
+- Il Master può salvare e riaprire più preparazioni private, anche con gli stessi PG. Salvataggio e avvio dello scontro sono comandi distinti.
+- Il Master può attivare i 90 secondi per Azione. Con **Passa** o a tempo scaduto, solo la prima parata prima del prossimo turno riceve +25% alla CM. Il bonus non si accumula.
+- Se il d20 naturale è fra 1 e 11 e il tiro fallisce, il Fight propone le Ispirazioni disponibili. Il secondo tentativo di difesa consuma al massimo una Reazione. Ora puoi confermare il tiro direttamente nella visuale Fight.
+- Quando un colpo raggiunge più bersagli, **Vedi tutti gli esiti** mostra il risultato per ciascuno. Lo Scudo è azzurro e lo Scudo Oculum viola. Dopo la rottura puoi verificare se hai perso Vita. La cura è verde. La schivata di Riflessi si vede solo quando riesce.
+- Il finale segue la morte confermata. Un colpo di Taglio separa la pedina in diagonale. Se sei a terra resti visibile per i tiri contro la morte. Con **Partecipanti** trovi anche le pedine più piccole.
+- In **Grafica e suoni** puoi provare il profilo automatico, alleggerire, accelerare o disattivare le animazioni, scegliere uno sfondo e regolare musica ed effetti. Il profilo Leggero riutilizza i ritratti fermi già disegnati.
+- Le schede delle creature riportano le affinità effettive. Una tecnica automatica non rende la bestia un automa. Le personalizzazioni salvate hanno la precedenza.
+- Quando condividi scegli tu i destinatari, inizialmente tutti deselezionati. **Seleziona tutti** diventa **Deseleziona tutti** quando li hai scelti tutti. Corrette anche le riconsegne di ricompense già registrate.
+- Nella mappa il Master può disegnare mezzi muri che bloccano il movimento a terra e lasciano libera la visuale. Puoi misurare le distanze e distinguere la griglia visibile dal movimento vincolato.
+- In Impostazioni puoi cercare i backup delle campagne e scegliere se ripetere la ricerca all’avvio. L’importazione richiede la tua scelta. Negli Occhi dei Ricordi puoi tenere brevi note locali con i permessi della campagna.
+
 ## Pedine e aggiornamenti — 15 dicembre 2026
 
 - Su mappa e turni il ritratto riempie il centro dell’esagono. La cornice segue la squadra. Se un nemico non ha un ritratto, vedi la sua forma nel tema quando disponibile.

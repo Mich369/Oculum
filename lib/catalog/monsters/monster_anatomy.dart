@@ -52,22 +52,139 @@ bool oculumMonsterHasAnatomicalWeakPoint(MonsterBookEntry? entry) {
   return hasExplicitWeakPart;
 }
 
+// Localize the exact authored point when no English text was provided.
+// A clue from a different body part must not replace it in the English UI.
+const _precisionPointEn = <String, String>{
+  'Acqua: spegne le fiamme e impedisce Seconda Vita.':
+      'Water extinguishes the flames and prevents Second Life.',
+  'Ali sottili e fragili.': 'Thin, fragile wings.',
+  'Attacco contro attacco: se il nemico vince, pareggia o perde di massimo 3 punti, il suo controattacco riceve +120% danni prima delle protezioni.':
+      'Attack against attack. If the enemy wins, ties or loses by at most 3 points, their counterattack deals +120% damage before defences.',
+  'Branchia destra, Branchia sinistra': 'Right gill, left gill',
+  'Gola': 'Throat',
+  'I giunti d’oro del collo, visibili fra le lamelle del mantello.':
+      'The golden joints in the neck, visible between the layers of the mantle.',
+  'Il fianco scoperto mentre carica il pugno.':
+      'The flank exposed as it winds up a punch.',
+  'Il grande occhio centrale.': 'The large central eye.',
+  'Il nodo sensoriale dietro la cresta, scoperto durante la tecnica.':
+      'The sensory node behind the crest, exposed during the technique.',
+  'Il piccolo nucleo nella gola, visibile quando prepara il riparo.':
+      'The small core in the throat, visible as it prepares cover.',
+  'Il polso che tende la corda, privo di protezione.':
+      'The unprotected wrist that draws the bowstring.',
+  'Il sigillo di controllo sulla maschera.': 'The control seal on the mask.',
+  'Il tendine scoperto alla radice della falce.':
+      'The exposed tendon at the base of the scythe.',
+  'Il tendine scoperto sotto la mascella, visibile prima dell’affondo.':
+      'The exposed tendon under the jaw, visible just before the lunge.',
+  'Il ventre morbido, scoperto quando si distende.':
+      'The soft belly, exposed when it stretches out.',
+  'La bacchetta e il bastone che sostengono le magie.':
+      'The wand and staff that sustain its spells.',
+  'La cerniera morbida sotto il bordo ventrale delle piastre.':
+      'The soft hinge under the lower edge of the plates.',
+  'La fessura priva di placche sul fianco sinistro.':
+      'The unplated gap in the left flank.',
+  'La giuntura fra le sfere e la schiena.':
+      'The joint between the spheres and the back.',
+  'La giuntura morbida tra due spicchi del guscio.':
+      'The soft joint between two sections of the shell.',
+  'La giuntura morbida tra il guscio e la spalla, visibile quando salta.':
+      'The soft joint between shell and shoulder, visible as it jumps.',
+  'La gola luminosa quando apre le fauci.':
+      'The glowing throat when it opens its jaws.',
+  'La gola sotto la mandibola, dove il pelo si dirada.':
+      'The throat below the jaw, where the fur thins.',
+  'La membrana alla base del collo quando lo estende.':
+      'The membrane at the base of the neck as it stretches out.',
+  'La membrana alla radice delle ali, esposta mentre prepara la cura.':
+      'The membrane at the base of the wings, exposed while preparing to heal.',
+  'La membrana sottile fra la gola e la base delle corna.':
+      'The thin membrane between the throat and the base of the horns.',
+  'La parte sottile del collo sotto le piume del mento.':
+      'The thin section of the neck beneath the chin feathers.',
+  'La pelle chiara sotto il grugno, non coperta dalle zolle.':
+      'The pale skin beneath the snout, uncovered by clods of mud.',
+  'La pelle grigia sotto la pancia, priva delle placche vulcaniche.':
+      'The grey skin beneath the belly, unprotected by volcanic plates.',
+  'La sutura dietro la mandibola, dove convergono le scariche.':
+      'The seam behind the jaw where the discharges converge.',
+  'Le giunture dell’armatura durante una torsione.':
+      'The joints in the armour as it twists.',
+  'Le giunture fra roccia e cristalli.':
+      'The joints between rock and crystals.',
+  'Le legature della maschera sotto la nuca.':
+      'The mask ties at the nape of the neck.',
+  'Le mani mentre intreccia la forma dello scudo.':
+      'The hands as they weave the shape of the shield.',
+  'Le molle sono visibili tra i segmenti delle gambe mentre le comprime.':
+      'The springs visible between the segments of the legs as they compress.',
+  'Le penne cave della coda, fragili alla base.':
+      'The hollow tail feathers, fragile at the base.',
+  'Le pieghe morbide dietro le zampe anteriori.':
+      'The soft folds behind the forelegs.',
+  'Le piume dei fianchi sono delicate: non è una creatura da caccia.':
+      'The feathers on its flanks are delicate. It is not a creature to hunt.',
+  'Le sacche tese fra le placche ossee.':
+      'The taut sacs between the bony plates.',
+  'Lo strato sottile sotto la gola, quando solleva il capo.':
+      'The thin layer beneath the throat, exposed as it raises its head.',
+  'L’occhio nella guardia della spada che controlla il cadavere.':
+      'The eye in the sword guard that controls the corpse.',
+  'L’occhio singolo, protetto dalle scaglie sopra la mascella.':
+      'The single eye, protected by scales above the jaw.',
+  'Membrana destra, Membrana sinistra': 'Right membrane, left membrane',
+  'Occhio destro, Occhio sinistro': 'Right eye, left eye',
+  'Punto debole: la coda alla base, poco protetta e necessaria per l’equilibrio.':
+      'The base of the tail, poorly protected and essential for balance.',
+  'Tutte e quattro le braccia: i colpi mirati critici possono spezzarle.':
+      'All four arms. A targeted critical hit can break them.',
+};
+
 String oculumLogicalMonsterWeakPoint(
   MonsterBookEntry entry, {
   bool english = false,
 }) {
+  if (english && entry.weakPointIt.isNotEmpty) {
+    final point = _precisionPointEn[entry.weakPointIt.trim()];
+    if (point != null) return point;
+  }
+  // IDs use underscores between words. Match actual nouns in both IDs and
+  // descriptions so spawn, rossa, morso and controllo are not anatomy.
+  final base = entry.id.split('_variante_').first;
   final text =
       '${entry.id} ${entry.speciesNameIt} ${oculumMonsterPhysicalDescription(entry)}'
-          .toLowerCase();
+          .toLowerCase()
+          .replaceAll('_', ' ')
+          .replaceAll('occhio dei caduti', '');
   String pair(String it, String en) => english ? en : it;
   bool has(String pattern) => RegExp(pattern).hasMatch(text);
-  if (entry.id.split('_variante_').first == 'cavaliere_morto') {
+  // The confirmed target is under the larva, even with its red brood bar.
+  // Explicit saved text and custom precisionBodyParts are resolved first.
+  if (base == 'larva_bianca') {
+    return pair(
+      'Il ventre, sul lato inferiore esposto mentre striscia.',
+      'The underside of its belly, exposed as it crawls.',
+    );
+  }
+  if (base == 'larva_del_vespro' && english) {
+    return 'It cannot use its veil in full light.';
+  }
+  // The summoned skull in the shadows is not part of the swordswoman.
+  if (base == 'soul_fighter') {
+    return pair(
+      'Il fianco scoperto della spadaccina durante l’affondo.',
+      'The swordswoman’s exposed flank as she lunges.',
+    );
+  }
+  if (base == 'cavaliere_morto') {
     return pair(
       'La sfera di Oculum nascosta alla base della vita.',
       'The Oculum sphere hidden at the base of the waist.',
     );
   }
-  if (entry.id == 'pinepine' || entry.id.startsWith('pinepine_variante_')) {
+  if (base == 'pinepine') {
     return pair(
       'Una squama naturalmente più tenera fra le protezioni della pigna integra.',
       'A naturally softer scale among the plates of its intact pine-cone shell.',
@@ -79,13 +196,62 @@ String oculumLogicalMonsterWeakPoint(
       'The neck stump, where the force animating the body is exposed.',
     );
   }
-  if (has(r'pawn|meccanio|robot|automa|costrutto|golem')) {
+  if (has(r'\bpawn\b|meccanio|robot|automa(?!tic)|costrutto|golem')) {
     return pair(
       'La giuntura di manutenzione fra le piastre del corpo, scoperta durante il movimento.',
       'The maintenance joint between its body plates, exposed as it moves.',
     );
   }
-  if (has(r'legno|albero|rovo|radici|pianta|fungo')) {
+  // These profiles previously matched "automa" in a rules sentence ending
+  // in "automatica" or "automaticamente". Keep the same body + joint targets
+  // for them and their saved variants, without giving them metal plates.
+  if (text.contains('automatic')) {
+    final organic = switch (base) {
+      'weak_horror_lacrimante' => pair(
+        'La giuntura sotto il corpo, tra le mani pallide che lo sorreggono.',
+        'The joint beneath the body, between the pale hands holding it up.',
+      ),
+      'weak_horror_ciste' => pair(
+        'La giuntura fra il corpo carnoso e la cartilagine, tesa prima dell’urto.',
+        'The joint between flesh and cartilage, stretched just before impact.',
+      ),
+      'weak_horror_moscerino' => pair(
+        'La giuntura sul fianco, scoperta quando il moscerino abbassa la proboscide.',
+        'The joint on its flank, exposed as the gnat lowers its proboscis.',
+      ),
+      'weak_horror_portalanterna' => pair(
+        'La giuntura fra la lanterna e la pelle dello sterno, visibile quando si apre lo sportello.',
+        'The joint where the lantern meets the skin over the breastbone, visible when the hatch opens.',
+      ),
+      'weak_horror_mastino' => pair(
+        'La giuntura della spalla sotto la pelle color cenere, esposta quando il mastino scatta.',
+        'The shoulder joint beneath the ash-grey skin, exposed as the hound lunges.',
+      ),
+      'weak_horror_affamato' => pair(
+        'La giuntura fra spalla e corpo, scoperta quando l’Affamato si allunga per graffiare.',
+        'The joint between shoulder and torso, exposed as it reaches out to scratch.',
+      ),
+      'weak_horror_cucitore' => pair(
+        'La giuntura sul fianco del fantoccio, dove il filo tiene insieme i lembi di stoffa.',
+        'The seam on the puppet’s flank where the thread holds the cloth together.',
+      ),
+      'weak_horror_larva' => pair(
+        'La giuntura fra il corpo morbido e la protezione ossea, esposta quando la larva si distende.',
+        'The joint between the soft body and its bony covering, exposed as the larva stretches.',
+      ),
+      'weak_horror_sagrestano' => pair(
+        'La giuntura sul fianco della tunica, dove si tendono le cuciture.',
+        'The seam along the side of the tunic where the stitching pulls taut.',
+      ),
+      oculumSpineHedgehogId => pair(
+        'La giuntura fra la pelle e la base degli aculei ossei, esposta quando il riccio li solleva.',
+        'The joint where the bony spines meet the skin, exposed as the hedgehog raises them.',
+      ),
+      _ => null,
+    };
+    if (organic != null) return organic;
+  }
+  if (has(r'legno|albero|\brovo\b|radici|pianta|fungo')) {
     return pair(
       'Il nodo tenero alla base del corpo, dove si uniscono le fibre portanti.',
       'The soft knot at the base of the body where its supporting fibres meet.',
@@ -115,15 +281,19 @@ String oculumLogicalMonsterWeakPoint(
       'The thinner scales beneath its throat, exposed when it raises its head.',
     );
   }
-  if (has(
-    r'mammuth|lupo|warg|cane|orso|cinghiale|iena|quadrupede|felino|leone|rinoceronte',
-  )) {
+  // Sharp and Sensimoss explicitly have four legs. Preserve their original
+  // classification independently of the word “dorso”.
+  if (base == 'sharp' ||
+      base == 'sensimoss' ||
+      has(
+        r'mammuth|lupo|warg|cane|\b(?:orso|iena)\b|cinghiale|quadrupede|felino|leone|rinoceronte',
+      )) {
     return pair(
       'La giuntura interna della zampa anteriore, scoperta durante l’affondo.',
       'The inner joint of a foreleg, exposed during a lunge.',
     );
   }
-  if (has(r'incorpore|spettro|fantasma|spirito|wraith|ghost|ombra')) {
+  if (has(r'incorpore|spettro|fantasma|spirito|wraith|ghost|\bombra\b')) {
     return pair(
       'Il punto in cui il contorno della sua presenza si raccoglie e rimane definito durante l’attacco.',
       'The spot where the outline of its presence gathers and stays defined during an attack.',
@@ -135,33 +305,35 @@ String oculumLogicalMonsterWeakPoint(
       'The condensation centre of its element, exposed while preparing a technique.',
     );
   }
-  if (has(r'\bali\b|alato|angelo|arpia|uccello|rapace|grifone|drago|fata')) {
+  if (has(
+    r'\bali\b|alato|angelo|arpia|uccello|\brapace\b|grifone|drago|fata',
+  )) {
     return pair(
       'L’attaccatura dell’ala, scoperta fra due battiti.',
       'The wing root, exposed between wingbeats.',
     );
   }
-  if (has(r'corazz|guscio|carapace|placca|conchiglia')) {
+  if (has(r'corazz(?!are)|guscio|carapace|placca|conchiglia')) {
     return pair(
       'La giuntura fra le protezioni sul lato del corpo, esposta quando si volta.',
       'The joint between the side plates, exposed when it turns.',
     );
   }
-  if (has(r'scheletro|teschio|ossa|morto')) {
+  if (has(r'scheletro|teschio|\bossa\b|morto')) {
     return pair(
       'Le giunture che collegano le braccia al torace, meno solide delle ossa lunghe.',
       'The joints connecting the arms to the chest, weaker than the long bones.',
     );
   }
   if (has(
-    r'umano|goblin|coboldo|gnoll|orco|ogre|troll|gigante|bandito|monaco|cavaliere|mago|demone|diavolo|vampiro|cultista|pellegrino',
+    r'\bumano|goblin|coboldo|gnoll|\b(?:orco|ogre|troll|gigante)\b|bandito|monaco|cavaliere|mago|demone|diavolo|vampiro|cultista|pellegrino',
   )) {
     return pair(
       'L’interno del gomito dell’arto con cui attacca, scoperto quando distende la presa.',
       'The inside of the attacking elbow, exposed when it extends its reach.',
     );
   }
-  if (has(r'occhio|occhi')) {
+  if (has(r'\bocchi(?:o)?\b')) {
     return pair(
       'Il bordo esposto dell’occhio mentre mette a fuoco il bersaglio.',
       'The exposed rim of the eye as it focuses on a target.',

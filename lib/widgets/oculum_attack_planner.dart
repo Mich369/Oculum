@@ -2,6 +2,24 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../game/oculum_opposed_attack.dart';
 
+/// Critical controls must also be legible without hover, including in
+/// translucent themes and when the optional nine-slice art is unavailable.
+ButtonStyle oculumFightActionStyle({bool defend = false}) {
+  final accent = defend ? const Color(0xff84e4cf) : const Color(0xfff1cf84);
+  return FilledButton.styleFrom(
+    backgroundColor: accent,
+    foregroundColor: const Color(0xff061921),
+    iconColor: const Color(0xff061921),
+    disabledBackgroundColor: const Color(0xff25363e),
+    disabledForegroundColor: const Color(0xffa4b8bc),
+    disabledIconColor: const Color(0xffa4b8bc),
+    overlayColor: const Color(0xff071921),
+    minimumSize: const Size(44, 44),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    backgroundBuilder: (_, _, child) => child ?? const SizedBox.shrink(),
+  );
+}
+
 enum OculumMapRange {
   close(4, 'Ravvicinata'),
   medium(16, 'Media'),
@@ -103,10 +121,12 @@ class OculumAttackPlanner extends StatefulWidget {
     this.mapDistances,
     this.mapRevision,
     this.skillRange,
+    this.abilitySummary,
   });
   final Map<String, double> Function(Set<String>)? mapDistances;
   final Listenable? mapRevision;
   final String? skillRange;
+  final String? abilitySummary;
   final Map<String, String> targets;
   final Map<String, Color> targetColors;
   final List<OculumAttackChoice> choices;
@@ -334,6 +354,11 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.abilitySummary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(widget.abilitySummary!),
+              ),
             if (widget.elements.isNotEmpty)
               Align(
                 alignment: Alignment.centerLeft,
@@ -603,6 +628,7 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
         child: const Text('Annulla'),
       ),
       FilledButton(
+        style: oculumFightActionStyle(),
         onPressed:
             target.isEmpty ||
                 beyondRange ||

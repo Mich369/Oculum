@@ -1017,15 +1017,11 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
   );
 
   Future<void> donateReferenceItem(InventoryItem item) async {
-    final owner = sheetTagAt(schedaCorrente);
-    final targets = [
-      for (var i = 0; i < schedePersonaggio.length; i++)
-        if (i != schedaCorrente &&
-            (haPermessiMaster ||
-                schedePersonaggio[i]['realtimeSharedSheet'] != true))
-          i,
-    ];
-    if (targets.isEmpty) {
+    final targets = _sheetRecipients(
+      excludeCurrent: true,
+      allowed: () => inventario.contains(item) && item.quantita > 0,
+    );
+    if (targets.rows.isEmpty) {
       setState(
         () => risultato = t(
           'Aggiungi o importa la scheda del destinatario prima di donare.',
@@ -1034,54 +1030,44 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
       );
       return;
     }
-    var target = targets.first;
     var amount = 1;
-    final accepted = await showDialog<bool>(
+    final accepted = await oculumShowDialogUntilClosed<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (context) => _RecipientDialog(
+        recipients: targets,
         builder: (context, update) => AlertDialog(
           title: Text('Dona ${item.nome}'),
           content: SizedBox(
             width: 380,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  initialValue: target,
-                  isExpanded: true,
-                  decoration: fieldDecoration(t('Destinatario', 'Recipient')),
-                  items: [
-                    for (final i in targets)
-                      DropdownMenuItem(
-                        value: i,
-                        child: Text(
-                          nomeSchedaPersonaggio(i),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (i) {
-                    if (i != null) update(() => target = i);
-                  },
-                ),
-                SizedBox(height: 12),
-                TextFormField(
-                  initialValue: '1',
-                  keyboardType: TextInputType.number,
-                  decoration: fieldDecoration(
-                    '${t('Quantità disponibile', 'Available quantity')}: ${item.quantita}',
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _sheetTargetSelector(
+                    targets,
+                    update,
+                    single: true,
+                    heading: t('Destinatario', 'Recipient'),
                   ),
-                  onChanged: (value) =>
-                      update(() => amount = int.tryParse(value) ?? 0),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  t(
-                    'Gli oggetti donati vengono rimossi dal tuo inventario.',
-                    'Donated items are removed from your inventory.',
+                  SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: '1',
+                    keyboardType: TextInputType.number,
+                    decoration: fieldDecoration(
+                      '${t('Quantità disponibile', 'Available quantity')}: ${item.quantita}',
+                    ),
+                    onChanged: (value) =>
+                        update(() => amount = int.tryParse(value) ?? 0),
                   ),
-                ),
-              ],
+                  SizedBox(height: 8),
+                  Text(
+                    t(
+                      'Gli oggetti donati vengono rimossi dal tuo inventario.',
+                      'Donated items are removed from your inventory.',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -1090,8 +1076,16 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
               child: Text(t('Annulla', 'Cancel')),
             ),
             FilledButton(
-              onPressed: amount > 0 && amount <= item.quantita
-                  ? () => Navigator.pop(context, true)
+              key: const ValueKey('content-send'),
+              onPressed:
+                  targets.selected.length == 1 &&
+                      amount > 0 &&
+                      amount <= item.quantita
+                  ? () {
+                      if (targets.confirm(context, update)) {
+                        Navigator.pop(context, true);
+                      }
+                    }
                   : null,
               child: Text(t('Dona', 'Give')),
             ),
@@ -1100,13 +1094,13 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
       ),
     );
     if (accepted != true ||
-        !mounted ||
-        owner != sheetTagAt(schedaCorrente) ||
-        !inventario.contains(item) ||
-        target >= schedePersonaggio.length ||
+        !targets.verify() ||
+        targets.selected.length != 1 ||
+        amount < 1 ||
         amount > item.quantita) {
       return;
     }
+    final target = targets.indexes.single;
     final gift = copiaOggetto(item)
       ..quantita = amount
       ..equipaggiata = false;
@@ -1115,10 +1109,6 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
       final raw = _updatedRawList(destination, 'inventario')
         ..add(gift.toJson());
       destination['inventario'] = raw;
-      if (destination['realtimeSharedSheet'] == true) {
-        destination['realtimeDirtyLocal'] = true;
-        destination['realtimeDirtyAt'] = DateTime.now().toIso8601String();
-      }
       item.quantita -= amount;
       if (item.quantita == 0) {
         if (item.equipaggiata) applicaScudoItemAttuale(item, -1);
@@ -1129,8 +1119,7 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
         'Donati $amount × ${gift.nome} a ${nomeSchedaPersonaggio(target)}.',
       );
     });
-    await salvaDati();
-    if (realtimeIsMasterRole) unawaited(drainRealtimeDirtySheets());
+    await _saveContentTargets({target});
   }
 
   Widget referenceInventoryPage() => _OculumInventoryWorkspace(
@@ -1541,6 +1530,7 @@ extension _OculumReferenceCampaign on _OculumHomePageState {
       child: Column(
         children: [
           OculumReferenceArt(combat: true, height: 96),
+          eivaLaunchButton(menuEncounterId),
           onlineAttackButton(),
           onlineCombatRequestsPanel(),
           escapeRequestsPanel(),

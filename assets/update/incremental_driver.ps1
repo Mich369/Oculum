@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory=$true)][ValidateSet('Plan','Stage')][string]$Mode,
-  [Parameter(Mandatory=$true)][string]$ConfigPath
+  [Parameter(Mandatory=$true)][string]$ConfigPath,
+  [switch]$BootstrapResult
 )
 $ErrorActionPreference = 'Stop'
 
@@ -92,7 +93,19 @@ if ($release.commit -cne $config.commit -or $release.runId -ne $config.increment
     ($plan.Source -and $plan.Source.Value.commit -cne $config.incrementalSourceCommit)) {
   throw 'The index does not match the release verified by Oculum'
 }
+$totalCompressed = 0L
+$availableFiles = 0
+foreach ($file in $release.files) {
+  $totalCompressed += $file.compressedBytes
+  if ($plan.Satisfied.ContainsKey($file.sha256)) { $availableFiles++ }
+}
 $preview = [ordered]@{
+  reusedFiles = $availableFiles
+  savedBytes = $totalCompressed - $plan.DownloadBytes
+  # A workflow rerun can publish a different package for the same commit.
+  runId = $release.runId
+  manifestSha256 = $plan.Target.Sha256
+  sourceManifestSha256 = [string]$config.incrementalSourceManifestSha256
   commit = $release.commit
   edition = $release.edition
   downloadCount = [int]$plan.DownloadCount
@@ -108,7 +121,7 @@ if ($Mode -eq 'Plan') {
 }
 if ([IO.FileInfo]::new($planPath).Length -gt 24MB) { throw 'Approved update preview is too large' }
 $confirmed = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($planPath))
-foreach ($name in @('commit','edition','changedCount','removeCount','changedPaths','removedPaths')) {
+foreach ($name in @('runId','manifestSha256','sourceManifestSha256','commit','edition','changedCount','removeCount','changedPaths','removedPaths')) {
   if ((ConvertTo-Json -Compress -InputObject $preview[$name]) -cne (ConvertTo-Json -Compress -InputObject $confirmed.$name)) {
     throw 'The installation changed since the preview. Check it again.'
   }
@@ -120,11 +133,20 @@ foreach ($name in @('downloadCount','downloadBytes')) {
 }
 $stage = New-OculumIncrementalStage -Plan $plan
 if ($stage.IsNoOp) { throw 'The installation is already up to date' }
-Write-DriverJson $receiptPath ([ordered]@{
-  schemaVersion = 1; commit = $release.commit; edition = $release.edition; runId = $release.runId
-  manifestSha256 = $config.incrementalManifestSha256
-  sourceManifestSha256 = $config.incrementalSourceManifestSha256
-  isNoOp = $false; changedPaths = $preview.changedPaths; removedPaths = $preview.removedPaths
-  downloadCount = [int]$stage.DownloadCount; downloadBytes = [long]$stage.DownloadBytes
-  runtimeDirectoryName = [IO.Path]::GetFileName($stage.RuntimeRoot)
-})
+try {
+  Write-DriverJson $receiptPath ([ordered]@{
+    schemaVersion = 1; commit = $release.commit; edition = $release.edition; runId = $release.runId
+    manifestSha256 = $config.incrementalManifestSha256
+    sourceManifestSha256 = $config.incrementalSourceManifestSha256
+    isNoOp = $false; changedPaths = $preview.changedPaths; removedPaths = $preview.removedPaths
+    downloadCount = [int]$stage.DownloadCount; downloadBytes = [long]$stage.DownloadBytes
+    runtimeDirectoryName = [IO.Path]::GetFileName($stage.RuntimeRoot)
+  })
+} catch {
+  Remove-OculumIncrementalScratch $plan $stage.RuntimeRoot $plan.ChangedPaths
+  throw
+}
+if ($BootstrapResult) {
+  # Pass ownership to the bridge in memory, never from a saved receipt.
+  [pscustomobject]@{ Plan = $plan; RuntimeRoot = $stage.RuntimeRoot }
+}

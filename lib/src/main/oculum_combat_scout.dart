@@ -13,7 +13,7 @@ extension _OculumCombatScout on _OculumHomePageState {
     final prefix = '$permissionCampaignId:';
     final entries = <Map<String, dynamic>>[];
     for (final entry in monsterBookPartyDiscoveries.entries) {
-      if (!entry.key.startsWith(prefix)) continue;
+      if (!_isCampaignDiscovery(entry.key, permissionCampaignId)) continue;
       final id = entry.key.substring(prefix.length).trim();
       if (id.isEmpty || monsterBookEntryById(id) == null) continue;
       final knowledge = entry.value;

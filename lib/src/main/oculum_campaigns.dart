@@ -74,6 +74,9 @@ Map<String, dynamic> _campaignMonsterBookJson(
   };
 }
 
+final _creatingCampaign = Expando<bool>();
+final _campaignChoiceRevision = Expando<int>();
+
 extension _OculumCampaigns on _OculumHomePageState {
   String? get campaignDirectoryAccountId {
     if (oculumSmokeStorageActive) return null;
@@ -490,6 +493,7 @@ extension _OculumCampaigns on _OculumHomePageState {
       id: recoveryId,
       name: t('${row.campaignName} (Copia)', '${row.campaignName} (Copy)'),
     );
+    _markRecoveredInitiativePrivate(recovered);
     setState(() => campagneOculum.add(recovered));
     await salvaDatiSoloLocale();
     if (!mounted) return;
@@ -521,11 +525,16 @@ extension _OculumCampaigns on _OculumHomePageState {
     final account = campaignDirectoryAccountId;
     if (account == null || _campaignDirectoryOwner[this] != account) return;
     final campaignId = activeCampaignId;
+    final store = _sessions.store;
     final timers = _campaignDirectoryRenameTimers[this] ??= {};
+    final lookup = _localCampaigns;
+    bool current() => lookup.current && _campaignDirectoryAuthorized(account) &&
+        identical(store, _sessions.store) &&
+        identical(_campaignDirectoryRenameTimers[this], timers);
     timers.remove(campaignId)?.cancel();
     timers[campaignId] = Timer(const Duration(milliseconds: 2100), () async {
       timers.remove(campaignId);
-      if (!_campaignDirectoryAuthorized(account)) return;
+      if (!current()) return;
       final snapshot = campagneOculum
           .where(
             (campaign) =>
@@ -535,7 +544,7 @@ extension _OculumCampaigns on _OculumHomePageState {
           .firstOrNull;
       if (snapshot == null) return;
       await salvaDatiSoloLocale();
-      if (!_campaignDirectoryAuthorized(account) ||
+      if (!current() ||
           salvataggioBloccatoPerErrore ||
           !campagneOculum.any(
             (campaign) =>
@@ -600,9 +609,22 @@ extension _OculumCampaigns on _OculumHomePageState {
     return name.isEmpty ? t('Campagna principale', 'Main campaign') : name;
   }
 
+  // A legacy ID can contain a colon. A key for "a:b" must never be copied,
+  // exposed to players or removed as if it belonged to "a".
+  bool _isCampaignDiscovery(String key, String id) {
+    final prefix = '$id:';
+    if (!key.startsWith(prefix)) return false;
+    if (!key.contains(':', prefix.length)) return true;
+    return !campagneOculum.any((row) {
+      final other = row['id'];
+      return other is String && other.length > id.length &&
+          other.startsWith(prefix) && key.startsWith('$other:');
+    });
+  }
+
   Map<String, dynamic> currentCampaignSnapshot() {
     captureActiveMasterInitiativeGroup();
-    return <String, dynamic>{
+    final snapshot = <String, dynamic>{
       'id': activeCampaignId.isEmpty ? generateCampaignId() : activeCampaignId,
       'name': activeCampaignName(),
       _campaignDirectoryOwnerKey: ?_campaignDirectoryOwner[this],
@@ -612,7 +634,7 @@ extension _OculumCampaigns on _OculumHomePageState {
       'monsterBookRemovedIds': monsterBookRemovedIds.toList()..sort(),
       'monsterBookPartyDiscoveries': {
         for (final entry in monsterBookPartyDiscoveries.entries)
-          if (entry.key.startsWith('$activeCampaignId:'))
+          if (_isCampaignDiscovery(entry.key, activeCampaignId))
             entry.key: oculumCopyJsonTree(entry.value),
       },
       'partyChestCampaigns': {
@@ -623,8 +645,10 @@ extension _OculumCampaigns on _OculumHomePageState {
       },
       'worldClock': worldClockCampaignJson(),
       'pawnGuardians': pawnGuardians.map((pawn) => pawn.toJson()).toList(),
-      'pawnDamageReceipts': pawnDamageReceipts,
-      'pawnPendingDamage': pawnPendingDamage,
+      // A room change clears the live receipt map. Keep independent copies
+      // or loading B would erase A's proof of already-applied damage.
+      'pawnDamageReceipts': oculumCopyJsonTree(pawnDamageReceipts),
+      'pawnPendingDamage': oculumCopyJsonTree(pawnPendingDamage),
       'pendingWingEscapeFalls': capturePendingWingEscapeFalls(),
       'sheetSidebarFolders': sheetSidebarFolders
           .map((f) => Map<String, dynamic>.from(f))
@@ -634,9 +658,7 @@ extension _OculumCampaigns on _OculumHomePageState {
           entry.key: Map<String, dynamic>.from(entry.value),
       },
       'schedaCorrente': schedaCorrente,
-      'schedePersonaggio': schedePersonaggio
-          .map((x) => Map<String, dynamic>.from(x))
-          .toList(),
+      'schedePersonaggio': schedePersonaggio.map(_copySheetWithShieldLimit).toList(),
       'occhiCaduti': occhiCaduti
           .map((x) => Map<String, dynamic>.from(x))
           .toList(growable: false),
@@ -696,6 +718,20 @@ extension _OculumCampaigns on _OculumHomePageState {
       'vttState': captureVttStateJson(),
       'updatedAt': DateTime.now().toIso8601String(),
     };
+    // Preserve local extension data (including archivedAt) when moving through
+    // different app versions. Never copy from another campaign or revive
+    // deliberately absent optional fields such as a removed account binding.
+    final previous = campagneOculum.where((row) => row['id'] == activeCampaignId).firstOrNull;
+    if (previous != null && activeCampaignId.isNotEmpty) {
+      for (final entry in previous.entries) {
+        if (entry.key != _campaignDirectoryOwnerKey &&
+            entry.key != 'sessionMaterialByMaster' &&
+            !snapshot.containsKey(entry.key)) {
+          snapshot[entry.key] = oculumCopyJsonTree(entry.value);
+        }
+      }
+    }
+    return snapshot;
   }
 
   void saveActiveCampaignInMemory() {
@@ -716,32 +752,57 @@ extension _OculumCampaigns on _OculumHomePageState {
   }
 
   Map<String, dynamic> campaignFromLegacyData(Map<String, dynamic> data) {
-    final sheets = <Map<String, dynamic>>[];
-    if (data['multiScheda'] == true && data['schedePersonaggio'] is List) {
-      sheets.addAll(
-        ((data['schedePersonaggio'] ?? []) as List).whereType<Map>().map(
-          (x) => Map<String, dynamic>.from(x),
-        ),
-      );
-    } else {
-      sheets.add(Map<String, dynamic>.from(data));
-    }
+    // Match old multi-sheet exports without importing the entire wrapper
+    // (account, contacts and device preferences) as a character sheet.
+    final multi = data['multiScheda'] == true || data['oculumBackup'] == true;
+    final rawSheets = data['schedePersonaggio'];
+    final sheets = multi && rawSheets is List
+        ? rawSheets.whereType<Map>().map(_copySheetWithShieldLimit).toList()
+        : [_copySheetWithShieldLimit(data)];
+    if (sheets.isEmpty) sheets.add(statoVuotoPersonaggio());
 
-    if (sheets.isEmpty) {
-      sheets.add(statoVuotoPersonaggio());
-    }
-
-    return <String, dynamic>{
-      'id': '${data['activeCampaignId'] ?? generateCampaignId()}',
+    final original = data['activeCampaignId'];
+    final id = original is String && original.trim().isNotEmpty
+        ? original
+        : generateCampaignId();
+    final chests = data['partyChestCampaigns'];
+    final discoveries = data['monsterBookPartyDiscoveries'];
+    final recipes = data['recipes'] ?? data['ricette'];
+    final campaign = <String, dynamic>{
+      'id': id,
       'name': '${data['campaignName'] ?? 'Campagna principale'}',
       'schedaCorrente': readIntValue(data['schedaCorrente']),
       'schedePersonaggio': sheets,
       ..._campaignMonsterBookJson(data, sheets),
-      'occhiCaduti':
-          (data['occhiCaduti'] is List ? data['occhiCaduti'] as List : const [])
-              .whereType<Map>()
-              .map((x) => Map<String, dynamic>.from(x))
-              .toList(growable: false),
+      // A root save may also contain private knowledge from other rooms.
+      if (chests is Map && chests[id] is Map)
+        'partyChestCampaigns': {id: oculumCopyJsonTree(chests[id])},
+      if (discoveries is Map)
+        'monsterBookPartyDiscoveries': {
+          for (final entry in discoveries.entries)
+            if ('${entry.key}'.startsWith('$id:') && entry.value is Map)
+              '${entry.key}': oculumCopyJsonTree(entry.value),
+        },
+      for (final key in const [
+        'worldClock',
+        'pawnDamageReceipts',
+        'pawnPendingDamage',
+        'pendingWingEscapeFalls',
+        'sessionMaterialByMaster',
+        'sheetSidebarPlacements',
+      ])
+        if (data[key] is Map) key: oculumCopyJsonTree(data[key]),
+      for (final key in const [
+        'occhiCaduti',
+        'pawnGuardians',
+        'sheetSidebarFolders',
+        'masterInitiativeTokens',
+        'masterInitiativeGroups',
+        'temporaryCombatResistanceEffects',
+        'storySessionNotes',
+        'mapSplitPanels',
+      ])
+        key: data[key] is List ? oculumCopyJsonTree(data[key]) : <dynamic>[],
       'modalitaMaster': readBoolValue(data['modalitaMaster']),
       'masterEnemyFullSheetVisibility': readBoolValue(
         data['masterEnemyFullSheetVisibility'],
@@ -751,22 +812,25 @@ extension _OculumCampaigns on _OculumHomePageState {
         data['masterAskPublicDiceConfirmation'],
         fallback: true,
       ),
-      'masterInitiativeTokens': [],
-      'masterInitiativeGroups': <Map<String, dynamic>>[],
-      'selectedMasterInitiativeGroupId': 'encounter_1',
-      'masterInitiativeManualOrder': false,
-      'masterInitiativePublished': false,
-      'masterInitiativeRound': 1,
-      'masterInitiativeActiveIndex': 0,
-      'masterInitiativeManualCounter': 0,
-      'temporaryCombatResistanceEffects': <Map<String, dynamic>>[],
+      'masterInitiativeManualOrder': readBoolValue(
+        data['masterInitiativeManualOrder'],
+      ),
+      'masterInitiativeRound': readIntValue(
+        data['masterInitiativeRound'],
+        fallback: 1,
+      ),
+      'masterInitiativeActiveIndex': readIntValue(
+        data['masterInitiativeActiveIndex'],
+      ),
+      'masterInitiativeManualCounter': readIntValue(
+        data['masterInitiativeManualCounter'],
+      ),
       'masterSessionNotes': '${data['masterSessionNotes'] ?? ''}',
-      'storySessionNotes': oculumSessionNotesFromJson(
-        data['storySessionNotes'],
-      ).map((note) => note.toJson()).toList(growable: false),
-      'recipes': ((data['recipes'] ?? data['ricette']) is List
-          ? (data['recipes'] ?? data['ricette']) as List
-          : const <dynamic>[]),
+      'recipes': recipes is List ? oculumCopyJsonTree(recipes) : <dynamic>[],
+      'mapSplitPanelCount': readIntValue(
+        data['mapSplitPanelCount'],
+        fallback: 1,
+      ),
       'mapMode': '${data['mapMode'] ?? 'image'}',
       'mapImagePath': '${data['mapImagePath'] ?? ''}',
       'mapImageName': '${data['mapImageName'] ?? ''}',
@@ -793,15 +857,69 @@ extension _OculumCampaigns on _OculumHomePageState {
       ).toJson(),
       'updatedAt': DateTime.now().toIso8601String(),
     };
+
+    // Transitional saves may have named fights but still hold some of the
+    // active turn order at the root. A present empty list or zero is final.
+    final groups = campaign['masterInitiativeGroups'] as List;
+    final tokens = campaign['masterInitiativeTokens'] as List;
+    final selection = '${data['selectedMasterInitiativeGroupId'] ?? ''}';
+    final selected = selection.isEmpty
+        ? '${groups.whereType<Map>().firstOrNull?['id'] ?? 'encounter_1'}'
+        : selection;
+    campaign['selectedMasterInitiativeGroupId'] = selected;
+    var group = groups
+        .whereType<Map>()
+        .where((g) => g['id'] == selected)
+        .firstOrNull;
+    if (group == null && selection.isNotEmpty && tokens.isNotEmpty) {
+      // Preserve the original slot, even if the group itself wasn't saved.
+      group = <String, dynamic>{'id': selected, 'fightStarted': false};
+      groups.add(group);
+    }
+    if (group != null) {
+      group['tokens'] ??= oculumCopyJsonTree(tokens);
+      group['round'] ??= campaign['masterInitiativeRound'];
+      group['activeIndex'] ??= campaign['masterInitiativeActiveIndex'];
+      group['manualOrder'] ??= campaign['masterInitiativeManualOrder'];
+      group['manualCounter'] ??= campaign['masterInitiativeManualCounter'];
+    }
+    _markRecoveredInitiativePrivate(campaign);
+    return campaign;
+  }
+
+  // A local copy cannot opt the Master into sharing a pre-existing encounter
+  // with a new room. Keep its actual fight, timers and rewards playable offline.
+  void _markRecoveredInitiativePrivate(Map<String, dynamic> campaign) {
+    campaign['masterInitiativePublished'] = false;
+    final groups = campaign['masterInitiativeGroups'];
+    bool populated(Object? items) => items is List && items.isNotEmpty;
+    final selected = campaign['selectedMasterInitiativeGroupId'];
+    if (groups is List && groups.whereType<Map>().isNotEmpty) {
+      for (final group in groups.whereType<Map>()) {
+        group['published'] = false;
+        if (populated(group['tokens']) ||
+            populated(group['rewards']) ||
+            group['fightStarted'] == true ||
+            (group['id'] == selected && populated(campaign['masterInitiativeTokens']))) {
+          group[_recoveredPrivate] = true;
+        }
+      }
+    } else if (populated(campaign['masterInitiativeTokens'])) {
+      // The first generated group of a legacy, single-encounter campaign
+      // must receive the same guard as modern groups.
+      campaign[_recoveredPrivate] = true;
+    }
   }
 
   void loadCampaignSnapshot(Map<String, dynamic> campaign) {
+    final destinationId = '${campaign['id'] ?? ''}'.trim().isEmpty
+        ? generateCampaignId()
+        : '${campaign['id']}';
+    _prepareCampaignTransition(destinationId);
+    campaignQuickStatsCache = null;
     final sheetsRaw = campaign['schedePersonaggio'];
     final sheets = sheetsRaw is List
-        ? sheetsRaw
-              .whereType<Map>()
-              .map((x) => Map<String, dynamic>.from(x))
-              .toList()
+        ? sheetsRaw.whereType<Map>().map(_copySheetWithShieldLimit).toList()
         : <Map<String, dynamic>>[];
 
     if (sheets.isEmpty) {
@@ -829,7 +947,7 @@ extension _OculumCampaigns on _OculumHomePageState {
       }
     }
     sheetSidebarRevision.value++;
-    activeCampaignId = '${campaign['id'] ?? generateCampaignId()}';
+    activeCampaignId = destinationId;
     _restoreCampaignPartyKnowledge(campaign);
     final boundOwner = campaign[_campaignDirectoryOwnerKey];
     _campaignDirectoryOwner[this] =
@@ -911,6 +1029,9 @@ extension _OculumCampaigns on _OculumHomePageState {
     selectedMasterInitiativeGroupId =
         '${campaign['selectedMasterInitiativeGroupId'] ?? 'encounter_1'}';
     ensureMasterInitiativeGroups();
+    if (campaign[_recoveredPrivate] == true) {
+      masterInitiativeGroups.first[_recoveredPrivate] = true;
+    }
     loadSelectedMasterInitiativeGroup();
     final temporaryEffectsRaw = campaign['temporaryCombatResistanceEffects'];
     temporaryCombatResistanceEffects
@@ -1015,7 +1136,7 @@ extension _OculumCampaigns on _OculumHomePageState {
     if (discoveries is Map) {
       for (final entry in discoveries.entries) {
         final key = '${entry.key}';
-        if (key.startsWith('$activeCampaignId:') && entry.value is Map) {
+        if (_isCampaignDiscovery(key, activeCampaignId) && entry.value is Map) {
           // Root state may have been updated after this campaign snapshot.
           monsterBookPartyDiscoveries.putIfAbsent(
             key,
@@ -1048,55 +1169,107 @@ extension _OculumCampaigns on _OculumHomePageState {
     }
   }
 
-  Future<void> createCampaign() async {
-    final name = newCampaignNameController.text.trim().isEmpty
-        ? t('Nuova campagna', 'New campaign')
-        : newCampaignNameController.text.trim();
-
-    salvaSchedaCorrenteInMemoria();
+  // Every entry point for a blank campaign takes the same route as opening
+  // a saved one. Reset campaign state, never global account preferences.
+  void _startEmptyCampaign({
+    required String name,
+    String? directoryOwner,
+    bool master = false,
+  }) {
+    final fresh = <String, dynamic>{
+      'id': generateCampaignId(),
+      'name': name,
+      _campaignDirectoryOwnerKey: ?directoryOwner,
+      'schedePersonaggio': [statoVuotoPersonaggio()],
+      'schedaCorrente': 0,
+      'modalitaMaster': master,
+      'masterInitiativeRound': 0,
+      'vttState': OculumVttState.empty().toJson(),
+      for (final field in _campaignMonsterBookFields) field: <dynamic>[],
+    };
+    loadCampaignSnapshot(fresh);
+    newCampaignNameController.clear();
     saveActiveCampaignInMemory();
+  }
 
-    final newId = generateCampaignId();
-    final directoryOwner = _isMasterForPrivateCampaignDirectory
-        ? campaignDirectoryAccountId
-        : null;
-    final emptySheet = statoVuotoPersonaggio(nome: '???');
+  bool get _hasCampaignRoom =>
+      _hasCampaignPeerSession ||
+      realtimeConnected ||
+      realtimeConnecting ||
+      realtimeService != null ||
+      realtimeAutoReconnectEnabled ||
+      realtimeReconnectTimer?.isActive == true;
 
-    setState(() {
-      activeCampaignId = newId;
-      _campaignDirectoryOwner[this] = directoryOwner;
-      restoreMonsterBookCustomization(const {});
-      sessionMaterialsByMaster.clear();
-      campaignNameController.text = name;
-      newCampaignNameController.clear();
-      schedePersonaggio
-        ..clear()
-        ..add(emptySheet);
-      // Gli Occhi appartengono alla campagna uscente, già salvata poco sopra.
-      // Una nuova campagna parte senza portarli con sé.
-      occhiCaduti.clear();
-      storySessionNotes.clear();
-      recipes.clear();
-      recipesRevision.value++;
-      temporaryCombatResistanceEffects.clear();
-      resetVttForNewCampaign();
-      schedaCorrente = 0;
-      caricaStatoDaJson(emptySheet);
-      assicuraTagSchede();
+  Future<bool> _confirmCampaignExit() async {
+    final campaign = activeCampaignId;
+    final generation = _campaignTransitionToken;
+    final service = realtimeService;
+    final account = OculumAuthService.instance.state.userId;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(t('Uscire dalla stanza?', 'Leave the room?')),
+        content: Text(t(
+          'Il cambio di campagna chiude il collegamento attuale. Potrai rientrare nella stanza dalla campagna di partenza.',
+          'Changing campaigns closes the current connection. You can rejoin the room from the original campaign.',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(t('Resta qui', 'Stay here')),
+          ),
+          FilledButton(
+            key: const ValueKey('campaign-leave-room'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(t('Esci e continua', 'Leave and continue')),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true &&
+        mounted &&
+        campaign == activeCampaignId &&
+        identical(generation, _campaignTransitionToken) &&
+        identical(service, realtimeService) &&
+        account == OculumAuthService.instance.state.userId;
+  }
+
+  Future<void> createCampaign() async {
+    if (_creatingCampaign[this] == true) return;
+    _creatingCampaign[this] = true;
+    try {
+      if (_hasCampaignRoom && !await _confirmCampaignExit()) return;
+      final name = newCampaignNameController.text.trim().isEmpty
+          ? t('Nuova campagna', 'New campaign')
+          : newCampaignNameController.text.trim();
+      salvaSchedaCorrenteInMemoria();
       saveActiveCampaignInMemory();
-      risultato = t('Campagna creata: $name.', 'Campaign created: $name.');
-      aggiungiLog(risultato);
-    });
-
-    await salvaDatiSoloLocale();
-    if (directoryOwner != null && !salvataggioBloccatoPerErrore) {
-      unawaited(_publishMasterCampaigns(directoryOwner));
+      final directoryOwner = _isMasterForPrivateCampaignDirectory
+          ? campaignDirectoryAccountId
+          : null;
+      setState(() {
+        _startEmptyCampaign(
+          name: name,
+          directoryOwner: directoryOwner,
+          master: modalitaMaster,
+        );
+        risultato = t('Campagna creata. $name', 'Created campaign. $name');
+        aggiungiLog(risultato);
+      });
+      await salvaDatiSoloLocale();
+      if (mounted && directoryOwner != null && !salvataggioBloccatoPerErrore) {
+        unawaited(_publishMasterCampaigns(directoryOwner));
+      }
+    } finally {
+      _creatingCampaign[this] = null;
     }
   }
 
   Future<void> deleteActiveCampaignPermanently() async {
     ensureCampaignsReady();
     final deletedCampaignId = activeCampaignId;
+    final deletionContext = _campaignTransitionToken;
+    final account = OculumAuthService.instance.state.userId;
     final name = activeCampaignName();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1128,39 +1301,35 @@ extension _OculumCampaigns on _OculumHomePageState {
     );
     if (confirmed != true ||
         !mounted ||
+        !identical(deletionContext, _campaignTransitionToken) ||
+        account != OculumAuthService.instance.state.userId ||
         activeCampaignId != deletedCampaignId) {
       return;
     }
+    if (_hasCampaignRoom && !await _confirmCampaignExit()) return;
     final directoryOwner = _campaignDirectoryOwner[this];
 
     salvaSchedaCorrenteInMemoria();
     saveActiveCampaignInMemory();
     setState(() {
+      _localCampaigns.removing.add(deletedCampaignId);
       campagneOculum.removeWhere(
         (campaign) => '${campaign['id'] ?? ''}' == deletedCampaignId,
       );
       monsterBookPartyDiscoveries.removeWhere(
-        (key, _) => key.startsWith('$deletedCampaignId:'),
+        (key, _) => _isCampaignDiscovery(key, deletedCampaignId),
       );
       partyChestCampaigns.remove(deletedCampaignId);
       if (campagneOculum.isEmpty) {
-        activeCampaignId = generateCampaignId();
-        _campaignDirectoryOwner[this] = null;
-        restoreMonsterBookCustomization(const {});
-        sessionMaterialsByMaster.clear();
-        campaignNameController.text = t('Campagna principale', 'Main campaign');
-        schedePersonaggio
-          ..clear()
-          ..add(statoVuotoPersonaggio());
-        occhiCaduti.clear();
-        storySessionNotes.clear();
-        recipes.clear();
-        schedaCorrente = 0;
-        caricaStatoDaJson(schedePersonaggio.first);
-        saveActiveCampaignInMemory();
+        _startEmptyCampaign(
+          name: t('Campagna principale', 'Main campaign'),
+          master: modalitaMaster,
+        );
       } else {
         loadCampaignSnapshot(campagneOculum.first);
       }
+      _sessions.inactive.remove(deletedCampaignId);
+      _campaignDirectoryRenameTimers[this]?.remove(deletedCampaignId)?.cancel();
       risultato = t(
         'Campagna eliminata definitivamente: $name.',
         'Campaign permanently deleted: $name.',
@@ -1174,7 +1343,11 @@ extension _OculumCampaigns on _OculumHomePageState {
   }
 
   Future<void> switchCampaign(String campaignId) async {
-    if (campaignId == activeCampaignId) return;
+    if (campaignId == activeCampaignId ||
+        !campagneOculum.any((c) => c['id'] == campaignId)) {
+      return;
+    }
+    if (_hasCampaignRoom && !await _confirmCampaignExit()) return;
 
     salvaSchedaCorrenteInMemoria();
     saveActiveCampaignInMemory();
@@ -1199,7 +1372,7 @@ extension _OculumCampaigns on _OculumHomePageState {
 
   Future<void> moveCampaignSheets() async {
     ensureCampaignsReady();
-    if (realtimeService?.isConnected == true) {
+    if (_hasCampaignRoom) {
       setState(() {
         risultato = t(
           'Scollega Realtime prima di spostare le schede: così la campagna online resta coerente.',
@@ -1214,15 +1387,14 @@ extension _OculumCampaigns on _OculumHomePageState {
     assicuraTagSchede();
     saveActiveCampaignInMemory();
     final sourceId = activeCampaignId;
-    final source = currentCampaignSnapshot();
+    final sourceContext = _campaignTransitionToken;
+    final account = OculumAuthService.instance.state.userId;
     const createDestination = '__create_campaign__';
     final destinations = campagneOculum
         .where((campaign) => '${campaign['id'] ?? ''}' != sourceId)
         .toList(growable: false);
     final selectedTags = <String>{};
-    final newName = TextEditingController(
-      text: t('Nuova campagna', 'New campaign'),
-    );
+    var newName = t('Nuova campagna', 'New campaign');
     var destinationId = destinations.isEmpty
         ? createDestination
         : '${destinations.first['id'] ?? ''}';
@@ -1274,7 +1446,8 @@ extension _OculumCampaigns on _OculumHomePageState {
                     for (final campaign in destinations)
                       DropdownMenuItem<String>(
                         value: '${campaign['id'] ?? ''}',
-                        child: Text('${campaign['name'] ?? 'Campagna'}'),
+                        child: Text('${campaign['name'] ?? 'Campagna'}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     DropdownMenuItem<String>(
                       value: createDestination,
@@ -1290,8 +1463,9 @@ extension _OculumCampaigns on _OculumHomePageState {
                 ),
                 if (destinationId == createDestination) ...[
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: newName,
+                  TextFormField(
+                    initialValue: newName,
+                    onChanged: (value) => newName = value,
                     maxLength: 64,
                     style: const TextStyle(color: Colors.white),
                     decoration: fieldDecoration(
@@ -1378,7 +1552,7 @@ extension _OculumCampaigns on _OculumHomePageState {
                   : () => Navigator.pop(dialogContext, {
                       'sheetTags': selectedTags.toList(growable: false),
                       'destinationId': destinationId,
-                      'newCampaignName': newName.text.trim(),
+                      'newCampaignName': newName.trim(),
                     }),
               icon: const Icon(Icons.drive_file_move_outline),
               label: Text(t('Sposta', 'Move')),
@@ -1387,9 +1561,20 @@ extension _OculumCampaigns on _OculumHomePageState {
         ),
       ),
     );
-    newName.dispose();
-    if (choice == null || !mounted) return;
+    if (choice == null ||
+        !mounted ||
+        _hasCampaignRoom ||
+        account != OculumAuthService.instance.state.userId ||
+        !identical(sourceContext, _campaignTransitionToken) ||
+        activeCampaignId != sourceId) {
+      return;
+    }
 
+    // A dialog can remain open while the active sheet is edited.
+    salvaSchedaCorrenteInMemoria();
+    assicuraTagSchede();
+    saveActiveCampaignInMemory();
+    final source = currentCampaignSnapshot();
     final tags = (choice['sheetTags'] as List? ?? const <dynamic>[])
         .map((tag) => '$tag'.trim().toUpperCase())
         .where((tag) => tag.isNotEmpty)
@@ -1769,6 +1954,7 @@ extension _OculumCampaigns on _OculumHomePageState {
           const SizedBox(height: 12),
           campoModello(
             label: t('Nome campagna attiva', 'Active campaign name'),
+            fieldKey: ValueKey(('campaign-name', activeCampaignId)),
             initialValue: activeCampaignName(),
             onChanged: (value) {
               campaignNameController.text = value;
@@ -1789,9 +1975,10 @@ extension _OculumCampaigns on _OculumHomePageState {
               campaignStatChip(t('Diari', 'Diaries'), '${stats['diary'] ?? 0}'),
             ],
           ),
+          _campaignReferenceNotice(),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
-            key: ValueKey(('local-campaigns', activeCampaignId)),
+            key: ValueKey(('local-campaigns', activeCampaignId, _campaignChoiceRevision[this])),
             isExpanded: true,
             initialValue:
                 campagneOculum.any(
@@ -1805,12 +1992,20 @@ extension _OculumCampaigns on _OculumHomePageState {
                 .map(
                   (campaign) => DropdownMenuItem<String>(
                     value: '${campaign['id'] ?? ''}',
-                    child: Text('${campaign['name'] ?? 'Campagna'}'),
+                    child: Text('${campaign['name'] ?? 'Campagna'}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 )
                 .toList(),
-            onChanged: (value) {
-              if (value != null) switchCampaign(value);
+            onChanged: (value) async {
+              if (value == null || value == activeCampaignId) return;
+              await switchCampaign(value);
+              // A cancelled room exit must put the selector back, too.
+              if (mounted && activeCampaignId != value) {
+                setState(() {
+                  _campaignChoiceRevision[this] = (_campaignChoiceRevision[this] ?? 0) + 1;
+                });
+              }
             },
           ),
           const SizedBox(height: 8),

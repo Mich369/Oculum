@@ -49,6 +49,8 @@ jobs:
         run: |
           python -m unittest discover -s scripts/tests -p test_publish_github_downloads.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s scripts/tests -p 'test_windows_installer*.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s scripts/tests -p test_windows_update.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s scripts/tests -p '*incremental*.py'
@@ -215,6 +217,7 @@ jobs:
           path: |
             build/distribution/Oculum-Windows.zip
             build/distribution/Oculum-Setup.exe
+            build/distribution/Oculum-Aggiorna.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -241,6 +244,13 @@ jobs:
           $normalArchive = 'build/downloads/windows/Oculum-Windows.zip'
           if (!(Test-Path -LiteralPath $normalArchive -PathType Leaf)) {
             throw 'The normal Windows ZIP is missing from its successful build artifact.'
+          }
+          # upload-artifact can succeed when just one path of a list is present.
+          $updater = Get-Item -LiteralPath 'build/downloads/windows/Oculum-Aggiorna.exe' -ErrorAction Stop
+          if ($updater.Name -cne 'Oculum-Aggiorna.exe' -or $updater.PSIsContainer -or
+              ($updater.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+              $updater.Length -lt 1 -or $updater.Length -gt 1MB) {
+            throw 'The normal Windows installer is missing or invalid.'
           }
           $normalRoot = 'build/distribution/windows-folders/windows'
           New-Item -ItemType Directory -Force -Path $normalRoot | Out-Null

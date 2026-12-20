@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$PcDirectory)
 $ErrorActionPreference = 'Stop'
 $directory = (Get-Item -LiteralPath $PcDirectory).FullName
+if (Test-Path -LiteralPath (Join-Path $directory 'Oculum-Aggiorna.exe')) { throw 'Aggiornatore esistente, usare una nuova cartella.' }
 $archive = Join-Path $directory 'Oculum-Windows.zip'
 $target = Join-Path $directory 'Oculum-Setup.exe'
 if (Test-Path -LiteralPath $target) { throw "Setup esistente, usare una nuova cartella: $target" }
@@ -19,3 +20,4 @@ $output = Join-Path $scratch.FullName 'Oculum-Setup.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Compilazione del programma di installazione non riuscita.' }
 [IO.File]::Copy($output, $target, $false)
 Write-Host "Oculum-Setup.exe  $((Get-Item -LiteralPath $target).Length) B  ZIP SHA-256 $hash"
+& "$PSScriptRoot\build_update.ps1" -PcDirectory $directory

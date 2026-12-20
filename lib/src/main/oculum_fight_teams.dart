@@ -5,6 +5,9 @@ part of '../../main.dart';
 typedef _FightTeam = ({String id, String name, Color color});
 
 extension _OculumFightTeams on _OculumHomePageState {
+  String normalizedFightTeamName(String value) =>
+      cleanUiText(value).trim().replaceAll(RegExp(r'\s+'), ' ');
+
   Iterable<Map> _fightTeamRecords(Map<String, dynamic>? group) {
     final records = group?['fightTeams'];
     return records is List ? records.whereType<Map>() : const [];
@@ -45,9 +48,29 @@ extension _OculumFightTeams on _OculumHomePageState {
   List<_FightTeam> fightTeams(String encounterId) =>
       _fightTeamsFrom(masterParticipantGroup(encounterId));
 
+  // Resolve only against this encounter, even if a private local fight
+  // happens to have the same ID as the received one.
+  String Function(Map) _fightTeamLabel(Map<String, dynamic> group) {
+    final names = {
+      for (final team in _fightTeamsFrom(group)) team.id: team.name,
+    };
+    final configured = {
+      for (final record in _fightTeamRecords(group))
+        if ('${record['name'] ?? ''}'.trim().isNotEmpty &&
+            readIntValue(record['colorArgb']) >= 0xFF000000 &&
+            readIntValue(record['colorArgb']) <= 0xFFFFFFFF)
+          record['id'],
+    };
+    return (token) {
+      final id = combatParticipantTeamId(token);
+      final cached = '${token['teamName'] ?? ''}'.trim();
+      if (configured.contains(id) && names.containsKey(id)) return names[id]!;
+      return cached.isNotEmpty ? cached : (names[id] ?? id);
+    };
+  }
+
   bool canManageFightTeams(String encounterId) =>
-      mounted &&
-      haPermessiMaster &&
+      canUseFightCreator &&
       referenceUsesLocalTurnState &&
       encounterId.isNotEmpty &&
       masterParticipantGroup(encounterId) != null;
@@ -58,18 +81,21 @@ extension _OculumFightTeams on _OculumHomePageState {
   ) {
     final id = combatParticipantTeamId(token);
     final assigned = '${token['fightTeamId'] ?? ''}'.isNotEmpty;
-    final hasColor = _fightTeamRecords(
+    final record = _fightTeamRecords(
       group,
-    ).any((record) => record['id'] == id);
-    if (!assigned && !hasColor) return const {};
+    ).where((entry) => entry['id'] == id).lastOrNull;
+    if (!assigned && record == null) return const {};
     final team = _fightTeamsFrom(
       group,
     ).where((value) => value.id == id).firstOrNull;
     if (team == null) return const {};
+    final keepColor = !assigned && record?['keepTokenColors'] == true;
+    final original = readIntValue(token['colorArgb']);
     return {
       if (assigned) 'fightTeamId': id,
       'teamName': team.name,
-      'fightTeamColorArgb': team.color.toARGB32(),
+      if (!keepColor || original != 0)
+        'fightTeamColorArgb': keepColor ? original : team.color.toARGB32(),
     };
   }
 
@@ -95,9 +121,11 @@ extension _OculumFightTeams on _OculumHomePageState {
       return false;
     }
     final group = masterParticipantGroup(encounterId)!;
-    final label = cleanUiText(name).trim();
+    final label = normalizedFightTeamName(name);
     final argb = color.toARGB32();
-    if (label.isEmpty || label.length > 40 || (argb >>> 24) != 0xFF) {
+    if (label.isEmpty ||
+        label.characters.length > 40 ||
+        (argb >>> 24) != 0xFF) {
       return false;
     }
     final teams = _fightTeamsFrom(group);
@@ -105,7 +133,8 @@ extension _OculumFightTeams on _OculumHomePageState {
     if (teams.any(
       (team) =>
           team.id != teamId &&
-          (team.name.toLowerCase() == label.toLowerCase() ||
+          (normalizedFightTeamName(team.name).toLowerCase() ==
+                  label.toLowerCase() ||
               team.color.toARGB32() == argb),
     )) {
       return false;
@@ -113,14 +142,30 @@ extension _OculumFightTeams on _OculumHomePageState {
     final id =
         teamId ??
         'team:${DateTime.now().microsecondsSinceEpoch}:${Random.secure().nextInt(1 << 31)}';
+    // Merely naming an unconfigured side must not recolour its tokens.
+    final previous = _fightTeamRecords(
+      group,
+    ).where((entry) => entry['id'] == id).lastOrNull;
+    final keepTokenColors =
+        (previous == null || previous['keepTokenColors'] == true) &&
+        teams.any((team) => team.id == id && team.color.toARGB32() == argb);
     setState(() {
       group['fightTeams'] = [
         for (final record in _fightTeamRecords(group))
           if (record['id'] != id) record,
-        {'id': id, 'name': label, 'colorArgb': argb},
+        {
+          ...?previous,
+          'id': id,
+          'name': label,
+          'colorArgb': argb,
+          if (keepTokenColors || previous?['keepTokenColors'] == true)
+            'keepTokenColors': keepTokenColors,
+        },
       ];
       for (final token in masterParticipantTokens(encounterId)) {
-        refreshFightTeamToken(group, token);
+        if (combatParticipantTeamId(token) == id) {
+          refreshFightTeamToken(group, token);
+        }
       }
     });
     saveMasterParticipantChange(encounterId);

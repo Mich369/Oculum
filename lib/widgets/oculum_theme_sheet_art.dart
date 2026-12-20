@@ -137,6 +137,41 @@ class OculumThemeSheetBackdrop extends StatelessWidget {
         );
 }
 
+/// Chooses one source before resolving the image, including on rotation.
+/// A fight wallpaper is deliberately different: the Master uses the wide art.
+class OculumPairedMonsterScene extends StatelessWidget {
+  const OculumPairedMonsterScene({super.key, required this.theme});
+  final OculumMonsterTheme theme;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final portrait = box.hasBoundedHeight && box.maxHeight > box.maxWidth;
+      final source = portrait ? theme.illustrationMobile : theme.illustration;
+      if (source == null) return const SizedBox.shrink();
+      final focus = portrait ? null : theme.desktopSubjectFocus;
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      final limit = portrait ? 960 : 1672;
+      final pixels = box.hasBoundedWidth
+          ? (box.maxWidth * dpr).ceil().clamp(1, limit)
+          : limit;
+      return Image(
+        image: ResizeImage(
+          AssetImage(source),
+          width: pixels,
+          policy: ResizeImagePolicy.fit,
+        ),
+        fit: BoxFit.cover,
+        alignment: focus == null
+            ? Alignment.center
+            : Alignment(focus.dx * 2 - 1, focus.dy * 2 - 1),
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+    },
+  );
+}
+
 /// A backdrop scene adds no layout space. The loop spends most of its time
 /// motionless and rebuilds only a Transform, never the functional sheet.
 class OculumThemeSheetScene extends StatefulWidget {
@@ -273,16 +308,18 @@ class _OculumThemeSheetSceneState extends State<OculumThemeSheetScene>
               height: widget.fillArea ? double.infinity : 112,
               width: double.infinity,
               child: IgnorePointer(
-                child: Image.asset(
-                  monster.illustration!,
-                  fit: widget.fillArea && !preserveFraming
-                      ? BoxFit.cover
-                      : BoxFit.contain,
-                  alignment: preserveFraming
-                      ? Alignment.centerRight
-                      : Alignment.bottomRight,
-                  cacheWidth: 1440,
-                ),
+                child: widget.fillArea && monster.hasPairedScene
+                    ? OculumPairedMonsterScene(theme: monster)
+                    : Image.asset(
+                        monster.illustration!,
+                        fit: widget.fillArea && !preserveFraming
+                            ? BoxFit.cover
+                            : BoxFit.contain,
+                        alignment: preserveFraming
+                            ? Alignment.centerRight
+                            : Alignment.bottomRight,
+                        cacheWidth: 1440,
+                      ),
               ),
             );
           }

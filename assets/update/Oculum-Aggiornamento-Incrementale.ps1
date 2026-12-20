@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Aggiorna un'installazione Windows di Oculum dal catalogo GitHub ufficiale.
+  Prepara una copia separata di Oculum dal catalogo GitHub ufficiale.
 .EXAMPLE
   .\Oculum-Aggiornamento-Incrementale.ps1 -Executable 'C:\Oculum\oculum.exe' -DryRun
 .EXAMPLE
@@ -191,6 +191,91 @@ function Write-OculumBootstrapJson([string]$Path, $Value) {
   }
 }
 
+function New-OculumBootstrapCopy {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory = $true)][string]$Installed,
+    [Parameter(Mandatory = $true)][string]$Staged,
+    [Parameter(Mandatory = $true)][string]$ManifestPath,
+    [Parameter(Mandatory = $true)]$Release,
+    [Parameter(Mandatory = $true)][ValidateSet('normal','test')][string]$Edition
+  )
+  # A manually supplied commit cannot prove ownership of every local file.
+  # Build a new tree from the indexed members only, even when an old index exists.
+  $installed = [IO.Path]::GetFullPath($Installed).TrimEnd([char[]]'\/')
+  $staged = [IO.Path]::GetFullPath($Staged)
+  foreach ($root in @($installed, $staged)) {
+    Assert-OculumIncrementalOrdinaryPath $root
+    if (![IO.Directory]::Exists($root)) { throw 'Cartella di origine non trovata.' }
+  }
+  $parent = [IO.Path]::GetDirectoryName($installed)
+  if (!$parent) { throw 'Scegli una cartella diversa dalla radice del disco.' }
+  $index = Read-OculumIncrementalManifest $ManifestPath $Release.Manifest.sha256 $Edition
+  $target = $index.Value
+  if ($target.commit -cne $Release.Commit -or $target.runId -ne $Release.RunId -or
+      $target.package.url -cne $Release.Package.url -or $target.package.bytes -ne $Release.Package.bytes -or
+      $target.package.sha256 -cne $Release.Package.sha256) { throw 'Versione diversa da quella confermata.' }
+  $name = "Oculum-$Edition-$($target.runId)-$($target.commit.Substring(0,8))"
+  $destination = Get-OculumIncrementalChild $parent $name
+  if ([IO.Directory]::Exists($destination) -or [IO.File]::Exists($destination)) {
+    throw 'La destinazione esiste gia. Nessun file e stato sostituito.'
+  }
+  $size = 0L
+  foreach ($file in $target.files) { $size += $file.bytes }
+  if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($parent)).AvailableFreeSpace -lt $size + 128MB) {
+    throw 'Spazio libero insufficiente per la nuova versione.'
+  }
+  $scratch = Get-OculumIncrementalChild $parent ('.oculum-copy-' + [Guid]::NewGuid().ToString('N').Substring(0,16))
+  if (Test-Path -LiteralPath $scratch) { throw 'Cartella temporanea occupata.' }
+  [void][IO.Directory]::CreateDirectory($scratch)
+  Assert-OculumIncrementalOrdinaryPath $scratch
+  $copied = [Collections.Generic.List[string]]::new()
+  $folders = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  $complete = $false
+  try {
+    foreach ($file in $target.files) {
+      $src = Get-OculumIncrementalChild $staged $file.path
+      if (![IO.File]::Exists($src)) { $src = Get-OculumIncrementalChild $installed $file.path }
+      if (!(Test-OculumIncrementalFile $src $file)) { throw "File non verificato: $($file.path)" }
+      $dst = Get-OculumIncrementalChild $scratch $file.path
+      $dir = [IO.Path]::GetDirectoryName($dst)
+      for ($p = $dir; $p -and $p -ine $scratch; $p = [IO.Path]::GetDirectoryName($p)) {
+        [void]$folders.Add($p)
+      }
+      [void][IO.Directory]::CreateDirectory($dir)
+      Assert-OculumIncrementalOrdinaryPath $dir
+      [IO.File]::Copy($src, $dst, $false)
+      $copied.Add($dst)
+    }
+    foreach ($file in $target.files) {
+      if (!(Test-OculumIncrementalFile (Get-OculumIncrementalChild $scratch $file.path) $file)) {
+        throw "Copia non verificata: $($file.path)"
+      }
+    }
+    Get-OculumIncrementalStageEntries $scratch | ForEach-Object {
+      if (($_.IsDirectory -and !$folders.Contains((Get-OculumIncrementalChild $scratch $_.Path))) -or
+          (!$_.IsDirectory -and !$index.Files.ContainsKey($_.Path))) {
+        throw 'Elemento inatteso nella copia preparata.'
+      }
+    }
+    Assert-OculumIncrementalOrdinaryPath $destination
+    Assert-OculumIncrementalOrdinaryPath $scratch
+    [IO.Directory]::Move($scratch, $destination)
+    $complete = $true
+    return $destination
+  } finally {
+    # Never recursively remove a directory that may now hold unrelated files.
+    if (!$complete) {
+      foreach ($p in $copied) {
+        try { Assert-OculumIncrementalOrdinaryPath $p; [IO.File]::Delete($p) } catch { }
+      }
+      foreach ($p in @($folders | Sort-Object Length -Descending) + @($scratch)) {
+        try { Assert-OculumIncrementalOrdinaryPath $p; [IO.Directory]::Delete($p, $false) } catch { }
+      }
+    }
+  }
+}
+
 function Invoke-OculumIncrementalBootstrap {
   [CmdletBinding()]
   param(
@@ -210,20 +295,19 @@ function Invoke-OculumIncrementalBootstrap {
   if (![IO.File]::Exists($resolved)) { throw 'Eseguibile selezionato non trovato.' }
   $coreBundled = Join-Path $PSScriptRoot 'oculum_incremental_windows.ps1'
   $driver = Join-Path $PSScriptRoot 'incremental_driver.ps1'
-  $installer = Join-Path $PSScriptRoot 'update.ps1'
   for ($directory = $PSScriptRoot; $directory; $directory = [IO.Path]::GetDirectoryName($directory)) {
     if ([IO.File]::GetAttributes($directory) -band [IO.FileAttributes]::ReparsePoint) {
       throw 'Il pacchetto locale non puo essere avviato da una cartella collegata.'
     }
   }
-  foreach ($localScript in @($coreBundled, $driver, $installer)) {
+  foreach ($localScript in @($coreBundled, $driver)) {
     $item = Get-Item -LiteralPath $localScript -Force -ErrorAction Stop
     if ($item.PSIsContainer -or $item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-      throw 'Servono i tre helper locali originali del pacchetto.'
+      throw 'Servono gli helper locali originali del pacchetto.'
     }
   }
   . $coreBundled
-  foreach ($localScript in @($coreBundled, $driver, $installer)) { Assert-OculumIncrementalOrdinaryPath $localScript }
+  foreach ($localScript in @($coreBundled, $driver)) { Assert-OculumIncrementalOrdinaryPath $localScript }
   Assert-OculumIncrementalOrdinaryPath $resolved
   $release = Get-OculumBootstrapLatest $edition
   if ($CurrentCommit -and $CurrentCommit -cne $release.Commit) {
@@ -241,6 +325,7 @@ function Invoke-OculumIncrementalBootstrap {
   finally { $hasher.Dispose() }
   $work = Get-OculumIncrementalChild $cache "oculum-update-$($release.RunId)-$edition-$id"
   [void][IO.Directory]::CreateDirectory($work)
+  $prepared = $null
   $lock = [IO.File]::Open((Get-OculumIncrementalChild $work 'bootstrap.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
   try {
     $core = Get-OculumIncrementalChild $work 'oculum_incremental_windows.ps1'
@@ -281,6 +366,8 @@ function Invoke-OculumIncrementalBootstrap {
     if ($preview.commit -cne $release.Commit -or $preview.edition -cne $edition -or
         !(Test-OculumIncrementalInteger $preview.downloadCount) -or
         !(Test-OculumIncrementalInteger $preview.downloadBytes) -or
+        !(Test-OculumIncrementalInteger $preview.reusedFiles) -or
+        !(Test-OculumIncrementalInteger $preview.savedBytes) -or
         !(Test-OculumIncrementalInteger $preview.changedCount) -or
         !(Test-OculumIncrementalInteger $preview.removeCount)) {
       throw 'Anteprima non valida.'
@@ -288,24 +375,35 @@ function Invoke-OculumIncrementalBootstrap {
     $megabytes = $preview.downloadBytes / 1000000
     Write-Host ("Build {0} ({1}) - {2} file da aggiornare, {3} richieste per {4:N2} MB ({5:N0} byte), {6} file obsoleti verificati." -f `
       $release.Commit.Substring(0, 12), $edition, $preview.changedCount, $preview.downloadCount, $megabytes, $preview.downloadBytes, $preview.removeCount)
-    if ($DryRun -or ($preview.changedCount -eq 0 -and $preview.removeCount -eq 0)) {
+    Write-Host ("File riutilizzabili: {0}. Download risparmiato: {1:N2} MiB. La vecchia cartella resta intatta." -f `
+      $preview.reusedFiles, ($preview.savedBytes / 1MB))
+    if ($DryRun -or $preview.changedCount -eq 0) {
       return $preview
     }
     if ((Read-Host 'Scaricare e preparare questi file? Digita SI per confermare') -ine 'SI') { return }
-    & $driver -Mode Stage -ConfigPath $configPath
+    $prepared = & $driver -Mode Stage -ConfigPath $configPath -BootstrapResult
     $receipt = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($config.incrementalPlan))
     if ($receipt.runtimeDirectoryName -cnotmatch '^incremental-runtime-[a-f0-9]{32}$') {
       throw 'Cartella preparata non valida.'
     }
     $config.incrementalRuntime = Get-OculumIncrementalChild $work $receipt.runtimeDirectoryName
-    $installConfig = Get-OculumIncrementalChild $work "bootstrap-install-$attempt.json"
-    Write-OculumBootstrapJson $installConfig $config
-    Write-Host 'Download verificato. Salva e chiudi tutte le finestre di Oculum da questa cartella.'
-    if ((Read-Host 'Premi Invio quando hai chiuso; digita ANNULLA per uscire') -ine '') { return }
-    $latest = Get-OculumIncrementalChild $cache "oculum-update-latest-$edition.json"
-    Write-OculumBootstrapJson $latest @{ work = $work; edition = $edition; commit = $release.Commit }
-    & $installer $installConfig
-  } finally { $lock.Dispose() }
+    if ($config.incrementalRuntime -ine $prepared.RuntimeRoot -or
+        $receipt.commit -cne $release.Commit -or $receipt.runId -ne $release.RunId -or
+        $receipt.edition -cne $edition -or $receipt.manifestSha256 -cne $release.Manifest.sha256) {
+      throw 'Preparazione non coerente con la versione scelta.'
+    }
+    Write-Host 'I file locali restano nella vecchia cartella. Chiudi il gioco prima di usare la nuova copia.'
+    if ((Read-Host 'Digita SI per creare una nuova versione affiancata') -ine 'SI') { return }
+    $path = New-OculumBootstrapCopy -Installed ([IO.Path]::GetDirectoryName($resolved)) `
+      -Staged $config.incrementalRuntime -ManifestPath $manifest -Release $release -Edition $edition
+    Write-Host "Versione verificata pronta in $path"
+  } finally {
+    try {
+      if ($prepared) {
+        Remove-OculumIncrementalScratch $prepared.Plan $prepared.RuntimeRoot $prepared.Plan.ChangedPaths
+      }
+    } finally { $lock.Dispose() }
+  }
 }
 
 if ($MyInvocation.InvocationName -ne '.') {

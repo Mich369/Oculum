@@ -20,7 +20,7 @@ from time import sleep, time_ns
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, urlopen
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 try:
     from scripts import oculum_incremental_publish, oculum_release_gate
@@ -57,6 +57,8 @@ LEGACY_TEST_MANIFEST = oculum_incremental_publish.windows_manifest_asset_name("t
 WINDOWS_MANIFEST_NAMES = {oculum_incremental_publish.windows_manifest_asset_name(edition)
                           for edition, _ in WINDOWS_RUNTIMES.values()}
 MAX_INCREMENTAL_MANIFEST_BYTES = 12 * 1024 ** 2
+WINDOWS_INSTALLER_ASSET = "Oculum-Aggiorna.exe"
+MAX_WINDOWS_INSTALLER_BYTES = 1024 ** 2
 WINDOWS_BOOTSTRAP_ASSET = "Oculum-Aggiornamento-Incrementale-Windows.zip"
 WINDOWS_BOOTSTRAP_SCRIPTS = (
     "Oculum-Aggiornamento-Incrementale.ps1", "incremental_driver.ps1",
@@ -169,10 +171,12 @@ def verified_release_assets(released, tag, commit, expected):
         name = asset.get("name")
         if name == LEGACY_TEST_MANIFEST and LEGACY_TEST_ARCHIVES.issubset(expected):
             continue
-        if name in WINDOWS_MANIFEST_NAMES or name in ANDROID_INCREMENTAL_ASSETS or name == WINDOWS_BOOTSTRAP_ASSET:
+        if name not in expected and (name in WINDOWS_MANIFEST_NAMES or name in ANDROID_INCREMENTAL_ASSETS
+                                     or name == WINDOWS_BOOTSTRAP_ASSET):
             continue  # verified separately before any incremental option is advertised
         entry = expected.get(name)
         if (entry is None or name in verified or asset.get("state") != "uploaded"
+                or type(asset.get("size")) is not int
                 or (asset.get("size"), asset.get("digest"), asset.get("browser_download_url"))
                 != (entry["bytes"], entry["sha256"], entry["url"])):
             raise ValueError(f"Release asset does not match the verified artifact: {name}")
@@ -187,6 +191,32 @@ def download_verified_archive(artifact, entry, path):
         digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
     if path.stat().st_size != entry["bytes"] or entry["sha256"] != digest:
         raise ValueError(f"Artifact integrity check failed: {path.name}")
+
+
+def prepare_windows_installer(archive_path, destination, tag):
+    """Read only one exact root member of the verified normal Windows artifact."""
+    with ZipFile(archive_path) as archive:
+        # Count Windows case aliases and alternate paths as conflicts, never as sources.
+        candidates = [m for m in archive.infolist()
+                      if m.filename.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].rstrip(" .").casefold()
+                      == WINDOWS_INSTALLER_ASSET.casefold()]
+        if len(candidates) != 1 or candidates[0].orig_filename != WINDOWS_INSTALLER_ASSET:
+            raise ValueError("Expected exactly one root Oculum-Aggiorna.exe")
+        member, = candidates
+        if (stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG)
+                or member.external_attr & 0x418 or member.flag_bits & 1  # volume, directory, reparse point, encrypted
+                or member.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
+                or not 0 < member.compress_size <= 2 * MAX_WINDOWS_INSTALLER_BYTES
+                or not 0 < member.file_size <= MAX_WINDOWS_INSTALLER_BYTES):
+            raise ValueError("Windows installer must be a regular file of at most 1 MiB")
+        with archive.open(member) as stream:
+            raw = stream.read(member.file_size + 1)
+        if len(raw) != member.file_size:
+            raise ValueError("Truncated Windows installer")
+    with destination.open("xb") as output:
+        output.write(raw)
+    return {"name": WINDOWS_INSTALLER_ASSET, "bytes": len(raw), "sha256": "sha256:" + hashlib.sha256(raw).hexdigest(),
+            "url": f"https://github.com/{REPO}/releases/download/{tag}/{WINDOWS_INSTALLER_ASSET}"}
 
 
 def prepare_android_incremental(archive_path, output, run):
@@ -247,7 +277,8 @@ def matching_android_assets(released, catalog):
     return matched
 
 
-def _android_public_asset(opener, url, size, digest, *, position=None, apk_size=None):
+def _public_incremental_asset(opener, url, size, digest, *, position=None, apk_size=None):
+    """Bound anonymous installer, manifest and APK-range reads to their exact expected size."""
     headers = {"Accept-Encoding": "identity", "Cache-Control": "no-cache",
                "User-Agent": "Oculum-public-range-check"}
     if position is not None:
@@ -257,26 +288,26 @@ def _android_public_asset(opener, url, size, digest, *, position=None, apk_size=
         try:
             with opener.open(Request(url, headers=headers), timeout=60) as response:
                 if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                    raise ValueError("Public Android asset uses unexpected content encoding")
+                    raise ValueError("Public incremental asset uses unexpected content encoding")
                 if position is None and response.status != 200:
-                    raise ValueError("Public Android manifest is unavailable")
+                    raise ValueError("Public incremental asset is unavailable")
                 if position is not None and (response.status != 206
                         or response.headers.get("Content-Range") != f"bytes {position}-{end}/{apk_size}"):
                     raise ValueError("Public Android APK did not return the exact partial range")
                 raw = response.read(size + 1)
             if len(raw) != size or hashlib.sha256(raw).hexdigest() != digest:
-                raise ValueError("Public Android incremental bytes differ from the verified artifact")
+                raise ValueError("Public incremental bytes differ from the verified artifact")
             return raw
         except (URLError, TimeoutError) as error:
             if delay is None or (isinstance(error, HTTPError) and error.code not in {408, 429, 500, 502, 503, 504}):
-                raise RuntimeError("Anonymous Android incremental asset request failed") from error
+                raise RuntimeError("Anonymous incremental asset request failed") from error
             sleep(delay)
 
 
 def verify_public_android_incremental(manifest, raw, catalog):
     """Verify the exact manifest and multiple signed-APK ranges anonymously."""
     opener = build_opener(oculum_incremental_publish._GithubRedirect())
-    downloaded = _android_public_asset(
+    downloaded = _public_incremental_asset(
         opener, catalog["url"], catalog["bytes"], catalog["sha256"].removeprefix("sha256:"),
     )
     if downloaded != raw or json.loads(downloaded) != manifest:
@@ -291,7 +322,7 @@ def verify_android_ranges(opener, manifest):
         raise ValueError("Too few APK regions to verify published Range support")
     package = manifest["apk"]
     for segment in (segments[0], first_member, segments[-1]):
-        _android_public_asset(opener, package["url"], segment["bytes"], segment["sha256"],
+        _public_incremental_asset(opener, package["url"], segment["bytes"], segment["sha256"],
                               position=segment["offset"], apk_size=package["bytes"])
 
 
@@ -369,7 +400,7 @@ def read_verified_published_android(released, channel, run, entries, tag):
         if matching_android_assets(released, entry) != ANDROID_INCREMENTAL_ASSETS:
             return None
         opener = build_opener(oculum_incremental_publish._GithubRedirect())
-        raw = _android_public_asset(opener, entry["url"], entry["bytes"], entry["sha256"].removeprefix("sha256:"))
+        raw = _public_incremental_asset(opener, entry["url"], entry["bytes"], entry["sha256"].removeprefix("sha256:"))
         manifest = verify_android_resume_manifest(raw, run, apk)
         verify_android_ranges(opener, manifest)
         return entry
@@ -476,6 +507,37 @@ def read_update_notes(commit):
     return parse_update_notes(base64.b64decode(data["content"]).decode("utf-8"))
 
 
+def checked_windows_installer(item):
+    """Only pair the exact installer and normal index of this versioned release."""
+    run_id = item.get("runId")
+    installer = item.get("windowsInstaller")
+    indices = item.get("incremental")
+    if (item.get("workflow") != "Build distribution" or type(run_id) is not int or run_id < 1
+            or not isinstance(installer, dict) or not isinstance(indices, list)):
+        raise ValueError("Invalid Windows installer catalog")
+    normal = [i for i in indices if isinstance(i, dict)
+              and (i.get("artifact") == "Oculum-Windows" or i.get("edition") == "normal")]
+    if (len(normal) != 1 or normal[0].get("edition") != "normal" or normal[0].get("artifact") != "Oculum-Windows"
+            or installer.get("name") != WINDOWS_INSTALLER_ASSET
+            or set(installer) != {"name", "url", "bytes", "sha256"}):
+        raise ValueError("Windows installer requires the normal Windows index")
+    prefix = f"https://github.com/{REPO}/releases/download/oculum-build-{run_id}/"
+    index_name = oculum_incremental_publish.windows_manifest_asset_name("normal")
+    checks = [(installer, WINDOWS_INSTALLER_ASSET, MAX_WINDOWS_INSTALLER_BYTES),
+              (normal[0], index_name, MAX_INCREMENTAL_MANIFEST_BYTES)]
+    for package in ("Oculum-Windows", "Oculum-Windows-Folder"):
+        sources = [a for a in item["artifacts"] if a.get("name") == package]
+        if len(sources) != 1:
+            raise ValueError("Windows installer requires both unique normal packages")
+        checks.append((sources[0], package + ".zip", 2 ** 31 - 1))
+    for entry, name, limit in checks:
+        if (entry.get("url") != prefix + name or type(entry.get("bytes")) is not int
+                or not 0 < entry["bytes"] <= limit or not isinstance(entry.get("sha256"), str)
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", entry["sha256"])):
+            raise ValueError("Invalid Windows installer or index metadata")
+    return installer
+
+
 def notes(catalog):
     lines = ["# Oculum — download pubblici", "",
              "Pacchetti delle ultime build riuscite, scaricabili senza account.",
@@ -490,6 +552,14 @@ def notes(catalog):
             lines += ["Log aggiornamento:", ""]
             lines += ["- " + change for change in item["changes"]]
             lines.append("")
+        if "windowsInstaller" in item:
+            installer = checked_windows_installer(item)
+            lines += [f"### [Installa o aggiorna Windows · Oculum-Aggiorna.exe]({installer['url']})", "",
+                      "Apri il file con un doppio clic e scegli il tuo oculum.exe per riutilizzare i file "
+                      "dell’edizione normale, oppure scegli «Prima installazione».",
+                      "Serve Internet e spazio per una nuova cartella completa e per la cache. "
+                      "La vecchia installazione resta al suo posto.", "",
+                      f"SHA-256 `{installer['sha256'][7:]}`", ""]
         for artifact in item["artifacts"]:
             lines.append(f"- [{artifact['name']}]({artifact['url']}) — {artifact['bytes'] / 1024 ** 2:.1f} MB")
         if bootstrap := item.get("windowsIncrementalBootstrap"):
@@ -627,7 +697,10 @@ def require_release_gate(run, selected):
     return before_write
 
 
-def publish(run_id, *, incremental_updates=False, android_incremental_updates=False, dry_run=False):
+def publish(run_id, *, incremental_updates=False, windows_installer=False,
+            android_incremental_updates=False, dry_run=False):
+    if windows_installer and not incremental_updates:
+        raise ValueError("--windows-installer requires --incremental-windows")
     run_id = resolve_run_id(run_id)
     run = api(f"actions/runs/{run_id}")
     workflow = api(f"actions/workflows/{run['workflow_id']}")
@@ -670,21 +743,34 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
     existing = release(tag)
     present = set()
     existing_indices = set()
+    existing_names = {asset.get("name") for asset in (existing or {}).get("assets", [])}
     if existing:
         # A previously published full mirror can be re-indexed in place. Do
         # not add, remove or replace its internal artifacts.
-        existing_names = {asset.get("name") for asset in existing.get("assets", [])}
         existing_indices = existing_names & WINDOWS_MANIFEST_NAMES
         for artifact in artifacts:
             name = artifact.get("name")
             if name in LEGACY_ARCHIVES and name + ".zip" in existing_names:
                 expected[name + ".zip"] = archive_entry(artifact, tag)
-        present = verified_release_assets(existing, tag, run["head_sha"], expected)
-    verified_android = None
-    if android_incremental_updates and existing and present == set(expected):
-        verified_android = read_verified_published_android(existing, release(CHANNEL), run, entries, tag)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        installer = None
+        installer_path = root / WINDOWS_INSTALLER_ASSET
+        windows_archive = root / "Oculum-Windows.zip"
+        if windows_installer or WINDOWS_INSTALLER_ASSET in existing_names:
+            # Even a resumed upload must match the gated Actions source, not a catalog claim.
+            windows = next(a for a in selected if a["name"] == "Oculum-Windows")
+            download_verified_archive(windows, expected[windows_archive.name], windows_archive)
+            installer = prepare_windows_installer(windows_archive, installer_path, tag)
+            if WINDOWS_INSTALLER_ASSET in existing_names:
+                expected[WINDOWS_INSTALLER_ASSET] = installer
+            if windows_archive.name in existing_names:
+                windows_archive.unlink()
+        if existing:
+            present = verified_release_assets(existing, tag, run["head_sha"], expected)
+        verified_android = None
+        if android_incremental_updates and existing and present == set(expected):
+            verified_android = read_verified_published_android(existing, release(CHANNEL), run, entries, tag)
         android = None
         android_archive_path = root / "Oculum-Android.zip"
         if android_incremental_updates and verified_android is None:
@@ -708,7 +794,7 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             if filename in present and not make_index:
                 continue
             path = root / filename
-            if path != android_archive_path or android is None:
+            if (path != android_archive_path or android is None) and (path != windows_archive or installer is None):
                 download_verified_archive(artifact, entry, path)
             if filename not in present:
                 write_release("upload", tag, str(path), "--repo", REPO)
@@ -736,7 +822,8 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             print(f"Incremental index could not be verified; complete packages retained: {error}")
             incremental_entries = []
         bootstrap = None
-        if bootstrap_scripts and [item["edition"] for item in incremental_entries] == ["normal"]:
+        normal_index = [item["edition"] for item in incremental_entries] == ["normal"]
+        if bootstrap_scripts and normal_index:
             bootstrap_path = root / WINDOWS_BOOTSTRAP_ASSET
             bootstrap = build_windows_bootstrap_zip(bootstrap_path, bootstrap_scripts, tag)
             if not any(asset["name"] == WINDOWS_BOOTSTRAP_ASSET for asset in published["assets"]):
@@ -747,6 +834,25 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
                     "uploaded", bootstrap["bytes"], bootstrap["sha256"], bootstrap["url"]):
                 raise ValueError("Existing Windows incremental updater does not match the compiled source")
             verify_anonymous_download(bootstrap, item.get("id"))
+        if installer and normal_index:
+            # From now on both the installer and its exact verified index are
+            # mandatory, including after any subsequent Android uploads.
+            index_name = oculum_incremental_publish.windows_manifest_asset_name("normal")
+            expected[index_name] = incremental_entries[0]
+            if verified_release_assets(published, tag, run["head_sha"], expected) != set(expected):
+                raise ValueError("Versioned release lost the verified Windows index")
+            if WINDOWS_INSTALLER_ASSET not in expected:
+                with installer_path.open("rb") as stream:
+                    digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+                if installer_path.stat().st_size != installer["bytes"] or digest != installer["sha256"]:
+                    raise ValueError("Staged Windows installer changed before upload")
+                write_release("upload", tag, str(installer_path), "--repo", REPO)
+                expected[WINDOWS_INSTALLER_ASSET] = installer
+                published = release(tag)
+                if verified_release_assets(published, tag, run["head_sha"], expected) != set(expected):
+                    raise ValueError("Versioned release is missing the Windows installer or index")
+            _public_incremental_asset(build_opener(oculum_incremental_publish._GithubRedirect()),
+                                      installer["url"], installer["bytes"], installer["sha256"][7:])
         asset_ids = {asset["name"]: asset.get("id") for asset in published["assets"]}
         for entry in entries:
             verify_anonymous_download(entry, asset_ids[entry["name"] + ".zip"])
@@ -788,6 +894,8 @@ def publish(run_id, *, incremental_updates=False, android_incremental_updates=Fa
             "artifacts": entries,
             "incremental": incremental_entries,
         }}
+        if installer and normal_index:
+            catalog[str(workflow_id)]["windowsInstaller"] = installer
         if bootstrap:
             catalog[str(workflow_id)]["windowsIncrementalBootstrap"] = bootstrap
         published_notes = notes(catalog)
@@ -809,10 +917,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("run_id", help="Build distribution run ID; pass an empty string for latest main")
     parser.add_argument("--incremental-windows", action="store_true")
+    parser.add_argument("--windows-installer", action="store_true",
+                        help="Require the normal Windows installer in the verified artifact (--incremental-windows)")
     parser.add_argument("--incremental-android", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Preview artifact names only, without publishing")
     args = parser.parse_args(argv)
-    publish(args.run_id, incremental_updates=args.incremental_windows,
+    publish(args.run_id, incremental_updates=args.incremental_windows, windows_installer=args.windows_installer,
             android_incremental_updates=args.incremental_android, dry_run=args.dry_run)
 
 

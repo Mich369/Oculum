@@ -251,12 +251,14 @@ enum OculumVttTool {
 }
 
 double _oculumVttDouble(dynamic value, [double fallback = 0]) {
-  if (value is num) return value.toDouble();
-  return double.tryParse('$value'.replaceAll(',', '.')) ?? fallback;
+  final parsed = value is num
+      ? value.toDouble()
+      : double.tryParse('$value'.replaceAll(',', '.'));
+  return parsed != null && parsed.isFinite ? parsed : fallback;
 }
 
 int _oculumVttInt(dynamic value, [int fallback = 0]) {
-  if (value is num) return value.toInt();
+  if (value is num) return value.isFinite ? value.toInt() : fallback;
   return int.tryParse('$value') ?? fallback;
 }
 
@@ -442,6 +444,7 @@ class OculumVttScene {
     this.distanceUnit = 'm',
     this.diagonalRule = 'euclidean',
     this.snapToGrid = false,
+    this.showGrid = true,
     this.showCoordinates = true,
     this.lockAspectRatio = true,
     this.rotationDegrees = 0,
@@ -496,6 +499,7 @@ class OculumVttScene {
     'distanceUnit',
     'diagonalRule',
     'snapToGrid',
+    'showGrid',
     'showCoordinates',
     'lockAspectRatio',
     'rotationDegrees',
@@ -536,6 +540,9 @@ class OculumVttScene {
   String distanceUnit;
   String diagonalRule;
   bool snapToGrid;
+  // Hiding the overlay must not change distances, movement or snap.
+  bool showGrid;
+  bool get gridVisible => showGrid && gridType != 'none';
   bool showCoordinates;
   bool lockAspectRatio;
   double rotationDegrees;
@@ -732,6 +739,7 @@ class OculumVttScene {
       distanceUnit: safeUnit,
       diagonalRule: safeDiagonal,
       snapToGrid: _oculumVttBool(json['snapToGrid']),
+      showGrid: _oculumVttBool(json['showGrid'], true),
       showCoordinates: _oculumVttBool(json['showCoordinates'], true),
       lockAspectRatio: _oculumVttBool(json['lockAspectRatio'], true),
       rotationDegrees: _oculumVttDouble(
@@ -781,6 +789,21 @@ class OculumVttScene {
       20,
     ).clamp(1.0, 1000000.0).toDouble();
     scene.tokens = _oculumVttMapList(legacy['localMapTokens'], maxItems: 1000);
+    // Keep only the known map options from a pre-scene campaign. Never copy
+    // the whole campaign into sharedData, which can be sent to players.
+    scene.sharedData.addAll(<String, dynamic>{
+      for (final key in const [
+        'mapMode',
+        'mapSaveSession',
+        'mapSessionChoiceAsked',
+        'mapPlayersCanManageOwnToken',
+        'mapTokenSize',
+        'mapFreeTokenMovement',
+        'mapTokenSheetIndex',
+      ])
+        if (legacy[key] is String || legacy[key] is num || legacy[key] is bool)
+          key: legacy[key],
+    });
     return scene;
   }
 
@@ -801,7 +824,8 @@ class OculumVttScene {
 
   Map<String, dynamic> toJson({bool includePrivate = true}) {
     final result = <String, dynamic>{
-      ...extra,
+      // Preserve future fields in saves. Unknown data has no sharing policy.
+      if (includePrivate) ...extra,
       'id': id,
       'name': name,
       'collectionId': collectionId,
@@ -825,6 +849,7 @@ class OculumVttScene {
       'distanceUnit': distanceUnit,
       'diagonalRule': diagonalRule,
       'snapToGrid': snapToGrid,
+      'showGrid': showGrid,
       'showCoordinates': showCoordinates,
       'lockAspectRatio': lockAspectRatio,
       'rotationDegrees': rotationDegrees,
@@ -836,18 +861,28 @@ class OculumVttScene {
       'tokens': includePrivate
           ? tokens.map(_oculumVttDeepMap).toList(growable: false)
           : _oculumVttPublicTokens(tokens),
-      'drawings': drawings.map(_oculumVttDeepMap).toList(growable: false),
+      'drawings': [
+        for (final drawing in drawings)
+          if (includePrivate || _oculumVttBool(drawing['visibleToPlayers'], true))
+            _oculumVttDeepMap(drawing),
+      ],
       'walls': walls.map(_oculumVttDeepMap).toList(growable: false),
-      'lights': lights.map(_oculumVttDeepMap).toList(growable: false),
-      'triggers': triggers.map(_oculumVttDeepMap).toList(growable: false),
+      'lights': [
+        for (final light in lights)
+          if (includePrivate || _oculumVttBool(light['visibleToPlayers'], true))
+            _oculumVttDeepMap(light),
+      ],
+      'triggers': includePrivate
+          ? triggers.map(_oculumVttDeepMap).toList(growable: false)
+          : const <Map<String, dynamic>>[],
       'fogLayers': <String, dynamic>{
         for (final entry in fogLayers.entries)
-          entry.key: entry.value.map(_oculumVttDeepMap).toList(growable: false),
+          if (includePrivate || entry.key == 'party')
+            entry.key: entry.value.map(_oculumVttDeepMap).toList(growable: false),
       },
       'sharedData': _oculumVttDeepMap(sharedData),
     };
     if (!includePrivate) {
-      result['triggers'] = const <Map<String, dynamic>>[];
       result['sharedData'] = <String, dynamic>{
         for (final entry in sharedData.entries)
           if (!entry.key.toLowerCase().contains('private'))
@@ -1316,7 +1351,12 @@ bool oculumVttMovementBlocked(
   final elevation = _oculumVttDouble(token?['elevationMeters']);
   final airborne = elevation.isFinite && elevation > 0;
   for (final wall in walls) {
-    if (wall['type'] == 'halfWall' && airborne) continue;
+    final kind = wall['type'] ?? 'wall';
+    if (airborne &&
+        (kind == 'halfWall' ||
+            (kind == 'wall' && _oculumVttBool(wall['halfHeight'])))) {
+      continue;
+    }
     if (!_oculumVttBool(wall['blocksMovement'], true)) continue;
     if ('${wall['type'] ?? 'wall'}' == 'door' && _oculumVttBool(wall['open'])) {
       continue;

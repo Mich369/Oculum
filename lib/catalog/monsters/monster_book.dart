@@ -16,6 +16,7 @@ export '../../game/oculum_frutibush_rules.dart'
         oculumFrutibushLeafDamage,
         oculumFrutibushLeafSkill;
 
+part 'reviewed_affinities.dart';
 part 'weak_horror_monsters.dart';
 part 'spine_hedgehog.dart';
 part 'pack_leader_monsters.dart';
@@ -387,6 +388,13 @@ String oculumMonsterBookWeakPointDescription(
   return oculumLogicalMonsterWeakPoint(entry, english: english);
 }
 
+// A saved replacement can keep a stock ID yet describe another body.
+// Reuse the canonical entries, never write defaults into campaign records.
+final _reviewedBodies = <String, MonsterBookEntry>{
+  for (final m in _builtinMonsterBookEntriesIncludingLegacy)
+    if (_reviewedAffinities.containsKey(m.id)) m.id: m,
+};
+
 /// Resistance values use the existing damage presets. Neutral categories are
 /// omitted and inherit the sheet's current setting; explicit saved overrides
 /// always take precedence over the anatomy-based defaults.
@@ -400,12 +408,24 @@ Map<String, String> oculumMonsterBookDamageResistancePresets(
   final shell = RegExp(
     r'guscio|carapace|shell|conchiglia|corazza|corazzat|placca|crosta',
   ).hasMatch(identity);
+  // 'Automatico' is often part of a rules sentence in an otherwise
+  // physical description. It does not turn a living animal into an automaton.
   final construct = RegExp(
-    r'golem|costrutto|construct|pietra|metallo|metallic|robot|automa|runic',
+    r'golem|costrutto|construct|pietra|metallo|metallic|robot|automa(?!tic)|runic',
   ).hasMatch(identity);
+  // A ghost can wield a spiritual blade, but a blade alone says
+  // nothing about the wielder's body. Keep independent species markers.
+  final body = identity.contains('spiritual')
+      ? identity.replaceAll(
+          RegExp(
+            r'\b(?:(?:magia|lama)\s+spiritual[ei]|spiritual\s+(?:magic|blades?))\b',
+          ),
+          '',
+        )
+      : identity;
   final incorporeal = RegExp(
     r'incorpore|spettro|fantasma|wraith|ghost|phantom|spirit|spirito',
-  ).hasMatch(identity);
+  ).hasMatch(body);
   final slime = RegExp(r'slime|gelatina|melma').hasMatch(identity);
   final plant = RegExp(
     r'\blegno\b|\balbero\b|\bpianta\b|\brovo\b|\bfungo\b|\bmicelio\b|corpo vegetale',
@@ -463,6 +483,19 @@ Map<String, String> oculumMonsterBookDamageResistancePresets(
       presets.putIfAbsent('fuoco', () => 'Fragilità');
     } else if (element == 'fuoco' || element == 'lava') {
       presets.putIfAbsent('gelo', () => 'Fragilità');
+    }
+  }
+  final reviewed = _reviewedAffinities[entry.id];
+  if (reviewed != null && !entry.isNpc && entry.visibleInMonsterBook) {
+    final original = _reviewedBodies[entry.id];
+    if (original != null &&
+        (identical(original, entry) ||
+            (original.elementId == entry.elementId &&
+                oculumMonsterPhysicalDescription(original).trim() ==
+                    oculumMonsterPhysicalDescription(entry).trim()))) {
+      for (final pair in reviewed.entries) {
+        presets.putIfAbsent(pair.key, () => pair.value);
+      }
     }
   }
   presets.addAll(entry.damageResistancePresets);
@@ -5120,6 +5153,45 @@ List<MonsterBookEntry> _humanizeLegacyMonsterEntries(
         if (entry.descIt.contains('Ruolo in scena:')) {
           return entry;
         }
+        // Speed alone does not turn a mount into a predator. Keep the
+        // authored identity ahead of the generic role inferred from stats.
+        final scene = switch (entry.id) {
+          'grisfi' => (
+            'trasporta il gruppo sulle lunghe distanze e cerca riparo quando si spaventa',
+            'carries the party on long journeys and seeks shelter when startled',
+          ),
+          'pesce_alato_cromatico' => (
+            'guida chi lo segue verso acque sicure con i riflessi delle pinne',
+            'guides travellers to safe water with the glint of its fins',
+          ),
+          'polletto' => (
+            'segue chi lo accudisce e crescendo ha bisogno di sempre più spazio',
+            'follows its caretaker and needs more room as it grows',
+          ),
+          'lumaca_pelosa_seta' => (
+            'produce seta luminosa per chi se ne prende cura',
+            'provides luminous silk to those who care for it',
+          ),
+          'ranu' => (
+            'lancia le foglie per distrarre chi lo spaventa e scappa',
+            'throws leaves to distract a threat and escapes',
+          ),
+          'paffer_axolotl' => (
+            'si gonfia per scoraggiare il contatto e si ritira verso l’acqua',
+            'puffs up to deter contact and retreats towards water',
+          ),
+          'goblin_kamikaze' => (
+            'cerca di raggiungere gli avversari mentre bruciano le micce',
+            'closes on its opponents while its fuses burn',
+          ),
+          _ => null,
+        };
+        if (scene != null) {
+          return entry.copyWith(
+            descIt: '${entry.descIt.trim()} Ruolo in scena: ${scene.$1}.',
+            descEn: '${entry.descEn.trim()} Scene role: ${scene.$2}.',
+          );
+        }
         if (entry.fightsAlone) {
           return entry.copyWith(
             descIt: '${entry.descIt.trim()} Ruolo in scena: combatte da solo.',
@@ -5834,6 +5906,19 @@ List<MonsterBookEntry> _heroPathMonsterBookEntries() => [
 
 // Individual catalogue choices are independent of their base and siblings.
 const _retiredExactMonsterIds = <String>{
+  // Individually reviewed generated entries. Retire only these exact IDs, not
+  // their source creatures or any other form chosen for the same family.
+  'errante_bocca_cucita_variante_errante',
+  'generated_normal_001',
+  'generated_normal_001_variante_veterana',
+  'goblin_kamikaze_variante_veterana',
+  'grisfi_variante_errante',
+  'lumaca_pelosa_seta_variante_rituale',
+  'meccanio_primordiale_variante_rituale',
+  'paffer_axolotl_variante_rituale',
+  'pesce_alato_cromatico_variante_errante',
+  'polletto_variante_veterana',
+  'ranu_variante_rituale',
   'duellante_senza_palpebre_variante_errante',
   'cavaliere_campana_ruggine',
   'cavaliere_campana_ruggine_variante_errante',

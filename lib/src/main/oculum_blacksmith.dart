@@ -100,20 +100,39 @@ Map<String, int> oculumDefaultMaterialLevels() {
   return result;
 }
 
+bool _blacksmithVitaliumName(String name) =>
+    oculumNormalizeText(name) == oculumNormalizeText(_rawVitalium);
+
+bool _blacksmithMaterialUsable(
+  InventoryItem item,
+  bool Function(InventoryItem)? canUseVitalium,
+) {
+  if (_isVitaliumMaterial(item) || _blacksmithVitaliumName(item.nome)) {
+    return _craftVitaliumGrams(item, canUseVitalium) > 0;
+  }
+  return oculumBlacksmithMaterial(item) != null;
+}
+
 int oculumBlacksmithAvailableGrams(
   Iterable<InventoryItem> inventory,
   InventoryItem target,
-  String name,
-) => inventory
-    .where(
-      (i) =>
-          !identical(i, target) &&
-          oculumNormalizeText(i.nome) == oculumNormalizeText(name),
-    )
-    .fold(
-      0,
-      (sum, i) => sum + max(0, (i.peso * 1000 * max(0, i.quantita)).round()),
-    );
+  String name, {
+  bool Function(InventoryItem)? canUseVitalium,
+}) {
+  final key = oculumNormalizeText(name);
+  final raw = _blacksmithVitaliumName(name);
+  final seen = raw ? Set<InventoryItem>.identity() : null;
+  var total = 0;
+  for (final item in inventory) {
+    if (identical(item, target) || !item.peso.isFinite) continue;
+    if (raw) {
+      if (seen!.add(item)) total += _craftVitaliumGrams(item, canUseVitalium);
+    } else if (!_isVitaliumMaterial(item) && oculumNormalizeText(item.nome) == key) {
+      total += max(0, (item.peso * 1000 * max(0, item.quantita)).round());
+    }
+  }
+  return total;
+}
 
 ({int level, int damage, int defense, int shield, int percent, String kind})
 oculumBlacksmithPreview(
@@ -199,6 +218,8 @@ InventoryItem? oculumCombineEquipment(
   List<InventoryItem> materials, {
   required String receipt,
   required int ownerPower,
+  int? vitaliumGrams,
+  bool Function(InventoryItem)? canUseVitalium,
 }) {
   if (receipt.isEmpty ||
       !inventory.contains(target) ||
@@ -215,19 +236,33 @@ InventoryItem? oculumCombineEquipment(
   if (seen.contains(receipt)) return null;
   final selected = <InventoryItem>[];
   final names = <String>{};
+  int gramsFor(InventoryItem item) {
+    final minimum = oculumBlacksmithMinimumGrams(target, item);
+    return _rawVitaliumLot(item) ? vitaliumGrams ?? minimum : minimum;
+  }
+
   for (final item in materials) {
     if (!inventory.contains(item) ||
         identical(item, target) ||
         !names.add(oculumNormalizeText(item.nome)) ||
-        oculumBlacksmithMaterial(item) == null) {
+        !_blacksmithMaterialUsable(item, canUseVitalium)) {
       return null;
     }
-    if (oculumBlacksmithAvailableGrams(inventory, target, item.nome) <
-        oculumBlacksmithMinimumGrams(target, item)) {
+    final grams = gramsFor(item);
+    if (grams < oculumBlacksmithMinimumGrams(target, item) ||
+        grams >
+            oculumBlacksmithAvailableGrams(
+              inventory,
+              target,
+              item.nome,
+              canUseVitalium: canUseVitalium,
+            )) {
       return null;
     }
     selected.add(item);
   }
+  final vitalium = selected.where(_rawVitaliumLot).firstOrNull;
+  if (vitaliumGrams != null && vitalium == null) return null;
   final preview = oculumBlacksmithPreview(target, selected);
   final oldLevel = target.livelloOggetto;
   final forged = InventoryItem.fromJson(
@@ -254,10 +289,24 @@ InventoryItem? oculumCombineEquipment(
   var addedGrams = 0;
   for (final item in selected) {
     final material = oculumBlacksmithMaterial(item)!;
-    final grams = oculumBlacksmithMinimumGrams(target, item);
+    final grams = gramsFor(item);
     addedGrams += grams;
     final level = oculumBlacksmithMaterialLevel(item);
     final strength = oculumBlacksmithMaterialStrength(item);
+    details.add({
+      'name': material.name,
+      'material': material.id,
+      'inventoryName': item.nome,
+      'grams': grams,
+      'level': level,
+      'strength': strength,
+      'effect': material.effect,
+      'passive': material.passive,
+      'active': material.active,
+    });
+    // Its only material ability is prepared healing, not the generic
+    // damage/shield fallback used by materials without a scripted effect.
+    if (material.id == 'vitalium_grezzo') continue;
     final type = forged.arma ? 'danno' : 'scudo';
     additions.add(
       CharacterSkill(
@@ -306,17 +355,6 @@ InventoryItem? oculumCombineEquipment(
       additions.last.forme.first.tipo = active.any((e) => const {'danno','danno_percentuale'}.contains(e.type)) ? 'Attacco' : 'Difesa';
       additions.last.forme.first.descrizione = '${material.effect} Attivazione: ${material.active}. Richiede livello $level.';
     }
-    details.add({
-      'name': material.name,
-      'material': material.id,
-      'inventoryName': item.nome,
-      'grams': grams,
-      'level': level,
-      'strength': strength,
-      'effect': material.effect,
-      'passive': material.passive,
-      'active': material.active,
-    });
   }
   forged.materialAbilities = [...forged.materialAbilities, ...additions];
   forged.peso += addedGrams / 1000;
@@ -335,9 +373,28 @@ InventoryItem? oculumCombineEquipment(
       ...details,
     ],
   };
+  for (final inlay in details) {
+    if (inlay['material'] == 'vitalium_grezzo') {
+      oculumEnsureVitaliumInlay(forged, level: readIntValue(inlay['level']));
+    }
+  }
   forged.note +=
       '\n${preview.kind}: +${preview.damage} Danni, +${preview.defense} Difesa, +${preview.shield} Scudo. Materiali: ${details.map((d) => '${d['material']} ${d['grams']} g').join(', ')}. Vecchi poteri conservati e potenziati; nuovi poteri al livello richiesto.';
   // Commit only after the complete result has been constructed successfully.
+  if (vitalium != null) {
+    final grams = gramsFor(vitalium);
+    final lots = _craftVitaliumPlan(
+      inventory,
+      grams,
+      preferred: vitalium,
+      canUseVitalium: canUseVitalium,
+    );
+    oculumSpendRawVitaliumGrams(
+      inventory,
+      [for (final lot in lots) lot.item],
+      grams,
+    );
+  }
   final index = inventory.indexOf(target);
   if (target.quantita > 1) {
     target.quantita--;
@@ -351,10 +408,13 @@ InventoryItem? oculumCombineEquipment(
     inventory[index] = forged;
   }
   for (final entry in details) {
+    if (entry['material'] == 'vitalium_grezzo') continue;
     var remaining = readIntValue(entry['grams']);
     for (final item in inventory.toList().reversed) {
       if (identical(item, forged) ||
           identical(item, target) ||
+          _isVitaliumMaterial(item) ||
+          !item.peso.isFinite ||
           oculumNormalizeText(item.nome) !=
               oculumNormalizeText('${entry['inventoryName']}') ||
           remaining == 0) {
@@ -515,39 +575,119 @@ extension _OculumBlacksmith on _OculumHomePageState {
     convertInventoryItemToTitle(item);
   }
 
+  Widget _blacksmithVitaliumPreview(
+    InventoryItem target,
+    Iterable<InventoryItem> chosen, {
+    required int grams,
+    required int embedded,
+    required int remaining,
+  }) {
+    final total = embedded + grams;
+    final divisor = total >= 3000 ? 2 : 3;
+    final weight = chosen.fold<int>(
+      (target.peso * 1000).round(),
+      (sum, lot) =>
+          sum +
+          (_rawVitaliumLot(lot)
+              ? grams
+              : oculumBlacksmithMinimumGrams(target, lot)),
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF112B27),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: const Color(0xFF467362)),
+      ),
+      child: Text(
+        t(
+          'Vitalium · ${formatoPesoMateriali(embedded)} + ${formatoPesoMateriali(grams)} → ${formatoPesoMateriali(total)}\n'
+              'Peso finale · ${formatoPesoMateriali(weight)}\n'
+              'Scorta residua · ${formatoPesoMateriali(remaining)}\n'
+              'Cura · Oculum massimo/$divisor Vita al primo uso riuscito dopo l’attivazione, una sola volta anche con più bersagli.',
+          'Vitalium · ${formatoPesoMateriali(embedded)} + ${formatoPesoMateriali(grams)} → ${formatoPesoMateriali(total)}\n'
+              'Final weight · ${formatoPesoMateriali(weight)}\n'
+              'Remaining stock · ${formatoPesoMateriali(remaining)}\n'
+              'Heal · Maximum Oculum/$divisor HP on the first successful use after activation, once even with multiple targets.',
+        ),
+        key: const ValueKey('fabbro-vitalium-preview'),
+        style: const TextStyle(color: Color(0xFFC9F4DC), height: 1.28),
+      ),
+    );
+  }
+
   Future<void> showBlacksmithCombine() async {
     if (!merchantIsOpen || merchantShopType != 'fabbro') return;
     InventoryItem? target;
     final chosen = <InventoryItem>{};
     final origin = currentSheetScrollId();
+    final transition = _campaignTransitionToken;
+    final scope = permissionScope;
+    String? entry;
+    var revision = 0;
+    var stockChanged = false;
     final receipt = 'blacksmith:${DateTime.now().microsecondsSinceEpoch}';
     await showDialog<void>(
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (dialog, update) {
-          final candidates = target == null
-              ? <InventoryItem>[]
-              : inventario
-                    .where(
-                      (i) =>
-                          !identical(i, target) &&
-                          oculumBlacksmithMaterial(i) != null &&
-                          oculumBlacksmithAvailableGrams(
-                                inventario,
-                                target!,
-                                i.nome,
-                              ) >=
-                              oculumBlacksmithMinimumGrams(target!, i),
-                    )
-                    .toList();
+          final totals = <String, int>{};
+          int available(InventoryItem item) => totals.putIfAbsent(
+            oculumNormalizeText(item.nome),
+            () => oculumBlacksmithAvailableGrams(
+              inventario,
+              target!,
+              item.nome,
+              canUseVitalium: canEquipInventoryItem,
+            ),
+          );
           final unique = <String, InventoryItem>{
-            for (final i in candidates) oculumNormalizeText(i.nome): i,
+            if (target != null)
+              for (final item in inventario)
+                if (!identical(item, target) &&
+                    _blacksmithMaterialUsable(item, canEquipInventoryItem) &&
+                    available(item) >=
+                        oculumBlacksmithMinimumGrams(target!, item))
+                  oculumNormalizeText(item.nome): item,
           }.values.toList();
+          chosen.retainAll(unique);
+          final vitalium = chosen.where(_rawVitaliumLot).firstOrNull;
+          final minimum = vitalium == null
+              ? 0
+              : oculumBlacksmithMinimumGrams(target!, vitalium);
+          final grams = entry == null
+              ? minimum
+              : int.tryParse(entry!.trim(), radix: 10) ?? 0;
+          final valid =
+              vitalium == null ||
+              grams >= minimum && grams <= available(vitalium);
+          final embedded = vitalium == null
+              ? 0
+              : oculumVitaliumInlayGrams(target!);
+          List<_VitaliumCraftLot> plan() => _craftVitaliumPlan(
+            inventario,
+            grams,
+            preferred: vitalium,
+            canUseVitalium: canEquipInventoryItem,
+          );
+          final lots = vitalium != null && valid
+              ? plan()
+              : const <_VitaliumCraftLot>[];
+          void preset(int value) => update(() {
+            entry = '$value';
+            revision++;
+            stockChanged = false;
+          });
           final preview = target == null
               ? null
               : oculumBlacksmithPreview(target!, chosen);
           final cost = target == null ? 0 : oculumBlacksmithDustCost(target!);
           return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 16,
+            ),
             title: const Text('Fabbro · Combina'),
             content: SizedBox(
               width: 650,
@@ -564,6 +704,8 @@ extension _OculumBlacksmith on _OculumHomePageState {
                         for (final item in inventario.where(
                           (i) =>
                               i.quantita > 0 &&
+                              i.peso.isFinite &&
+                              i.peso > 0 &&
                               oculumEquipmentCanBecomeTitle(i),
                         ))
                           DropdownMenuItem(
@@ -577,6 +719,8 @@ extension _OculumBlacksmith on _OculumHomePageState {
                       onChanged: (v) => update(() {
                         target = v;
                         chosen.clear();
+                        entry = null;
+                        stockChanged = false;
                       }),
                     ),
                     if (target != null) ...[
@@ -589,13 +733,81 @@ extension _OculumBlacksmith on _OculumHomePageState {
                           value: chosen.contains(material),
                           title: Text(material.nome),
                           subtitle: Text(
-                            'Minimo ${oculumBlacksmithMinimumGrams(target!, material)} g · disponibili ${oculumBlacksmithAvailableGrams(inventario, target!, material.nome)} g · livello ${oculumBlacksmithMaterialLevel(material)} · forza ${oculumBlacksmithMaterialStrength(material)}\n${oculumBlacksmithMaterial(material)!.effect}',
+                            'Minimo ${oculumBlacksmithMinimumGrams(target!, material)} g · disponibili ${available(material)} g · livello ${oculumBlacksmithMaterialLevel(material)} · forza ${oculumBlacksmithMaterialStrength(material)}'
+                            '${identical(vitalium, material) ? '' : '\n${oculumBlacksmithMaterial(material)!.effect}'}',
                           ),
                           onChanged: (v) => update(() {
+                            if (_rawVitaliumLot(material)) {
+                              entry = null;
+                              stockChanged = false;
+                            }
                             v == true
                                 ? chosen.add(material)
                                 : chosen.remove(material);
                           }),
+                        ),
+                      if (vitalium != null) ...[
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          key: ValueKey('fabbro-vitalium-$revision'),
+                          initialValue: entry ?? '$minimum',
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          scrollPadding: const EdgeInsets.only(bottom: 64),
+                          onChanged: (value) => update(() {
+                            entry = value;
+                            stockChanged = false;
+                          }),
+                          decoration: InputDecoration(
+                            labelText: t(
+                              'Vitalium da inserire',
+                              'Vitalium to add',
+                            ),
+                            suffixText: 'g',
+                            border: const OutlineInputBorder(),
+                            errorMaxLines: 3,
+                            errorText: valid
+                                ? null
+                                : t(
+                                    'Da $minimum a ${available(vitalium)} g interi.',
+                                    'Use $minimum to ${available(vitalium)} whole grams.',
+                                  ),
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            TextButton(
+                              onPressed: () => preset(minimum),
+                              child: Text(t('Minimo', 'Minimum')),
+                            ),
+                            if (3000 - embedded > minimum &&
+                                3000 - embedded <= available(vitalium))
+                              OutlinedButton(
+                                key: const ValueKey('fabbro-vitalium-soglia'),
+                                onPressed: () => preset(3000 - embedded),
+                                child: Text(t('Porta a 3 kg', 'Reach 3 kg')),
+                              ),
+                          ],
+                        ),
+                        if (valid)
+                          _blacksmithVitaliumPreview(
+                            target!,
+                            chosen,
+                            grams: grams,
+                            embedded: embedded,
+                            remaining: available(vitalium) - grams,
+                          ),
+                      ],
+                      if (stockChanged)
+                        Text(
+                          t(
+                            'Scorta cambiata. Verifica prima di confermare.',
+                            'Stock changed. Review before confirming.',
+                          ),
+                          style: TextStyle(
+                            color: Theme.of(dialog).colorScheme.error,
+                          ),
                         ),
                       if (unique.isEmpty)
                         const Text(
@@ -612,9 +824,11 @@ extension _OculumBlacksmith on _OculumHomePageState {
                 child: const Text('Annulla'),
               ),
               FilledButton(
+                style: _vitaliumConfirmStyle,
                 onPressed:
                     target == null ||
                         chosen.isEmpty ||
+                        !valid ||
                         leggiNumero(ascensionDustController) < cost
                     ? null
                     : () {
@@ -622,8 +836,17 @@ extension _OculumBlacksmith on _OculumHomePageState {
                             merchantShopType != 'fabbro' ||
                             currentSheetScrollId() != origin ||
                             !inventario.contains(target) ||
+                            permissionScope != scope ||
+                            !identical(transition, _campaignTransitionToken) ||
                             leggiNumero(ascensionDustController) <
                                 oculumBlacksmithDustCost(target!)) {
+                          return;
+                        }
+                        if (vitalium != null &&
+                            (oculumVitaliumInlayGrams(target!) != embedded ||
+                                !inventario.contains(vitalium) ||
+                                !listEquals(lots, plan()))) {
+                          update(() => stockChanged = true);
                           return;
                         }
                         final payable = oculumBlacksmithDustCost(target!);
@@ -631,6 +854,8 @@ extension _OculumBlacksmith on _OculumHomePageState {
                           inventario,
                           target!,
                           chosen.toList(),
+                          vitaliumGrams: vitalium == null ? null : grams,
+                          canUseVitalium: canEquipInventoryItem,
                           receipt: receipt,
                           ownerPower: scoutTotalPowerAt(schedaCorrente),
                         );

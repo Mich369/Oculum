@@ -340,11 +340,12 @@ extension _OculumReferenceSheet on _OculumHomePageState {
     final encounter = referenceTurnEncounter();
     final encounterId = '${encounter['encounterId'] ?? ''}';
     final hasFight = (encounter['tokens'] as List? ?? const []).isNotEmpty;
+    final inRole = _roleTurnLabel(encounter, sheetTagAt(schedaCorrente)) != null;
     final round = readIntValue(encounter['round']);
     final label = hasFight
         ? referenceTurnStatusText()
         : t('Turno $playerReportedTurn', 'Turn $playerReportedTurn');
-    final cynervailPhase = hasFight
+    final cynervailPhase = hasFight && !inRole
         ? cynervailFightPhaseLabel(encounter)
         : null;
     final canStep = !remote || realtimeIsCoMasterRole;
@@ -385,7 +386,7 @@ extension _OculumReferenceSheet on _OculumHomePageState {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(label, softWrap: true),
-                    if (hasFight)
+                    if (hasFight && !inRole)
                       Text(
                         t('Round $round', 'Round $round'),
                         style: TextStyle(
@@ -425,6 +426,21 @@ extension _OculumReferenceSheet on _OculumHomePageState {
     return LayoutBuilder(
       builder: (_, constraints) {
         final remaining = currentSheetInitiativeRemaining(compact: true);
+        if (hasFight && _eivaAnchor(encounterId) != null) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              turnBar,
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                children: [remaining, eivaLaunchButton(encounterId)],
+              ),
+            ],
+          );
+        }
         if (constraints.maxWidth < 560) {
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -1679,19 +1695,27 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
     String encounterId,
     String expectedFightId, {
     _FightTeam? team,
+    eiva_settings.FightPanels? panels,
+    bool Function()? stillValid,
   }) async {
+    if (!canManageFightTeams(encounterId) ||
+        masterParticipantFightId(encounterId) != expectedFightId ||
+        stillValid?.call() == false) {
+      return false;
+    }
+    final scope = permissionScope;
+    final campaign = activeCampaignId;
     final otherTeams = fightTeams(
       encounterId,
     ).where((other) => other.id != team?.id).toList();
     final usedColors = {for (final other in otherTeams) other.color.toARGB32()};
     final usedNames = {
-      for (final other in otherTeams) other.name.toLowerCase(),
+      for (final other in otherTeams) normalizedFightTeamName(other.name).toLowerCase(),
     };
     final suggestions = _fightTeamPalette
         .where((item) => !usedColors.contains(item.$1.toARGB32()))
         .toList();
     final suggested = suggestions.firstOrNull?.$1 ?? _fightTeamPalette.first.$1;
-    final fixedName = const {'ally', 'enemy', 'neutral'}.contains(team?.id);
     var name = team?.name ?? '';
     var hex = _fightTeamColorHex(team?.color ?? suggested);
     var hexFieldRevision = 0;
@@ -1699,9 +1723,11 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, refresh) {
+          if (panels?.track(dialog) == false) return const SizedBox.shrink();
           final color = _fightTeamColorFromHex(hex);
           final used = color != null && usedColors.contains(color.toARGB32());
-          final duplicateName = usedNames.contains(name.trim().toLowerCase());
+          final label = normalizedFightTeamName(name);
+          final duplicateName = usedNames.contains(label.toLowerCase());
           return AlertDialog(
             scrollable: true,
             title: Text(
@@ -1715,14 +1741,26 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (panels != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        t(
+                          'Il nome e il colore di base valgono per tutti. Le sfumature personali restano su ogni dispositivo.',
+                          'The name and base colour are shared. Each device keeps its own gradients.',
+                        ),
+                        key: const ValueKey('eiva_shared_notice'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   TextFormField(
                     key: const ValueKey('reference_fight_team_name'),
                     initialValue: name,
-                    readOnly: fixedName,
+                    textCapitalization: TextCapitalization.sentences,
                     maxLength: 40,
                     decoration: InputDecoration(
                       labelText: t('Nome della squadra', 'Team name'),
-                      counterText: '',
+                      hintText: t('Es. Custodi del Guado', 'E.g. Wardens'),
                       errorText: duplicateName
                           ? t('Nome già usato.', 'Name already in use.')
                           : null,
@@ -1773,15 +1811,17 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                 child: Text(t('Annulla', 'Cancel')),
               ),
               FilledButton(
+                style: oculumFightActionStyle(),
                 onPressed:
                     color == null ||
                         used ||
                         duplicateName ||
-                        name.trim().isEmpty
+                        label.isEmpty ||
+                        label.characters.length > 40
                     ? null
                     : () {
                         final selectedColor = _fightTeamColorFromHex(hex);
-                        final selectedName = name.trim();
+                        final selectedName = normalizedFightTeamName(name);
                         if (selectedColor == null ||
                             usedColors.contains(selectedColor.toARGB32()) ||
                             selectedName.isEmpty ||
@@ -1800,7 +1840,10 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
         },
       ),
     );
-    if (!mounted || result == null) return false;
+    if (!mounted || result == null || scope != permissionScope ||
+        campaign != activeCampaignId || stillValid?.call() == false) {
+      return false;
+    }
     final saved = saveFightTeam(
       encounterId,
       teamId: team?.id,
@@ -1816,6 +1859,8 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
     String encounterId,
     Map<String, dynamic> token, {
     String? expectedFightId,
+    eiva_settings.FightPanels? panels,
+    bool Function()? stillValid,
   }) async {
     if (!canManageFightTeams(encounterId) ||
         masterInitiativeTokenIsTemporary(token)) {
@@ -1823,10 +1868,14 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
     }
     final fightId = expectedFightId ?? masterParticipantFightId(encounterId);
     if (fightId != masterParticipantFightId(encounterId)) return false;
+    final scope = permissionScope;
+    final campaign = activeCampaignId;
     final currentTeamId = combatParticipantTeamId(token);
     final selected = await showDialog<String>(
       context: context,
-      builder: (dialog) => SimpleDialog(
+      builder: (dialog) => panels?.track(dialog) == false
+          ? const SizedBox.shrink()
+          : SimpleDialog(
         title: Text(oculumReferenceEncounterTokenName(token)),
         children: [
           for (final team in fightTeams(encounterId))
@@ -1845,7 +1894,11 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
         ],
       ),
     );
-    if (!mounted || selected == null || selected == currentTeamId) return false;
+    if (!mounted || selected == null || selected == currentTeamId ||
+        scope != permissionScope || campaign != activeCampaignId ||
+        stillValid?.call() == false) {
+      return false;
+    }
     final assigned = assignFightTeam(
       encounterId,
       '${token['id'] ?? token['sheetTag'] ?? ''}',
@@ -1856,13 +1909,24 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
     return assigned;
   }
 
-  Future<void> showReferenceFightTeams(String encounterId) async {
+  Future<void> showReferenceFightTeams(
+    String encounterId, {
+    eiva_settings.FightPanels? panels,
+    bool Function()? stillValid,
+  }) async {
     if (!canManageFightTeams(encounterId)) return;
     final fightId = masterParticipantFightId(encounterId);
+    final scope = permissionScope;
+    final campaign = activeCampaignId;
+    bool current() => mounted && scope == permissionScope &&
+        campaign == activeCampaignId && canManageFightTeams(encounterId) &&
+        masterParticipantFightId(encounterId) == fightId &&
+        (stillValid?.call() ?? true);
     await showDialog<void>(
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, refresh) {
+          if (panels?.track(dialog) == false) return const SizedBox.shrink();
           final teams = fightTeams(encounterId);
           final teamById = {for (final team in teams) team.id: team};
           final tokens = masterParticipantTokens(encounterId);
@@ -1875,8 +1939,17 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (panels != null)
+                    Text(
+                      t(
+                        'Qui gestisci le squadre per tutti. Per cambiare solo la tua visuale, apri Colori del Fight.',
+                        'Manage teams for everyone here. To edit your own view, open Fight colours.',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   for (final team in teams)
                     ListTile(
+                      key: ValueKey('reference_fight_team_edit_${team.id}'),
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.circle, color: team.color, size: 18),
@@ -1887,6 +1960,8 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                               encounterId,
                               fightId,
                               team: team,
+                              panels: panels,
+                              stillValid: current,
                             ) &&
                             context.mounted) {
                           refresh(() {});
@@ -1896,7 +1971,7 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                   TextButton.icon(
                     key: const ValueKey('reference_fight_team_add'),
                     onPressed: () async {
-                      if (await _editReferenceFightTeam(encounterId, fightId) &&
+                      if (await _editReferenceFightTeam(encounterId, fightId, panels: panels, stillValid: current) &&
                           context.mounted) {
                         refresh(() {});
                       }
@@ -1937,10 +2012,13 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                             onTap: temporary
                                 ? null
                                 : () async {
+                                    if (!current()) return;
                                     if (await chooseReferenceParticipantFightTeam(
                                           encounterId,
                                           token,
                                           expectedFightId: fightId,
+                                          panels: panels,
+                                          stillValid: current,
                                         ) &&
                                         context.mounted) {
                                       refresh(() {});
@@ -2091,9 +2169,7 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                 final tokens = (group['tokens'] as List? ?? [])
                     .whereType<Map>()
                     .toList();
-                final teamNames = {
-                  for (final team in fightTeams(id)) team.id: team.name,
-                };
+                final labelFor = _fightTeamLabel(group);
                 final round = readIntValue(group['round']);
                 final activeIndex = tokens.isEmpty
                     ? 0
@@ -2153,12 +2229,7 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                           itemBuilder: (context, row) {
                             final token = tokens[row];
                             final wound = oculumCombatTokenHealthLabel(token);
-                            final projectedTeamName =
-                                '${token['teamName'] ?? ''}'.trim();
-                            final teamName = projectedTeamName.isNotEmpty
-                                ? projectedTeamName
-                                : teamNames[combatParticipantTeamId(token)] ??
-                                      '';
+                            final teamName = labelFor(token);
                             return masterParticipantContextArea(
                               encounterId: id,
                               token: Map<String, dynamic>.from(token),
@@ -2285,6 +2356,7 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                         ),
                       ),
                     encounterRoleFolder(group, id, local: local),
+                    if (selected) eivaLaunchButton(id),
                     if (canManageFightTeams(id))
                       TextButton.icon(
                         key: ValueKey('reference_fight_teams_$id'),
@@ -2300,10 +2372,11 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
                         icon: const Icon(Icons.flag_outlined),
                         label: Text(
                           encounterFightStarted(id)
-                              ? 'Fine combattimento'
+                              ? _reviewFightLabel(id)
                               : 'Inizia fight',
                         ),
                       ),
+                    if (local) ..._firstKillReviewButtons(id),
                     if (local)
                       TextButton.icon(
                         onPressed: () => requestPlayerRolls(id),
@@ -2388,6 +2461,27 @@ extension _OculumReferenceEncounters on _OculumHomePageState {
   }
 }
 
+/// Read-only view shared by the Book, the sheet and adaptive attacks.
+/// Authored entries win over anatomy. Within each layer, an exact element ID
+/// wins over its aliases, then the first alias in the saved order wins.
+/// Keep the original keys and preset spellings untouched for round trips.
+Map<String, String> oculumMonsterResolvedDamagePresets(
+  MonsterBookEntry monster,
+) {
+  final resolved = <String, String>{};
+  void include(Map<String, String> presets) {
+    for (final entry in presets.entries) {
+      if (entry.key.trim().isEmpty) continue;
+      final id = oculumNormalizeElementId(entry.key);
+      resolved.putIfAbsent(id, () => presets[id] ?? entry.value);
+    }
+  }
+
+  include(monster.damageResistancePresets);
+  include(monster.incomingDamageResistancePresets);
+  return Map.unmodifiable(resolved);
+}
+
 extension _OculumReferenceResistanceDetails on _OculumHomePageState {
   String selectedIncomingDamageElement() => oculumNormalizeElementId(
     incomingDamageElement.isEmpty
@@ -2400,26 +2494,17 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
       ? null
       : oculumSavedMonsterBookEntryById(faunaCurrentMonsterId);
 
-  String? _catalogueIncomingDamagePreset(String elementId) {
+  Map<String, String> get _catalogueIncomingDamagePresets {
     final monster = _incomingResistanceMonster;
-    if (monster == null) return null;
-
-    String? presetForElement(Map<String, String> presets) {
-      final exact = presets[elementId];
-      if (exact != null) return exact;
-      for (final entry in presets.entries) {
-        if (oculumNormalizeElementId(entry.key) == elementId) {
-          return entry.value;
-        }
-      }
-      return null;
-    }
-
-    return presetForElement(monster.damageResistancePresets) ??
-        presetForElement(monster.incomingDamageResistancePresets);
+    return monster == null
+        ? const {}
+        : oculumMonsterResolvedDamagePresets(monster);
   }
 
-  String configuredIncomingDamagePreset([String? element]) {
+  String configuredIncomingDamagePreset([
+    String? element,
+    Map<String, String>? catalogue,
+  ]) {
     final elementId = element == null
         ? selectedIncomingDamageElement()
         : oculumNormalizeElementId(element);
@@ -2432,7 +2517,7 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
     final saved = canonicalDamageModifierName(
       (explicit
               ? incomingDamagePresets[elementId]
-              : _catalogueIncomingDamagePreset(elementId)) ??
+              : (catalogue ?? _catalogueIncomingDamagePresets)[elementId]) ??
           'Normale',
     );
     final temporary = activeStructuredEffects
@@ -2498,6 +2583,21 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
         : saved;
   }
 
+  // Compare the same percentage or preset as an incoming hit, without
+  // changing the selected element or spending any on-hit effects.
+  double _adaptiveIncomingMultiplier(
+    String element,
+    Map<String, String> catalogue,
+  ) {
+    final id = oculumNormalizeElementId(element);
+    return oculumIncomingDamagePercentMultiplier(
+          configuredIncomingDamagePercentForType(id),
+        ) ??
+        modificatoreDannoDaNome(
+          configuredIncomingDamagePreset(id, catalogue),
+        ).multiplier;
+  }
+
   void openResistanceDetails() => openReferenceDetail(
     'Resistenze',
     'sheet_resistances',
@@ -2508,7 +2608,7 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
     final selected = selectedIncomingDamageElement();
     final ids = {
       ...allDamageElementIds(),
-      ..._catalogueResistanceElementIds(),
+      ..._catalogueIncomingDamagePresets.keys,
       if (selected.isNotEmpty) selected,
     }.toList();
     return DropdownButtonFormField<String>(
@@ -2576,18 +2676,13 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
     ),
   );
 
-  Iterable<String> _catalogueResistanceElementIds() =>
-      (_incomingResistanceMonster?.incomingDamageResistancePresets.keys ??
-              const <String>[])
-          .map(oculumNormalizeElementId)
-          .where((id) => id.isNotEmpty);
-
   Widget _filteredResistanceCards(String search) {
     final needle = search.trim().toLowerCase();
+    final catalogue = _catalogueIncomingDamagePresets;
     final ids =
         {
               ...allDamageElementIds(),
-              ..._catalogueResistanceElementIds(),
+              ...catalogue.keys,
               ...incomingDamagePresets.keys,
               ...dannoSubitoPercentPerTipo.keys,
             }
@@ -2614,7 +2709,10 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
             runSpacing: gap,
             children: [
               for (final id in ids)
-                SizedBox(width: cardWidth, child: _resistanceElementCard(id)),
+                SizedBox(
+                  width: cardWidth,
+                  child: _resistanceElementCard(id, catalogue),
+                ),
             ],
           ),
         );
@@ -2622,9 +2720,9 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
     );
   }
 
-  Widget _resistanceElementCard(String id) {
+  Widget _resistanceElementCard(String id, Map<String, String> catalogue) {
     final color = elementColor(id);
-    final preset = configuredIncomingDamagePreset(id);
+    final preset = configuredIncomingDamagePreset(id, catalogue);
     return Container(
       key: ValueKey('resistance_element_$id'),
       padding: const EdgeInsets.all(9),

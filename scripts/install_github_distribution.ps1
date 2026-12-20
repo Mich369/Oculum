@@ -210,7 +210,7 @@ if ($UseRangeDownload -or $LASTEXITCODE -ne 0) {
 }
 function Assert-DownloadedItem([string]$Path) {
   $resolved = [IO.Path]::GetFullPath($Path)
-  if (!$resolved.StartsWith($downloadRoot + '\', [StringComparison]::OrdinalIgnoreCase) -or
+  if (!$resolved.StartsWith($downloadRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
       ((Get-Item -LiteralPath $resolved -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw "Unsafe downloaded artifact path: $Path"
   }
@@ -224,6 +224,36 @@ $packages = @('Oculum-Windows.zip', 'Oculum-Android-release.apk', 'Oculum-Androi
 if ($legacyTest) {
   $editions += 'windows-test'
   $packages += 'Oculum-Test-Windows.zip'
+}
+# Older normal builds may have only Setup or neither program. Never source
+# either executable from another edition, an unpacked runtime or QA evidence.
+$installerNames = @('Oculum-Setup.exe', 'Oculum-Aggiorna.exe')
+$installerHashes = @{}
+if (!$legacyTest) {
+  $programs = @(Get-ChildItem -LiteralPath $downloadRoot -Recurse -Force | Where-Object Name -In $installerNames)
+  if ($programs.Count) {
+    if ($run.id -ne $RunId -or $run.status -cne 'completed' -or
+        $run.path -cne '.github/workflows/build_distribution.yml' -or
+        $run.event -cnotin @('push','workflow_dispatch') -or
+        $run.repository.full_name -ne $GitHubRepo -or $run.head_repository.full_name -ne $GitHubRepo) {
+      throw 'Windows installers require a matching successful distribution build'
+    }
+    $normal = Join-Path $downloadRoot 'Oculum-Windows'
+    $archive = Join-VerifiedRuntimeFile $downloadRoot 'Oculum-Windows/Oculum-Windows.zip'
+    if ($archive.LinkType -or $archive.Name -cne 'Oculum-Windows.zip' -or $programs.Name -cnotcontains 'Oculum-Setup.exe') {
+      throw 'Missing normal Windows ZIP or its matching offline installer'
+    }
+    foreach ($program in $programs) {
+      if ($program.Name -cnotin $installerNames -or $program.FullName -cne (Join-Path $normal $program.Name) -or
+          $program.PSIsContainer -or $program.LinkType -or $program.Length -le 0 -or
+          ($program.Attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::ReparsePoint)) -or
+          ($program.Name -ceq 'Oculum-Aggiorna.exe' -and $program.Length -gt 1MB)) {
+        throw "Unexpected Windows installer: $($program.Name)"
+      }
+      $installerHashes[$program.Name] = (Get-FileHash -LiteralPath $program.FullName -Algorithm SHA256).Hash
+      Move-Item -LiteralPath $program.FullName -Destination (Join-Path $stagingRoot $program.Name)
+    }
+  }
 }
 foreach ($package in $packages) {
   $matches = @(Get-ChildItem -LiteralPath $downloadRoot -Recurse -File | Where-Object Name -eq $package)
@@ -277,6 +307,15 @@ $manifest = [ordered]@{
   files = @(Get-ChildItem -LiteralPath $stagingRoot -Recurse -File | ForEach-Object {
     @{ path = $_.FullName.Substring($stagingRoot.Length + 1); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
   })
+}
+if (!$legacyTest) {
+  $stagedPrograms = @($manifest.files | Where-Object { [IO.Path]::GetFileName($_.path) -in $installerNames })
+  if ($stagedPrograms.Count -ne $installerHashes.Count) { throw 'Unexpected Windows installer in staged payload' }
+  foreach ($entry in $stagedPrograms) {
+    if ($entry.path -cnotin $installerNames -or $entry.sha256 -cne $installerHashes[$entry.path]) {
+      throw "Windows installer changed in staging: $($entry.path)"
+    }
+  }
 }
 $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stagingRoot 'BUILD-VERIFICATE.json') -Encoding utf8
 & $verifier -ExpectedCommit $commit -DistributionRoot $stagingRoot

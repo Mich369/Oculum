@@ -131,6 +131,42 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
     final enemy = tokens
         .where((token) => combatTokenMatchesSheet(token, enemyTag))
         .firstOrNull;
+    // The first-kill award counts real healing even above half health.
+    // Keep the ordinary assistance history and its 51% threshold intact.
+    if (helper != null &&
+        receiptId.isNotEmpty &&
+        requestId.isNotEmpty &&
+        kind == 'heal' &&
+        beneficiary != null &&
+        healedHp.isFinite &&
+        hpBefore.isFinite &&
+        maxHp.isFinite &&
+        hpBefore >= 0 &&
+        hpBefore < maxHp &&
+        healedHp > 0) {
+      _firstKillEvidence(
+        group: group,
+        tokens: tokens,
+        helper: helper,
+        beneficiary: beneficiary,
+        category: FirstKillCategory.heal,
+        action: requestId,
+        receipt: receiptId,
+        amount: min(healedHp, maxHp - hpBefore).floor(),
+      );
+    }
+    if (helper != null && kind == 'debuff' && enemy != null) {
+      _firstKillEvidence(
+        group: group,
+        tokens: tokens,
+        helper: helper,
+        enemy: enemy,
+        category: FirstKillCategory.debuff,
+        action: requestId,
+        receipt: receiptId,
+        amount: 1,
+      );
+    }
     if (helper == null ||
         helper['side'] == 'enemy' ||
         helper['encounterObject'] == true ||
@@ -216,7 +252,11 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
         encounterId = '${request['encounterId'] ?? ''}';
     if (id.isEmpty) return;
     final group = rewardSupportEncounter(encounterId);
-    if (group == null) return;
+    if (group == null ||
+        group['combatEnded'] == true ||
+        group['fightStarted'] == false) {
+      return;
+    }
     final tokens = rewardSupportTokens(group);
     final source = '${request['sourceTag'] ?? ''}',
         target = '${request['targetTag'] ?? ''}';
@@ -239,7 +279,21 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
       return;
     }
     final receipt = request['damageReceipt'] as Map;
-    if (group['combatEnded'] != true &&
+    final damageReceiptId = '$id:damage:$source';
+    // Replayed results used to change the killer BEFORE the support ledger
+    // rejected the duplicate. Leave later hits (including after a revive)
+    // untouched. Other kinds of help retain their own receipt checks below.
+    final replay =
+        defender['side'] == 'enemy' &&
+        attacker['side'] != 'enemy' &&
+        (group['rewardSupportHistory'] as List? ?? const [])
+            .whereType<Map>()
+            .any(
+              (row) =>
+                  row['id'] == damageReceiptId &&
+                  _rewardSupportMatchesTag(row['enemyTag'], target),
+            );
+    if (!replay &&
         readIntValue(receipt['hpLost']) > 0 &&
         receipt['targetDownedByHit'] == true) {
       final fight =
@@ -262,9 +316,23 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
       'shieldLost',
       'oculumShieldLost',
     ].fold<int>(0, (sum, key) => sum + max(0, readIntValue(receipt[key])));
-    if (defender['side'] == 'enemy' &&
+    if (!replay &&
+        defender['side'] == 'enemy' &&
         attacker['side'] != 'enemy' &&
         damage > 0) {
+      _firstKillEvidence(
+        group: group,
+        tokens: tokens,
+        helper: attacker,
+        enemy: defender,
+        category: FirstKillCategory.damage,
+        action: id,
+        volley: '${request['attackGroupId'] ?? ''}',
+        receipt: id,
+        amount: damage,
+        lethal: readIntValue(receipt['hpLost']) > 0 &&
+            receipt['targetDownedByHit'] == true,
+      );
       defender['rewardLastDamageRequestId'] = id;
       defender['rewardLastDamageSourceTag'] = source;
       defender['rewardLastDamageRound'] =
@@ -281,7 +349,7 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
         enemyTag: target,
         kind: 'damage',
         requestId: id,
-        receiptId: '$id:damage:$source',
+        receiptId: damageReceiptId,
       );
     }
     List<Map<String, dynamic>> contributions(String key, String fallback) {
@@ -321,6 +389,24 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
                   difficulty: '${request['difficulty'] ?? 'normale'}',
                 ) ==
                 OculumAttackOutcome.avoided;
+        final actor = tokens
+            .where((token) => combatTokenMatchesSheet(token, helper))
+            .firstOrNull;
+        if (actor != null) {
+          _firstKillEvidence(
+            group: group,
+            tokens: tokens,
+            helper: actor,
+            beneficiary: attacker,
+            enemy: defender,
+            category: FirstKillCategory.attack,
+            action: id,
+            volley: '${request['attackGroupId'] ?? ''}',
+            receipt: '${help['id'] ?? id}',
+            amount: decisive ? 1 : 0,
+            check: !decisive,
+          );
+        }
         recordEncounterRewardSupport(
           encounterId: encounterId,
           helperTag: helper,
@@ -342,6 +428,24 @@ extension _OculumRewardSupportTracking on _OculumHomePageState {
         final helper = '${help['sourceTag'] ?? help['helperTag'] ?? ''}';
         if (help.containsKey('bonus') && readIntValue(help['bonus']) <= 0) {
           continue;
+        }
+        final actor = tokens
+            .where((token) => combatTokenMatchesSheet(token, helper))
+            .firstOrNull;
+        if (actor != null) {
+          // A defensive bonus alone does not quantify prevented damage.
+          _firstKillEvidence(
+            group: group,
+            tokens: tokens,
+            helper: actor,
+            beneficiary: defender,
+            enemy: attacker,
+            category: FirstKillCategory.protection,
+            action: id,
+            receipt: '${help['id'] ?? id}',
+            amount: 0,
+            check: true,
+          );
         }
         recordEncounterRewardSupport(
           encounterId: encounterId,

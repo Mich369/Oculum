@@ -28,24 +28,102 @@ void main() {
     },
   );
   tearDown(resetMonsterBookEntries);
-
-  test('the retired smith is hidden from new encounters and resolves saves', () {
-    const base = 'fabbro_senza_lingua';
-    final saved = [
-      oculumSavedMonsterBookEntryById(base)!,
-      oculumSavedMonsterBookEntryById('${base}_variante_veterana')!,
-    ];
-    configureMonsterBookEntries(
-      customEntries: [saved.first.copyWith(stats: {'resilienza': 41})],
-    );
-    for (final entry in saved) {
-      expect(defaultMonsterBookEntries.any((m) => m.id == entry.id), isFalse);
-      expect(monsterBookEntries.any((m) => m.id == entry.id), isFalse);
-      expect(monsterById(entry.id), isNull);
-      expect(oculumSavedMonsterBookEntryById(entry.id)?.id, entry.id);
+  test('curated generated forms stay readable only in saved campaigns', () {
+    const retired = <String>{
+      'errante_bocca_cucita_variante_errante',
+      'generated_normal_001',
+      'generated_normal_001_variante_veterana',
+      'goblin_kamikaze_variante_veterana',
+      'grisfi_variante_errante',
+      'lumaca_pelosa_seta_variante_rituale',
+      'meccanio_primordiale_variante_rituale',
+      'paffer_axolotl_variante_rituale',
+      'pesce_alato_cromatico_variante_errante',
+      'polletto_variante_veterana',
+      'ranu_variante_rituale',
+    };
+    final old = <MonsterBookEntry>[];
+    for (final id in retired) {
+      expect(oculumIsRetiredMonsterId(' $id '), isTrue);
+      expect(monsterById(id), isNull, reason: id);
+      final entry = oculumSavedMonsterBookEntryById(id)!;
+      expect(entry.id, id);
+      expect(
+        oculumBlackMarketMonsterBookPageEligible(entry),
+        isFalse,
+        reason: id,
+      );
+      old.add(
+        entry.copyWith(
+          nameIt: 'Mio $id',
+          stats: {'resilienza': 137},
+          dropIds: [...entry.dropIds, 'raro_storico'],
+        ),
+      );
+      final base = id.split('_variante_').first;
+      if (!retired.contains(base)) {
+        expect(monsterById(base), isNotNull, reason: base);
+      }
     }
-    expect(oculumSavedMonsterBookEntryById(base)!.stats['resilienza'], 41);
+    final own = old.first.copyWith(id: 'mia_forma_dello_stesso_nome');
+    configureMonsterBookEntries(customEntries: [...old, own]);
+    for (final entry in old) {
+      expect(monsterBookEntries.any((e) => e.id == entry.id), isFalse);
+      expect(monsterById(entry.id), isNull);
+      final saved = oculumSavedMonsterBookEntryById(entry.id)!;
+      expect(saved.toJson(), entry.toJson());
+      expect(saved.dropIds.last, 'raro_storico');
+    }
+    expect(monsterById(own.id)?.nameIt, own.nameIt);
+    expect(
+      monsterById('generated_normal_002_variante_errante')?.nameIt,
+      'Orcryx',
+    );
+    expect(monsterById('goblin_king'), isNotNull);
   });
+
+  test('a fast travelling companion is not described as an ambush hunter', () {
+    for (final id in [
+      'grisfi',
+      'polletto',
+      'lumaca_pelosa_seta',
+      'pesce_alato_cromatico',
+      'ranu',
+      'paffer_axolotl',
+    ]) {
+      final animal = monsterById(id)!;
+      expect(animal.descIt, isNot(contains('cacciatore mobile')), reason: id);
+      expect(animal.descIt, isNot(contains('guardiano di linea')), reason: id);
+      expect(animal.descEn, contains('Scene role:'), reason: id);
+    }
+    expect(
+      monsterById('goblin_kamikaze')!.descIt,
+      isNot(contains('alterna pressione')),
+    );
+  });
+
+  test(
+    'the retired smith is hidden from new encounters and resolves saves',
+    () {
+      const base = 'fabbro_senza_lingua';
+      final saved = [
+        oculumSavedMonsterBookEntryById(base)!,
+        oculumSavedMonsterBookEntryById('${base}_variante_veterana')!,
+      ];
+      configureMonsterBookEntries(
+        customEntries: [
+          saved.first.copyWith(stats: {'resilienza': 41}),
+        ],
+      );
+      for (final entry in saved) {
+        expect(defaultMonsterBookEntries.any((m) => m.id == entry.id), isFalse);
+        expect(monsterBookEntries.any((m) => m.id == entry.id), isFalse);
+        expect(monsterById(entry.id), isNull);
+        expect(oculumSavedMonsterBookEntryById(entry.id)?.id, entry.id);
+      }
+      expect(oculumSavedMonsterBookEntryById(base)!.stats['resilienza'], 41);
+    },
+  );
 
   test(
     'lot retirements preserve selected forms and saved encounter sources',

@@ -367,7 +367,8 @@ CharacterSkill _naturalMonsterSkill(
     'goblin_kamikaze_explosion',
     'thunder_bot_explosion',
   }.contains(id);
-  final fallbackResource = _monsterBookDefaultCostResource(monster);
+  final baseId = oculumMonsterBookSkillBaseId(id);
+  final requiredLevel = monsterBookConcreteTechnique(id)?.requiredLevel ?? 0;
   final forms = [
     for (var form = 0; form < 3; form++)
       _naturalMonsterSkillForm(
@@ -377,7 +378,8 @@ CharacterSkill _naturalMonsterSkill(
         form: form,
         passive: passive,
         sacrificial: sacrificial,
-        fallbackResource: fallbackResource,
+        baseId: baseId,
+        requiredLevel: requiredLevel,
       ),
   ];
   return CharacterSkill(
@@ -398,7 +400,8 @@ CharacterSkillForm _naturalMonsterSkillForm({
   required int form,
   required bool passive,
   required bool sacrificial,
-  required String fallbackResource,
+  required String baseId,
+  required int requiredLevel,
 }) {
   final sourceText = source.testoEvoluzione(form + 1);
   final resource = passive || sacrificial
@@ -420,20 +423,20 @@ CharacterSkillForm _naturalMonsterSkillForm({
             ...oculumProgressionRequirements(
               id,
               form,
-              (monsterBookConcreteTechnique(id)?.requiredLevel ?? 0) + form * 3,
+              requiredLevel + form * 3,
             ),
             'element': monster.elementId,
           }
         : null,
     tipo: passive ? 'Passiva mostro' : 'Skill naturale mostro',
     livello:
-        '${switch (oculumMonsterBookSkillBaseId(id)) {
+        '${switch (baseId) {
           'rock_slime_ball' => const [0, 5, 13][form],
           'rock_slime_bounce' => const [1, 6, 12][form],
           'rock_slime_harden' => const [0, 3, 10][form],
-          _ => (monsterBookConcreteTechnique(id)?.requiredLevel ?? 0) + form * 3,
+          _ => requiredLevel + form * 3,
         }}',
-    costo: oculumMonsterBookSkillBaseId(id) == oculumBunnysHealSkill
+    costo: baseId == oculumBunnysHealSkill
         ? 'Oculum pari al livello del bersaglio'
         : passive || sacrificial || noResource
         ? 'Nessun costo'
@@ -468,18 +471,21 @@ CharacterSkillForm _naturalMonsterSkillForm({
     effettiStrutturati: [
       for (final effect in source.effettiPerLivello[form])
         oculumStatPaidEffect(
-          OculumStructuredEffect.fromJson({
-            ...effect.toJson(),
-            'valueExpression': effect.valueExpression.contains('obser_spent')
-                ? effect.valueExpression
-                : effect.valueExpression.replaceAll(
+          // oculumStatPaidEffect already owns a copy. Only prepare another
+          // formula when the resource expression actually needs rewriting.
+          !effect.valueExpression.contains('oculum_spent') ||
+                  effect.valueExpression.contains('obser_spent')
+              ? effect
+              : OculumStructuredEffect.fromJson({
+                  ...effect.toJson(),
+                  'valueExpression': effect.valueExpression.replaceAll(
                     'oculum_spent',
                     resource.startsWith('item:') ||
                             resource.startsWith('material:')
                         ? '0'
                         : '${resource}_spent',
                   ),
-          }),
+                }),
           source.effettiPerLivello[form].any(
                 (effect) =>
                     effect.type == 'planar' &&

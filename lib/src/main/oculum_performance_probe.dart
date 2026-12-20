@@ -19,6 +19,16 @@ class OculumPerformanceProbe {
   Widget settings() => _state.settingsPage();
   bool get fightCreatorAllowed => _state.canUseFightCreator;
   Widget fightCreatorPanel() => _state.fightCreatorPanel();
+  bool renameTeamForTest(String encounterId, String id, String label) {
+    final team = _state.fightTeams(encounterId).singleWhere((t) => t.id == id);
+    return _state.saveFightTeam(
+      encounterId,
+      teamId: team.id,
+      name: label,
+      color: team.color,
+      expectedFightId: _state.masterParticipantFightId(encounterId),
+    );
+  }
   Future<void> showFightCreator() => _state.showFightCreator();
   int fightCreatorPowerAt(int index) => _state.scoutTotalPowerAt(index);
   bool prepareFightCreator({
@@ -263,6 +273,13 @@ class OculumPerformanceProbe {
       long ? _state.referenceLongRest() : _state.referenceShortRest();
   int shieldTotal() => _state.scudo();
   int criticalShieldTotal() => _state.scudoCritico();
+  void changeCriticalShields(int amount) => _state.modificaScudoCriticoRapido(amount);
+  void breakCriticalShield() => _state.rompiScudoCritico();
+  bool cannonBreak() => _state.granBreakShields({'granCannon': true});
+  void checkAutomaticGrade() => _state.aggiornaGradoAutomatico();
+  void applyGradeBonus() => _state.applicaBonusGradoPersonaggio();
+  void applyVitalsPatch(Map sheet, Map<String, dynamic> vitals) =>
+      _state._applyProgressPatchToSheet(sheet, {'vitals': vitals});
   Map<String, dynamic> lunarCrystals() =>
       Map<String, dynamic>.from(_state.lunarCrystalState);
   int planarIncoming(
@@ -408,6 +425,24 @@ class OculumPerformanceProbe {
     multiplier: multiplier,
     escapeBonusTraits: escapeBonusTraits,
   );
+  void recordFirstKillRoll(String trait, String receipt) {
+    final battle = _state.currentCombatSubtraitExperienceContext();
+    if (battle != null) _state._recordFirstKillRoll(battle, trait, receipt);
+  }
+
+  Widget firstKillOwnerPanel() => _state._firstKillOwnerPanel();
+  Widget firstKillReviews(String encounter) =>
+      Wrap(children: _state._firstKillReviewButtons(encounter).toList());
+  Map<String, dynamic> firstKillSafeCopy() =>
+      _state.realtimeSafeSheetJson(
+        _state.schedePersonaggio[_state.schedaCorrente],
+      );
+  void firstKillEffectReceipt(
+    Map<String, dynamic> payload,
+    Map<String, dynamic> original,
+  ) => _state.applyRewardSupportReceipt(payload, original);
+
+
   void recordSubtraitFightXp(String trait, int gain, String receipt) =>
       _state.recordCombatSubtraitExperience(trait, gain, receiptId: receipt);
   String subtraitFightId(String encounterId) =>
@@ -667,6 +702,9 @@ class OculumPerformanceProbe {
   Future<void> requestedRoll(Map<String, dynamic> request) =>
       _state.performMasterRequestedRoll(request);
   void shopType(String type) => _state.selectMerchantShop(type);
+  Future<void> showBlacksmithCombine() => _state.showBlacksmithCombine();
+  Future<void> applyPersonalForge(OculumRecipe recipe) =>
+      _state._applyPersonalForge(recipe);
   Future<void> buyShopOffer(Map<String, dynamic> offer) =>
       _state.buyMerchantOffer(offer);
   String shopRecommendation(Map<String, dynamic> offer) =>
@@ -811,6 +849,8 @@ class OculumPerformanceProbe {
       _state.configuredIncomingDamagePreset(element);
   int incomingParserDamage(int damage, String element) =>
       _state.applicaParserDanniSubiti(damage, element);
+  double cataloguePresetMultiplier(String preset) =>
+      _state.modificatoreDannoDaNome(preset).multiplier;
   double resistanceCommandMultiplier(String command) =>
       _state.damageRuleMultiplierForCommand(command);
   int abilityResistance(String element) =>
@@ -1199,8 +1239,31 @@ class OculumPerformanceProbe {
       .toList();
   Future<void> showSheetFolders() => _state.showSheetFoldersDialog();
   Map<String, dynamic> campaignSnapshot() => _state.currentCampaignSnapshot();
-  void loadCampaign(Map<String, dynamic> data) =>
-      _state.loadCampaignSnapshot(data);
+  Map<String, dynamic> migrateLegacyCampaign(Map<String, dynamic> data) =>
+      _state.campaignFromLegacyData(data);
+  bool get hasCampaignPeerSession => _state._hasCampaignPeerSession;
+  void loadCampaign(Map<String, dynamic> data, {bool replaceStore = false}) {
+    if (replaceStore) {
+      _state._prepareCampaignTransition('', replaceStore: true);
+    }
+    _state.loadCampaignSnapshot(data);
+  }
+  Future<void> createCampaign() => _state.createCampaign();
+  Future<void> archiveCampaign() => _state.cancellaSalvataggio();
+  Future<void> switchCampaign(String id) => _state.switchCampaign(id);
+  Future<void> moveCampaignSheets() => _state.moveCampaignSheets();
+  Widget campaignPanel() => _state.campaignPanel();
+  Widget campaignWarning() => _state._campaignReferenceNotice();
+  Future<void> checkCampaignUpdate(
+    String version, List<OculumBackupSource> sources,
+  ) async {
+    final session = _state._localCampaigns;
+    await _state._checkCampaignsAfterUpdate(
+      session, await _state._prefs(), version: version, testSources: sources,
+    );
+  }
+  void protectRecoveredFight(Map<String, dynamic> data) =>
+      _state._markRecoveredInitiativePrivate(data);
   Future<void> recoverCampaignCopy(
     String accountId,
     OculumOtherDeviceCampaign campaign,

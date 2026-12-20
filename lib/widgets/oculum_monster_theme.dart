@@ -5,6 +5,7 @@ import 'oculum_approved_theme_art.dart';
 import 'oculum_optimized_monster_art_assets.dart';
 
 part 'oculum_monster_ink_20261129.dart';
+part 'oculum_monster_ink_20261220.dart';
 
 /// Maps a canonical stock artwork key to its bundled lossless derivative.
 /// The original key remains valid in saved sheets, themes and campaigns.
@@ -138,30 +139,33 @@ List<OculumCreatureColor> oculumMonsterColors(MonsterBookEntry monster) {
       OculumCreatureColor('ottone', 'Ottone', gold, 20),
     ];
   }
-  final (name, color) = switch (element) {
-    'fuoco' => ('Brace', const Color(0xffe89770)),
-    'lava' => ('Lava', const Color(0xffedaa60)),
-    'demoniaco' => ('Cinabro', const Color(0xffdf8077)),
-    'diabolico' => ('Rubino lunare', const Color(0xffcd849f)),
-    'solare' => ('Oro solare', const Color(0xffdfb85e)),
-    'luce' => ('Champagne', const Color(0xffddd1a0)),
-    'angelico' => ('Avorio dorato', const Color(0xffd8d7b1)),
-    'acqua' => ('Azzurro profondo', const Color(0xff79b7d3)),
-    'gelo' || 'ghiaccio' => ('Cristallo di brina', const Color(0xffacd8e5)),
-    'fulmine' => ('Ambra elettrica', const Color(0xffddc46e)),
-    'energia' => ('Ciano', const Color(0xff87d2de)),
-    'buio' => ('Viola notte', const Color(0xffaa9ac9)),
-    'oblio' || 'vuoto' => ('Ametista scura', const Color(0xffbc94ce)),
-    'psichico' => ('Orchidea', const Color(0xffce96c9)),
-    'sogno' => ('Lavanda', const Color(0xffb5b5e4)),
-    'oculum' => ('Viola Oculum', violet),
-    'vento' => ('Verde aria', const Color(0xff98cbb9)),
-    'nuvola' => ('Perla azzurra', const Color(0xffbecae3)),
-    'veleno' => ('Chartreuse', const Color(0xffb2c771)),
-    'natura' => ('Muschio', const Color(0xff97bb82)),
-    'terra' => ('Ocra', const Color(0xffc2a074)),
-    'roccia' => ('Ardesia', const Color(0xffaeb2ad)),
-    _ => ('Bruno', const Color(0xffb7a38a)),
+  final (name, color) = switch (_bookPaintings[id]) {
+    final art? => (art.pigment, art.accent),
+    null => switch (element) {
+      'fuoco' => ('Brace', const Color(0xffe89770)),
+      'lava' => ('Lava', const Color(0xffedaa60)),
+      'demoniaco' => ('Cinabro', const Color(0xffdf8077)),
+      'diabolico' => ('Rubino lunare', const Color(0xffcd849f)),
+      'solare' => ('Oro solare', const Color(0xffdfb85e)),
+      'luce' => ('Champagne', const Color(0xffddd1a0)),
+      'angelico' => ('Avorio dorato', const Color(0xffd8d7b1)),
+      'acqua' => ('Azzurro profondo', const Color(0xff79b7d3)),
+      'gelo' || 'ghiaccio' => ('Cristallo di brina', const Color(0xffacd8e5)),
+      'fulmine' => ('Ambra elettrica', const Color(0xffddc46e)),
+      'energia' => ('Ciano', const Color(0xff87d2de)),
+      'buio' => ('Viola notte', const Color(0xffaa9ac9)),
+      'oblio' || 'vuoto' => ('Ametista scura', const Color(0xffbc94ce)),
+      'psichico' => ('Orchidea', const Color(0xffce96c9)),
+      'sogno' => ('Lavanda', const Color(0xffb5b5e4)),
+      'oculum' => ('Viola Oculum', violet),
+      'vento' => ('Verde aria', const Color(0xff98cbb9)),
+      'nuvola' => ('Perla azzurra', const Color(0xffbecae3)),
+      'veleno' => ('Chartreuse', const Color(0xffb2c771)),
+      'natura' => ('Muschio', const Color(0xff97bb82)),
+      'terra' => ('Ocra', const Color(0xffc2a074)),
+      'roccia' => ('Ardesia', const Color(0xffaeb2ad)),
+      _ => ('Bruno', const Color(0xffb7a38a)),
+    },
   };
   return [
     OculumCreatureColor('naturale', name, color, 65),
@@ -688,8 +692,31 @@ class OculumMonsterTheme {
     'cavaliere_non_ritorno' => const Offset(.30, .30),
     'deadly_sins' => const Offset(.73, .31),
     'pupazzo_artigliato' => const Offset(.47, .36),
-    _ => null,
+    _ => _bookPaintings[monster.id]?.focus,
   };
+
+  /// Always compare the source, so a custom portrait or a future replacement
+  /// can never inherit a crop intended for a different picture.
+  static ({Alignment anchor, double zoom, int cacheSize})? tokenFraming(
+    String monsterId,
+    String source, {
+    double devicePixelRatio = 1,
+  }) {
+    final art = _bookPaintings[monsterId];
+    if (art == null || _bookIllustration(monsterId, 'theme') != source) {
+      return null;
+    }
+    return (
+      anchor: art.anchor,
+      zoom: art.zoom,
+      cacheSize: switch (monsterId) {
+        'lumaca_pelosa_seta' => 256,
+        'inspired_falena_sepolcro' ||
+        'inspired_pipistrello_iride' when devicePixelRatio >= 2.5 => 512,
+        _ => 384,
+      },
+    );
+  }
 
   // These approved compositions include a full lateral subject. Contain the
   // whole painting on tall phones instead of cropping away that subject.
@@ -769,8 +796,9 @@ class OculumMonsterTheme {
       }.contains(monster.id) &&
       preserveIllustrationFraming;
 
-  String? get relicIllustration =>
-      oculumMonsterArtworkAsset(_relicIllustration);
+  String? get relicIllustration => oculumMonsterArtworkAsset(
+    _relicIllustration ?? _bookIllustration(monster.id, 'relic'),
+  );
 
   String? get _relicIllustration => switch (monster.id) {
     'distruttor_caramella' =>
@@ -967,7 +995,8 @@ class OculumMonsterTheme {
         final art? => art.base,
         null =>
           oculumApprovedMonsterStoryAssets[monsterId] ??
-              _legacyDesktopIllustrationForId(monsterId),
+              _legacyDesktopIllustrationForId(monsterId) ??
+              _bookIllustration(monsterId, 'theme'),
       };
 
   static String? _legacyDesktopIllustrationForId(
@@ -1232,8 +1261,15 @@ class OculumMonsterTheme {
     'nuvi' => 'assets/oculum/home_art/creature_nuvi.png',
     _ => null,
   };
-  String? get illustrationMobile =>
-      oculumMonsterArtworkAsset(_illustrationMobile);
+  String? get illustrationMobile => oculumMonsterArtworkAsset(
+    _illustrationMobile ?? _bookIllustration(monster.id, 'mobile'),
+  );
+
+  /// New paired paintings have different compositions, so the wide image
+  /// needs a focal point while the portrait is already centered for a phone.
+  bool get hasPairedScene =>
+      _bookPaintings.containsKey(monster.id) &&
+      illustration == _bookIllustration(monster.id, 'theme');
 
   String? get _illustrationMobile => switch (monster.id) {
     'distruttor_caramella' =>
@@ -1444,7 +1480,7 @@ class OculumMonsterTheme {
       'Emblema della ronda Ik · argento annerito e rosa infernale',
     'guardia_infernale_ik_elite' =>
       'Cimiero reale Ik · corazza e scudo della guardia Elité',
-    _ => _fallbackMotif,
+    _ => _bookPaintings[monster.id]?.motif ?? _fallbackMotif,
   };
   String get _fallbackMotif => monster.id == 'pinepine'
       ? 'Squame della pigna curiosa · aghi e seme del bosco'
@@ -1490,6 +1526,34 @@ final oculumSheetMonsterThemes = ValueNotifier<Map<String, String>>({});
 class OculumMonsterRelic extends StatelessWidget {
   const OculumMonsterRelic({super.key, required this.theme});
   final OculumMonsterTheme theme;
+
+  Widget _artwork(BuildContext context, BoxConstraints constraints) {
+    final size = constraints.biggest;
+    // A fixed 19.2 inset consumes the whole dense banner. Keep compact icons
+    // full-size and ease back to the original margin at 160 logical pixels.
+    final inset = ((size.shortestSide - 64) * .2).clamp(0.0, 19.2).toDouble();
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    // Share a few decodes across banners and pickers. Keep full-size art intact.
+    final cacheWidth = size.longestSide > 164
+        ? null
+        : switch ((size.width - 2 * inset) * dpr) {
+            <= 96 => 96,
+            <= 192 => 192,
+            <= 384 => 384,
+            _ => 512,
+          };
+    return Padding(
+      padding: EdgeInsets.all(inset),
+      child: Image.asset(
+        theme.relicIllustration!,
+        fit: BoxFit.contain,
+        cacheWidth: cacheWidth,
+        errorBuilder: (_, _, _) =>
+            CustomPaint(painter: OculumMonsterRelicPainter(theme)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
@@ -1499,15 +1563,7 @@ class OculumMonsterRelic extends StatelessWidget {
           height: 280,
           child: theme.relicIllustration == null
               ? CustomPaint(painter: OculumMonsterRelicPainter(theme))
-              : Padding(
-                  padding: const EdgeInsets.all(19.2),
-                  child: Image.asset(
-                    theme.relicIllustration!,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        CustomPaint(painter: OculumMonsterRelicPainter(theme)),
-                  ),
-                ),
+              : LayoutBuilder(builder: _artwork),
         ),
       ),
     ),

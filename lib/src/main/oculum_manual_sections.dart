@@ -5,6 +5,48 @@ part of '../../main.dart';
 
 const List<ManualSection> oculumManualSections = [
   ManualSection(
+    titleIt: 'Visuale Fight · integrazione di dicembre 2026',
+    titleEn: 'Fight view · December 2026 update',
+    contentIt: r'''
+Il carosello mostra il turno precedente, il partecipante attivo e il successivo. Tocca una pedina per le azioni disponibili. Se un altro partecipante reagisce, il turno rimane a chi lo aveva. La prima difesa è gratuita. Quando hai diritto a ritentare, basta una Reazione per il secondo tentativo. La proposta automatica di Ispirazione compare soltanto dopo un fallimento con d20 naturale da 1 a 11. I ritiri manuali conservano le loro condizioni.
+
+Il Master può attivare **Rapida** per concedere 90 secondi per Azione. Se passi o il tempo scade senza che tu agisca, perdi l’Azione. Alla tua prima parata prima del prossimo turno aggiungi il 25% della sola CM, arrotondato per difetto. Con CM 15 e un 9 sul d20, il totale prima degli altri modificatori è 27. Una schivata con Riflessi lascia il bonus disponibile. Dopo una parata, anche fallita, il bonus termina. Non puoi accumularlo.
+
+Per scegliere le tue sfumature tocca lo stendardo sul campo. **Colori del Fight** modifica la cornice e l’alone di ogni gruppo e lo sfondo solo per la persona che conferma. Puoi usare la scelta del Master, l’immagine disponibile del mostro più forte o un campo colorato. **Squadre** permette al Master di gestire nomi e colori di base condivisi. Il tuo gruppo resta a sinistra. Con tre squadre le altre due condividono il lato opposto. Le coordinate della mappa restano invariate.
+
+Il Master può salvare più preparazioni private nel Fight Creator. Riaprire un piano permette di controllare e aggiornare lo schieramento prima di prepararlo. I tiri contro la morte continuano quando un PG è a terra. La sparizione della pedina attende la morte confermata.
+
+Le nuove affinità anatomiche valgono quando la struttura della creatura giustifica l’effetto sul suo corpo. Bassa Fragilità aumenta del 10% il danno di quel tipo e Resistenza Leggera lo riduce del 10%. Un punto debole localizzato si colpisce con Precisione. Le sole armi, una tecnica o una postura non rendono vulnerabile l’intera creatura. Il valore esplicito scelto dal Master, anche Normale o 0%, ha la precedenza.
+
+Il premio aggiuntivo della prima morte nemica confermata è riservato all’uccisore e ai due migliori aiutanti disponibili. Si considerano con pari peso le quote effettive di danni, cure, protezioni, aiuti all’attacco e debuff fino alla morte. A ciascuno spettano 25 + 50 × Grado EXP e 10 + 20 × Grado EXP complessive per i propri tre sottotratti più usati in quello scontro. Si dividono in parti uguali fra quelli usati, con il resto ai più usati. È separato dal premio per la prima specie. Il Master verifica i casi dubbi. A parità fra aiutanti contano le categorie diverse, poi decide il Master. In caso di parità fra i sottotratti decide il giocatore, anche per gli eventuali resti. Chi non ha usato sottotratti a fine Fight riceve soltanto le EXP personali.
+
+Preferite e ricerca aiutano a trovare le Skill e le Open disponibili. Apri **Perché non posso?** per controllare i requisiti. In Attacco, Difesa e Utilità puoi curarti con Vitalium. Conferma separatamente dalla difesa. Spendi una sola Azione nel tuo turno o una Reazione fuori turno. Confezioni e sfuso di **Vitalium Grezzo** formano una sola scorta in grammi. Puoi scegliere da dove iniziare il prelievo. Con 4 g in una confezione e 3 g sfusi puoi già curarti e conservare 2 g. Per ogni Vita base spendi 5 g e 1 Oculum, poi applichi il tiro di Medicina previsto dal Grado. La spesa non può superare la Vita mancante. A zero Oculum puoi pagare 2 Materia e 2 Volontà a punto, sempre con 5 g. Il Ridefinito usa una unità e conserva il ripristino completo.
+
+**Intarsio.** Le ricette e il Fabbro prelevano dalla stessa scorta. Il Grezzo incorporato resta nell’oggetto. Attiva l’intarsio sull’arma o sulla protezione equipaggiata. Quando l’arma infligge danno o la protezione para o assorbe il colpo, recuperi un terzo dell’Oculum massimo della scheda, arrotondato per difetto. Da 3 kg di Grezzo nello stesso oggetto recuperi la metà. Con 8 Oculum disponibili su 12 massimi recuperi 4 Vita, oppure 6 da 3 kg. La cura scatta una sola volta anche se colpisci più bersagli. Una schivata o una cura diretta non la attivano.
+
+Appena prima del turno del mostro il Master può lasciargli usare le Reazioni rimaste, anche senza timer. Ogni mossa richiede risorse disponibili, poi il mostro rivaluta la situazione. Più mostri agiscono in ordine di iniziativa. Una parata automatica dà lo stesso bonus di Passa fino alla prima parata o al turno seguente. Un neutrale può aiutare o bloccare una fuga spendendo una Reazione. Se due squadre restano contrapposte il Fight continua, salvo la fuga di tutto il gruppo della campagna. Fra soli PG il Master conferma esito e premi.
+''',
+    contentEn: r'''
+The carousel shows the previous, active and next combatants. Tap a token to see available actions. A reaction by someone else leaves the turn with the current combatant. The first defense is free. If you can try again, the second attempt costs one Reaction. The automatic Inspiration prompt appears only on a failed roll with a natural d20 of 1–11. Manual rerolls follow their own requirements.
+
+The Master can turn on Quick mode to allow 90 seconds per Action. Passing or timing out costs your Action. On your first parry before your next turn, add 25% of CM alone, rounded down. With CM 15 and a 9 on the die, the total before other modifiers is 27. A Reflexes dodge leaves the bonus available. A parry uses it even if the parry fails. It never stacks.
+
+Tap a banner to choose your gradients. Fight colors affect team frames, glows and the field only for you. Choose the Master’s backdrop, the strongest monster’s available picture or your own colors. The separate Teams command lets the Master set shared team names and base colors. Your group stays on the left. With three teams, the other two share the opposite side. Map coordinates stay the same.
+
+The Master can save multiple private setups in the Fight Creator. Reopen one to check and edit participants before preparing it. A fallen player character still makes death rolls. The token fades only when death is confirmed.
+
+A new anatomical affinity applies when the creature’s body supports it. A minor weakness increases damage of that type by 10% and light resistance reduces it by 10%. Use Precision to strike a localized weak point. Weapons, techniques and poses alone do not make an entire creature vulnerable. An explicit Master setting takes priority, including Normal or 0%.
+
+The first confirmed enemy death in each Fight earns an extra reward for the killer and up to two top helpers. Shares of actual damage, healing, protection, attack assistance and debuffs up to the death count equally. Each recipient earns 25 + 50 × enemy Grade EXP and a pool of 10 + 20 × enemy Grade EXP for their three most-used subtraits in that Fight. Split the pool evenly among those used, putting the remainder on the most-used ones first. This is separate from the first-of-species reward. The Master reviews uncertain cases. Tied helpers are ranked by the number of categories they contributed to, then by the Master. Players choose among equally used subtraits, including who gets any remaining points. Anyone who used no subtraits by the end of the Fight earns only personal EXP.
+
+Use favorites and search to find available Skills and Opens. Check the reason for an unavailable move in the separate list. In Attack, Defense and Utility, you can heal yourself with Vitalium. Confirm it separately from a defense roll. Spend one Action on your turn or one Reaction outside it. Packaged and loose **Raw Vitalium** share one supply measured in grams. Choose which lot to use first. A 4 g pack and 3 g of loose material pay for one base HP and leave 2 g. Each base HP costs 5 g and 1 Oculum, then apply the Medicine roll for your Grade. The amount spent cannot exceed missing HP. At zero Oculum you may instead pay 2 Matter and 2 Will per point, still with 5 g. One unit of Refined Vitalium retains its full restoration.
+
+**Inlay.** Recipes and the blacksmith draw from the same supply. Inlaid Vitalium remains in the item. Activate the inlay on an equipped weapon or protection. When the weapon deals damage or the protection parries or absorbs a hit, you recover one third of your maximum Oculum as HP, rounded down. From 3 kg of Raw Vitalium in that item, recover half instead. With 8 of 12 Oculum left, this grants 4 HP, or 6 from 3 kg. The heal triggers once, even on a multi-target attack. Dodging or using Vitalium directly does not trigger it.
+
+The Master can let a monster use leftover Reactions just before its turn, even without the timer. Each move must be affordable. The monster reevaluates after each one. Several monsters act in initiative order. An automatic parry grants the Pass bonus for one parry until the following turn. A neutral combatant can spend a Reaction to help or stop an escape. The Fight continues while two opposing teams remain, except when the whole campaign party escapes. In a player-only Fight the Master confirms the outcome and rewards.
+''',
+  ),
+  ManualSection(
     titleIt: 'Ventus, Dardi elementali e nuove origini',
     titleEn: 'Ventus, elemental darts and new origins',
     contentIt: r'''
@@ -1635,7 +1677,7 @@ Defense:
     titleIt: '8. Gradi',
     titleEn: '8. Grades',
     contentIt: r'''
-Raggiungi un nuovo Grado quando arrivi alla soglia di livello indicata nel capitolo seguente. A ogni passaggio ottieni +36 Scudo e +1 Scudo Critico.
+Raggiungi un nuovo Grado quando arrivi alla soglia di livello indicata nel capitolo seguente. A ogni passaggio ottieni +36 Scudo e +1 Scudo Critico, fino a tre Scudi critici totali.
 
 Puoi inoltre livellare un numero di Titoli pari al Grado raggiunto, scegliendo soltanto quelli già evoluti. Questo passaggio è la riforgiatura: il Titolo riceve una nuova quest, può sviluppare nuove Skill e prosegue in una forma legata alle tue azioni e a ciò che vuoi ottenere.
 
@@ -1646,7 +1688,7 @@ Grade represents a jump in scale.
 
 When you reach a new Grade:
 • you gain +36 Shield;
-• you gain +1 Critical Shield;
+• you gain +1 Critical Shield, up to three in total.
 • you may level a number of Titles equal to the Grade reached;
 • you may only level Titles that are already evolved.
 
@@ -2626,7 +2668,7 @@ L'ordine pratico e:
 1. Lo Scudo assorbe prima.
 2. Gli HP temporanei proteggono gli HP reali.
 3. Gli HP reali sono la vita effettiva.
-4. Lo Scudo Critico dimezza il danno finale mentre è attivo.
+4. Lo Scudo Critico dimezza il danno finale mentre è attivo. Il limite complessivo è tre, contando anche gli Scudi critici collegati.
 
 Danno/Cura serve per inserire un numero e applicarlo.
 Il danno usa il tipo dominante: Fuoco, Gelo, Taglio, Maledizione, Malanno o qualunque tipo scritto nei comandi.
@@ -2863,7 +2905,7 @@ Practical order:
 1. Shield absorbs first.
 2. Temporary HP protects real HP.
 3. Real HP is actual life.
-4. Critical Shield halves final damage while active.
+4. Critical Shield halves final damage while active. You can have up to three in total, including linked Critical Shields.
 
 Damage/Healing lets you enter a number and apply it.
 Damage uses the dominant type. If you write a new damage type in a command, the app detects it and lets you color it from Settings.
@@ -4052,6 +4094,7 @@ final List<ManualSection> activeManualSections =
       ...oculumManualSections,
       oculumCycleCrisisDungeonManualSection,
       oculumAttackSkillDurationManualSection,
+      oculumCreationRiteManualSection,
     ]);
 
 String oculumManualPdfText(String value) {
@@ -4517,7 +4560,7 @@ In the app:
     contentIt: r'''
 Ogni Grado concede:
 - +36 Scudo;
-- +1 Scudo Critico;
+- +1 Scudo Critico, fino a tre in totale.
 - la possibilità di livellare Titoli pari al Grado raggiunto.
 
 Puoi livellare solo Titoli già evoluti. Livellarli li riforgia:
@@ -4529,7 +4572,7 @@ Puoi livellare solo Titoli già evoluti. Livellarli li riforgia:
     contentEn: r'''
 Each Grade grants:
 - +36 Shield;
-- +1 Critical Shield;
+- +1 Critical Shield, up to three in total.
 - the ability to level Titles equal to the reached Grade.
 
 You may only level Titles that are already evolved. Leveling them reforges them:
@@ -5747,3 +5790,52 @@ An equipped attack skill form switches off after use if it has no stated duratio
 );
 
 // =====================================================
+
+const oculumCreationRiteManualSection = ManualSection(
+  titleIt: 'Rito di Creazione — 15 dicembre 2026',
+  titleEn: 'Creation Rite — 15 December 2026',
+  contentIt: r'''
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.
+''',
+  contentEn: r'''
+The Origin step lets you compare nine fantasy races. Existing characters keep their values. The listed starting stat bonus is +2 on Easy or Normal and +1 on Hard or Oculum. Reloading does not apply the bonus again.
+
+| Race | Stat | Passive | First roll | Second roll |
+|---|---|---|---|---|
+| Human | VOL | Jack of all trades | Adaptation | Investigation |
+| Elf | OCU | Twilight gaze | Perception | Precision |
+| Dwarf | RES | Roots of stone | Resilience | Appraisal |
+| Orc | MAT | Clan blood | Strength | Steadfastness |
+| Gnome | MAT | Mental gears | Mechanics | Repairs |
+| Halfling | OCU | Between the hedges | Reflexes | Survival |
+| Half-elf | VOL | Two worlds | Empathy | Perception |
+| Half-orc | RES | Borderland tenacity | Steadfastness | Strength |
+| Doppelganger | OCU | Living mirror | Performance | Empathy |
+| Hybrid monster origin | No extra bonus | Feral instinct | Survival | Reflexes |
+
+The permanent passive adds +1 to the first subtrait at creation. It becomes +2 at level 5. At level 10 the second subtrait also receives +1. These bonuses apply to rolls without spending points. For a single race, choose two of six techniques in addition to the three Art Skills. You can edit the suggested pairs. The racial trait lists costs, cooldowns and effects.
+
+For a hybrid, choose one of the nine races and either another fantasy race or a compatible ordinary monster. Keep the first race’s bonus. The draw proposes one technique per origin and a single passive. Check the preview and redraw if you like. A monster technique is an echo adjusted to the cost and strength of racial techniques. It does not import the monster’s sheet, HP or full repertoire.
+
+With Living Mirror you may try Copy Life once per Fight as a free action on your turn. Roll 1d20 plus one quarter of Matter rounded down. The target number is 5 plus the target’s level advantage, capped at 20. Copy the target’s current and maximum HP until the Fight ends. If the form survives, return to your previous HP. If the form falls, emerge one turn later with 75% of the HP you had before copying, rounded down to at least 1. The original target loses no HP from the copy.
+''',
+);

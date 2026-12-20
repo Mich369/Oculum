@@ -324,7 +324,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       ..['round'] = masterInitiativeRound
       ..['activeIndex'] = masterInitiativeActiveIndex
       ..['manualOrder'] = masterInitiativeManualOrder
-      ..['published'] = masterInitiativePublished && !isMasterOnlyDraft(group)
+      ..['published'] = masterInitiativePublished && !_isPrivateTurnOrder(group)
       ..['manualCounter'] = masterInitiativeManualCounter;
   }
 
@@ -346,7 +346,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     masterInitiativeActiveIndex = max(0, readIntValue(group['activeIndex']));
     masterInitiativeManualOrder = readBoolValue(group['manualOrder']);
     masterInitiativePublished =
-        !isMasterOnlyDraft(group) && readBoolValue(group['published']);
+        !_isPrivateTurnOrder(group) && readBoolValue(group['published']);
     masterInitiativeManualCounter = max(
       0,
       readIntValue(group['manualCounter']),
@@ -794,6 +794,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       _rejectVentusRosterChange();
       return;
     }
+    _mergeFirstKills(destination, incoming);
     final aliases = <String>{
       ...List<String>.from(
         (destination['mergedEncounterIds'] as List? ?? []).whereType<String>(),
@@ -946,6 +947,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         .firstOrNull;
     if (group == null || masterInitiativeTokens.isEmpty) return;
     if (!canStartVentusEncounter(group)) return;
+    _detachQuickClock();
+    group.remove('passRevision');
     group['fightStarted'] = true;
     group['escapeLedger'] = <String, dynamic>{};
     group.remove('escapeExperience');
@@ -979,7 +982,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       _discardStalePawnDamage(pawnPendingDamage);
     }
     final fightInstanceId = DateTime.now().microsecondsSinceEpoch.toString();
+    // A re-opened encounter can still carry the previous public id.
+    if (group.containsKey('fightInstanceId')) {
+      group['fightInstanceId'] = fightInstanceId;
+    }
     group['combatEnded'] = false;
+    _startFirstKill(group, fightInstanceId);
     snapshotCombatFightPlane();
     for (final token in masterInitiativeTokens) {
       _doppelForToken(token);
@@ -1002,6 +1010,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         token.remove(key);
       }
       token['fightInstanceId'] = fightInstanceId;
+      token.remove(_quickGuard);
       token.remove('eyeMemoryEscapeFightId');
       resetCynervailPhaseForToken(token);
       for (final key in const [
@@ -1025,7 +1034,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     }
     beginVentusEncounter(fightInstanceId);
     synchronizeStoneguardFightStart(masterInitiativeTokens);
-    if (!activeMasterOnlyDraft || realtimeService?.isConnected != true) {
+    if (!_privateTurnOrderActive || realtimeService?.isConnected != true) {
       rememberEncounterCreatureArtwork(masterInitiativeTokens);
     }
     rollMasterInitiativeTokens();
@@ -1046,6 +1055,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     for (final token in masterInitiativeTokens) {
       if (monsterBookIdForCombatToken(token) == 'golem_carne') {
         faunaForOwnedSheet(onlineCombatTokenTag(token), beginFleshGolemFight);
+      }
+    }
+    // A preparation can arm a fresh clock once. Do not revive a timer on
+    // reconnect, restore, or a later restart of the already played encounter.
+    if (group.remove('eivaQuickAtStart') == true && canUseFightCreator) {
+      final session = _quickSession;
+      if (session != null &&
+          session.encounter == id &&
+          session.fight == fightInstanceId) {
+        _quickClock = _QuickClock(session);
+        _refreshQuickClock(wake: false);
       }
     }
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -2287,7 +2307,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final faces = max(2, rollFaces);
     final natural = tiraDado(faces);
     final oculumSpend = consumaOculumTiro(forAttack: attack);
-    final reactionRollBonus = consumePendingReactionRollBonus();
+    final reactionRollBonus = consumePendingReactionRollBonus(
+      opposedAttack: reviewOpposed != null,
+    );
     final bonusTotale =
         bonus +
         (initiativeRoll ? iniziativaNonFerita() - iniziativa() : 0) -
@@ -2543,7 +2565,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final oculumSpend = consumeRollStats
         ? consumaOculumTiro(forAttack: appliesAttackDamageBonus)
         : (spent: 0, bonus: 0, damageBonus: 0);
-    final reactionRollBonus = consumePendingReactionRollBonus();
+    final reactionRollBonus = consumePendingReactionRollBonus(
+      opposedAttack: reviewOpposed != null,
+    );
     final bonus =
         hiddenEyeTotal(stat) -
         artWeakPointRollPenalty(actionLabel ?? '') -
@@ -2632,6 +2656,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           : <String, dynamic>{};
       usage[stat.id] = max(0, readIntValue(usage[stat.id])) + 1;
       usageSheet['subtraitRollUseCounts'] = usage;
+      if (combatXpContext != null) {
+        _recordFirstKillRoll(combatXpContext, stat.id, combatXpReceipt);
+      }
     }
     final utilityCombat =
         actionLabel?.toLowerCase().contains('utility') ?? false;
@@ -4375,8 +4402,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         'actionUsed': true,
         'reactionUsed': 1,
       },
-      'currentHp': sheetCurrentHpForDeathAt(index),
-      'maxHp': sheetMaxHpForDeathAt(index),
+      ..._fightVitalsAt(index),
       if (readBoolValue(schedePersonaggio[index]['oculumShadowClone'])) ...{
         'oculumShadowClone': true,
         'shadowCloneTurnsRemaining': readIntValue(
@@ -4390,9 +4416,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       },
       'currentOculum': sheetCurrentOculumForDeathAt(index),
       'maxOculum': sheetMaxOculumForDeathAt(index),
-      'shield': index == schedaCorrente
-          ? scudo()
-          : readIntValue(schedePersonaggio[index]['scudo']),
       'will': sheetWillForDeathAt(index),
       'materia': sheetMateriaForDeathAt(index),
       'deathWounds': index == schedaCorrente
@@ -5006,6 +5029,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       aggiungiLog(risultato);
       captureActiveMasterInitiativeGroup();
     });
+    _markTurnBoundary();
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -5189,6 +5213,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final oldActiveTag = publicInitiativeSourceTag(oldToken);
     final fightInstanceId = '${oldToken['fightInstanceId'] ?? ''}';
     var advanced = false;
+    final reactBeforeRenewal = delta > 0 && _activeQuickGroup != null;
+    _MonsterResponse? response;
     if (delta > 0) maskedAnyTurnEnded();
     final group = masterInitiativeGroups
         .where((g) => g['id'] == selectedMasterInitiativeGroupId)
@@ -5272,6 +5298,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return;
       }
 
+      // Resolve the previous pool before granting the new personal turn.
+      if (reactBeforeRenewal) response = _monsterBeforeTurn(next);
       masterInitiativeActiveIndex = next;
       masterInitiativeTokens[next]['status'] =
           masterInitiativeTokens[next]['outsideFight'] == true
@@ -5294,6 +5322,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         );
       }
     });
+    if (advanced || (delta < 0 && masterInitiativeTokens.isNotEmpty)) {
+      _markTurnBoundary();
+      if (advanced && response != null) _finishMonsterReactions(response!);
+    }
     if (delta > 0 &&
         advanced &&
         group?['fightStarted'] == true &&
@@ -5390,6 +5422,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           : t('Round iniziativa resettato.', 'Initiative round reset.');
       aggiungiLog(risultato);
     });
+    _markTurnBoundary(reset: !increment);
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -7239,10 +7272,22 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         ),
         incomingReductionPercent,
       );
-      final runicBeforeDefense = min(
-        max(0, resistanceBypassDamage),
-        dannoPrimaParataLordo,
-      );
+      // Schianto covers the base and its bonus, not just the +20 effect.
+      // Keep the existing defense, parry and shield path intact.
+      final wholeStrike =
+          combatFightContext?['thresholdAttack'] == 'strike' &&
+          combatFightContext?['element'] == 'fisico' &&
+          (combatFightContext?['effects'] as List? ?? const [])
+              .whereType<Map>()
+              .any(
+                (e) =>
+                    e['id'] == 'threshold:strike' &&
+                    e['type'] == 'danno' &&
+                    e['bypassResistance'] == true,
+              );
+      final runicBeforeDefense = wholeStrike
+          ? dannoPrimaParataLordo
+          : min(max(0, resistanceBypassDamage), dannoPrimaParataLordo);
       final dannoPrimaParata =
           oculumReduceIncomingDamage(
             dannoPrimaParataLordo - runicBeforeDefense,
@@ -7322,6 +7367,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       // Split once after Defense, then apply resistances only to ordinary damage.
       final protectedRunicDamage = resolvedResistance
           ? 0
+          : wholeStrike
+          ? dannoDopoDifesa
           : min(max(0, resistanceBypassDamage), dannoDopoDifesa);
       dannoDopoDifesa -= protectedRunicDamage;
       final adaptiveResistance = elementalAdaptation?.resistanceBeforeHit ?? 0;
@@ -7394,6 +7441,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       final usesAdjustedDamageMultiplier =
           modificatorePercentualeLibero != null ||
           incomingDamagePercentAdjustment != 0;
+      final magicShare = _thresholdRayMagicShare(
+        combatFightContext,
+        dannoDopoDifesa,
+      );
+      dannoDopoDifesa -= magicShare;
       final dannoModificatoBase = !usesAdjustedDamageMultiplier
           ? applicaModificatoreDannoCon(dannoDopoDifesa, modificatore)
           : applicaModificatoreDannoPercentuale(
@@ -7411,9 +7463,20 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         modifiedDamage: dannoDopoRegoleElementali,
         bonusPercent: abilityResistance,
       );
+      final rayMagic = magicShare == 0
+          ? 0
+          : _thresholdRayMagicDamage(
+              magicShare,
+              critical: criticalTriggers,
+              incomingPercent: incomingDamagePercentAdjustment,
+              extraFragility: extraFragilityPercent,
+              precisionStages: readIntValue(
+                combatFightContext?['precisionFragilityStages'],
+              ).clamp(0, 3),
+            );
       var dannoModificato = resolvedResistance
           ? 1
-          : applyConditionIncomingDamage(afterAbilityResistance);
+          : applyConditionIncomingDamage(afterAbilityResistance + rayMagic);
 
       if (dannoModificato < 0) {
         // A returned counter hit is omitted rather than healing its recipient.
@@ -8040,11 +8103,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           maximum: maxHp(),
           resourceName: t('HP', 'HP'),
         );
-        if (scudoCriticoSpezzato && lunarLinkedCriticalShields == 0) {
-          scudoCriticoController.text = max(
-            0,
-            scudoCriticoPrima - 1,
-          ).toString();
+        if (scudoCriticoSpezzato && _personalCriticalShields > 0) {
+          _changeCriticalShields(-1);
         }
         if (integrityBroken.isNotEmpty) {
           final names = integrityBroken
@@ -8410,7 +8470,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   void rompiScudoCritico() {
-    if (lunarLinkedCriticalShields > 0) {
+    if (_personalCriticalShields == 0 && lunarLinkedCriticalShields > 0) {
       aggiungiLog(
         '[CRISTALLI] Gli Scudi critici collegati scompaiono distruggendo i cristalli.',
       );
@@ -8419,7 +8479,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final before = scudoCritico();
     setState(() {
       if (before > 0) {
-        scudoCriticoController.text = (before - 1).toString();
+        _changeCriticalShields(-1);
 
         risultato = t(
           'Scudo Critico spezzato da un critico in fight. -1 Scudo Critico.',
@@ -8464,16 +8524,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       rewardIdentityGrades(gradoAttuale, nuovoGrado);
       scudoController.text =
           (leggiNumero(scudoController) + gradiGuadagnati * 100).toString();
-      scudoCriticoController.text =
-          (leggiNumero(scudoCriticoController) + gradiGuadagnati).toString();
+      final gainedCritical = _changeCriticalShields(gradiGuadagnati);
 
       risultato = t(
-        'Grado $nuovoGrado: +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} a tutte le stats e +$gradiGuadagnati Scudo Critico.',
-        'Grade $nuovoGrado: +${gradiGuadagnati * 100} temporary Shield, +${gradiGuadagnati * 5} to all stats and +$gradiGuadagnati Critical Shield.',
+        'Grado $nuovoGrado: +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} a tutte le stats e +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields).',
+        'Grade $nuovoGrado: +${gradiGuadagnati * 100} temporary Shield, +${gradiGuadagnati * 5} to all stats and +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields).',
       );
 
       aggiungiLog(
-        'Grado automatico: $gradoAttuale -> $nuovoGrado. +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} stats, +$gradiGuadagnati Scudo Critico.',
+        'Grado automatico: $gradoAttuale -> $nuovoGrado. +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} stats, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields).',
       );
       invalidateHiddenEyeDerivedCaches(notifyCards: false);
       scheduleHiddenEyeDerivedCardsRefresh();
@@ -9447,14 +9506,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
 
       scudoController.text = (leggiNumero(scudoController) + 36).toString();
-      scudoCriticoController.text = (leggiNumero(scudoCriticoController) + 1)
-          .toString();
+      final gainedCritical = _changeCriticalShields(1);
 
       refullaHp();
 
       risultato = t(
-        'Bonus Grado Mostro applicato: +$bonus a $monsterGradeStat, +36 Scudo, +1 Scudo Critico, HP refullati.',
-        'Monster Grade bonus applied: +$bonus to $monsterGradeStat, +36 Shield, +1 Critical Shield, HP refilled.',
+        'Bonus Grado Mostro applicato: +$bonus a $monsterGradeStat, +36 Scudo, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields), HP refullati.',
+        'Monster Grade bonus applied: +$bonus to $monsterGradeStat, +36 Shield, +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields), HP refilled.',
       );
 
       aggiungiLog(risultato);
@@ -9477,14 +9535,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     setState(() {
       scudoController.text = (leggiNumero(scudoController) + 36).toString();
 
-      scudoCriticoController.text = (leggiNumero(scudoCriticoController) + 1)
-          .toString();
+      final gainedCritical = _changeCriticalShields(1);
 
       refullaHp();
 
       risultato = t(
-        'Bonus Grado applicato: +36 Scudo, +1 Scudo Critico e HP refullati.',
-        'Grade bonus applied: +36 Shield, +1 Critical Shield and HP refilled.',
+        'Bonus Grado applicato: +36 Scudo, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields) e HP refullati.',
+        'Grade bonus applied: +36 Shield, +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields) and HP refilled.',
       );
 
       aggiungiLog(risultato);

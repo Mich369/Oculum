@@ -703,12 +703,13 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
             spacing: 8,
             runSpacing: 8,
             children: [
+              _memoryHighlightsButton(),
               OutlinedButton.icon(
                 onPressed: () => openEyeMemory(),
                 icon: const Icon(Icons.hub),
                 label: const Text('Apri la Costellazione degli Occhi'),
               ),
-              if (modalitaMaster || isMasterHost || realtimeIsMasterRole)
+              if (_eyeManage)
                 OutlinedButton.icon(
                   onPressed: () => openEyeMemory(campaign: true),
                   icon: const Icon(Icons.public),
@@ -896,14 +897,19 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     }
   }
 
-  void openEyeMemory({bool campaign = false}) {
-    final wholeCampaign =
-        campaign && (modalitaMaster || isMasterHost || realtimeIsMasterRole);
+  Widget _memoryHighlightsButton() => OutlinedButton.icon(
+    onPressed: () => openEyeMemory(highlights: true),
+    icon: const Icon(Icons.bookmarks_outlined),
+    label: Text(t('Occhi dei Ricordi', 'Eyes of Memory')),
+  );
+
+  void openEyeMemory({bool campaign = false, bool highlights = false}) {
+    final wholeCampaign = (campaign || highlights) && _eyeManage;
+    final recipientTag = sheetTagAt(schedaCorrente);
+    final room = diaryKnowledgeRoom();
+    final roleLedger = diaryRoleLedger;
     final documents = <DiaryDocument>[
-      ...diaryKnowledgeSync.documentsFor(
-        diaryKnowledgeRoom(),
-        sheetTagAt(schedaCorrente),
-      ),
+      if (!highlights) ...diaryKnowledgeSync.documentsFor(room, recipientTag),
     ];
     final combatMemories = <DiaryCombatDeath>[];
     final escapes = <DiaryCombatEscape>[];
@@ -914,9 +920,14 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     // Reading the board must not initialise a chest or settle any rewards.
     final questRewards = partyChestCampaigns[questCampaign]?['questRewards'];
     final english = linguaInglese;
-    final count = wholeCampaign ? max(1, schedePersonaggio.length) : 1;
+    final targets = highlights
+        ? _eyeTargets(recipientTag, manage: wholeCampaign)
+        : null;
+    final count = targets?.length ??
+        (wholeCampaign ? max(1, schedePersonaggio.length) : 1);
     for (int index = 0; index < count; index++) {
-      final sheetIndex = wholeCampaign ? index : schedaCorrente;
+      final sheetIndex = targets?[index].index ??
+          (wholeCampaign ? index : schedaCorrente);
       final current = sheetIndex == schedaCorrente;
       final sheet = sheetIndex >= 0 && sheetIndex < schedePersonaggio.length
           ? schedePersonaggio[sheetIndex]
@@ -935,6 +946,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
             DiaryCombatEscape(
               id: '${row['id'] ?? ''}',
               observer: owner,
+              ownerTag: '${sheet['sheetTag'] ?? ''}',
               opponentTag: tag,
               opponentName: '${row['opponentName'] ?? ''}',
               opponentFled: row['opponentFled'] == true,
@@ -943,20 +955,22 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           );
         }
       }
-      for (final row
-          in (sheet['eyeMemoryDeaths'] as List? ?? const []).whereType<Map>()) {
+      final deaths = sheet['eyeMemoryDeaths'];
+      for (final row in (deaths is List ? deaths : const []).whereType<Map>()) {
         final victim = '${row['victimTag'] ?? ''}';
         if (campaignHasForgottenCharacter(victim)) continue;
         combatMemories.add(
           DiaryCombatDeath(
             id: '${row['id'] ?? ''}',
             killerName: owner,
+            ownerTag: '${sheet['sheetTag'] ?? ''}',
             victimTag: victim,
             victimName: '${row['victimName'] ?? ''}',
             day: readIntValue(row['day']),
           ),
         );
       }
+      if (highlights) continue;
       final entries = current
           ? journalEntries
           : (sheet['journalEntries'] is List
@@ -999,6 +1013,53 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
         );
       }
     }
+    var routeClosed = false;
+    final sourceSheetIndex = schedaCorrente;
+    final service = realtimeService;
+    bool current() =>
+        mounted &&
+        !routeClosed &&
+        activeCampaignId == campaignId &&
+        permissionCampaignId == questCampaign &&
+        identical(realtimeService, service) &&
+        diaryKnowledgeRoom() == room &&
+        identical(diaryRoleLedger, roleLedger) &&
+        schedaCorrente == sourceSheetIndex &&
+        sheetTagAt(sourceSheetIndex) == recipientTag &&
+        (!wholeCampaign || _eyeManage);
+
+    void addReceipts(DiaryMemory memory) {
+      memory.addCombatEscapes(escapes, english: english);
+      memory.addCombatDeaths(combatMemories, english: english);
+      for (final record in personalRecords) {
+        final runtime = record.sheet['planarRuntime'];
+        memory.addRebirthHistory(
+          history: runtime is Map ? runtime['rebirthHistory'] : null,
+          campaign: campaignId,
+          ownerTag: record.tag,
+          owner: record.owner,
+          english: english,
+        );
+        memory.addStoryReceipts(
+          sheet: record.sheet,
+          questRewards: questRewards,
+          englishElementName: oculumElementDisplayEn,
+          campaign: campaignId,
+          questCampaign: questCampaign,
+          ownerTag: record.tag,
+          owner: record.owner,
+          english: english,
+        );
+      }
+    }
+
+    // Reading short notes never parses journals or awards inspiration.
+    if (highlights) {
+      final memory = DiaryMemory({}, []);
+      addReceipts(memory);
+      _openMemoryNotes(memory, current);
+      return;
+    }
     final catalogue = <DiaryEntity>[
       ...diarySuggestionCatalogue(),
       for (final m in monsterBookEntries)
@@ -1013,15 +1074,11 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
             'character',
           ),
     ];
-    final roleLedger = diaryRoleLedger;
     final ownerPower = scoutTotalPowerAt(schedaCorrente);
-    final room = diaryKnowledgeRoom();
-    final recipientTag = sheetTagAt(schedaCorrente);
     final author = wholeCampaign
         ? activeCampaignName()
         : nomeSchedaPersonaggio(schedaCorrente);
     DiaryMemory? routeMemory;
-    var routeClosed = false;
     final inspirationLedger = memoryInspiration;
     final inspirationSheet = schedaCorrente;
     final memoryFuture =
@@ -1034,28 +1091,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           memory.mentionCount('');
           return memory;
         }).then((memory) {
-          memory.addCombatEscapes(escapes, english: english);
-          memory.addCombatDeaths(combatMemories, english: english);
-          for (final record in personalRecords) {
-            final runtime = record.sheet['planarRuntime'];
-            memory.addRebirthHistory(
-              history: runtime is Map ? runtime['rebirthHistory'] : null,
-              campaign: campaignId,
-              ownerTag: record.tag,
-              owner: record.owner,
-              english: english,
-            );
-            memory.addStoryReceipts(
-              sheet: record.sheet,
-              questRewards: questRewards,
-              englishElementName: oculumElementDisplayEn,
-              campaign: campaignId,
-              questCampaign: questCampaign,
-              ownerTag: record.tag,
-              owner: record.owner,
-              english: english,
-            );
-          }
+          addReceipts(memory);
           roleLedger.apply(memory, catalogue: catalogue);
           diaryKnowledgeSync.apply(
             memory,
@@ -1096,18 +1132,13 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           }
           return memory;
         });
-    final masterCanEditKnowledge =
-        modalitaMaster || isMasterHost || realtimeIsMasterRole;
-    final sourceSheetIndex = schedaCorrente;
-    final canEditRoles =
-        sourceSheetIndex < 0 ||
-        sourceSheetIndex >= schedePersonaggio.length ||
-        (!readBoolValue(
-              schedePersonaggio[sourceSheetIndex]['realtimeReadOnlyByMaster'],
-            ) &&
-            !readBoolValue(
-              schedePersonaggio[sourceSheetIndex]['realtimeRestrictedByMaster'],
-            ));
+    bool writable() =>
+        current() &&
+        _eyeTargets(recipientTag, manage: _eyeManage).any(
+          (target) => target.tag == recipientTag && target.editable,
+        );
+    final canEditRoles = writable();
+    final masterCanEditKnowledge = canEditRoles && _eyeMaster;
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
@@ -1130,11 +1161,16 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 return OculumEyeMemoryPage(
                   memory: memory,
                   english: english,
+                  onHighlights: () {
+                    if (current()) openEyeMemory(highlights: true);
+                  },
+                  canView: current,
                   ownerTotalPower: ownerPower,
                   statusOf: roleLedger.statusOf,
                   statusHistory: roleLedger.statusHistoryFor,
-                  onStatusChanged: canEditRoles || masterCanEditKnowledge
+                  onStatusChanged: canEditRoles
                       ? (entity, status) async {
+                          if (!writable()) return;
                           if (!roleLedger.changeStatus(
                             entity,
                             status,
@@ -1155,8 +1191,9 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                   nameHistory: roleLedger.nameHistoryFor,
                   eyeRole: roleLedger.eyeOf,
                   personalEye: roleLedger.personalEyeOf,
-                  onEyeChanged: canEditRoles || masterCanEditKnowledge
+                  onEyeChanged: canEditRoles
                       ? (entity, eyeRole) async {
+                          if (!writable()) return;
                           if (!roleLedger.changeEye(entity, eyeRole)) return;
                           if (sourceSheetIndex >= 0 &&
                               sourceSheetIndex < schedePersonaggio.length) {
@@ -1168,10 +1205,15 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                       : null,
                   knowledgeChanges: diaryKnowledgeRevision,
                   onShareKnowledge: masterCanEditKnowledge
-                      ? chooseDiaryKnowledgeRecipients
+                      ? (entity) async {
+                          if (writable() && _eyeMaster) {
+                            await chooseDiaryKnowledgeRecipients(entity);
+                          }
+                        }
                       : null,
-                  onNameChanged: masterCanEditKnowledge
+                  onNameChanged: canEditRoles && _eyeManage
                       ? (entity, name) async {
+                          if (!writable() || !_eyeManage) return;
                           if (!roleLedger.rename(
                             entity,
                             name,
@@ -1188,16 +1230,15 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                           await forzaSalvataggioImmediato(soloLocale: true);
                         }
                       : null,
-                  onRoleChangedWithNote: canEditRoles || masterCanEditKnowledge
+                  onRoleChangedWithNote: canEditRoles
                       ? (entity, role, note) async {
+                          if (!writable()) return;
                           if (!roleLedger.change(
                             entity,
                             role,
                             DateTime.now(),
                             note: note,
-                            noteAuthor: masterCanEditKnowledge
-                                ? 'Master'
-                                : author,
+                            noteAuthor: _eyeMaster ? 'Master' : author,
                           )) {
                             return;
                           }
@@ -1566,11 +1607,13 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                 icon: const Icon(Icons.visibility),
                 label: const Text('Mappa degli Occhi'),
               ),
-              OutlinedButton.icon(
-                onPressed: () => openEyeMemory(campaign: true),
-                icon: const Icon(Icons.hub_outlined),
-                label: const Text('Memoria della campagna'),
-              ),
+              _memoryHighlightsButton(),
+              if (_eyeManage)
+                OutlinedButton.icon(
+                  onPressed: () => openEyeMemory(campaign: true),
+                  icon: const Icon(Icons.hub_outlined),
+                  label: const Text('Memoria della campagna'),
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -4110,6 +4153,166 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     );
   }
 
+  // Only the confirmed draft reaches the sheet. In particular a preview must
+  // neither create a Skill Open nor activate a Title or claim Open experience.
+  Future<TitleExtraSkillEntry?> _editGrantedSkill(
+    TitleExtraSkillEntry source, {
+    required String heading,
+    required bool named,
+    required bool activation,
+    required bool adding,
+    required String extraText,
+  }) {
+    final draft = TitleExtraSkillEntry.fromJson(
+      jsonDecode(jsonEncode(source.toJson())) as Map<String, dynamic>,
+    );
+    final before = jsonEncode(draft.toJson());
+    const storageId = 'title_skill_draft';
+    final roles = {
+      '': t('Automatico', 'Automatic'),
+      'attacco': t('Attacco', 'Attack'),
+      'difesa': t('Difesa', 'Defense'),
+      'supporto': t('Utility e supporto', 'Utility and support'),
+    };
+    return showDialog<TitleExtraSkillEntry>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          final cost = draft.cost;
+          // The legacy parser normalizes an empty item name to "nessuna".
+          // An unfinished inventory input must not silently become free.
+          final costValid = cost == null ||
+              cost.isValid(subtraits: hiddenEyeStats) &&
+                  [cost, ...cost.additionalCosts].every((part) {
+                    final key = part.resource;
+                    if (!key.startsWith('item:') &&
+                        !key.startsWith('material:')) {
+                      return true;
+                    }
+                    return oculumNormalizeArtSkillCostResource(key) != 'nessuna';
+                  });
+          final changed = adding || jsonEncode(draft.toJson()) != before;
+          return AlertDialog(
+            key: const ValueKey('title_skill_editor'),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 16,
+            ),
+            titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            backgroundColor: backgroundMidColor,
+            title: Text(heading),
+            content: SizedBox(
+              width: 580,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (named) ...[
+                      const SizedBox(height: 8),
+                      campoModello(
+                        draftOnly: true,
+                        fieldKey: const ValueKey('title_skill_name'),
+                        label: t('Nome Skill', 'Skill name'),
+                        initialValue: draft.nome,
+                        onChanged: (value) => update(() => draft.nome = value),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    campoModello(
+                      draftOnly: true,
+                      fieldKey: const ValueKey('title_skill_description'),
+                      label: activation
+                          ? t('Descrizione Open', 'Open description')
+                          : t('Descrizione Skill', 'Skill description'),
+                      initialValue: draft.descrizione,
+                      maxLines: 3,
+                      showCommandHelp: true,
+                      onChanged: (value) =>
+                          update(() => draft.descrizione = value),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(t('Gruppo in combattimento', 'Combat group')),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final role in roles.entries)
+                          ChoiceChip(
+                            key: ValueKey('title_skill_role_${role.key}'),
+                            selected: draft.combatRole == role.key,
+                            label: Text(role.value),
+                            onSelected: (_) =>
+                                update(() => draft.combatRole = role.key),
+                          ),
+                      ],
+                    ),
+                    if (!roles.containsKey(draft.combatRole))
+                      Text(
+                        '${t('Gruppo salvato', 'Saved group')} · ${draft.combatRole}',
+                      ),
+                    if (!activation) ...[
+                      structuredCostEditor(
+                        draftState: update,
+                        storageId: storageId,
+                        cost: draft.cost,
+                        onChanged: (cost) => update(() => draft.cost = cost),
+                      ),
+                      if (!costValid)
+                        Text(
+                          t(
+                            'Controlla risorse, doppioni e intervalli dei costi.',
+                            'Check cost resources, duplicates and ranges.',
+                          ),
+                          style: const TextStyle(color: Colors.orangeAccent),
+                        ),
+                      structuredCooldownEditor(
+                        draftState: update,
+                        storageId: storageId,
+                        cooldown: draft.cooldown,
+                        onChanged: (cooldown) =>
+                            update(() => draft.cooldown = cooldown),
+                      ),
+                    ],
+                    structuredEffectsEditor(
+                      draftState: update,
+                      effects: draft.effects,
+                      storageId: storageId,
+                      freeText: [
+                        draft.descrizione,
+                        extraText,
+                      ].where((value) => value.trim().isNotEmpty).join(' e '),
+                      onChanged: () {},
+                    ),
+                    smallInfoText(
+                      t(
+                        'Apri un effetto per impostare bersagli, durata e condizioni disponibili.',
+                        'Open an effect to set available targets, duration and conditions.',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(t('Annulla', 'Cancel')),
+              ),
+              FilledButton(
+                key: const ValueKey('title_skill_save'),
+                onPressed: changed && costValid
+                    ? () => Navigator.pop(dialog, draft)
+                    : null,
+                child: Text(t('Salva', 'Save')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget titleCard(
     OculumTitle titolo,
     int index, {
@@ -4145,6 +4348,152 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
       if (quickBonuses.isNotEmpty)
         '${quickBonuses.length} ${t('comandi @', '@ commands')}',
     ];
+
+    Widget skillButton(
+      String slot,
+      String heading, {
+      required TitleExtraSkillEntry Function() read,
+      ValueChanged<TitleExtraSkillEntry>? apply,
+      bool named = true,
+      bool activation = false,
+      String Function()? extraText,
+    }) {
+      final adding = apply == null;
+      return OutlinedButton.icon(
+        key: ValueKey('title_skill_edit_$slot'),
+        icon: Icon(adding ? Icons.add : Icons.tune),
+        label: Text(heading),
+        onPressed: () async {
+          // The first autosave can assign a sheetTag while this dialog is open.
+          // The selected index and original title identity survive that save.
+          final origin = schedaCorrente;
+          final source = read();
+          final draft = await _editGrantedSkill(
+            source,
+            heading: heading,
+            named: named,
+            activation: activation,
+            adding: adding,
+            extraText: extraText?.call() ?? '',
+          );
+          if (draft == null ||
+              !mounted ||
+              schedaCorrente != origin ||
+              !list.contains(titolo)) {
+            return;
+          }
+          if (apply == null) {
+            aggiungiSkillExtraTitolo(titolo, draft);
+            return;
+          }
+          // A turn may have elapsed during editing. Keep the live cooldown
+          // when its definition has not changed, including its encounter data.
+          final live = source.cooldown;
+          final edited = draft.cooldown;
+          if (live != null &&
+              edited != null &&
+              live.amount == edited.amount &&
+              live.unit == edited.unit &&
+              live.startsReady == edited.startsReady &&
+              live.initialRemaining == edited.initialRemaining) {
+            draft.cooldown = live;
+          }
+          setState(() => apply(draft));
+          programmaSalvataggio();
+        },
+      );
+    }
+
+    Widget openEditors([TitleOpenEntry? extra]) {
+      final suffix = extra == null ? '' : '_${titolo.openExtra.indexOf(extra)}';
+      TitleExtraSkillEntry? config() =>
+          extra == null ? titolo.openSkillConfig : extra.openSkillConfig;
+      String text() => extra?.openSkill ?? titolo.openSkill;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          skillButton(
+            'open$suffix',
+            t('Configura Skill Open', 'Configure Open Skill'),
+            read: () {
+              final saved = config();
+              if (saved == null) {
+                return TitleExtraSkillEntry(descrizione: text());
+              }
+              // A previous client may have edited just the legacy description.
+              if (text().isEmpty || saved.descrizione == text()) return saved;
+              return TitleExtraSkillEntry.fromJson(saved.toJson())
+                ..descrizione = text()
+                ..cooldown = saved.cooldown;
+            },
+            apply: (draft) {
+              if (extra == null) {
+                titolo.openSkillConfig = draft;
+                titolo.openSkill = draft.descrizione;
+              } else {
+                extra.openSkillConfig = draft;
+                extra.openSkill = draft.descrizione;
+              }
+            },
+          ),
+          skillButton(
+            'activation$suffix',
+            t('Configura attivazione Open', 'Configure Open activation'),
+            named: false,
+            activation: true,
+            read: () => TitleExtraSkillEntry(
+              descrizione: extra?.descrizione ?? titolo.openDescription,
+              combatRole: extra?.combatRole ?? titolo.openCombatRole,
+              effects: extra?.effects ?? titolo.openEffects,
+            ),
+            extraText: () => extra?.openBuff ?? titolo.openBuff,
+            apply: (draft) {
+              if (extra == null) {
+                titolo.openDescription = draft.descrizione;
+                titolo.openCombatRole = draft.combatRole;
+                titolo.openEffects = draft.effects;
+              } else {
+                extra.descrizione = draft.descrizione;
+                extra.combatRole = draft.combatRole;
+                extra.effects = draft.effects;
+              }
+            },
+          ),
+        ],
+      );
+    }
+
+    Widget titleSkill([TitleExtraSkillEntry? extra]) {
+      final suffix = extra == null
+          ? ''
+          : '_${titolo.skillExtra.indexOf(extra)}';
+      return skillButton(
+        'base$suffix',
+        t('Configura Skill del Titolo', 'Configure Title Skill'),
+        named: extra != null,
+        read: () =>
+            extra ??
+            TitleExtraSkillEntry(
+              descrizione: titolo.skill,
+              combatRole: titolo.skillCombatRole,
+              effects: titolo.skillEffects,
+              cost: titolo.skillCost,
+              cooldown: titolo.skillCooldown,
+            ),
+        apply: (draft) {
+          if (extra == null) {
+            titolo.skill = draft.descrizione;
+            titolo.skillCombatRole = draft.combatRole;
+            titolo.skillEffects = draft.effects;
+            titolo.skillCost = draft.cost;
+            titolo.skillCooldown = draft.cooldown;
+          } else {
+            final current = titolo.skillExtra.indexOf(extra);
+            if (current >= 0) titolo.skillExtra[current] = draft;
+          }
+        },
+      );
+    }
 
     void toggleTitleEquipped() {
       if (!trattoRazziale) {
@@ -4553,39 +4902,78 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     maxLines: 3,
                   ),
                   const SizedBox(height: 8),
-                  structuredEffectsEditor(
-                    effects: titolo.skillEffects,
-                    freeText: titolo.skill,
-                    storageId:
-                        'title_${titolo.chiaveSistema.isEmpty ? index : titolo.chiaveSistema}_skill',
-                    onChanged: invalidateDerivedDataCaches,
-                  ),
-                  structuredCostEditor(
-                    cost: titolo.skillCost,
-                    storageId: 'title_${identityHashCode(titolo)}_cost',
-                    onChanged: (value) {
-                      setState(() => titolo.skillCost = value);
-                      programmaSalvataggio();
-                    },
-                  ),
-                  structuredCooldownEditor(
-                    cooldown: titolo.skillCooldown,
-                    storageId: 'title_${identityHashCode(titolo)}_skill_cd',
-                    onChanged: (value) {
-                      setState(() => titolo.skillCooldown = value);
-                      programmaSalvataggio();
-                    },
-                  ),
-                  titleCombatRoleEditor(
-                    titolo.skillCombatRole,
-                    (value) => titolo.skillCombatRole = value,
-                  ),
+                  titleSkill(),
                   const SizedBox(height: 8),
                   ElevatedButton.icon(
                     onPressed: () => usaSkillTitolo(titolo),
                     icon: const Icon(Icons.play_arrow),
                     label: Text(t('Usa Skill del Titolo', 'Use Title Skill')),
                   ),
+                  const SizedBox(height: 8),
+                  skillButton(
+                    'add',
+                    t('Aggiungi Skill', 'Add Skill'),
+                    read: () => TitleExtraSkillEntry(
+                      nome: t('Nuova Skill del Titolo', 'New Title Skill'),
+                    ),
+                  ),
+                  for (int i = 0; i < titolo.skillExtra.length; i++)
+                    gothicPanel(
+                      borderColor: tertiaryColor.withValues(alpha: 0.65),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          campoModello(
+                            label: t('Nome Skill Extra', 'Extra Skill Name'),
+                            initialValue: titolo.skillExtra[i].nome,
+                            onChanged: (value) =>
+                                titolo.skillExtra[i].nome = value,
+                          ),
+                          const SizedBox(height: 8),
+                          campoModello(
+                            label: t(
+                              'Descrizione Skill Extra',
+                              'Extra Skill Description',
+                            ),
+                            initialValue: titolo.skillExtra[i].descrizione,
+                            onChanged: (value) {
+                              titolo.skillExtra[i].descrizione = value;
+                            },
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 8),
+                          titleSkill(titolo.skillExtra[i]),
+                          ElevatedButton.icon(
+                            onPressed: () => usaSkillTitolo(
+                              titolo,
+                              skillExtra: titolo.skillExtra[i],
+                            ),
+                            icon: const Icon(Icons.play_arrow),
+                            label: Text(
+                              t('Usa Skill del Titolo', 'Use Title Skill'),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  titolo.skillExtra.removeAt(i);
+                                  aggiungiLog(
+                                    'Skill extra rimossa da [${titolo.nome}].',
+                                  );
+                                });
+                                programmaSalvataggio();
+                              },
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   campoModello(
                     label: t('Punto Cieco', 'Blind Spot'),
@@ -4601,10 +4989,12 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     maxLines: 3,
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       Text('Grado ${titolo.grade}'),
-                      const SizedBox(width: 8),
                       OutlinedButton.icon(
                         onPressed:
                             titolo.grade >= 12 ||
@@ -4766,8 +5156,8 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     title: Text(t('Evoluto', 'Evolved')),
                     subtitle: Text(
                       t(
-                        'Un Titolo Evoluto può avere una Open e Skill extra.',
-                        'An Evolved Title can have an Open and extra Skills.',
+                        'L’evoluzione abilita le Open. Puoi aggiungere Skill anche senza Open.',
+                        'Evolution enables Opens. You can also add Skills without an Open.',
                       ),
                     ),
                     onChanged: (value) {
@@ -4819,25 +5209,14 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                     campoModello(
                       label: t('Open Skill', 'Open Skill'),
                       initialValue: titolo.openSkill,
-                      onChanged: (value) => titolo.openSkill = value,
+                      onChanged: (value) {
+                        titolo.openSkill = value;
+                        titolo.openSkillConfig?.descrizione = value;
+                      },
                       maxLines: 2,
                       showCommandHelp: true,
                     ),
-                    titleCombatRoleEditor(
-                      titolo.openCombatRole,
-                      (value) => titolo.openCombatRole = value,
-                    ),
-                    structuredEffectsEditor(
-                      effects: titolo.openEffects,
-                      freeText: <String>[
-                        titolo.openDescription,
-                        titolo.openBuff,
-                        titolo.openSkill,
-                      ].where((value) => value.trim().isNotEmpty).join(' e '),
-                      storageId:
-                          'title_${titolo.chiaveSistema.isEmpty ? index : titolo.chiaveSistema}_open',
-                      onChanged: invalidateDerivedDataCaches,
-                    ),
+                    openEditors(),
                     const SizedBox(height: 12),
                     ElevatedButton.icon(
                       onPressed: () => usaOpen(titolo),
@@ -4880,12 +5259,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                           subtitle: '$openExtraCount/12',
                           color: tertiaryColor,
                           onTap: () => aggiungiOpenExtra(titolo),
-                        ),
-                        const SizedBox(width: 10),
-                        plusEyeButton(
-                          label: t('Aggiungi Skill', 'Add Skill'),
-                          color: primaryColor,
-                          onTap: () => aggiungiSkillExtraTitolo(titolo),
                         ),
                       ],
                     ),
@@ -4933,28 +5306,16 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                               initialValue: titolo.openExtra[i].openSkill,
                               onChanged: (value) {
                                 titolo.openExtra[i].openSkill = value;
+                                titolo
+                                        .openExtra[i]
+                                        .openSkillConfig
+                                        ?.descrizione =
+                                    value;
                               },
                               maxLines: 2,
                               showCommandHelp: true,
                             ),
-                            titleCombatRoleEditor(
-                              titolo.openExtra[i].combatRole,
-                              (value) => titolo.openExtra[i].combatRole = value,
-                            ),
-                            structuredEffectsEditor(
-                              effects: titolo.openExtra[i].effects,
-                              freeText:
-                                  <String>[
-                                        titolo.openExtra[i].descrizione,
-                                        titolo.openExtra[i].openBuff,
-                                        titolo.openExtra[i].openSkill,
-                                      ]
-                                      .where((value) => value.trim().isNotEmpty)
-                                      .join(' e '),
-                              storageId:
-                                  'title_${titolo.chiaveSistema.isEmpty ? index : titolo.chiaveSistema}_open_extra_$i',
-                              onChanged: invalidateDerivedDataCaches,
-                            ),
+                            openEditors(titolo.openExtra[i]),
                             const SizedBox(height: 10),
                             conditionalBuffPanel(
                               title: t(
@@ -5022,97 +5383,6 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
                                   ),
                                 ),
                               ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    for (int i = 0; i < titolo.skillExtra.length; i++)
-                      gothicPanel(
-                        borderColor: tertiaryColor.withValues(alpha: 0.65),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            campoModello(
-                              label: t('Nome Skill Extra', 'Extra Skill Name'),
-                              initialValue: titolo.skillExtra[i].nome,
-                              onChanged: (value) =>
-                                  titolo.skillExtra[i].nome = value,
-                            ),
-                            const SizedBox(height: 8),
-                            campoModello(
-                              label: t(
-                                'Descrizione Skill Extra',
-                                'Extra Skill Description',
-                              ),
-                              initialValue: titolo.skillExtra[i].descrizione,
-                              onChanged: (value) {
-                                titolo.skillExtra[i].descrizione = value;
-                              },
-                              maxLines: 3,
-                            ),
-                            const SizedBox(height: 8),
-                            structuredEffectsEditor(
-                              effects: titolo.skillExtra[i].effects,
-                              freeText: titolo.skillExtra[i].descrizione,
-                              storageId:
-                                  'title_${titolo.chiaveSistema.isEmpty ? index : titolo.chiaveSistema}_extra_skill_$i',
-                              onChanged: invalidateDerivedDataCaches,
-                            ),
-                            structuredCostEditor(
-                              cost: titolo.skillExtra[i].cost,
-                              storageId:
-                                  'title_${identityHashCode(titolo)}_extra_${i}_cost',
-                              onChanged: (value) {
-                                setState(
-                                  () => titolo.skillExtra[i].cost = value,
-                                );
-                                programmaSalvataggio();
-                              },
-                            ),
-                            structuredCooldownEditor(
-                              cooldown: titolo.skillExtra[i].cooldown,
-                              storageId:
-                                  'title_${identityHashCode(titolo)}_extra_${i}_cd',
-                              onChanged: (value) {
-                                setState(
-                                  () => titolo.skillExtra[i].cooldown = value,
-                                );
-                                programmaSalvataggio();
-                              },
-                            ),
-                            titleCombatRoleEditor(
-                              titolo.skillExtra[i].combatRole,
-                              (value) =>
-                                  titolo.skillExtra[i].combatRole = value,
-                            ),
-                            const SizedBox(height: 8),
-                            ElevatedButton.icon(
-                              onPressed: () => usaSkillTitolo(
-                                titolo,
-                                skillExtra: titolo.skillExtra[i],
-                              ),
-                              icon: const Icon(Icons.play_arrow),
-                              label: Text(
-                                t('Usa Skill del Titolo', 'Use Title Skill'),
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: IconButton(
-                                onPressed: () {
-                                  setState(() {
-                                    titolo.skillExtra.removeAt(i);
-                                    aggiungiLog(
-                                      'Skill extra rimossa da [${titolo.nome}].',
-                                    );
-                                  });
-                                  programmaSalvataggio();
-                                },
-                                icon: const Icon(
-                                  Icons.delete,
-                                  color: Colors.redAccent,
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -6834,6 +7104,15 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
     }
 
     Future<void> showInventoryContextMenu(Offset position) async {
+      // Loose Vitalium has no active effect. Let old sheets release the slot
+      // explicitly, and recheck when the menu returns.
+      bool canToggleMaterial() =>
+          item.craftData['material'] != null &&
+          item.craftData['material'] != 'gerin_esausto' &&
+          (!_isVitaliumMaterial(item) ||
+              oculumCraftWearable(item) ||
+              item.craftData['active'] == true);
+
       final choice = await showMenu<String>(
         context: context,
         color: const Color(0xFF10121A),
@@ -6905,8 +7184,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
               value: 'restore_pawn_core',
               child: Text('Rievoca Pawn Lv 10 · 6 kg Metallo runico'),
             ),
-          if (item.craftData['material'] != null &&
-              item.craftData['material'] != 'gerin_esausto')
+          if (canToggleMaterial())
             PopupMenuItem<String>(
               value: 'material_active',
               child: Text(
@@ -7093,7 +7371,7 @@ extension _OculumHomeTitlesInventoryPages on _OculumHomePageState {
           reviveGerinWithOculumCrystal(item);
           break;
         case 'material_active':
-          toggleAuthoredMaterial(item);
+          if (canToggleMaterial()) toggleAuthoredMaterial(item);
           break;
         case 'monster_skill':
           openMonsterLootSkill(item);

@@ -48,6 +48,11 @@ void main() {
     scene.snapToGrid = false;
     barrier['type'] = 'wall';
     expect(drop(1.25), a);
+    barrier['halfHeight'] = true;
+    expect(drop(0), a);
+    expect(drop(1.25), b);
+    expect(drop(double.nan), a);
+    expect(drop(double.infinity), a);
     barrier['type'] = 'door';
     expect(drop(1.25), a);
     barrier['open'] = true;

@@ -1412,7 +1412,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
     final mat = max(0, stats['materia'] ?? 3);
     final ocu = max(0, stats['oculum'] ?? 2);
     source.addAll({
-      'scudoCritico': '${monster.encounterRules['criticalShields'] ?? 0}',
+      'scudoCritico': '${_criticalCount(monster.encounterRules['criticalShields'])}',
       'schivateOculumBonus': readIntValue(
         monster.encounterRules['oculumDodges'],
       ),
@@ -1620,79 +1620,70 @@ extension _OculumFallenEyes on _OculumHomePageState {
     );
   }
 
-  Future<void> copyFallenEyeToAllOwnSheets(Map<String, dynamic> eye) async {
-    final targets = schedePersonaggio
-        .where(
-          (sheet) =>
-              !readBoolValue(sheet['realtimeSharedSheet']) &&
-              !readBoolValue(sheet['occhioCaduto']) &&
-              '${sheet['sheetTag'] ?? ''}'.trim().isNotEmpty,
-        )
-        .toList(growable: false);
-    if (targets.isEmpty) {
-      _fallenEyeMessage('Non ci sono schede personali a cui copiare l’Occhio.');
-      return;
-    }
-    final selectedTags = <String>{};
-    final chosen = await showDialog<bool>(
+  Future<bool> _chooseFallenEyeRecipients(
+    _ContentRecipients targets, {
+    required bool online,
+  }) async {
+    final chosen = await oculumShowDialogUntilClosed<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Copia Occhio Caduto'),
+      builder: (context) => _RecipientDialog(
+        recipients: targets,
+        builder: (context, update) => AlertDialog(
+          title: Text(online ? 'Invia Occhio Caduto' : 'Copia Occhio Caduto'),
           content: SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Scegli le altre schede che riceveranno una copia. Nessuna è selezionata inizialmente.',
-                ),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final target in targets)
-                        CheckboxListTile(
-                          value: selectedTags.contains('${target['sheetTag']}'),
-                          title: Text('${target['nome'] ?? 'Scheda'}'),
-                          onChanged: (value) => setDialogState(() {
-                            final tag = '${target['sheetTag']}';
-                            if (value == true) {
-                              selectedTags.add(tag);
-                            } else {
-                              selectedTags.remove(tag);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+            child: SingleChildScrollView(
+              child: _sheetTargetSelector(
+                targets,
+                update,
+                heading: online
+                    ? 'Chi può vedere una copia in sola lettura?'
+                    : 'Quali schede personali riceveranno una copia?',
+              ),
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () => Navigator.pop(context, false),
               child: const Text('Annulla'),
             ),
             FilledButton(
-              onPressed: selectedTags.isEmpty
+              key: const ValueKey('content-send'),
+              onPressed: targets.selected.isEmpty
                   ? null
-                  : () => Navigator.pop(dialogContext, true),
-              child: const Text('Copia selezionate'),
+                  : () {
+                      if (targets.confirm(context, update)) {
+                        Navigator.pop(context, true);
+                      }
+                    },
+              child: Text(online ? 'Invia copia' : 'Copia selezionate'),
             ),
           ],
         ),
       ),
     );
-    if (chosen != true || selectedTags.isEmpty) return;
+    return chosen == true && targets.verify();
+  }
+
+  bool _canShareFallenEye(Map<String, dynamic> eye) =>
+      occhiCaduti.contains(eye) &&
+      '${eye['ownerSheetId']}' ==
+          '${schedePersonaggio[schedaCorrente]['sheetTag']}';
+
+  Future<void> copyFallenEyeToAllOwnSheets(Map<String, dynamic> eye) async {
+    final targets = _sheetRecipients(
+      ownCharactersOnly: true,
+      allowed: () => _canShareFallenEye(eye),
+    );
+    if (targets.rows.isEmpty) {
+      _fallenEyeMessage('Non ci sono schede personali a cui copiare l’Occhio.');
+      return;
+    }
+    if (!await _chooseFallenEyeRecipients(targets, online: false)) return;
     final created = <Map<String, dynamic>>[];
     setState(() {
-      for (final target in targets.where(
-        (target) => selectedTags.contains('${target['sheetTag']}'),
-      )) {
+      for (final index in targets.indexes) {
+        final target = schedePersonaggio[index];
         final copy = _cloneJsonMap(eye);
         final id =
             'fallen_eye_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(999999)}';
@@ -1735,11 +1726,26 @@ extension _OculumFallenEyes on _OculumHomePageState {
       _fallenEyeMessage('Realtime non connesso: Occhio non inviato.');
       return false;
     }
-    final targets = realtimeFullSheetTargetTags();
-    if (targets.isEmpty) {
+    final choices = _contentRecipients(
+      () => {
+        for (final tag in realtimeFullSheetTargetTags())
+          if (!currentSheetAccessRevokedForTag(tag))
+            tag: (index: -1, title: tag, subtitle: ''),
+      },
+      allowed: () =>
+          service!.isConnected &&
+          _canShareFallenEye(eye) &&
+          !masterOnlyDraftSheetAt(schedaCorrente) &&
+          !readBoolValue(
+            schedePersonaggio[schedaCorrente]['realtimeSharedSheet'],
+          ),
+    );
+    if (choices.rows.isEmpty) {
       _fallenEyeMessage('Nessun amico o partecipante RealTime disponibile.');
       return false;
     }
+    if (!await _chooseFallenEyeRecipients(choices, online: true)) return false;
+    final targets = choices.selected.toList(growable: false);
     final ownerTag = normalizeOculumFriendTag('${eye['ownerSheetId'] ?? ''}');
     final eyeId = '${eye['id'] ?? ''}'.trim();
     final source = eye['sheetData'];
@@ -4163,9 +4169,9 @@ extension _OculumFallenEyes on _OculumHomePageState {
           ),
           ListTile(
             leading: const Icon(Icons.copy_all_outlined),
-            title: const Text('Copia in ogni mia scheda'),
+            title: const Text('Copia nelle mie schede'),
             subtitle: const Text(
-              'Crea una custodia separata per ogni tua scheda locale; gli Occhi restano indipendenti e disevocati.',
+              'Crea una custodia separata nelle schede che scegli. Gli Occhi restano indipendenti e disevocati.',
             ),
             onTap: () {
               Navigator.pop(context);

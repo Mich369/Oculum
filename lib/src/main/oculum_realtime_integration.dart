@@ -122,6 +122,8 @@ const Set<String> oculumRealtimeMetadataKeys = <String>{
   'realtimeOwnerEditRoom',
   'realtimeOwnerEditFieldSequences',
   'claimedEncounterRewardIds',
+  'firstKillPending',
+  'firstKillRolls',
   'localUpdatedAt',
   'realtimeRestrictedByMaster',
   'realtimeReadOnlyByMaster',
@@ -133,12 +135,7 @@ const Set<String> oculumRealtimeMetadataKeys = <String>{
   'realtimeShareWithFriends',
   'realtimeVisibleInitiativeSnapshot',
   'encounterPlayerIdentities',
-  'diaryEntityRoles',
-  'eyeMemoryDeaths',
-  'eyeMemoryEscapes',
-  'eyeMemoryResurrections',
-  _resurrectionWindowKey,
-  'diaryKnowledgeSync',
+  ...privateDiaryFields,
   ...oculumRealtimePrivateMerchantFields,
 };
 
@@ -340,6 +337,13 @@ Map<String, dynamic> oculumRealtimeMergeSheetPatch(
   Set<String> allowClearFields = const <String>{},
 }) {
   final merged = oculumRealtimeCloneJsonValue(existing) as Map<String, dynamic>;
+  // Losing crystals must not make excess personal charges on a legacy copy
+  // available again. An explicit new count is checked against the new state.
+  if (!patch.containsKey('scudoCritico') &&
+      (patch.containsKey('planarRuntime') ||
+          patch.containsKey('monsterBookSourceId'))) {
+    oculumClampSheetCriticalShields(merged);
+  }
   for (final entry in patch.entries) {
     final key = entry.key;
     if (!oculumRealtimePatchValueCanApply(
@@ -366,6 +370,9 @@ Map<String, dynamic> oculumRealtimeMergeSheetPatch(
           )
         : oculumRealtimeCloneJsonValue(entry.value);
   }
+  // A partial edit can change the crystals without including the personal
+  // count. Only the merged, accepted fields define the remaining capacity.
+  oculumClampSheetCriticalShields(merged);
   return merged;
 }
 
@@ -428,8 +435,19 @@ String oculumRealtimeStaffPresenceSignature(
   return (staff.toList()..sort()).join('|');
 }
 
-String oculumRealtimeSheetContentSignature(Map<String, dynamic> sheet) {
-  final content = Map<String, dynamic>.from(sheet);
+String oculumRealtimeSheetContentSignature(
+  Map<String, dynamic> sheet, {
+  List<String>? staffScope,
+}) {
+  // Loading a different active sheet rebuilds the outgoing sheet's fields in
+  // a different order. Only normalize that envelope for private staff sends.
+  // Leave ordered content (including heal receipts) and saved starter Art
+  // signatures in their original representation.
+  final content = staffScope == null
+      ? Map<String, dynamic>.from(sheet)
+      : <String, dynamic>{
+          for (final key in sheet.keys.toList()..sort()) key: sheet[key],
+        };
   for (final key in [
     'localUpdatedAt',
     'realtimeReceivedAt',
@@ -437,9 +455,10 @@ String oculumRealtimeSheetContentSignature(Map<String, dynamic> sheet) {
   ]) {
     content.remove(key);
   }
+  final payload = staffScope == null ? content : [staffScope, content];
   // Store a digest, not another copy of every embedded portrait in memory.
   return SHA256Digest()
-      .process(Uint8List.fromList(utf8.encode(jsonEncode(content))))
+      .process(utf8.encode(jsonEncode(payload)))
       .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
       .join();
 }
@@ -562,9 +581,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         realtimeEncounterJoinSending) {
       return;
     }
+    final transition = _campaignTransitionToken;
     realtimeEncounterJoinSending = true;
     try {
       for (final entry in realtimeOutgoingEncounterJoins.entries.toList()) {
+        if (!mounted || realtimeService != service) break;
         final request = entry.value;
         final tag = '${request['sheetTag']}';
         final encounter = realtimeEncounterSnapshots
@@ -610,10 +631,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         );
       }
     } finally {
-      realtimeEncounterJoinSending = false;
-      if (realtimeOutgoingEncounterJoins.isEmpty) {
-        realtimeEncounterJoinRetryTimer?.cancel();
-        realtimeEncounterJoinRetryTimer = null;
+      if (transition == _campaignTransitionToken) {
+        realtimeEncounterJoinSending = false;
+        if (realtimeOutgoingEncounterJoins.isEmpty) {
+          realtimeEncounterJoinRetryTimer?.cancel();
+          realtimeEncounterJoinRetryTimer = null;
+        }
       }
     }
   }
@@ -621,15 +644,19 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
   Future<void> sendRealtimeActiveSheetToStaff({bool force = false}) {
     realtimeOwnedSheetResyncRequested = true;
     realtimeOwnedSheetForceRequested |= force;
+    final transition = _campaignTransitionToken;
     return realtimeOwnedSheetSync ??= _sendRealtimeActiveSheetToStaff()
         .whenComplete(() {
-          realtimeOwnedSheetSync = null;
+          if (transition == _campaignTransitionToken) {
+            realtimeOwnedSheetSync = null;
+          }
         });
   }
 
   Future<void> _sendRealtimeActiveSheetToStaff() async {
     final service = realtimeService;
     while (realtimeOwnedSheetResyncRequested &&
+        realtimeService == service &&
         mounted &&
         canShareRealtimeSheetToStaff) {
       realtimeOwnedSheetResyncRequested = false;
@@ -850,6 +877,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
   Future<void> connectRealtimeOculum() async {
     if (realtimeConnecting) return;
+    final transition = _campaignTransitionToken;
     if (realtimeRoomController.text.trim().isEmpty) {
       if (!modalitaMaster && !isMasterHost) {
         setState(() {
@@ -874,7 +902,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       realtimeStatus = t('Preparazione realtime...', 'Preparing realtime...');
     });
     final supabaseReady = await ensureOculumSupabaseInitialized();
-    if (!mounted) return;
+    if (!mounted || transition != _campaignTransitionToken) return;
     if (!supabaseReady) {
       setState(() {
         realtimeConnecting = false;
@@ -890,15 +918,17 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         'master_${DateTime.now().microsecondsSinceEpoch}_${Random().nextInt(999999)}';
 
     await realtimeService?.dispose();
+    if (!mounted || transition != _campaignTransitionToken) return;
 
     late final OculumRealtimeService service;
     diaryKnowledgeSync.ensureIdentity();
     await forzaSalvataggioImmediato(soloLocale: true);
-    if (!mounted) return;
+    if (!mounted || transition != _campaignTransitionToken) return;
     service = OculumRealtimeService(
       roomId: room,
       playerName: realtimeDisplayName(),
-      displayNameProvider: realtimeDisplayName,
+      displayNameProvider: () =>
+          transition == _campaignTransitionToken ? realtimeDisplayName() : '',
       roomPassword: realtimeRoomPasswordController.text,
       onIdleWarning: (visible) {
         if (!mounted || realtimeService != service) return;
@@ -974,36 +1004,43 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         unawaited(flushProgressionLogs());
         unawaited(flushWorldRestRequests());
       },
-      presenceDataProvider: () => <String, dynamic>{
-        'role': realtimeLocalRole(),
-        'activeSheetTag': sheetTagAt(schedaCorrente),
-        'localSheetTags': ownedOculumTags(),
-        'sheetAssignmentVersion': 1,
-        'revokedSheetAccess': [
-          for (final friend in blockedOculumFriends)
-            {'targetTag': '${friend['tag'] ?? ''}'},
-          for (var i = 0; i < schedePersonaggio.length; i++)
-            if (!readBoolValue(schedePersonaggio[i]['realtimeSharedSheet']))
-              for (final tag in sheetRevokedAccessTagsAt(i))
-                {'targetTag': tag, 'sheetTag': sheetTagAt(i)},
-        ],
-        'campaignId': activeCampaignId,
-        'campaignName': activeCampaignName(),
-        'masterClaimId': realtimeMasterClaimId,
-        'masterWriterCapable': !realtimeUsesSameAccountMaster,
-        ...realtimeMasterCommandRoute,
-        'platform': oculumClientPlatformLabel(),
-        'protocolVersion': 4,
-        'opposedRollReview': true,
-        'knowledgePublicKey': diaryKnowledgeSync.publicKey,
-        'knowledgeSenderTag': diaryKnowledgeSenderTag(),
-      },
+      presenceDataProvider: () => transition != _campaignTransitionToken
+          ? const <String, dynamic>{}
+          : <String, dynamic>{
+              'role': realtimeLocalRole(),
+              'activeSheetTag': sheetTagAt(schedaCorrente),
+              'localSheetTags': ownedOculumTags(),
+              'sheetAssignmentVersion': 1,
+              'revokedSheetAccess': [
+                for (final friend in blockedOculumFriends)
+                  {'targetTag': '${friend['tag'] ?? ''}'},
+                for (var i = 0; i < schedePersonaggio.length; i++)
+                  if (!readBoolValue(
+                    schedePersonaggio[i]['realtimeSharedSheet'],
+                  ))
+                    for (final tag in sheetRevokedAccessTagsAt(i))
+                      {'targetTag': tag, 'sheetTag': sheetTagAt(i)},
+              ],
+              'campaignId': activeCampaignId,
+              'campaignName': activeCampaignName(),
+              'masterClaimId': realtimeMasterClaimId,
+              'masterWriterCapable': !realtimeUsesSameAccountMaster,
+              ...realtimeMasterCommandRoute,
+              'platform': oculumClientPlatformLabel(),
+              'protocolVersion': 4,
+              'opposedRollReview': true,
+              'knowledgePublicKey': diaryKnowledgeSync.publicKey,
+              'knowledgeSenderTag': diaryKnowledgeSenderTag(),
+              if (_currentEyeEditors.isNotEmpty)
+                'memoryEditors': _currentEyeEditors.toList(),
+            },
       onEvent: (event, payload) {
         if (!mounted || realtimeService != service) return;
         handleRealtimeEvent(event, payload);
       },
       onPresenceChanged: (users) {
         if (!mounted || realtimeService != service) return;
+        final hadEyeAccess = _eyeManage;
         final blockMaster = realtimeShouldYieldMaster(users);
         final previousMasterSession = realtimeSameAccountMasterSession;
         final presenceSignature = oculumRealtimePresenceTagSignature(users);
@@ -1019,6 +1056,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           realtimeFirstPresenceHandled = true;
           realtimeMasterBlockedByPresence = blockMaster;
           reconcileRealtimeMasterControl(users);
+          if (staffPresenceChanged ||
+              friendPresenceChanged ||
+              hadEyeAccess != _eyeManage) {
+            diaryKnowledgeRevision.value++;
+          }
           if (blockMaster) {
             realtimeStatus = t(
               'Master gia presente nella stanza: entri come giocatore.',
@@ -1110,7 +1152,10 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           realtimeConnected = connected;
           realtimeConnecting = !connected && service.isConnecting;
         });
-        if (!connected) scheduleRealtimeReconnect(service);
+        if (!connected) {
+          diaryKnowledgeRevision.value++;
+          scheduleRealtimeReconnect(service);
+        }
       },
     );
 
@@ -1192,7 +1237,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
     await service?.disconnect();
 
-    if (!mounted) return;
+    if (!mounted || realtimeService != service) return;
     setState(() {
       realtimeConnected = false;
       realtimeOutgoingEncounterJoins.clear();
@@ -1203,8 +1248,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
   }
 
   Future<void> createRealtimeMasterRoom() async {
+    final transition = _campaignTransitionToken;
     await disconnectRealtimeOculum();
-    if (!mounted) return;
+    if (!mounted || transition != _campaignTransitionToken) return;
     final code = oculumFreshRoomCode(Random.secure());
     setState(() {
       modalitaMaster = true;
@@ -1268,6 +1314,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               .catchError((Object error) {});
       return;
     }
+    // A final board and the preceding hit may share a timestamp, especially
+    // on Web. Keep distinct revisions for the authenticated snapshot checks.
+    final initiativeRevision = event == 'initiative_shared'
+        ? "|${payload['sessionId']}|${payload['revision']}|${payload['serverSequence']}"
+        : '';
     final eventKey =
         '$event|${payload['playerName'] ?? ''}'
         '|${payload['id'] ?? payload['noteId'] ?? payload['syncId'] ?? ''}'
@@ -1275,7 +1326,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         '|${payload['sheetId'] ?? ''}|${payload['ownerTag'] ?? ''}'
         '|${payload['deliveryId'] ?? ''}|${payload['receiverTag'] ?? ''}'
         '|${payload['sentAt'] ?? ''}'
-        '|${payload['message'] ?? ''}';
+        '|${payload['message'] ?? ''}$initiativeRevision';
     if (!realtimeSeenEventKeys.add(eventKey)) return;
     if (realtimeSeenEventKeys.length > 400) {
       realtimeSeenEventKeys.remove(realtimeSeenEventKeys.first);
@@ -1323,6 +1374,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           receiveRealtimeVttSceneRequest(payload);
           break;
         case 'vtt_scene_shared':
+          showInRealtimeEvents = false;
           receiveRealtimeVttSceneSnapshot(payload);
           break;
         case 'vtt_asset_chunk':
@@ -1752,6 +1804,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         }
         final snapshotRaw = payload['snapshot'];
         final snapshot = snapshotRaw is Map ? snapshotRaw : const {};
+        if (snapshot['combatEnded'] == true) {
+          return t(
+            '$player ha aggiornato la turnistica Role.',
+            '$player updated the roleplay turn order.',
+          );
+        }
         return t(
           '$player ha inviato la Fight - Round ${snapshot['round'] ?? '?'} - Turni ${snapshot['turnCount'] ?? '?'}.',
           '$player sent the Fight - Round ${snapshot['round'] ?? '?'} - Turns ${snapshot['turnCount'] ?? '?'}.',
@@ -1790,7 +1848,22 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     }
   }
 
+  bool get _shareCurrentFightVitals {
+    if (!canShareRealtimeSheetToStaff ||
+        !sheetIsOwnLocalSheetAt(schedaCorrente) ||
+        realtimeVisibleInitiativeSnapshot['fightStarted'] != true ||
+        realtimeVisibleInitiativeSnapshot['combatEnded'] == true) {
+      return false;
+    }
+    final owner = sheetTagAt(schedaCorrente);
+    return onlineCombatTokens().any(
+      (token) => token['outsideFight'] != true &&
+          combatTokenMatchesSheet(token, owner),
+    );
+  }
+
   void sendRealtimeHpChanged() {
+    _syncControlledFightVitals();
     if (schedaCorrente >= 0 &&
         schedaCorrente < schedePersonaggio.length &&
         isVentusCoreToken(schedePersonaggio[schedaCorrente])) {
@@ -1800,6 +1873,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     if (service?.isConnected != true) return;
 
     unawaited(service!.sendHpChanged(healthLabel: _realtimeActiveHealthLabel));
+    if (_shareCurrentFightVitals) {
+      // Use the existing private, debounced, acknowledged sheet channel
+      // rather than waiting on an unrelated disk write.
+      sendRealtimeCurrentSheetToStaff();
+    }
   }
 
   void sendRealtimeDamageReport({
@@ -2399,6 +2477,8 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     bool includePartyMembers = true,
   }) {
     final safe = jsonDecode(jsonEncode(source)) as Map<String, dynamic>;
+    safe.remove(oculumVitaliumCueField);
+    oculumClampSheetCriticalShields(safe);
     oculumRealtimeStripPrivateMerchantState(safe);
 
     for (final key in const <String>[
@@ -2420,12 +2500,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'realtimeOwnerEditRoom',
       'realtimeOwnerEditFieldSequences',
       'claimedEncounterRewardIds',
-      'diaryEntityRoles',
-      'eyeMemoryDeaths',
-      'eyeMemoryEscapes',
-      'eyeMemoryResurrections',
-      _resurrectionWindowKey,
-      'diaryKnowledgeSync',
+      'firstKillPending',
+      'firstKillRolls',
+      ...privateDiaryFields,
       _oculumMasterOnlyDraft,
     ]) {
       safe.remove(key);
@@ -2550,6 +2627,18 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     final sheet = sheetRaw is Map
         ? jsonDecode(jsonEncode(sheetRaw)) as Map<String, dynamic>
         : <String, dynamic>{};
+    oculumClampSheetCriticalShields(sheet);
+    // A replacement snapshot cannot inject a key or erase locally edited
+    // memories on an existing remote copy.
+    final previous = existingIndex == null
+        ? null
+        : schedePersonaggio[existingIndex];
+    for (final key in privateDiaryFields) {
+      sheet.remove(key);
+      if (previous != null && previous.containsKey(key)) {
+        sheet[key] = previous[key];
+      }
+    }
     oculumRealtimeStripPrivateMerchantState(sheet);
     final existingProfiles =
         existingIndex != null &&
@@ -2767,6 +2856,29 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       return false;
     }
 
+    // Crystal updates reload the visible sheet. Quick-edit fields may
+    // already contain changes that have not reached the stored copy.
+    // Merge from the current values, still giving accepted staff fields
+    // precedence and never adding fields omitted from a restricted sheet.
+    if (localIndex == schedaCorrente &&
+        (sheet.containsKey('planarRuntime') ||
+            sheet.containsKey('monsterBookSourceId')) &&
+        (_isLunarOrderId(existing['monsterBookSourceId']) ||
+            _isLunarOrderId(sheet['monsterBookSourceId']))) {
+      void keepInput(String key, String value) {
+        if (existing.containsKey(key) && '${existing[key]}' != value) {
+          existing[key] = value;
+        }
+      }
+
+      keepInput('scudo', scudoController.text);
+      keepInput('scudoOculum', scudoOculumController.text);
+      keepInput('scudoOculumMax', scudoOculumMaxController.text);
+      if (_sheetPersonalCriticalShields(existing) != _personalCriticalShields) {
+        keepInput('scudoCritico', '$_personalCriticalShields');
+      }
+    }
+
     final allowClearRaw = payload['allowClearFields'];
     final allowClearFields = allowClearRaw is List
         ? allowClearRaw.map((field) => '$field').toSet()
@@ -2816,6 +2928,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       for (final key in appliedKeys) key: sheet[key],
     }, allowClearFields: allowClearFields);
 
+    if (existing['scudoCritico'] != updated['scudoCritico'] &&
+        !appliedKeys.contains('scudoCritico')) {
+      // Refresh the controller too, without assigning an unrelated server
+      // revision to a field the sender did not edit.
+      appliedKeys.add('scudoCritico');
+    }
     updated['id'] = localTag;
     updated['sheetTag'] = localTag;
     if (editSequence != null) {
@@ -2905,7 +3023,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     };
     if (!changedKeys.every(controllers.containsKey)) return false;
     for (final key in changedKeys) {
-      controllers[key]!.text = '${updated[key] ?? ''}';
+      // A JSON number such as 2.0 is a valid whole charge. Use the same
+      // integer conversion as a full sheet load before updating the editor.
+      controllers[key]!.text = key == 'scudoCritico'
+          ? '${_sheetPersonalCriticalShields(updated)}'
+          : '${updated[key] ?? ''}';
     }
     if (changedKeys.contains('scudo')) {
       clearNormalShieldBreakPenaltyIfProtected();
@@ -2993,7 +3115,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     final published = masterInitiativeGroups
         .where(
           (group) =>
-              readBoolValue(group['published']) && !isMasterOnlyDraft(group),
+              readBoolValue(group['published']) && !_isPrivateTurnOrder(group),
         )
         .map((group) => publicEncounterSnapshot(group))
         .toList();
@@ -3015,7 +3137,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'encounters': published,
       'completedEncounterRewards': [
         for (final g in masterInitiativeGroups)
-          if (!isMasterOnlyDraft(g)) ...(g['rewards'] as List? ?? []),
+          if (!_isPrivateTurnOrder(g)) ...(g['rewards'] as List? ?? []),
       ],
       'sentAt': DateTime.now().toIso8601String(),
     };
@@ -3034,6 +3156,104 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     return tag;
   }
 
+  // A combat_ack already exposes its request ID and both public tags to the
+  // room. A local "sent" flag also exists offline and is not sufficient.
+  String? _publicFinalHitId(
+    Map<String, dynamic> group,
+    List<Map<String, dynamic>> tokens,
+    Map<String, dynamic> target,
+  ) {
+    final hit = target['eyeMemoryFinalHit'];
+    if (hit is! Map ||
+        target['status'] != 'dead' ||
+        target['friendlyFireDowned'] == true ||
+        !realtimeAuthenticatedMaster ||
+        !realtimeIsMasterRole ||
+        group['published'] != true ||
+        group['fightStarted'] != true ||
+        group['combatEnded'] == true ||
+        group['trainingMode'] == true ||
+        _isPrivateTurnOrder(group)) {
+      return null;
+    }
+    final id = hit['attackId'];
+    final fight = target['fightInstanceId'];
+    final killer = hit['killerTag'];
+    if (id is! String ||
+        id.trim().isEmpty ||
+        id.length > 160 ||
+        fight is! String ||
+        fight.isEmpty ||
+        hit['fightInstanceId'] != fight ||
+        killer is! String ||
+        killer.trim().isEmpty ||
+        '${group['id'] ?? ''}'.trim().isEmpty) {
+      return null;
+    }
+    final request = onlineCombatRequests[id];
+    if (request == null ||
+        request['id'] != id ||
+        request['scope'] != permissionScope ||
+        request['encounterId'] != group['id'] ||
+        request['targetFightInstance'] != fight ||
+        request['sourceTag'] != killer ||
+        request['status'] != 'resolved' ||
+        (request['attackAcknowledged'] != true &&
+            request['defenseAcknowledged'] != true) ||
+        request['closedForFightRestart'] == true ||
+        request['historicalFx'] == true ||
+        request['suppressFx'] == true ||
+        request['opposedRollDraft'] == true ||
+        request['kind'] == 'help' ||
+        oculumCombatRequestIsObservation(request) ||
+        request['attack'] is! int ||
+        !const {'full', 'reduced'}.contains(request['outcome'])) {
+      return null;
+    }
+    final receipt = request['damageReceipt'];
+    if (receipt is! Map ||
+        receipt['targetDownedByHit'] != true ||
+        readIntValue(receipt['hpLost']) <= 0) {
+      return null;
+    }
+    final victim = publicInitiativeSourceTag(target);
+    if (victim.isEmpty ||
+        request['targetTag'] != victim ||
+        oculumSameSheetIdentity(killer, victim)) {
+      return null;
+    }
+    bool visible(Map<String, dynamic> token, String tag) =>
+        !masterInitiativeTokenIsTemporary(token) &&
+        token['outsideFight'] != true &&
+        token['hidden'] != true &&
+        token['visible'] != false &&
+        !const {'fled', 'expired'}.contains(token['status']) &&
+        token['forgottenByBalena'] != true &&
+        '${token['name'] ?? ''}'.trim().isNotEmpty &&
+        token['name'] != '???' &&
+        !campaignHasForgottenCharacter(tag) &&
+        oculumPublicEncounterIdentity(token)['name'] != '???';
+    if (!visible(target, victim)) return null;
+    Map<String, dynamic>? source;
+    for (final token in tokens) {
+      if (identical(token, target) || masterInitiativeTokenIsTemporary(token)) {
+        continue;
+      }
+      final tag = publicInitiativeSourceTag(token);
+      if (tag == victim) return null;
+      if (tag != killer) continue;
+      if (source != null) return null;
+      source = token;
+    }
+    if (source == null ||
+        !visible(source, killer) ||
+        '${source['fightInstanceId'] ?? ''}'.isEmpty ||
+        request['sourceFightInstance'] != source['fightInstanceId']) {
+      return null;
+    }
+    return id;
+  }
+
   Map<String, dynamic> publicEncounterSnapshot(Map<String, dynamic> group) {
     final tokens = (group['tokens'] as List? ?? const [])
         .whereType<Map>()
@@ -3044,6 +3264,21 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         : readIntValue(group['activeIndex']).clamp(0, tokens.length - 1);
     final round = readIntValue(group['round']);
     final turnKey = '$round';
+    // Never let a stale extra turn reveal an actor that has since left or
+    // been hidden. Work only on copies and preserve the initiative index.
+    if (tokens.any(masterInitiativeTokenIsTemporary)) {
+      final visible = {
+        for (final t in tokens)
+          if (!masterInitiativeTokenIsTemporary(t) &&
+              t['hidden'] != true && t['visible'] != false &&
+              t['outsideFight'] != true &&
+              !const {'fled', 'expired'}.contains(t['status']))
+            publicInitiativeSourceTag(t),
+      };
+      for (final t in tokens.where(masterInitiativeTokenIsTemporary)) {
+        if (!visible.contains(publicInitiativeSourceTag(t))) t['hidden'] = true;
+      }
+    }
     return {
       'campaignId': activeCampaignId,
       'campaignName': activeCampaignName(),
@@ -3067,8 +3302,13 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       if (group.containsKey('fightStarted'))
         'fightStarted': group['fightStarted'] == true,
       if (group['trainingMode'] == true) 'trainingMode': true,
+      ..._publicTurnOptions(group, '${group['fightInstanceId'] ?? tokens.firstOrNull?['fightInstanceId'] ?? ''}'),
       'mergedEncounterIds': group['mergedEncounterIds'] ?? const <String>[],
       if (group['fightTeams'] is List) 'fightTeams': group['fightTeams'],
+      if (_eivaFields.containsKey(group['eivaField']))
+        'eivaField': group['eivaField'],
+      if (group['fightStarted'] == true && group['combatEnded'] != true)
+        'eivaMonster': ?_eivaStrongest(tokens, shared: true),
       if (group['chainedFate'] is Map) 'chainedFate': group['chainedFate'],
       if (group['rollRequests'] is List) 'rollRequests': group['rollRequests'],
       'name': group['name'],
@@ -3084,6 +3324,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             'turnNumber': i + 1,
             'turnCount': tokens.length,
             'id': publicInitiativeSourceTag(tokens[i]),
+            if (masterInitiativeTokenIsTemporary(tokens[i])) 'temporaryTurn': true,
+            // Keep the initiative index stable but let guest Fight views
+            // omit hidden actors, their portrait and all related effects.
+            if (tokens[i]['hidden'] == true || tokens[i]['visible'] == false)
+              'hidden': true,
             if (monsterBookIdForCombatToken(tokens[i]).isNotEmpty)
               'monsterBookId': monsterBookIdForCombatToken(tokens[i]),
             'type': '${tokens[i]['type'] ?? 'Partecipante'}',
@@ -3095,6 +3340,18 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             if (readIntValue(tokens[i]['colorArgb']) != 0)
               'colorArgb': readIntValue(tokens[i]['colorArgb']),
             'status': '${tokens[i]['status'] ?? 'ready'}',
+            // An unrevealed enemy still has a visible place on the board.
+            // No tag, portrait or identity is added to describe its position.
+            if (tokens[i]['eivaPosition'] is int &&
+                readIntValue(tokens[i]['eivaPosition']) >= 0 &&
+                tokens[i]['hidden'] != true &&
+                tokens[i]['visible'] != false &&
+                tokens[i]['forgottenByBalena'] != true &&
+                !campaignHasForgottenCharacter(
+                  publicInitiativeSourceTag(tokens[i]),
+                ))
+              'eivaPosition': tokens[i]['eivaPosition'],
+            'eivaFinalHitId': ?_publicFinalHitId(group, tokens, tokens[i]),
             if (tokens[i]['ventusInitializedFor'] != null) ...{
               'ventusIntangible': tokens[i]['ventusIntangible'] == true,
               'ventusLiveCores': tokens[i]['ventusLiveCores'],
@@ -3184,6 +3441,25 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             },
             'reportedTurn': max(0, readIntValue(tokens[i]['reportedTurn'])),
             'actionUsed': readBoolValue(tokens[i]['actionUsed']),
+            // The Master keeps the turn until the last extra action is used.
+            // Project the same remaining count, never the character's Ki pool.
+            if (i == active &&
+                readIntValue(tokens[i]['kiExtraActions']) > 0 &&
+                group['fightStarted'] == true &&
+                group['combatEnded'] != true &&
+                tokens[i]['hidden'] != true &&
+                tokens[i]['visible'] != false &&
+                tokens[i]['outsideFight'] != true &&
+                tokens[i]['forgottenByBalena'] != true &&
+                !campaignHasForgottenCharacter(
+                  publicInitiativeSourceTag(tokens[i]),
+                ) &&
+                !masterInitiativeTokenIsTemporary(tokens[i]) &&
+                masterInitiativeTokenCanAct(tokens[i]))
+              'kiExtraActions': readIntValue(tokens[i]['kiExtraActions']),
+            if (group['fightStarted']==true && group['combatEnded']!=true && tokens[i]['hidden']!=true &&
+                tokens[i]['visible']!=false && tokens[i]['outsideFight']!=true)
+              _quickGuard: ?_currentGuard(tokens[i]),
             'reactionMax': max(
               tokens[i]['senkaClone'] == true || isVentusCoreToken(tokens[i])
                   ? 0
@@ -3376,6 +3652,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         '${payload['campaignId'] ?? masterCampaign}' != masterCampaign) {
       return;
     }
+    // A routine refresh is not a reconnect. Only fresh sessions, restored
+    // boards and actual presence/connection changes need already ACKed data.
+    final sameSession =
+        session == realtimeInitiativeSession &&
+        payload['campaignId'] == realtimeVisibleInitiativeSnapshot['campaignId'] &&
+        !readBoolValue(payload['restoredSnapshot']);
     if (session.isNotEmpty) {
       realtimeInitiativeSession = session;
       realtimeInitiativeRevision = revision;
@@ -3566,6 +3848,13 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               }),
             )
             as Map<String, dynamic>;
+    // The controls read the selected encounter from the roster, while a
+    // local spend updates the visible board. Share their private token copy,
+    // never the transport packet or a different encounter.
+    if (encountersRaw is List && incoming is List) {
+      selectedSnapshot['tokens'] = realtimeVisibleInitiativeSnapshot['tokens'];
+    }
+    _preservePaidUses(previous);
     if (realtimeVisibleInitiativeSnapshot['fightStarted'] == true &&
         realtimeVisibleInitiativeSnapshot['combatEnded'] != true) {
       synchronizeStoneguardFightStart(_writableOnlineCombatTokens());
@@ -3577,7 +3866,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       for (final fight in sharedFights) {
         if (fight['fightStarted'] != true ||
             fight['combatEnded'] == true ||
-            isMasterOnlyDraft(fight) ||
+            _isPrivateTurnOrder(fight) ||
             (fight['campaignId'] != null &&
                 fight['campaignId'] != payload['campaignId'])) {
           continue;
@@ -3683,16 +3972,18 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     scheduleOculiathDamageDrain();
     shareOwnedEncounterSheetsToStaff();
     unawaited(retryPendingEncounterJoins());
-    unawaited(replayOnlineCombatRequests());
+    unawaited(replayOnlineCombatRequests(initiativeRefresh: sameSession));
     final realtimeTokens = realtimeVisibleInitiativeSnapshot['tokens'];
     if (realtimeTokens is! List || realtimeTokens.isEmpty) {
       clearTemporaryCombatResistanceEffects();
     }
     notifyActiveSheetSummaryChanged();
-    risultato = t(
-      'Fight aggiornata dal Master.',
-      'Fight updated by the Master.',
-    );
+    risultato = _roleTurnLabel(
+          realtimeVisibleInitiativeSnapshot,
+          sheetTagAt(schedaCorrente),
+        ) != null
+        ? t('Turnistica Role aggiornata dal Master.', 'Role turns updated by the Master.')
+        : t('Fight aggiornata dal Master.', 'Fight updated by the Master.');
     aggiungiLog(risultato);
   }
 
@@ -3965,10 +4256,13 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     }
   }
 
-  void sendRealtimeInitiativeSnapshot({bool close = false}) {
+  void sendRealtimeInitiativeSnapshot({
+    bool close = false,
+    bool includeStaffSheets = true,
+  }) {
     final service = realtimeService;
     if (service?.isConnected != true || !realtimeIsMasterRole) return;
-    if (!close) sendRealtimeStaffTurnOrderSheets();
+    if (!close && includeStaffSheets) sendRealtimeStaffTurnOrderSheets();
 
     unawaited(
       service!.sendInitiativeSnapshot(
@@ -3992,10 +4286,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       return;
     }
 
-    final wasPrivate = activeMasterOnlyDraft;
+    final wasPrivate = _privateTurnOrderActive;
     setState(() {
       if (wasPrivate) {
         final group = masterParticipantGroup(selectedMasterInitiativeGroupId)!;
+        group.remove(_recoveredPrivate);
         group.remove(_oculumMasterOnlyDraft);
         for (final token in masterInitiativeTokens) {
           final index = localSheetIndexForOculumTag(
@@ -4058,7 +4353,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
 
   void sendRealtimeInitiativeSnapshotIfPublished() {
     if (realtimeUsesSameAccountMaster) return;
-    if (activeMasterOnlyDraft) {
+    if (_privateTurnOrderActive) {
       masterInitiativePublished = false;
       captureActiveMasterInitiativeGroup();
       return;
@@ -4120,6 +4415,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       '${payload['sheetId'] ?? sheet['sheetTag'] ?? sheet['id'] ?? ''}',
     );
     if (sheetId.isEmpty) return false;
+    sheet.remove(oculumVitaliumCueField);
     if (senderRole == 'sheetEdit') {
       return receiveRealtimeSheetEdit(sheet, sheetId, payload);
     }
@@ -4205,6 +4501,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     } else {
       realtimeSharedSheets.add(record);
     }
+    final viewer = realtimeService;
+    if (targetAudience == 'players_enemy_tokens' &&
+        viewer != null && viewer.isConnected) {
+      oculumAcceptPublicPawnPortrait(record, payload, viewer.roomSessionId);
+    }
     // A Co-Master that joins after a player still needs the same usable sheet
     // in the turn order.  Relay the Master registry only to Co-Masters; the
     // player copy stays owned by its original session and remains read-only.
@@ -4272,6 +4573,13 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       caricaStatoDaJson(schedePersonaggio[localIndex]);
     }
     syncSharedSheetToMasterEncounters(localIndex);
+    _acceptVitaliumCues(
+      payload[oculumVitaliumCueField] ?? sheetRaw[oculumVitaliumCueField],
+      payload,
+      existingLocal,
+      sheet,
+      sheetId,
+    );
     aggiungiLog(
       t(
         'Scheda online aggiornata: ${record['sheetName']}.',
@@ -4297,11 +4605,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     if (!realtimeUsers.any((user) => user['role'] == 'coMaster')) return;
 
     final participantTags = <String>{
-      if (!activeMasterOnlyDraft)
+      if (!_privateTurnOrderActive)
         for (final token in masterInitiativeTokens)
           publicInitiativeSourceTag(token),
       for (final group in masterInitiativeGroups)
-        if (!isMasterOnlyDraft(group))
+        if (!_isPrivateTurnOrder(group))
           for (final token
               in (group['tokens'] as List? ?? const []).whereType<Map>())
             publicInitiativeSourceTag(Map<String, dynamic>.from(token)),
@@ -4759,7 +5067,8 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       'currentHp': '${token['currentHp'] ?? 0}',
       'currentOculum': '${token['currentOculum'] ?? 0}',
       'hpTemp': '${token['hpTemp'] ?? 0}',
-      'scudo': '${token['shield'] ?? 0}',
+      'scudo': '${source['scudo'] ?? 0}',
+      'scudoBonusConsumati': readIntValue(source['scudoBonusConsumati']),
       'personaggioCaduto': masterInitiativeTokenIsDowned(token),
       'friendlyFireDowned': token['friendlyFireDowned'] == true,
       'feriteMorte': readIntValue(token['deathWounds']),
@@ -4823,7 +5132,19 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     );
     if (sheetId.isEmpty) return false;
     final hashKey = 'staff:$sheetId';
-    final hash = oculumRealtimeSheetContentSignature(sheet);
+    // A joining Master must receive the current sheet even if an earlier
+    // session still owes an ACK. Re-read the scope after the transfer.
+    String staffSignature(Map<String, dynamic> data) =>
+        oculumRealtimeSheetContentSignature(
+          data,
+          staffScope: [
+            activeCampaignId,
+            realtimeLocalRole(),
+            oculumRealtimeStaffPresenceSignature(realtimeUsers),
+          ],
+        );
+
+    final hash = staffSignature(sheet);
     if (realtimeStaffTransfersInFlight[sheetId] == service) return false;
     if (!force && realtimeLastSentSheetHashes[hashKey] == hash) return false;
     if (!force &&
@@ -4868,6 +5189,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       realtimePendingPortraitHashes[activeDeliveryId] = portraitHash;
     }
     final wireSheet = Map<String, dynamic>.from(sheet);
+    _attachVitaliumCues(wireSheet, sheetId);
     final staff = realtimeUsers
         .where((user) => const {'master', 'coMaster'}.contains(user['role']))
         .toList();
@@ -4922,7 +5244,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               includeImage: true,
             );
             addRealtimePublicTitleSnapshot(latest, latestIndex);
-            if (oculumRealtimeSheetContentSignature(latest) != hash) {
+            if (staffSignature(latest) != hash) {
               sendRealtimeSheetToStaffAt(
                 latestIndex,
                 ensureMasterReceipt: true,

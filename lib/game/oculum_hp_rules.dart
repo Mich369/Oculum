@@ -1,5 +1,9 @@
 import 'dart:math';
 
+/// Personal charges and linked lunar charges share one maximum. This limit
+/// never applies to normal Shield, Oculum Shield, or crystal hit points.
+const oculumMaxCriticalShields = 3;
+
 /// Grade 0 gains one multiplier point per level until level 4. Higher Grades
 /// retain their decade progression. A missing level preserves legacy data.
 int oculumHpMultiplierForGrade(int grade, {int? level}) {

@@ -2,11 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
 import 'package:oculum/widgets/oculum_goth_ornaments.dart';
+import 'package:oculum/widgets/oculum_monster_theme.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
 import 'package:oculum/widgets/oculum_theme_relic.dart';
 import 'package:oculum/widgets/oculum_theme_sheet_art.dart';
 
 void main() {
+  test('an unassigned sheet cannot override the global theme', () {
+    final previous = oculumSheetMonsterThemes.value;
+    addTearDown(() => oculumSheetMonsterThemes.value = previous);
+    oculumSheetMonsterThemes.value = {
+      '': 'moon_rot',
+      'valid': 'ember_rite',
+    };
+    for (final tag in ['', '  ']) {
+      expect(
+        oculumThemePresentationForSheet(tag),
+        same(oculumThemePresentation.value),
+      );
+    }
+    expect(oculumThemePresentationForSheet('valid').artPackId, 'ember_rite');
+  });
+
+  test('raised Fight controls use the selected sheet font in all states', () {
+    for (final font in ['Segoe UI', 'Georgia', 'Garamond']) {
+      final theme = oculumBuildPaletteTheme(
+        base: oculumBaseTheme,
+        primary: Colors.white,
+        secondary: Colors.grey,
+        accent: Colors.amber,
+        surface: Colors.black,
+        background: Colors.black,
+        fontFamily: font,
+      );
+      final label = theme.elevatedButtonTheme.style!.textStyle!;
+      for (final states in [
+        <WidgetState>{},
+        {WidgetState.disabled},
+        {WidgetState.pressed},
+      ]) {
+        expect(label.resolve(states)?.fontFamily, font);
+        expect(label.resolve(states)?.fontWeight, FontWeight.w600);
+      }
+    }
+  });
+
   testWidgets(
     'theme artwork preserves button position and content dimensions',
     (tester) async {

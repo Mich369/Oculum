@@ -11,6 +11,7 @@ void main() {
     'Fight training keeps its team counter and enables with contrast',
     (tester) async {
       final (state, probe) = await mountFight(tester);
+      state.masterInitiativeGroups.first['fightStarted'] = false;
       final creator = probe.showFightCreator();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));

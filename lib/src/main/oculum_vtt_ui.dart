@@ -2,6 +2,11 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member, unused_element
 
+// The initial board stored low walls as a flag on a regular wall.
+bool _vttWallIsLow(Map wall) =>
+    wall['type'] == 'halfWall' ||
+    ((wall['type'] ?? 'wall') == 'wall' && _oculumVttBool(wall['halfHeight']));
+
 List<Offset> _oculumVttCanvasPoints(dynamic raw, Size size) {
   if (raw is! List) return const <Offset>[];
   return raw
@@ -38,6 +43,19 @@ double _oculumVttPointSegmentDistance(Offset point, Offset a, Offset b) {
   return (point - Offset(a.dx + delta.dx * t, a.dy + delta.dy * t)).distance;
 }
 
+Path _vttConePath(Offset start, Offset end) {
+  final heading = atan2(end.dy - start.dy, end.dx - start.dx);
+  return Path()
+    ..moveTo(start.dx, start.dy)
+    ..arcTo(
+      Rect.fromCircle(center: start, radius: (end - start).distance),
+      heading - pi / 6,
+      pi / 3,
+      false,
+    )
+    ..close();
+}
+
 class _OculumVttBasePainter extends CustomPainter {
   _OculumVttBasePainter({
     required this.scene,
@@ -72,7 +90,7 @@ class _OculumVttBasePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (guides) _paintGrid(canvas, size);
+    if (guides && scene.gridVisible) _paintGrid(canvas, size);
     if (modules['lights'] ?? false) _paintLights(canvas, size);
     if (modules['annotations'] ?? false) _paintDrawings(canvas, size);
     if (guides && (modules['walls_doors'] ?? false)) _paintWalls(canvas, size);
@@ -84,17 +102,35 @@ class _OculumVttBasePainter extends CustomPainter {
   void _paintGrid(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final cell = scene.gridCellSizeForViewport(size.width);
-    if (scene.gridType == 'none') return;
+    if (!cell.isFinite || cell <= 0) return;
+    final visible = _visible(size);
+    if (visible.isEmpty) return;
     final paint = Paint()
       ..color = accent.withValues(alpha: 0.30)
       ..strokeWidth = 0.8 / _scale
       ..style = PaintingStyle.stroke;
     if (scene.gridType == 'square') {
-      for (double x = 0; x <= size.width; x += cell) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      for (
+        var x = (visible.left / cell).ceil() * cell;
+        x <= visible.right;
+        x += cell
+      ) {
+        canvas.drawLine(
+          Offset(x, visible.top),
+          Offset(x, visible.bottom),
+          paint,
+        );
       }
-      for (double y = 0; y <= size.height; y += cell) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      for (
+        var y = (visible.top / cell).ceil() * cell;
+        y <= visible.bottom;
+        y += cell
+      ) {
+        canvas.drawLine(
+          Offset(visible.left, y),
+          Offset(visible.right, y),
+          paint,
+        );
       }
       _paintSquareCoordinates(canvas, size, cell);
       return;
@@ -105,8 +141,6 @@ class _OculumVttBasePainter extends CustomPainter {
     final vertical = radius * 1.5;
     final halfWidth = hexWidth / 2;
     final hexes = Path();
-    final visible = _visible(size);
-    if (visible.isEmpty) return;
     final firstRow = (visible.top / vertical).floor() - 1;
     final firstColumn = (visible.left / hexWidth).floor() - 1;
     for (var row = firstRow; row <= visible.bottom / vertical + 1; row++) {
@@ -296,19 +330,7 @@ class _OculumVttBasePainter extends CustomPainter {
         canvas.drawPath(shape, halo);
         canvas.drawPath(shape, paint);
       } else if (type == 'cone' && points.length >= 2) {
-        final start = points.first;
-        final end = points.last;
-        final angle = atan2(end.dy - start.dy, end.dx - start.dx);
-        final radius = (end - start).distance;
-        final path = Path()
-          ..moveTo(start.dx, start.dy)
-          ..arcTo(
-            Rect.fromCircle(center: start, radius: radius),
-            angle - pi / 6,
-            pi / 3,
-            false,
-          )
-          ..close();
+        final path = _vttConePath(points.first, points.last);
         canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.20));
         canvas.drawPath(path, halo);
         canvas.drawPath(path, paint);
@@ -386,16 +408,17 @@ class _OculumVttBasePainter extends CustomPainter {
       final open = _oculumVttBool(wall['open']);
       final secret = _oculumVttBool(wall['secret']);
       if (!master && secret) continue;
-      final color = switch (type) {
-        'door' => open ? Colors.greenAccent : Colors.amberAccent,
-        'halfWall' => Colors.cyanAccent,
-        _ => Colors.redAccent,
-      };
+      final half = _vttWallIsLow(wall);
+      final color = half
+          ? Colors.cyanAccent
+          : type == 'door'
+          ? (open ? Colors.greenAccent : Colors.amberAccent)
+          : Colors.redAccent;
       final paint = Paint()
         ..color = color.withValues(alpha: master ? 0.92 : 0.58)
         ..strokeWidth = (type == 'door' ? 4 : 3) / _scale
         ..strokeCap = StrokeCap.round;
-      if (type == 'halfWall') {
+      if (half) {
         // Keep a continuous dark base and readable dashes at every zoom.
         canvas.drawLine(
           a,
@@ -428,6 +451,7 @@ class _OculumVttBasePainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
         text.paint(canvas, middle - const Offset(3, 6));
+        text.dispose();
       }
     }
   }
@@ -481,7 +505,7 @@ class _OculumVttFogPainter extends CustomPainter {
     canvas.saveLayer(Offset.zero & size, Paint());
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = Colors.black.withValues(alpha: master ? 0.55 : 0.94),
+      Paint()..color = Colors.black.withValues(alpha: master ? 0.55 : 1),
     );
     final operations = <Map<String, dynamic>>[
       ...?scene.fogLayers['party'],
@@ -492,7 +516,7 @@ class _OculumVttFogPainter extends CustomPainter {
     }
     if (modules['dynamic_vision'] ?? false) {
       for (final token in tokens) {
-        if (!_oculumVttBool(token['visible'], true)) continue;
+        if (!oculumMapTokenPublic(token)) continue;
         final radiusMeters = _oculumVttDouble(token['visionMeters']);
         if (radiusMeters <= 0) continue;
         final point = OculumVttPoint.fromJson(<String, dynamic>{
@@ -524,7 +548,7 @@ class _OculumVttFogPainter extends CustomPainter {
       ..blendMode = reveal ? BlendMode.clear : BlendMode.srcOver
       ..color = reveal
           ? Colors.transparent
-          : Colors.black.withValues(alpha: 0.96)
+          : Colors.black.withValues(alpha: master ? 0.96 : 1)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final shape = '${operation['shape'] ?? 'brush'}';
@@ -571,6 +595,7 @@ class _OculumVttInteractionPainter extends CustomPainter {
   const _OculumVttInteractionPainter({
     required this.scene,
     required this.draft,
+    required this.tool,
     required this.measurements,
     required this.color,
     required this.revision,
@@ -578,6 +603,7 @@ class _OculumVttInteractionPainter extends CustomPainter {
 
   final OculumVttScene scene;
   final List<Offset> draft;
+  final OculumVttTool tool;
   final List<Offset> measurements;
   final Color color;
   final int revision;
@@ -590,13 +616,29 @@ class _OculumVttInteractionPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     if (draft.isNotEmpty) {
-      final path = Path()..moveTo(draft.first.dx, draft.first.dy);
-      for (final point in draft.skip(1)) {
-        path.lineTo(point.dx, point.dy);
+      final area = draft.length < 2
+          ? null
+          : switch (tool) {
+              OculumVttTool.circle =>
+                Path()..addOval(_oculumVttRectFromPoints(draft)),
+              OculumVttTool.rectangle || OculumVttTool.trigger =>
+                Path()..addRect(_oculumVttRectFromPoints(draft)),
+              OculumVttTool.cone => _vttConePath(draft.first, draft.last),
+              _ => null,
+            };
+      if (area != null) {
+        canvas.drawPath(area, Paint()..color = color.withValues(alpha: .18));
       }
-      canvas.drawPath(path, paint);
+      canvas.drawPath(area ?? (Path()..addPolygon(draft, false)), paint);
     }
-    if (measurements.length < 2) return;
+    if (measurements.isEmpty) return;
+    // The first point needs visible feedback even before the next tap.
+    final dot = Paint()..color = color;
+    final border = Paint()..color = Colors.black87;
+    for (final point in measurements) {
+      canvas.drawCircle(point, 5, border);
+      canvas.drawCircle(point, 3.5, dot);
+    }
     final cell = scene.gridCellSizeForViewport(size.width);
     for (var i = 1; i < measurements.length; i++) {
       final a = measurements[i - 1];
@@ -627,13 +669,27 @@ class _OculumVttInteractionPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       final middle = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
-      text.paint(canvas, middle - Offset(text.width / 2, text.height + 4));
+      text.paint(
+        canvas,
+        Offset(
+          (middle.dx - text.width / 2).clamp(
+            0.0,
+            max(0.0, size.width - text.width),
+          ),
+          (middle.dy - text.height - 4).clamp(
+            0.0,
+            max(0.0, size.height - text.height),
+          ),
+        ),
+      );
+      text.dispose();
     }
   }
 
   @override
   bool shouldRepaint(covariant _OculumVttInteractionPainter oldDelegate) {
     return oldDelegate.revision != revision ||
+        oldDelegate.tool != tool ||
         oldDelegate.draft != draft ||
         oldDelegate.measurements != measurements;
   }
@@ -736,6 +792,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     Offset point, {
     bool selectable = false,
   }) async {
+    final campaign = _campaignTransitionToken;
     final action = _vttCombatAction(token);
     if (action == null || (selectable && vttSelectedTokenIds.isNotEmpty)) {
       if (selectable) toggleLocalMapTokenSelection(token);
@@ -816,14 +873,20 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
           ),
       ],
     );
-    if (!mounted || choice == null || _vttCombatAction(token) != action) return;
+    if (!mounted ||
+        choice == null ||
+        campaign != _campaignTransitionToken ||
+        _vttCombatAction(token) != action) {
+      return;
+    }
     if (choice == 'attack') {
       await planOnlineAttack(targetId: action.target);
     } else if (choice == 'heal') {
       await manualPartyHealing(
         targetTag: action.target,
         targetName: name,
-        stillValid: () => _vttCombatAction(token) == action,
+        stillValid: () =>
+            campaign == _campaignTransitionToken && _vttCombatAction(token) == action,
       );
     } else if (selectable && canManageLocalMapToken(token)) {
       toggleLocalMapTokenSelection(token);
@@ -831,13 +894,13 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   bool get vttShowingRemoteScene =>
-      !modalitaMaster && realtimeVisibleVttSnapshot['scene'] is Map;
+      !vttUsesLocalMasterRoomState && realtimeVisibleVttSnapshot['scene'] is Map;
 
   OculumVttScene vttSceneForDisplay() {
     final cached = realtimeVisibleVttScene;
-    if (!modalitaMaster && cached != null) return cached;
+    if (!vttUsesLocalMasterRoomState && cached != null) return cached;
     final remote = realtimeVisibleVttSnapshot['scene'];
-    if (!modalitaMaster && remote is Map) {
+    if (!vttUsesLocalMasterRoomState && remote is Map) {
       final parsed = OculumVttScene.fromJson(remote);
       realtimeVisibleVttScene = parsed;
       return parsed;
@@ -935,7 +998,17 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     return ValueListenableBuilder<int>(
       valueListenable: vttCanvasRevision,
       builder: (context, revision, child) {
-        final scene = sceneOverride ?? vttSceneForDisplay();
+        if (!vttHasPermission('view')) {
+          return Center(
+            child: Text(t('Mappa riservata', 'Map access restricted')),
+          );
+        }
+        if (readOnly && !vttShowingRemoteScene) return const SizedBox.shrink();
+        // A live snapshot can replace its scene while the outer widget stays
+        // mounted. Never use a stale scene, even for an in-progress drag.
+        final scene = vttShowingRemoteScene
+            ? vttSceneForDisplay()
+            : sceneOverride ?? activeVttScene;
         final bundled = scene.bundledMap;
         final territory =
             bundled?.isTerritory == true && height >= 200 && width >= 200;
@@ -949,12 +1022,19 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         final boardWidth = board.width;
         final boardHeight = board.height;
         final remote = readOnly || vttShowingRemoteScene;
-        if (!remote && sceneOverride == null && board.isFinite && !board.isEmpty) {
+        if (!remote &&
+            sceneOverride == null &&
+            board.isFinite &&
+            !board.isEmpty) {
           scene.lastLocalBoardSize = board;
         }
         final modules = remote ? vttModulesForDisplay() : vttState.modules;
         final tokens = remote ? scene.tokens : localMapTokens;
-        final canDraw = !remote && vttCanManageMap && _vttToolUsesDrag(vttTool);
+        final canDraw =
+            !remote &&
+            vttCanManageMap &&
+            _vttToolUsesDrag(vttTool) &&
+            vttAvailableTools.contains(vttTool);
         final canTap =
             vttCanSelectTool(vttTool) &&
             const <OculumVttTool>{
@@ -964,13 +1044,15 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
               OculumVttTool.ping,
               OculumVttTool.erase,
             }.contains(vttTool) &&
-            (!remote || vttTool == OculumVttTool.ping);
+            (!remote ||
+                vttTool == OculumVttTool.ping ||
+                vttTool == OculumVttTool.ruler);
         Offset? focus;
         final canFocus =
-            bundled != null &&
             scene.rotationDegrees == 0 &&
             (vttTool == OculumVttTool.pan || vttTool == OculumVttTool.select);
         final canvas = SizedBox(
+          key: const ValueKey('vtt-board-canvas'),
           width: boardWidth,
           height: boardHeight,
           child: RepaintBoundary(
@@ -981,11 +1063,16 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                   RepaintBoundary(
                     child: Image(
                       image: resolvedImage,
-                      filterQuality: bundled == null
+                      filterQuality:
+                          modalitaLeggera ||
+                              modalitaVeloce ||
+                              vttState.graphicsQuality == 'low'
+                          ? FilterQuality.low
+                          : bundled == null
                           ? FilterQuality.medium
                           : FilterQuality.high,
                       fit: BoxFit.contain,
-                      gaplessPlayback: true,
+                      gaplessPlayback: !remote,
                       errorBuilder: (context, error, stackTrace) {
                         if (bundled != null && imageProvider != null) {
                           return Image(
@@ -1020,7 +1107,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                         guides: guides,
                         scene: scene,
                         accent: primaryColor,
-                        master: modalitaMaster,
+                        master: vttUsesLocalMasterRoomState,
                         modules: modules,
                         revision: revision,
                       ),
@@ -1030,6 +1117,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
+                    dragStartBehavior: DragStartBehavior.down,
                     onDoubleTapDown: canFocus
                         ? (d) => focus = d.localPosition
                         : null,
@@ -1053,14 +1141,6 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                             );
                           }
                         : null,
-                    // A fast stroke can cross the drag threshold in one event.
-                    // Anchor the segment at pointer-down, not at that last event.
-                    dragStartBehavior: switch (vttTool) {
-                      OculumVttTool.wall ||
-                      OculumVttTool.halfWall ||
-                      OculumVttTool.door => DragStartBehavior.down,
-                      _ => DragStartBehavior.start,
-                    },
                     onPanStart: canDraw
                         ? (details) => _vttCanvasPanStart(
                             details.localPosition,
@@ -1077,6 +1157,13 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                         : null,
                     onPanEnd: canDraw
                         ? (_) => _vttCanvasPanEnd(board, scene)
+                        : null,
+                    onPanCancel: canDraw
+                        ? () {
+                            vttDraftPoints.clear();
+                            vttPointerStart = null;
+                            vttCanvasRevision.value++;
+                          }
                         : null,
                     onTapUp: canTap
                         ? (details) =>
@@ -1105,6 +1192,16 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                 else
                   for (final token in localMapTokens)
                     localMapTokenWidget(token, boardWidth, boardHeight),
+                // The ruler must reach points covered by opaque token widgets.
+                if (canTap && vttTool == OculumVttTool.ruler)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey('vtt-ruler-surface'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) =>
+                          _vttCanvasTap(details.localPosition, board, scene),
+                    ),
+                  ),
                 ..._monsterFxLayers(scene, tokens, boardWidth, boardHeight),
                 Positioned.fill(
                   child: IgnorePointer(
@@ -1112,7 +1209,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                       painter: _OculumVttFogPainter(
                         scene: scene,
                         tokens: tokens,
-                        master: modalitaMaster,
+                        master: vttUsesLocalMasterRoomState,
                         modules: modules,
                         audience: vttFogAudience,
                         revision: revision,
@@ -1126,7 +1223,14 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                       painter: _OculumVttInteractionPainter(
                         scene: scene,
                         draft: List<Offset>.from(vttDraftPoints),
-                        measurements: List<Offset>.from(vttMeasurePoints),
+                        tool: vttTool,
+                        measurements: [
+                          for (final point in vttMeasurePoints)
+                            Offset(
+                              point.dx * boardWidth,
+                              point.dy * boardHeight,
+                            ),
+                        ],
                         color: tertiaryColor,
                         revision: revision,
                       ),
@@ -1168,10 +1272,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                   child: canvas,
                 ),
         );
-        if (bundled == null ||
-            (readOnly && !territory) ||
-            height < 185 ||
-            width < 200) {
+        if (height < 185 || width < 200) {
           return bundled == null ? viewer : Center(child: viewer);
         }
         // Keep the most frequent operations within reach when the full
@@ -1314,10 +1415,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
                         onPressed: () => zoom(1 / 1.6),
                         icon: const Icon(Icons.remove),
                       ),
+                      if (height >= 370 && vttMeasurePoints.isNotEmpty)
+                        _vttClearMeasurementButton(),
                       if (height >= 320)
                         for (final tool in [
                           OculumVttTool.select,
-                          if (!remote) OculumVttTool.ruler,
+                          OculumVttTool.ruler,
                           if (vttModuleEnabled('ping')) OculumVttTool.ping,
                         ])
                           if (vttCanSelectTool(tool))
@@ -1359,17 +1462,15 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     const infoHeight = 45.0;
     final boxHeight = compact ? hitSize : size + infoHeight + 3;
     final color = localMapTokenColor(token);
-    final ownerTag = normalizeOculumFriendTag(
-      '${token['ownerTag'] ?? token['sheetTag'] ?? ''}',
-    );
     final canDrag =
-        vttCanManageTokens &&
-        ownerTag.isNotEmpty &&
-        localOculumTags().map(normalizeOculumFriendTag).contains(ownerTag) &&
+        _vttRemoteMoveTag(token).isNotEmpty &&
         (vttTool == OculumVttTool.select || vttTool == OculumVttTool.pan);
     return Positioned(
       left: (x * width - boxWidth / 2).clamp(0.0, max(0, width - boxWidth)),
-      top: (y * height - boxHeight / 2).clamp(0.0, max(0, height - boxHeight)),
+      top: (y * height - (compact ? hitSize : size) / 2).clamp(
+        0.0,
+        max(0, height - boxHeight),
+      ),
       width: boxWidth,
       height: boxHeight,
       child: MouseRegion(
@@ -1509,6 +1610,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   void _vttCanvasPanUpdate(Offset point, OculumVttScene scene, double width) {
+    if (vttDraftPoints.isEmpty || !identical(scene, activeVttScene)) return;
     final next = _vttMaybeSnap(point, scene, width);
     if (vttTool == OculumVttTool.fogReveal ||
         vttTool == OculumVttTool.fogHide) {
@@ -1528,7 +1630,13 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     vttDraftPoints.clear();
     vttPointerStart = null;
     vttCanvasRevision.value++;
-    if (points.isEmpty) return;
+    if (points.isEmpty ||
+        !identical(scene, activeVttScene) ||
+        !vttCanManageMap ||
+        !vttAvailableTools.contains(vttTool) ||
+        !_vttToolUsesDrag(vttTool)) {
+      return;
+    }
     final normalized = points
         .map((point) => OculumVttPoint.fromOffset(point, size).toJson())
         .toList(growable: false);
@@ -1580,6 +1688,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
             'blocksMovement': true,
             'blocksVision': !low,
             if (low) 'blocksShots': false,
+            if (low) 'halfHeight': true,
           });
           break;
         default:
@@ -1602,10 +1711,17 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   void _vttCanvasTap(Offset point, Size size, OculumVttScene scene) {
+    if (size.isEmpty ||
+        !vttCanSelectTool(vttTool) ||
+        !vttAvailableTools.contains(vttTool)) {
+      return;
+    }
     final snapped = _vttMaybeSnap(point, scene, size.width);
     switch (vttTool) {
       case OculumVttTool.ruler:
-        vttMeasurePoints.add(snapped);
+        // Store normalized coordinates to retain anchors after device rotation.
+        final anchor = OculumVttPoint.fromOffset(snapped, size);
+        vttMeasurePoints.add(Offset(anchor.x, anchor.y));
         if (vttMeasurePoints.length > 24) vttMeasurePoints.removeAt(0);
         vttCanvasRevision.value++;
         break;
@@ -1644,12 +1760,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     };
     insertVttPingDrawing(scene, drawing);
     if (realtimeService?.isConnected == true &&
-        (modalitaMaster || vttShowingRemoteScene)) {
+        (vttUsesLocalMasterRoomState || vttShowingRemoteScene)) {
       unawaited(
         sendRealtimeVttPing(
           scene: scene,
           drawing: drawing,
-          authoritative: modalitaMaster,
+          authoritative: vttUsesLocalMasterRoomState,
         ),
       );
     }
@@ -1719,6 +1835,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   Future<void> showVttNoteEditor(OculumVttPoint point) async {
+    final source = activeVttScene;
     var noteText = '';
     final text = await showDialog<String>(
       context: context,
@@ -1743,7 +1860,12 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         ],
       ),
     );
-    if (!mounted || text == null || text.isEmpty) return;
+    if (!mounted ||
+        text == null ||
+        text.isEmpty ||
+        !identical(source, activeVttScene)) {
+      return;
+    }
     mutateActiveVttScene((scene) {
       scene.drawings.add(<String, dynamic>{
         'id': oculumVttGenerateId('note'),
@@ -1757,6 +1879,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
   }
 
   Future<void> showVttTriggerEditor(List<List<double>> points) async {
+    final source = activeVttScene;
     var action = 'message';
     var once = true;
     var triggerText = '';
@@ -1823,7 +1946,9 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         ),
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || !identical(source, activeVttScene)) {
+      return;
+    }
     mutateActiveVttScene((scene) {
       scene.triggers.add(<String, dynamic>{
         'id': oculumVttGenerateId('trigger'),
@@ -1901,7 +2026,10 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     final hitRadius = max(0.012, 18 / max(1.0, min(size.width, size.height)));
     Map<String, dynamic>? nearbyWall;
     var nearbyWallDistance = double.infinity;
-    for (final wall in contextScene.walls) {
+    final walls = vttModuleEnabled('walls_doors')
+        ? contextScene.walls
+        : const <Map<String, dynamic>>[];
+    for (final wall in walls) {
       final a = OculumVttPoint.fromJson(wall['a']);
       final b = OculumVttPoint.fromJson(wall['b']);
       final distance = _oculumVttPointSegmentDistance(
@@ -1914,8 +2042,10 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         nearbyWallDistance = distance;
       }
     }
-    final nearbyIsDoor = '${nearbyWall?['type'] ?? 'wall'}' == 'door';
-    final nearbyIsLow = nearbyWall?['type'] == 'halfWall';
+    final nearbyIsDoor =
+        vttModuleEnabled('walls_doors') &&
+        '${nearbyWall?['type'] ?? 'wall'}' == 'door';
+    final nearbyIsLow = nearbyWall != null && _vttWallIsLow(nearbyWall);
     final nearbyDoorOpen = _oculumVttBool(nearbyWall?['open']);
     final nearbyDoorSecret = _oculumVttBool(nearbyWall?['secret']);
     final choice = await showMenu<String>(
@@ -2047,7 +2177,10 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
             ),
           ),
         ],
-        if (!vttCanManageMap && vttCanOpenDoors && nearbyIsDoor)
+        if (!vttCanManageMap &&
+            vttCanOpenDoors &&
+            nearbyIsDoor &&
+            !nearbyDoorSecret)
           PopupMenuItem(
             value: 'toggle_door',
             child: ListTile(
@@ -2070,7 +2203,27 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
         ),
       ],
     );
-    if (!mounted || choice == null) return;
+    if (!mounted ||
+        choice == null ||
+        !identical(contextScene, vttSceneForDisplay())) {
+      return;
+    }
+    if (!vttCanManageMap &&
+        choice != 'reset_view' &&
+        choice != 'ping' &&
+        choice != 'toggle_door') {
+      return;
+    }
+    if (const {
+          'toggle_door',
+          'toggle_secret',
+          'toggle_wall_height',
+          'remove_wall',
+        }.contains(choice) &&
+        (!vttModuleEnabled('walls_doors') ||
+            !contextScene.walls.contains(nearbyWall))) {
+      return;
+    }
     void mutateNearbyWall(void Function(Map<String, dynamic> wall) update) {
       final wallId = '${nearbyWall?['id'] ?? ''}';
       if (wallId.isEmpty) return;
@@ -2163,8 +2316,10 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
           wall['blocksMovement'] = true;
           if (nearbyIsLow) {
             wall.remove('blocksShots');
+            wall.remove('halfHeight');
           } else {
             wall['blocksShots'] = false;
+            wall['halfHeight'] = true;
           }
         });
         break;
@@ -2198,7 +2353,7 @@ extension _OculumVttCanvasUi on _OculumHomePageState {
     double height,
   ) {
     if (!vttModuleEnabled('walls_doors') ||
-        (modalitaMaster && vttState.masterBypassCollisions)) {
+        (vttUsesLocalMasterRoomState && vttState.masterBypassCollisions)) {
       return requested;
     }
     final start = Offset(

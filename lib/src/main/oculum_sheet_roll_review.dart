@@ -39,6 +39,7 @@ class _SheetRollReview {
   bool busy = false;
   bool confirmWhenReady = false;
   bool revealed = false;
+  bool showAllRescues = false;
   String note = '';
 
   bool get failed => !succeeds(natural, total);
@@ -82,11 +83,13 @@ extension _OculumSheetRollReview on _OculumHomePageState {
     final tag = sheetTagAt(index);
     final scope = permissionScope;
     final encounter = onlineCombatEncounterId;
+    final fight = _eivaRoute?.isActive == true ? _eivaAnchor(encounter) : null;
     bool current() =>
         mounted &&
         currentSheetScrollId() == origin &&
         permissionScope == scope &&
         onlineCombatEncounterId == encounter &&
+        (fight == null || fight == _eivaAnchor(encounter)) &&
         sheetTagAt(index) == tag &&
         canCommit?.call() != false;
     final review = _SheetRollReview(
@@ -340,8 +343,24 @@ extension _OculumSheetRollReview on _OculumHomePageState {
     _ => review.failed ? t('Fallito', 'Failed') : t('Riuscito', 'Succeeded'),
   };
 
-  Widget sheetRollReviewPanel(_SheetRollReview review) {
-    final options = _sheetRollOptions(review);
+  Widget sheetRollReviewPanel(_SheetRollReview review, {bool fight = false}) {
+    final eligible = _sheetRollOptions(review);
+    // The automatic suggestion has a narrower range than manual rerolls.
+    final prompt =
+        fight &&
+        review.failed &&
+        review.faces == 20 &&
+        review.natural >= 1 &&
+        review.natural <= 11;
+    final suggestions = {
+      if (prompt)
+        for (final option in eligible)
+          if (option == OculumRollRescue.superInspiration ||
+              option == OculumRollRescue.oculum ||
+              (review.natural != 1 && option == OculumRollRescue.base))
+            option,
+    };
+    final options = fight && !review.showAllRescues ? suggestions : eligible;
     final available = _sheetRollFortune(review);
     final selected = min(review.fortuneSelection, available);
     return gothicPanel(
@@ -350,7 +369,7 @@ extension _OculumSheetRollReview on _OculumHomePageState {
           : Colors.redAccent,
       child: Builder(
         builder: (panelContext) {
-          if (!review.revealed) {
+          if (!fight && _eivaRoute?.isActive != true && !review.revealed) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!panelContext.mounted ||
                   !identical(sheetRollReview, review) ||
@@ -380,9 +399,20 @@ extension _OculumSheetRollReview on _OculumHomePageState {
                 '${_sheetRollOutcome(review)} · ${t('Dado', 'Die')} ${review.natural} · ${t('Totale', 'Total')} ${review.total}',
               ),
               if (review.note.isNotEmpty) Text(review.note.trim()),
+              if (suggestions.isNotEmpty)
+                Text(
+                  t('Vuoi usare un’Ispirazione?', 'Use an Inspiration?'),
+                  key: const ValueKey('eiva_inspiration_offer'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: tertiaryColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               if (options.contains(OculumRollRescue.fortune))
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     IconButton(
                       tooltip: t('Riduci Fortuna', 'Use less Luck'),
@@ -426,6 +456,18 @@ extension _OculumSheetRollReview on _OculumHomePageState {
                           '${_sheetRollRescueLabel(choice)} +$selected',
                         _ => _sheetRollRescueLabel(choice),
                       }),
+                    ),
+                  if (options.length < eligible.length)
+                    OutlinedButton.icon(
+                      key: const ValueKey('eiva_manual_rerolls'),
+                      onPressed: review.busy
+                          ? null
+                          : () {
+                              review.showAllRescues = true;
+                              notifyDiceResultChanged();
+                            },
+                      icon: const Icon(Icons.casino_outlined),
+                      label: Text(t('Ritiri', 'Rerolls')),
                     ),
                   TextButton(
                     onPressed: review.busy

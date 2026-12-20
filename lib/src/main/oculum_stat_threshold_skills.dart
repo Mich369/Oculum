@@ -288,7 +288,94 @@ CharacterSkill oculumCreateThresholdSkill(
   );
 }
 
+// Only the declaration lives here. The normal combat planner owns targeting,
+// the turn resource, the attack roll and the opponent's defense.
+const _thresholdAttacks = {
+  'strike': (element: 'fisico', bonus: 20),
+  'lever': (element: 'perforante', bonus: 10),
+  'ray': (element: 'oculum', bonus: 10),
+  'echo': (element: 'oculum', bonus: 15),
+};
+
+typedef _ThresholdAttack = ({
+  String kind,
+  String name,
+  String element,
+  int bonus,
+  String summary,
+  bool Function() available,
+  bool Function() commit,
+});
+
+// Both components of a ray follow the same opposed roll, defense and shield
+// layers. Split the remaining packet in proportion to the declared components
+// without rounding both up. The ordinary attack already carries the Oculum part.
+int _thresholdRayMagicShare(Map<String, dynamic>? request, int remaining) {
+  if (remaining <= 0 ||
+      request?['thresholdAttack'] != 'ray' ||
+      request?['element'] != 'oculum') {
+    return 0;
+  }
+  final effects = (request?['effects'] as List? ?? const []).whereType<Map>();
+  final magic = effects
+      .where(
+        (e) =>
+            e['id'] == 'threshold:ray:magia' &&
+            e['type'] == 'danno' &&
+            e['elementType'] == 'magia',
+      )
+      .firstOrNull;
+  if (magic == null) return 0;
+  final amount = readIntValue(magic['valueExpression']);
+  final total = readIntValue(request?['damage']);
+  if (amount <= 0 || total <= amount) return 0;
+  return (amount * remaining / total).round().clamp(0, remaining);
+}
+
 extension _OculumStatThresholdSkills on _OculumHomePageState {
+  int _thresholdRayMagicDamage(
+    int amount, {
+    required bool critical,
+    required int incomingPercent,
+    required int extraFragility,
+    required int precisionStages,
+  }) {
+    if (amount <= 0) return 0;
+    const element = 'magia';
+    final preset = configuredIncomingDamagePreset(element);
+    final free = oculumIncomingDamagePercentMultiplier(
+      configuredIncomingDamagePercentForType(element),
+    );
+    final stages = precisionStages + (critical ? 1 : 0);
+    final double multiplier;
+    if (stages == 0) {
+      multiplier = free ?? modificatoreDannoDaNome(preset).multiplier;
+    } else {
+      final advanced = oculumAdvanceDamagePreset(
+        free == null
+            ? preset
+            : prossimoStadioCriticoPercentualeLibera(free).name,
+        free == null ? stages : stages - 1,
+        scalaCriticaDanno(),
+      );
+      multiplier = modificatoreDannoDaNome(advanced).multiplier;
+    }
+    final mitigated = applicaModificatoreDannoPercentuale(
+      amount,
+      oculumAddIncomingDamagePercent(
+        multiplier + extraFragility / 100,
+        incomingPercent,
+      ),
+    );
+    return oculumAbilityResistanceDamage(
+      unmodifiedDamage: amount,
+      modifiedDamage: mitigated > 0
+          ? applicaParserDanniSubiti(mitigated, element)
+          : mitigated,
+      bonusPercent: abilityElementResistancePercent(element),
+    );
+  }
+
   int thresholdTemporaryHp() => skills.fold<int>(
     stat20WakingLifeRemaining(),
     (total, skill) =>
@@ -512,30 +599,81 @@ extension _OculumStatThresholdSkills on _OculumHomePageState {
       }
     } else {
       details = kind == 'strike'
-          ? '${damage + 20} danni · ignora resistenze; difesa e scudi applicabili.'
+          ? '${damage + 20} danni · ignora le resistenze, mantiene Difesa e Scudi.'
           : kind == 'ray'
           ? '${damage + 5} danni Magia + ${damage + 10} danni Oculum.'
           : kind == 'lever'
           ? '${damage + 10} danni perforanti.'
           : '${damage + 15} danni Oculum.';
     }
-    if (spendArtSkillCostResource(resource, cost) != cost) return;
-    cooldown?.activate();
-    final messages = applyStructuredEffectsOnActivation(
-      [...effects, ...form.effettiStrutturati],
-      source: skill.nome,
-      spentResources: {resource: cost},
-    );
-    setState(() {
-      risultato =
-          '${skill.nome}: $details\nCosto: $cost $resource · CD ${cooldown?.amount ?? 0} ${cooldown?.unit ?? 'turni'}.${messages.isEmpty ? '' : '\n${messages.join('\n')}'}';
-      aggiungiLog(risultato);
-    });
-    if (realtimeService?.isConnected == true) {
-      unawaited(realtimeService!.sendPartyLog(risultato));
+    bool activate() {
+      if (spendArtSkillCostResource(resource, cost) != cost) return false;
+      cooldown?.activate();
+      final messages = applyStructuredEffectsOnActivation(
+        [...effects, ...form.effettiStrutturati],
+        source: skill.nome,
+        spentResources: {resource: cost},
+      );
+      setState(() {
+        risultato =
+            '${skill.nome}: $details\nCosto: $cost $resource · CD ${cooldown?.amount ?? 0} ${cooldown?.unit ?? 'turni'}.${messages.isEmpty ? '' : '\n${messages.join('\n')}'}';
+        aggiungiLog(risultato);
+      });
+      if (realtimeService?.isConnected == true) {
+        unawaited(realtimeService!.sendPartyLog(risultato));
+      }
+      programmaSalvataggio();
+      notifyActiveSheetSummaryChanged();
+      return true;
     }
-    programmaSalvataggio();
-    notifyActiveSheetSummaryChanged();
+
+    final attack = _thresholdAttacks[kind];
+    if (attack != null && currentCombatIsActive()) {
+      final owner = _eivaRoute;
+      final route = owner is _EivaFightRoute ? owner : null;
+      final fight = _eivaAnchor(onlineCombatEncounterId);
+      var committed = false;
+      bool available() =>
+          !committed &&
+          mounted &&
+          !outsideFight &&
+          currentCombatIsActive() &&
+          (route == null ||
+              (identical(_eivaRoute, route) &&
+                  route.isActive &&
+                  !route.panels.closed &&
+                  route.anchor == fight)) &&
+          (fight == null || _eivaAnchor(onlineCombatEncounterId) == fight) &&
+          startingCampaignId == activeCampaignId &&
+          _stat35CanEdit &&
+          startingSheetTag == sheetTagAt(schedaCorrente) &&
+          controlsOnlineCombatSheet(startingSheetTag) &&
+          skills.contains(skill) &&
+          skill.forme.firstOrNull == form &&
+          form.cooldownStrutturato == cooldown &&
+          (cooldown?.ready ?? true) &&
+          artSkillCostResourceAvailable(resource) >= cost;
+      if (!available()) return;
+      await planOnlineAttack(
+        resourceAlreadySpent: form.azioneGratuita,
+        thresholdAttack: (
+          kind: '$kind',
+          name: skill.nome,
+          element: attack.element,
+          bonus: attack.bonus,
+          summary:
+              '${skill.nome} · $cost ${resource == 'volonta' ? 'Volontà' : resource} · CD ${cooldown?.amount ?? 0} · $details',
+          available: available,
+          commit: () {
+            if (!available()) return false;
+            committed = true;
+            return activate();
+          },
+        ),
+      );
+      return;
+    }
+    if (!activate()) return;
     if (kind == 'jump') {
       ensureHiddenEyeDefaults();
       final reflexes = hiddenEyeStats

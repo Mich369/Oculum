@@ -57,6 +57,68 @@ class _ConnectedMaster extends OculumRealtimeService {
 }
 
 void main() {
+  for (final legacy in [false, true]) {
+    testWidgets(
+      'La copia recuperata resta privata finché pubblicata manualmente · legacy $legacy',
+      (tester) async {
+        final (s, p) = await mountFight(tester);
+        final original = p.campaignSnapshot();
+        final copy = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
+        copy['id'] = 'recover';
+        copy['masterInitiativePublished'] = true;
+        if (legacy) {
+          copy.remove('masterInitiativeGroups');
+        } else {
+          copy['masterInitiativeGroups'][0]['published'] = true;
+          copy['masterInitiativeGroups'][1]['published'] = true;
+          copy['masterInitiativeGroups'][1]['tokens'] = [
+            {
+              'sheetTag': 'OTHER_COPY',
+              'id': 'OTHER_COPY',
+              'name': 'Riservato alla seconda arena',
+            },
+          ];
+          copy['masterInitiativeGroups'][1]['rewards'] = [
+            {'attackId': 'SECRET-REWARD'},
+          ];
+        }
+        p.protectRecoveredFight(copy);
+        p.loadCampaign(copy);
+        expect(s.masterInitiativeTokens, hasLength(3));
+        final reloaded =
+            jsonDecode(jsonEncode(p.campaignSnapshot()))
+                as Map<String, dynamic>;
+        p.loadCampaign(reloaded);
+        final transport = _ConnectedMaster();
+        s.realtimeService = transport;
+        s.realtimeUsers.add(<String, dynamic>{
+          'role': 'coMaster',
+          'sessionId': 'qa-co',
+        });
+        p.autoPublishTurnOrder();
+        p.sendMasterPartyForTest();
+        expect(p.initiativeSnapshot()['encounters'], isEmpty);
+        expect(p.initiativeSnapshot()['completedEncounterRewards'], isEmpty);
+        expect(transport.snapshots, isEmpty);
+        expect(transport.sheets, isEmpty);
+        p.publishTurnOrder();
+        final public = p.initiativeSnapshot();
+        expect(public['encounters'], hasLength(1));
+        expect(public['tokens'], hasLength(3));
+        expect(jsonEncode(public), isNot(contains('OTHER_COPY')));
+        expect(jsonEncode(public), isNot(contains('SECRET-REWARD')));
+        expect(jsonEncode(public), isNot(contains('recoveredUntilPublished')));
+        expect(
+          original['masterInitiativeGroups'][0].containsKey(
+            'recoveredUntilPublished',
+          ),
+          isFalse,
+        );
+        s.realtimeService = null;
+        await closeFixture(tester, p);
+      },
+    );
+  }
   for (final alreadyPublished in [false, true]) {
     testWidgets(
       'connected creator stays private with existing published encounter=$alreadyPublished',
@@ -90,6 +152,20 @@ void main() {
         );
         expect(transport.snapshots, isEmpty);
         expect(transport.sheets, isEmpty);
+
+        final original = state.masterInitiativeGroups.first['id'] as String;
+        expect(probe.renameTeamForTest(original, 'enemy', 'Sentinelle'), true);
+        if (alreadyPublished) {
+          expect(transport.snapshots, hasLength(1));
+          final packet = jsonEncode(transport.snapshots.single);
+          expect(packet, contains('Sentinelle'));
+          expect(packet, isNot(contains(secret)));
+          expect(packet, isNot(contains(group['id'] as String)));
+        } else {
+          expect(transport.snapshots, isEmpty);
+        }
+        expect(transport.sheets, isEmpty);
+        expect(group['published'], false);
 
         // Campaign serialization and the production reconnect reset must not
         // remove the private designation. Another published fight may resend,

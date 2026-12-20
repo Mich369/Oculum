@@ -121,7 +121,7 @@ class AndroidReleaseTests(unittest.TestCase):
         opener = Mock()
         opener.open.return_value = response
         with self.assertRaisesRegex(ValueError, "exact partial range"):
-            publisher._android_public_asset(opener, "https://github.com/example", 1, "a"*64,
+            publisher._public_incremental_asset(opener, "https://github.com/example", 1, "a"*64,
                                             position=0, apk_size=100)
         self.assertEqual(opener.open.call_count, 1)
         response.read.assert_not_called()

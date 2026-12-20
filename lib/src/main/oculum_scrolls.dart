@@ -2162,23 +2162,35 @@ extension _OculumScrolls on _OculumHomePageState {
             (raw) => CharacterSkill.fromJson(Map<String, dynamic>.from(raw)),
           )
         : const <CharacterSkill>[];
-    final presets = sheet['incomingDamagePresets'] is Map
-        ? sheet['incomingDamagePresets'] as Map
-        : const {};
-    final percentages = sheet['dannoSubitoPercentualePerTipo'] is Map
-        ? sheet['dannoSubitoPercentualePerTipo'] as Map
-        : const {};
+    // A non-active sheet can retain its original aliases and numeric values.
+    // Read it with the same precedence as the active sheet, without rewriting it.
+    var hasTypedValues = false;
+    String? corruptionValue(Object? input, {bool percentage = false}) {
+      if (input is! Map) return null;
+      String? alias;
+      for (final entry in input.entries) {
+        final key = '${entry.key}';
+        final value = '${entry.value}'.trim();
+        if (key.trim().isEmpty || (percentage && value.isEmpty)) continue;
+        hasTypedValues = true;
+        if (key == 'corrotto') return value;
+        if (alias == null && oculumNormalizeElementId(key) == 'corrotto') {
+          alias = value;
+        }
+      }
+      return alias;
+    }
+
+    final preset = corruptionValue(sheet['incomingDamagePresets']);
+    final percentage = corruptionValue(
+      sheet['dannoSubitoPercentualePerTipo'],
+      percentage: true,
+    );
     final custom =
-        percentages['corrotto'] ??
-        percentages['corruzione'] ??
-        (presets.isEmpty && percentages.isEmpty
-            ? sheet['dannoSubitoPercentuale']
-            : null);
+        percentage ?? (hasTypedValues ? null : sheet['dannoSubitoPercentuale']);
     final multiplier =
         oculumIncomingDamagePercentMultiplier('${custom ?? ''}') ??
-        modificatoreDannoDaNome(
-          '${presets['corrotto'] ?? presets['corruzione'] ?? 'Normale'}',
-        ).multiplier;
+        modificatoreDannoDaNome(preset ?? 'Normale').multiplier;
     return oculumCorruptionTotalResistance(
       existingResistancePercent: (1 - multiplier) * 100,
       masteryBonusPercent: oculumCorruptionMasteryBonus(savedSkills),

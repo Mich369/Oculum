@@ -7,25 +7,146 @@ import 'package:oculum/services/oculum_app_update.dart';
 void main() {
   const old = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const newer = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const runUrl =
+      'https://github.com/Mich369/Oculum/releases/download/oculum-build-123';
+  const requiredNames = [
+    'Oculum-Windows',
+    'Oculum-Android',
+    'Oculum-macOS',
+    'Oculum-Linux',
+  ];
   String release({
     String commit = newer,
     String hash =
         'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
-  }) => jsonEncode({
-    'draft': false,
-    'prerelease': false,
-    'body':
-        '<!-- OCULUM_DOWNLOADS: ${jsonEncode({
-          '1': {
-            'workflow': 'Build distribution',
-            'commit': commit,
-            'runId': 123,
-            'artifacts': [
-              for (final name in ['Oculum-Windows', 'Oculum-Test-Windows', 'Oculum-Android', 'Oculum-macOS', 'Oculum-Linux']) {'name': name, 'bytes': 100, 'sha256': 'sha256:$hash', 'url': 'https://github.com/Mich369/Oculum/releases/download/oculum-build-123/$name.zip'},
-            ],
+    bool legacyTest = false,
+    void Function(Map<String, dynamic>)? edit,
+  }) {
+    final group = <String, dynamic>{
+      'workflow': 'Build distribution',
+      'commit': commit,
+      'runId': 123,
+      'artifacts': [
+        for (final name in [
+          ...requiredNames,
+          if (legacyTest) 'Oculum-Test-Windows',
+        ])
+          {
+            'name': name,
+            'bytes': 100,
+            'sha256': 'sha256:$hash',
+            'url': '$runUrl/$name.zip',
           },
-        })} -->',
-  });
+      ],
+    };
+    edit?.call(group);
+    return jsonEncode({
+      'draft': false,
+      'prerelease': false,
+      'body': '<!-- OCULUM_DOWNLOADS: ${jsonEncode({'1': group})} -->',
+    });
+  }
+
+  Future<OculumAppUpdate?> checkRelease(String catalog, String artifact) {
+    final client = MockClient((request) async {
+      expect(request.url.host, 'api.github.com');
+      if (request.url.path.endsWith('/releases/tags/oculum-downloads')) {
+        return http.Response(catalog, 200);
+      }
+      expect(request.url.path, '/repos/Mich369/Oculum/compare/$old...$newer');
+      return http.Response('{"status":"ahead"}', 200);
+    });
+    addTearDown(client.close);
+    return oculumCheckAppUpdate(client, artifact, currentCommit: old);
+  }
+
+  test(
+    'normal releases update all platforms without switching a Test app',
+    () async {
+      final catalog = release();
+      for (final name in requiredNames) {
+        final result = await checkRelease(catalog, name);
+        expect(result?.url, '$runUrl/$name.zip');
+        expect(result?.commit, newer);
+        expect(result?.sha256, 'c' * 64);
+      }
+      expect(await checkRelease(catalog, 'Oculum-Test-Windows'), isNull);
+    },
+  );
+
+  test(
+    'normal Windows discovers ranges without the legacy Test package',
+    () async {
+      final catalog = release(
+        edit: (group) {
+          (group['artifacts'] as List).add({
+            'name': 'Oculum-Windows-Folder',
+            'bytes': 200,
+            'sha256': 'sha256:${'d' * 64}',
+            'url': '$runUrl/Oculum-Windows-Folder.zip',
+          });
+          group['incremental'] = [
+            {
+              'artifact': 'Oculum-Windows',
+              'edition': 'normal',
+              'bytes': 42,
+              'sha256': 'sha256:${'e' * 64}',
+              'url': '$runUrl/Oculum-Windows-Incrementale.json',
+            },
+          ];
+        },
+      );
+      final result = await checkRelease(catalog, 'Oculum-Windows');
+      expect(result?.url, '$runUrl/Oculum-Windows.zip');
+      expect(result?.incremental?.edition, 'normal');
+      expect(result?.incremental?.packageSha256, 'd' * 64);
+      expect(result?.incremental?.sha256, 'e' * 64);
+    },
+  );
+
+  test(
+    'Test cannot complete a release missing any required platform',
+    () async {
+      for (final missing in requiredNames) {
+        final catalog = release(
+          legacyTest: true,
+          edit: (group) {
+            (group['artifacts'] as List).removeWhere(
+              (item) => item['name'] == missing,
+            );
+          },
+        );
+        expect(await checkRelease(catalog, 'Oculum-Windows'), isNull);
+      }
+    },
+  );
+
+  final invalidReleases = <String, void Function(Map<String, dynamic>)>{
+    'invalid artifacts list': (group) => group['artifacts'] = {},
+    'duplicate package': (group) {
+      final packages = group['artifacts'] as List;
+      packages.add({...packages.first as Map<String, Object>, 'bytes': 234});
+    },
+    for (final first in [true, false])
+      'wrong duplicate URL ${first ? 'first' : 'last'}': (group) {
+        final packages = group['artifacts'] as List;
+        packages.insert(first ? 0 : packages.length, {
+          ...packages.first as Map<String, Object>,
+          'url': '$runUrl/Oculum-Test-Windows.zip',
+        });
+      },
+    'malformed digest': (group) =>
+        group['artifacts'].first['sha256'] = '${'c' * 31}sha256:${'c' * 33}',
+    'wrong edition URL': (group) =>
+        group['artifacts'].first['url'] = '$runUrl/Oculum-Test-Windows.zip',
+  };
+  for (final invalid in invalidReleases.entries) {
+    test('rejects a release with ${invalid.key}', () async {
+      final catalog = release(legacyTest: true, edit: invalid.value);
+      expect(await checkRelease(catalog, 'Oculum-Windows'), isNull);
+    });
+  }
+
   test(
     'Android updater keeps APK identity when the AAB download comes first',
     () async {
@@ -74,7 +195,7 @@ void main() {
         (r) async => http.Response(
           r.url.path.contains('/compare/')
               ? jsonEncode({'status': 'ahead'})
-              : release(),
+              : release(legacyTest: true),
           200,
         ),
       );
@@ -93,7 +214,7 @@ void main() {
     () async {
       const base =
           'https://github.com/Mich369/Oculum/releases/download/oculum-build-123';
-      final releaseJson = jsonDecode(release()) as Map;
+      final releaseJson = jsonDecode(release(legacyTest: true)) as Map;
       final catalog =
           jsonDecode(
                 (releaseJson['body'] as String)

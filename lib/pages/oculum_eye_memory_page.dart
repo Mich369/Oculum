@@ -5,6 +5,7 @@ import '../services/oculum_diary_memory.dart';
 import '../services/oculum_diary_roles.dart';
 import '../widgets/oculum_memory_eye.dart';
 import '../widgets/oculum_story_branches.dart';
+export 'oculum_memory_notes_page.dart';
 
 class OculumEyeMemoryPage extends StatefulWidget {
   const OculumEyeMemoryPage({
@@ -20,6 +21,8 @@ class OculumEyeMemoryPage extends StatefulWidget {
     this.onShareKnowledge,
     this.nameHistory,
     this.knowledgeChanges,
+    this.onHighlights,
+    this.canView,
     this.eyeRole,
     this.personalEye,
     this.onEyeChanged,
@@ -43,6 +46,8 @@ class OculumEyeMemoryPage extends StatefulWidget {
   final Future<void> Function(DiaryEntity entity)? onShareKnowledge;
   final List<Map<String, dynamic>> Function(DiaryEntity entity)? nameHistory;
   final Listenable? knowledgeChanges;
+  final VoidCallback? onHighlights;
+  final bool Function()? canView;
   final String Function(DiaryEntity entity)? eyeRole;
   final String? Function(DiaryEntity entity)? personalEye;
   final Future<void> Function(DiaryEntity entity, String? eyeRole)?
@@ -346,6 +351,19 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.canView?.call() == false) {
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('MAPPA DEGLI OCCHI', 'EYE MAP'))),
+        body: Center(
+          child: Text(
+            tr(
+              'Riapri la mappa dalla scheda attiva.',
+              'Reopen the map from the active sheet.',
+            ),
+          ),
+        ),
+      );
+    }
     final memory = widget.memory;
     final powerSize = min(
       22.0,
@@ -423,6 +441,12 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
           Wrap(
             spacing: 8,
             children: [
+              if (widget.onHighlights != null)
+                FilledButton.icon(
+                  onPressed: widget.onHighlights,
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  label: Text(tr('Occhi dei Ricordi', 'Eyes of Memory')),
+                ),
               FilledButton.tonalIcon(
                 key: const ValueKey('eye-story-all'),
                 onPressed: () => _openBranches(),

@@ -1106,6 +1106,14 @@ bool oculumCraftingCheckSucceeds({
 int oculumCraftingFailureLossGrams(int requiredGrams) =>
     max(1, (max(0, requiredGrams) * .25).ceil());
 
+String _forgeReceipt(OculumRecipe recipe) =>
+    recipe.sourceRecipeId.isEmpty ? recipe.id : recipe.sourceRecipeId;
+
+bool _forgeAlreadyApplied(InventoryItem target, OculumRecipe recipe) {
+  final receipts = target.craftData['forgedRecipes'];
+  return receipts is List && receipts.contains(_forgeReceipt(recipe));
+}
+
 /// Validates everything before consuming anything. Returns an Italian error,
 /// or null on success. Only one copy of a stacked target is modified.
 String? oculumApplyForgeToItem(
@@ -1113,6 +1121,7 @@ String? oculumApplyForgeToItem(
   InventoryItem target,
   OculumRecipe recipe, {
   required int currentOculum,
+  bool Function(InventoryItem)? canUseVitalium,
   int? bonusRoll,
   int luck = 0,
   bool rebirthed = false,
@@ -1125,13 +1134,13 @@ String? oculumApplyForgeToItem(
   if (recipe.recipeKind != 'forge' || recipe.ingredients.isEmpty) {
     return 'La forgiatura richiede materiali indicati nella ricetta.';
   }
-  final key = recipe.sourceRecipeId.isEmpty ? recipe.id : recipe.sourceRecipeId;
+  if (_forgeAlreadyApplied(target, recipe)) {
+    return 'Questa forgiatura è già applicata all’oggetto.';
+  }
+  final key = _forgeReceipt(recipe);
   final applied = List<String>.from(
     target.craftData['forgedRecipes'] as List? ?? const [],
   );
-  if (applied.contains(key)) {
-    return 'Questa forgiatura è già applicata all’oggetto.';
-  }
   if (currentOculum < max(0, recipe.oculumCost)) return 'Oculum insufficiente.';
   final required = <String, int>{};
   for (final ingredient in recipe.ingredients) {
@@ -1146,23 +1155,21 @@ String? oculumApplyForgeToItem(
     }
     required[name] = (required[name] ?? 0) + grams.round();
   }
+  final inventoryGrams = oculumRecipeInventoryGrams(
+    inventory.where((item) => !identical(item, target)),
+    canUseVitalium: canUseVitalium,
+  );
   for (final entry in required.entries) {
-    final available = inventory
-        .where(
-          (item) =>
-              !identical(item, target) &&
-              item.nome.trim().toLowerCase() == entry.key,
-        )
-        .fold<int>(
-          0,
-          (total, item) =>
-              total +
-              max(0, (item.peso * 1000 * max(0, item.quantita)).round()),
-        );
+    final available = inventoryGrams[entry.key] ?? 0;
     if (available < entry.value) {
       return 'Materiali mancanti: ${entry.key}, servono ${entry.value} g (disponibili $available g).';
     }
   }
+  final payment = _payRecipeVitalium(
+    inventory,
+    recipe,
+    canUseVitalium: canUseVitalium,
+  );
   var forged = target;
   if (target.quantita > 1) {
     forged = InventoryItem.fromJson(target.toJson())..quantita = 1;
@@ -1170,6 +1177,7 @@ String? oculumApplyForgeToItem(
     inventory.add(forged);
   }
   for (final entry in required.entries) {
+    if (_rawVitaliumName(entry.key)) continue;
     var remaining = entry.value;
     for (
       var index = inventory.length - 1;
@@ -1179,6 +1187,7 @@ String? oculumApplyForgeToItem(
       final item = inventory[index];
       if (identical(item, target) ||
           identical(item, forged) ||
+          _rawVitaliumLot(item) ||
           item.nome.trim().toLowerCase() != entry.key) {
         continue;
       }
@@ -1213,6 +1222,7 @@ String? oculumApplyForgeToItem(
     'forgedRecipes': [...applied, key],
     ...oculumGerinResonanceData(recipe),
   };
+  _recordRecipeVitalium(forged, payment);
   oculumCompleteEquipmentCraft(
     forged,
     receipt: 'forge:$key',

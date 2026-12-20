@@ -16,7 +16,7 @@ void main() {
         state.schedePersonaggio[state.schedaCorrente] = sheet;
         p.load(sheet);
         state.scudoCriticoController.text = '0';
-        expect(p.criticalShieldTotal(), 4);
+        expect(p.criticalShieldTotal(), 3);
         expect(p.shieldTotal(), 400);
         expect(
           p.precisionParts().where(
@@ -136,7 +136,7 @@ void main() {
       state.onlineCombatRequests[request['id']] = request;
       await tester.runAsync(() => p.resolveCombatDefense(request, 'cm', 15));
       expect(request['status'], 'resolved');
-      expect(p.criticalShieldTotal(), 4);
+      expect(p.criticalShieldTotal(), 3);
       expect(p.lunarCrystals().values, everyElement(3));
       await closeFixture(tester, p);
     },

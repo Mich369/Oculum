@@ -3048,6 +3048,10 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
 
   void usaOpen(OculumTitle titolo, {TitleOpenEntry? openExtra}) {
     final active = openExtra?.attiva ?? titolo.openAttiva;
+    final text = openExtra == null
+        ? '${titolo.openDescription}\n${titolo.openBuff}'
+        : '${openExtra.descrizione}\n${openExtra.openBuff}';
+    if (!active && !combatTextRequirementsMet(text)) return;
     final ready = openExtra == null
         ? canStartTitleOpenCycle(titolo)
         : canStartExtraOpenCycle(titolo, openExtra);
@@ -3152,6 +3156,7 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
 
     syncSenkaMoonToFight();
     effectsToActivate = prepareLusierTitleEffects(effectsToActivate) ?? [];
+    final previousEffects = activeStructuredEffects.toSet();
     if (effectsToActivate.isNotEmpty) {
       final messages = applyStructuredEffectsOnActivation(
         effectsToActivate,
@@ -3182,27 +3187,56 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
       unawaited(
         planOnlineAttack(maximumTargets: max(1, onlineAttackTokens().length)),
       );
+    } else if (effectsToActivate.isNotEmpty) {
+      unawaited(
+        _finishTitleTargets(
+          source: effectSource,
+          text: text,
+          role: oculumCombatAbilityRole(
+            effectsToActivate,
+            explicitType: openExtra?.combatRole ?? titolo.openCombatRole,
+          ),
+          previousEffects: previousEffects,
+        ),
+      );
     }
   }
 
   Future<void> usaSkillTitolo(
     OculumTitle titolo, {
     TitleExtraSkillEntry? skillExtra,
+    bool openSkill = false,
+    TitleOpenEntry? openExtra,
   }) async {
-    if (!ensureTitleSlotAvailable(titolo)) {
-      return;
-    }
-    final displayName = (skillExtra?.nome.trim().isNotEmpty ?? false)
-        ? skillExtra!.nome.trim()
+    final origin = currentSheetScrollId();
+    final encounter = onlineCombatEncounterId;
+    final activeFight = currentCombatIsActive();
+    final text = titleAbilityText(
+      titolo,
+      skillExtra,
+      openSkill: openSkill,
+      openExtra: openExtra,
+    );
+    final configured = skillExtra?.effects ?? titolo.skillEffects;
+    final cost =
+        (skillExtra == null ? titolo.skillCost : skillExtra.cost) ??
+        oculumStructuredCostFromText(text);
+    final cooldown = skillExtra == null
+        ? titolo.skillCooldown
+        : skillExtra.cooldown;
+    final owner = openExtra?.nome ?? titolo.openName;
+    final label = skillExtra?.nome.trim() ?? '';
+    final displayName = label.isNotEmpty
+        ? label
+        : openSkill && owner.trim().isNotEmpty
+        ? owner
         : titolo.nome.trim().isEmpty
         ? t('Skill del Titolo', 'Title Skill')
         : titolo.nome.trim();
-    final text = skillExtra?.descrizione ?? titolo.skill;
-    final configured = skillExtra?.effects ?? titolo.skillEffects;
-    final effects = configured.isNotEmpty
-        ? List<OculumStructuredEffect>.from(configured)
-        : oculumParseAbilityMechanics(text, subtraits: hiddenEyeStats).effects;
-    if (text.trim().isEmpty && effects.isEmpty) {
+    final source = openSkill
+        ? '$displayName — Skill Open · ${titolo.nome}'
+        : '$displayName — Skill del Titolo';
+    if (text.trim().isEmpty && configured.isEmpty) {
       setState(() {
         risultato = t(
           'Skill del Titolo vuota: scrivi una descrizione o aggiungi un effetto.',
@@ -3211,99 +3245,177 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
       });
       return;
     }
-    final cost = skillExtra?.cost ?? titolo.skillCost;
-    final cooldown =
-        skillExtra?.cooldown ??
-        (skillExtra == null ? titolo.skillCooldown : null);
     if (cooldown != null && !cooldown.ready) {
       aggiungiLog(
         '$displayName: cooldown ${cooldown.remaining} ${cooldown.unit}.',
       );
       return;
     }
-    final origin = currentSheetScrollId();
-    final beforeEffects = jsonEncode(activeStructuredEffects);
-    final previousSupportTargeting = combatSupportTargeting;
-    combatSupportTargeting =
-        oculumCombatAbilityRole(
-          effects,
-          explicitType: skillExtra?.combatRole ?? titolo.skillCombatRole,
-        ) ==
-        OculumCombatAbilityRole.support;
+    bool sameContext() =>
+        mounted &&
+        currentSheetScrollId() == origin &&
+        encounter == onlineCombatEncounterId &&
+        activeFight == currentCombatIsActive();
+    bool valid() {
+      if (!sameContext() ||
+          !(titoli.contains(titolo) || trattiRazziali.contains(titolo)) ||
+          (activeFight &&
+              !controlsOnlineCombatSheet(sheetTagAt(schedaCorrente))) ||
+          !combatTextRequirementsMet(text) ||
+          availableTitleSlot(titolo) == null ||
+          cooldown?.ready == false) {
+        return false;
+      }
+      if (!openSkill) {
+        return skillExtra == null || titolo.skillExtra.contains(skillExtra);
+      }
+      if (!titolo.evoluto || skillExtra == null) return false;
+      return openExtra == null
+          ? identical(titolo.openSkillConfig, skillExtra)
+          : titolo.openExtra.contains(openExtra) &&
+                identical(openExtra.openSkillConfig, skillExtra);
+    }
+
+    if (!valid() || !combatAbilityCostAvailable(cost, text)) return;
+    final effects = oculumResolveAbilityEffects(
+      configured,
+      text,
+      subtraits: hiddenEyeStats,
+    );
+    // Only the stored cycle on the originating Open may supply the bonus.
+    // Generic powers use the same editable formula token as Art Skills.
+    if (openSkill &&
+        effects.any((e) => e.valueExpression.contains('monster_open_bonus'))) {
+      final cycle = openExtra == null
+          ? titleOpenLifecycle(titolo)
+          : extraOpenLifecycle(openExtra);
+      final bonus = !cycle.skillEmpowered
+          ? 0
+          : cycle.skillBonus >= 0
+          ? cycle.skillBonus
+          : (openExtra?.effects ?? titolo.openEffects)
+                .where((e) => e.enabled && e.target == 'monster_open_power')
+                .fold<int>(
+                  0,
+                  (sum, e) =>
+                      sum +
+                      oculumEvaluateStructuredEffectValue(
+                        e,
+                        variables: formulaValueContext(),
+                        subtraits: hiddenEyeStats,
+                      ),
+                );
+      for (var i = 0; i < effects.length; i++) {
+        final effect = effects[i];
+        effects[i] = OculumStructuredEffect.fromJson(effect.toJson())
+          ..valueExpression = effect.valueExpression.replaceAll(
+            RegExp(r'\bmonster_open_bonus\b'),
+            '$bonus',
+          );
+      }
+    }
+    final role = oculumCombatAbilityRole(
+      effects,
+      explicitType: skillExtra?.combatRole ?? titolo.skillCombatRole,
+    );
+    final previous = combatSupportTargeting;
+    combatSupportTargeting = role == OculumCombatAbilityRole.support;
+    final previousEffects = activeStructuredEffects.toSet();
+    var spentTurn = false;
+    var spentOculum = 0;
     try {
-      if (cost != null) {
-        await useConfiguredAbility(
-          source: '$displayName — Skill del Titolo',
-          effects: effects,
-          cost: cost,
-          cooldown: cooldown,
-          valid: () =>
-              titoli.contains(titolo) || trattiRazziali.contains(titolo),
-        );
-        return;
-      }
-      setState(() {
-        equipaggiaTitoloPerOpen(titolo);
-        risultato = t(
-          'Skill del Titolo attivata: $displayName.',
-          'Title Skill activated: $displayName.',
-        );
-        aggiungiLog(risultato);
-      });
-      if (effects.isNotEmpty) {
-        final messages = applyStructuredEffectsOnActivation(
-          effects,
-          source: '$displayName — Skill del Titolo',
-          sourceCooldown: cooldown,
-        );
-        if (messages.isNotEmpty) {
-          setState(() {
-            risultato += '\n${messages.join('\n')}';
-            aggiungiLog('$displayName: ${messages.join(' | ')}');
-          });
-        }
-      }
-      cooldown?.activate();
-      scheduleRealtimeOculumChanged();
-      programmaSalvataggio();
-    } finally {
-      combatSupportTargeting = previousSupportTargeting;
-      if (mounted &&
-          currentSheetScrollId() == origin &&
-          beforeEffects != jsonEncode(activeStructuredEffects)) {
-        var limits = oculumAttackTargetLimits(text, oculumTotale());
-        for (final effect in effects) {
-          if (effect.minimumTargets > 0 || effect.maximumTargets > 0) {
-            final low = max(1, effect.minimumTargets);
-            limits = (minimum: low, maximum: max(low, effect.maximumTargets));
+      final used = await useConfiguredAbility(
+        source: source,
+        effects: effects,
+        cost: cost,
+        cooldown: cooldown,
+        valid: valid,
+        onTurnSpent: () => spentTurn = true,
+        onPaid: (paid) {
+          spentOculum = paid['oculum'] ?? 0;
+          if (!titolo.equipaggiato && ensureTitleSlotAvailable(titolo)) {
+            equipaggiaTitoloPerOpen(titolo);
           }
-        }
-        if (activeStructuredEffects.any(
-          (e) =>
-              e['type'] == 'pending_target' &&
-              e['effect'] is Map &&
-              (e['effect'] as Map)['recipient'] == 'alleato',
-        )) {
-          await deliverPendingSupport(
-            minimum: limits.minimum,
-            maximum: limits.maximum,
-          );
-        }
-        if (mounted &&
-            currentSheetScrollId() == origin &&
-            onlineAttackTokens().isNotEmpty &&
-            activeStructuredEffects.any(
-              (e) =>
-                  e['type'] == 'pending_target' &&
-                  e['effect'] is Map &&
-                  (e['effect'] as Map)['recipient'] != 'alleato',
-            )) {
-          await planOnlineAttack(
-            minimumTargets: limits.minimum,
-            maximumTargets: limits.maximum,
-          );
-        }
+        },
+      );
+      if (!used) return;
+    } finally {
+      combatSupportTargeting = previous;
+    }
+    if (!sameContext()) return;
+    await _finishTitleTargets(
+      source: source,
+      text: text,
+      role: role,
+      previousEffects: previousEffects,
+      spentTurn: spentTurn,
+      spentOculum: spentOculum,
+    );
+  }
+
+  Future<void> _finishTitleTargets({
+    required String source,
+    required String text,
+    required OculumCombatAbilityRole role,
+    required Set<Map<String, dynamic>> previousEffects,
+    bool spentTurn = false,
+    int spentOculum = 0,
+  }) async {
+    final origin = currentSheetScrollId();
+    final encounter = onlineCombatEncounterId;
+    final activeFight = currentCombatIsActive();
+    // Do not deliver or launch a previous ability after this one was cancelled.
+    final pending = activeStructuredEffects.where(
+      (e) =>
+          !previousEffects.contains(e) &&
+          e['source'] == source &&
+          e['type'] == 'pending_target' &&
+          e['effect'] is Map,
+    );
+    var limits = oculumAttackTargetLimits(
+      text,
+      spentOculum > 0 ? spentOculum : oculumTotale(),
+    );
+    for (final effect in pending) {
+      final minTargets = readIntValue(effect['minimumTargets']);
+      final maxTargets = readIntValue(effect['maximumTargets']);
+      if (minTargets > 0 || maxTargets > 0) {
+        final low = max(1, minTargets);
+        limits = (minimum: low, maximum: max(low, maxTargets));
       }
+    }
+    if (pending.any((e) => (e['effect'] as Map)['recipient'] == 'alleato')) {
+      await deliverPendingSupport(
+        minimum: limits.minimum,
+        maximum: limits.maximum,
+        sourcePrefix: source,
+      );
+    }
+    if (!mounted ||
+        !activeFight ||
+        !currentCombatIsActive() ||
+        origin != currentSheetScrollId() ||
+        encounter != onlineCombatEncounterId ||
+        onlineAttackTokens().isEmpty) {
+      return;
+    }
+    final prepared =
+        role == OculumCombatAbilityRole.attack &&
+        activeStructuredEffects.any(
+          (e) =>
+              !previousEffects.contains(e) &&
+              e['source'] == source &&
+              e['mode'] == 'prossima_azione' &&
+              e['type'] != 'pending_target',
+        );
+    if (prepared ||
+        pending.any((e) => (e['effect'] as Map)['recipient'] != 'alleato')) {
+      await planOnlineAttack(
+        minimumTargets: limits.minimum,
+        maximumTargets: limits.maximum,
+        oculumPowered: spentOculum > 0,
+        resourceAlreadySpent: spentTurn,
+      );
     }
   }
 
@@ -3341,16 +3453,9 @@ extension _OculumHomeResourcesRestTitlesData on _OculumHomePageState {
     programmaSalvataggio();
   }
 
-  void aggiungiSkillExtraTitolo(OculumTitle titolo) {
+  void aggiungiSkillExtraTitolo(OculumTitle titolo, TitleExtraSkillEntry skill) {
     setState(() {
-      titolo.evoluto = true;
-
-      titolo.skillExtra.add(
-        TitleExtraSkillEntry(
-          nome: t('Nuova Skill del Titolo', 'New Title Skill'),
-          descrizione: '',
-        ),
-      );
+      titolo.skillExtra.add(skill);
 
       risultato = t(
         'Nuova Skill aggiunta al titolo: ${titolo.nome}',

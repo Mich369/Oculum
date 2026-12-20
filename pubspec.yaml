@@ -2,13 +2,16 @@ name: oculum
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 0.9.99+3
+version: 0.9.99+4
 
 
 environment:
   sdk: ^3.11.5
 
 dependencies:
+  flame: 1.38.2
+  file_selector: ^1.1.0
+  audioplayers: ^6.8.1
   flutter:
     sdk: flutter
 
@@ -50,6 +53,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/fight/
     - tools/oculum_calls/index.html
     - tools/oculum_calls/style.css
     - tools/oculum_calls/app.js

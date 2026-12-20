@@ -5255,9 +5255,16 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         lower.endsWith('.gif');
   }
 
+  // A copied campaign can have identical scene IDs.
+  bool _mapSceneCurrent(OculumVttScene source) =>
+      mounted && identical(activeVttScene, source);
+
   Future<void> scegliImmagineMappa() async {
+    final sourceScene = activeVttScene;
     final picked = await _picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
+    if (picked == null || !_mapSceneCurrent(sourceScene)) {
+      return;
+    }
     final sourceName = picked.name.trim().isEmpty ? 'mappa.png' : picked.name;
     if (kIsWeb) {
       final prepared = await prepareVttImportedImage(
@@ -5265,7 +5272,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         maxDimension: 1920,
         quality: 72,
       );
-      if (!mounted || '${prepared['base64'] ?? ''}'.isEmpty) return;
+      if (!_mapSceneCurrent(sourceScene) || '${prepared['base64'] ?? ''}'.isEmpty) {
+        return;
+      }
       setState(() {
         mapMode = 'image';
         mapImagePath = '';
@@ -5286,7 +5295,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       directoryName: 'maps',
       sourceName: sourceName,
     );
-    if (!mounted) return;
+    if (!_mapSceneCurrent(sourceScene)) return;
     setState(() {
       mapMode = 'image';
       mapImagePath = savedPath;
@@ -5307,6 +5316,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           File(mapImagePath.trim()).existsSync());
 
   Future<void> incollaImmagineMappa() async {
+    final sourceScene = activeVttScene;
     if (mapMode == 'image' && hasLocalVttMapArtwork) {
       await incollaTokenImmagineMappa();
       return;
@@ -5314,7 +5324,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
 
     try {
       final clipboardImage = await Pasteboard.image;
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       if (clipboardImage != null && clipboardImage.isNotEmpty) {
         var savedPath = '';
         var embedded = '';
@@ -5332,7 +5342,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
             sourceName: 'mappa_appunti.png',
           );
         }
-        if (!mounted) return;
+        if (!_mapSceneCurrent(sourceScene)) return;
         setState(() {
           mapMode = 'image';
           mapImagePath = savedPath;
@@ -5358,7 +5368,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       }
 
       final files = await Pasteboard.files();
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       for (final rawPath in files) {
         final path = rawPath.startsWith('file:')
             ? Uri.parse(rawPath).toFilePath()
@@ -5366,6 +5376,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         if (!fileLooksLikeImagePath(path)) continue;
         final source = File(path);
         if (!await source.exists()) continue;
+        if (!_mapSceneCurrent(sourceScene)) return;
         final name = source.uri.pathSegments.isEmpty
             ? 'mappa.png'
             : Uri.decodeComponent(source.uri.pathSegments.last);
@@ -5374,7 +5385,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           directoryName: 'maps',
           sourceName: name,
         );
-        if (!mounted) return;
+        if (!_mapSceneCurrent(sourceScene)) return;
         setState(() {
           mapMode = 'image';
           mapImagePath = savedPath;
@@ -5396,7 +5407,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         aggiungiLog(risultato);
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       setState(() {
         risultato = t(
           'Impossibile leggere la mappa dagli appunti.',
@@ -5465,6 +5476,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Future<void> incollaTokenImmagineMappa() async {
+    final sourceScene = activeVttScene;
     if (!hasLocalVttMapArtwork) {
       setState(() {
         risultato = t(
@@ -5479,7 +5491,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     try {
       final bytes = await readMapTokenImageFromClipboard();
 
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       if (bytes == null || bytes.isEmpty || img.decodeImage(bytes) == null) {
         setState(() {
           risultato = t(
@@ -5524,7 +5536,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       markVttLegacyMapChanged();
       programmaSalvataggio();
     } catch (error) {
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       setState(() {
         risultato = t(
           'Impossibile creare il token dagli appunti.',
@@ -5588,9 +5600,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Future<void> pasteOnlineMapLink() async {
+    final sourceScene = activeVttScene;
     try {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       final text = data?.text ?? '';
       final uri = _oculumUriFromUserText(text);
       if (uri == null) {
@@ -5616,7 +5629,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       markVttLegacyMapChanged(includeAsset: true);
       programmaSalvataggio();
     } catch (error) {
-      if (!mounted) return;
+      if (!_mapSceneCurrent(sourceScene)) return;
       setState(() {
         risultato = t(
           'Impossibile leggere il link dagli appunti.',
@@ -5632,6 +5645,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Future<bool> askMapSessionPreferenceIfNeeded() async {
+    final sourceScene = activeVttScene;
     if (mapSessionChoiceAsked || !mounted) return true;
     final choice = await showDialog<String>(
       context: context,
@@ -5660,7 +5674,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
         ],
       ),
     );
-    if (!mounted) return false;
+    if (!_mapSceneCurrent(sourceScene)) return false;
     setState(() {
       mapSaveSession = choice == 'yes';
       mapSessionChoiceAsked = true;
@@ -5670,6 +5684,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Future<void> openOnlineMapExternal() async {
+    final sourceScene = activeVttScene;
     normalizeOnlineMapLink();
     final uri = safeMapUri();
     if (uri == null) {
@@ -5683,9 +5698,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       return;
     }
     final proceed = await askMapSessionPreferenceIfNeeded();
-    if (!proceed) return;
+    if (!proceed || !_mapSceneCurrent(sourceScene)) return;
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!mounted) return;
+    if (!_mapSceneCurrent(sourceScene)) return;
     setState(() {
       risultato = launched
           ? t('Mappa online aperta nel browser.', 'Online map opened.')
@@ -5723,6 +5738,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Future<void> openOnlineMapInApp() async {
+    final sourceScene = activeVttScene;
     normalizeOnlineMapLink();
     final uri = safeMapUri();
     if (uri == null) {
@@ -5736,8 +5752,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       return;
     }
     final proceed = await askMapSessionPreferenceIfNeeded();
-    if (!proceed) return;
-    if (!mounted) return;
+    if (!proceed || !_mapSceneCurrent(sourceScene)) return;
 
     var opened = false;
     try {
@@ -5749,10 +5764,11 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       opened = false;
     }
 
+    if (!_mapSceneCurrent(sourceScene)) return;
     if (!opened) {
       opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!_mapSceneCurrent(sourceScene)) return;
     }
-    if (!mounted) return;
 
     setState(() {
       risultato = opened
@@ -5783,6 +5799,9 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
   }
 
   Widget mapPage() {
+    if (!vttHasPermission('view')) {
+      return Center(child: Text(t('Mappa riservata', 'Map access restricted')));
+    }
     return responsivePageList(
       pageKey: 'map',
       maxColumns: 2,
@@ -7355,7 +7374,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
       ],
     );
 
-    if (!mounted || choice == null) return;
+    if (!mounted || choice == null || !localMapTokens.contains(token)) return;
     switch (choice) {
       case 'initiative':
         sendLocalMapTokenToInitiative(token);
@@ -7452,6 +7471,7 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
           ),
           onChanged: (value) {
             setState(() => mapPlayersCanManageOwnToken = value);
+            scheduleVttRealtimePublish();
             programmaSalvataggio();
           },
         ),
@@ -8304,7 +8324,10 @@ extension _OculumHomeMapAttachments on _OculumHomePageState {
     final left = (x * canvasWidth - boxWidth / 2)
         .clamp(0.0, max(0, canvasWidth - boxWidth))
         .toDouble();
-    final top = (y * canvasHeight - boxHeight / 2)
+    // Align the centre of the avatar (not the label and resize controls)
+    // with its grid coordinate, both while dragging and measuring.
+    final anchorY = compact ? hitSize / 2 : size / 2 + (canDrag ? 24 : 0);
+    final top = (y * canvasHeight - anchorY)
         .clamp(0.0, max(0, canvasHeight - boxHeight))
         .toDouble();
     final color = localMapTokenColor(token);

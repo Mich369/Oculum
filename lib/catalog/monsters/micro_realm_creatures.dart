@@ -367,7 +367,7 @@ final _microRealmCreatureEntries = <MonsterBookEntry>[
         if (s['id'] == 'orea_gambio') 'signatureSkillId': 'realm_orea_gambio_0',
         if (s['id'] == 'golem_carne') 'hostileToMonsters': true,
         if (s['id'] == 'black_dragon_shield') ...{
-          'criticalShields': 4,
+          'criticalShields': 3,
           'canHitIntangible': true,
           'strongerThan': 'fire_shield',
         },

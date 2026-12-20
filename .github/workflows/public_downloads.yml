@@ -46,6 +46,7 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s scripts/tests -p test_publish_github_downloads.py
       - run: python -m unittest discover -s scripts/tests -p '*android_incremental_publish.py'
+      - run: python -m unittest discover -s scripts/tests -p 'test_windows_installer*.py'
       - name: Require reviewed exact build and automatic QA evidence
         id: source
         env:
@@ -85,10 +86,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
           ANDROID_INCREMENTAL: ${{ steps.policy.outputs.android }}
         run: |
+          set -euo pipefail
           # The publisher rechecks the full gate against its exact artifact list.
           options=(--incremental-windows)
+          # Historical artifacts predate this optional member. Read the gated
+          # build's workflow as data only, never the latest branch or PR code.
+          source_build="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/.github/workflows/build_distribution.yml?ref=$SOURCE_SHA")"
+          [[ -n "$source_build" ]]
+          if grep -Eq '^[[:space:]]+build/distribution/Oculum-Aggiorna\.exe[[:space:]]*$' <<< "$source_build"; then
+            options+=(--windows-installer)
+          fi
           if [[ "$ANDROID_INCREMENTAL" == true ]]; then
             options+=(--incremental-android)
           fi

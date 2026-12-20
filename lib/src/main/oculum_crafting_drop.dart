@@ -7,12 +7,145 @@ int oculumRecipeIngredientGrams(String raw) {
   return grams == null || !grams.isFinite ? 0 : max(0, grams.round());
 }
 
-Map<String, int> oculumRecipeInventoryGrams(Iterable<InventoryItem> inventory) {
+bool _rawVitaliumName(String name) =>
+    oculumRecipeMaterialKey(name) == _rawVitalium.toLowerCase();
+
+bool _rawVitaliumLot(InventoryItem item) =>
+    _isVitaliumMaterial(item) || _rawVitaliumName(item.nome);
+
+int _craftVitaliumGrams(
+  InventoryItem item,
+  bool Function(InventoryItem)? canUseVitalium,
+) {
+  final grams = oculumAvailableRawVitaliumGrams(item);
+  return grams > 0 && (canUseVitalium == null || canUseVitalium(item))
+      ? grams
+      : 0;
+}
+
+typedef _VitaliumCraftLot = ({
+  InventoryItem item,
+  int grams,
+  int level,
+  int grade,
+});
+
+// Capture the exact lots, in payment order, without mutating inventory.
+// The chosen blacksmith lot has priority. Other recipes use inventory order
+// from the end, as with the other ingredients.
+List<_VitaliumCraftLot> _craftVitaliumPlan(
+  List<InventoryItem> inventory,
+  int grams, {
+  bool Function(InventoryItem)? canUseVitalium,
+  InventoryItem? preferred,
+}) {
+  if (grams <= 0) return const [];
+  final seen = Set<InventoryItem>.identity();
+  final lots = <_VitaliumCraftLot>[];
+  void add(InventoryItem item) {
+    final take = min(grams, _craftVitaliumGrams(item, canUseVitalium));
+    if (take <= 0 || !seen.add(item)) return;
+    lots.add((
+      item: item,
+      grams: take,
+      level: oculumBlacksmithMaterialLevel(item),
+      grade: max(item.gradoOggetto, item.gradoRichiesto),
+    ));
+    grams -= take;
+  }
+
+  if (preferred != null) add(preferred);
+  for (final item in inventory.reversed) {
+    if (grams <= 0) break;
+    add(item);
+  }
+  return lots;
+}
+
+int _recipeVitaliumGrams(OculumRecipe recipe) => recipe.ingredients
+    .where((ingredient) => _rawVitaliumName(ingredient.name))
+    .fold(0, (grams, item) => grams + oculumRecipeIngredientGrams(item.grams));
+
+/// Pay the consolidated weight once, even if a recipe lists Vitalium twice.
+/// Each crafted copy inherits only the levels of lots actually used for it.
+({int grams, List<int> levels})? _payRecipeVitalium(
+  List<InventoryItem> inventory,
+  OculumRecipe recipe, {
+  bool Function(InventoryItem)? canUseVitalium,
+  int quantity = 1,
+  bool success = true,
+}) {
+  final grams = _recipeVitaliumGrams(recipe);
+  if (grams == 0) return null;
+  final total = grams * quantity;
+  final cost = success ? total : oculumCraftingFailureLossGrams(total);
+  final lots = _craftVitaliumPlan(inventory, cost, canUseVitalium: canUseVitalium);
+  oculumSpendRawVitaliumGrams(
+    inventory,
+    [for(final lot in lots) lot.item],
+    cost,
+  );
+  if (!success) return null;
+  var left = grams;
+  var level = 0;
+  final levels = <int>[];
+  for (final lot in lots) {
+    var available = lot.grams;
+    while (available > 0 && levels.length < quantity) {
+      final take = min(available, left);
+      available -= take;
+      left -= take;
+      level = max(level, lot.level);
+      if (left == 0) {
+        levels.add(level);
+        left = grams;
+        level = 0;
+      }
+    }
+    if (levels.length == quantity) break;
+  }
+  return (grams: grams, levels: levels);
+}
+
+void _recordRecipeVitalium(
+  InventoryItem item,
+  ({int grams, List<int> levels})? payment, {
+  int copy = 0,
+}) {
+  if (payment == null || !oculumCraftWearable(item)) return;
+  final level = payment.levels[copy];
+  final previous = item.craftData['materialInlays'];
+  item.craftData = {
+    ...item.craftData,
+    'materialInlays': [
+      if (previous is List) ...previous,
+      {
+        'name': _rawVitalium,
+        'material': 'vitalium_grezzo',
+        'grams': payment.grams,
+        'level': level,
+      },
+    ],
+  };
+  oculumEnsureVitaliumInlay(item, level: level);
+}
+
+
+Map<String, int> oculumRecipeInventoryGrams(
+  Iterable<InventoryItem> inventory, {
+  bool Function(InventoryItem)? canUseVitalium,
+}) {
+  final counted = Set<InventoryItem>.identity();
   final available = <String, int>{};
   for (final item in inventory) {
     final key = oculumRecipeMaterialKey(item.nome);
     if (key.isEmpty || item.quantita <= 0 || !item.peso.isFinite) continue;
-    final grams = max(0, (item.peso * 1000 * item.quantita).round());
+    final raw = _rawVitaliumLot(item);
+    if (raw && !counted.add(item)) continue;
+    final grams = raw
+        ? _craftVitaliumGrams(item, canUseVitalium)
+        : max(0, (item.peso * 1000 * item.quantita).round());
+    if (raw && grams == 0) continue;
     available.update(key, (value) => value + grams, ifAbsent: () => grams);
   }
   return available;

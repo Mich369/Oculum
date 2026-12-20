@@ -17,6 +17,7 @@ function New-Sample([string]$name, [string[]]$paths) {
         }
     } finally { $zip.Dispose(); $file.Dispose() }
     & "$PSScriptRoot\build.ps1" -PcDirectory $pc.FullName
+    if (!(Test-Path -LiteralPath "$pc\Oculum-Aggiorna.exe" -PathType Leaf)) { throw "Missing incremental Windows installer" }
     $install = [Reflection.Assembly]::LoadFile("$pc\Oculum-Setup.exe").GetType('OculumPackage').GetMethod('Install')
     return @{ method=$install; archive=$archive; folder="$suite\$name\install" }
 }
@@ -55,3 +56,5 @@ Invoke-Sample (New-Sample 'duplicate' ($required + 'OCULUM.EXE')) 'duplicato'
 Invoke-Sample (New-Sample 'missing' @('oculum.exe')) 'mancante'
 if ((Test-Path "$suite\escape\install") -or (Test-Path "$suite\invalid")) { throw 'Wrote unverified files' }
 Write-Host "PASS isolated in $suite"
+& "$PSScriptRoot\test_update.ps1"
+& "$PSScriptRoot\test_bridge.ps1"

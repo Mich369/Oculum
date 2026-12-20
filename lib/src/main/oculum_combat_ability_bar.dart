@@ -637,32 +637,70 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
   }
 
   bool combatAbilityCostAvailable(OculumSkillCost? cost, String text) {
-    final parsed = oculumParseAbilityCost(text);
-    final resource = cost?.resource ?? parsed?.resource ?? 'nessuna';
-    if (oculumNormalizeEffectResource(resource) == 'nessuna') return true;
-    final minimum = cost == null
-        ? parsed?.minimum ?? 0
-        : cost.variable
-        ? max(0, cost.minimum)
-        : max(
-            0,
-            oculumEvaluateStructuredEffectValue(
-              OculumStructuredEffect(valueExpression: cost.amountExpression),
-              variables: formulaValueContext(),
-              subtraits: hiddenEyeStats,
-            ),
-          );
-    return artSkillCostResourceAvailable(resource) >= minimum;
+    final resolved = cost ?? oculumStructuredCostFromText(text);
+    if (resolved == null) return true;
+    if (!resolved.isValid(subtraits: hiddenEyeStats)) return false;
+    final payments = <String, int>{};
+    try {
+      for (final item in [resolved, ...resolved.additionalCosts]) {
+        final resource = oculumNormalizeEffectResource(item.resource);
+        if (resource == 'nessuna') continue;
+        final minimum = item.variable
+            ? item.minimum
+            : oculumEvaluateStructuredEffectValue(
+                OculumStructuredEffect(valueExpression: item.amountExpression),
+                variables: formulaValueContext(),
+                subtraits: hiddenEyeStats,
+              );
+        payments[resource] = (payments[resource] ?? 0) + max(0, minimum);
+      }
+    } on FormatException {
+      return false;
+    }
+    bool canPay(Map<String, int> costs) =>
+        normalizedArtSkillPayments(costs).entries.every(
+          (entry) => artSkillCostResourceAvailable(entry.key) >= entry.value,
+        );
+    if (canPay(payments)) return true;
+    if (resolved.resource != 'oculum' || mortalKi <= 0) return false;
+    final ki = payments.remove('oculum') ?? 0;
+    payments['ki_mortale'] = (payments['ki_mortale'] ?? 0) + ki;
+    return canPay(payments);
   }
 
-  bool combatNaturalFormAvailable(CharacterSkillForm form) =>
+  bool combatTextRequirementsMet(String text) =>
+      !oculumCombatTextHasUnresolvedRequirement(text) &&
+      !RegExp(r'^\s*passiv[ao]\b', caseSensitive: false).hasMatch(text) &&
+      RegExp(r'\bRichiede livello\s+(\d+)', caseSensitive: false)
+          .allMatches(text)
+          .every(
+            (m) => leggiNumero(livelloController) >= readIntValue(m.group(1)),
+          );
+
+  String titleAbilityText(
+    OculumTitle title,
+    TitleExtraSkillEntry? config, {
+    required bool openSkill,
+    TitleOpenEntry? openExtra,
+  }) {
+    if (openSkill) {
+      final original = openExtra?.openSkill ?? title.openSkill;
+      if (original.trim().isNotEmpty) return original;
+    }
+    return config?.descrizione ?? title.skill;
+  }
+
+  bool _combatNaturalUnlocked(CharacterSkillForm form) =>
       progressionRequirementsMet(form.unlockRequirements) &&
       leggiNumero(livelloController) >= (int.tryParse(form.livello) ?? 0) &&
       !form.tipo.toLowerCase().contains('passiv') &&
-      (form.cooldownStrutturato?.ready ?? true) &&
-      !oculumCombatTextHasUnresolvedRequirement(
+      combatTextRequirementsMet(
         '${form.descrizione}\n${form.effetto}\n${form.buff}\n${form.danni}\n${form.cura}\n${form.difesa}',
-      ) &&
+      );
+
+  bool combatNaturalFormAvailable(CharacterSkillForm form) =>
+      _combatNaturalUnlocked(form) &&
+      (form.cooldownStrutturato?.ready ?? true) &&
       (form.effettiStrutturati.any((e) => e.id.startsWith('tear_')) &&
               oculumNormalizeEffectResource(form.costoStrutturato?.resource) ==
                   'obser'
@@ -679,38 +717,51 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       (!form.usaOculumConfigurabile ||
           currentOculum() >= form.oculumMinimoUtilizzabile);
 
-  bool combatArtFormAvailable(CharacterArt art, ArtSkill skill, int form) =>
+  bool _combatArtUnlocked(CharacterArt art, ArtSkill skill, int form) =>
+      art.sbloccata &&
+      art.inUso &&
       progressionRequirementsMet(skill.unlockRequirementsPerLevel[form - 1]) &&
       !skill.tipoPerLivello(form).toLowerCase().contains('passiv') &&
-      skill.cooldownPerLivello[form - 1].ready &&
-      !oculumCombatTextHasUnresolvedRequirement(skill.testoEvoluzione(form)) &&
-      leggiNumero(livelloController) >=
-          (int.tryParse(
-                RegExp(
-                      r'Richiede livello\s+(\d+)',
-                      caseSensitive: false,
-                    ).firstMatch(skill.testoEvoluzione(form))?.group(1) ??
-                    '',
-              ) ??
-              0) &&
-      (artSkillCostResourceAvailable(
-                effectiveArtCostResource(art, skill, form),
-              ) +
-              (skill
-                          .effettiEvoluzione(form)
-                          .any((e) => e.id.startsWith('tear_')) &&
-                      effectiveArtCostResource(art, skill, form) == 'obser'
-                  ? currentOculum()
-                  : 0)) >=
-          skill.oculumMinimoPerLivello(form);
+      combatTextRequirementsMet(skill.testoEvoluzione(form));
+
+  bool combatArtFormAvailable(CharacterArt art, ArtSkill skill, int form) {
+    if (!_combatArtUnlocked(art, skill, form) ||
+        !skill.cooldownPerLivello[form - 1].ready) {
+      return false;
+    }
+    final resource = effectiveArtCostResource(art, skill, form);
+    final paid = skill.oculumMinimoPerLivello(form);
+    final mix =
+        resource == 'obser' &&
+        skill.effettiEvoluzione(form).any((e) => e.id.startsWith('tear_'));
+    if (mix &&
+        artSkillCostResourceAvailable(resource) + currentOculum() < paid) {
+      return false;
+    }
+    return combatAbilityCostAvailable(
+      OculumSkillCost(
+        resource: resource,
+        amountExpression: mix ? '0' : '$paid',
+        additionalCosts: skill.additionalCostsPerLevel[form - 1],
+      ),
+      '',
+    );
+  }
 
   Future<void> chooseCombatAbilityForm({
     CharacterSkill? natural,
     CharacterArt? art,
     ArtSkill? artSkill,
     bool Function(CharacterSkillForm)? naturalFormFilter,
+    bool Function(int)? artFormFilter,
   }) async {
     final origin = currentSheetScrollId();
+    final threshold = _thresholdAttacks.containsKey(
+      natural?.thresholdData['kind'],
+    );
+    final thresholdFight = threshold
+        ? _eivaAnchor(onlineCombatEncounterId)
+        : null;
     final count = natural?.forme.length ?? (art == null ? 0 : artMaxLevel(art));
     final chosen = await showDialog<int>(
       context: context,
@@ -720,6 +771,9 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           for (var form = 0; form < count; form++)
             Builder(
               builder: (_) {
+                if (artFormFilter?.call(form + 1) == false) {
+                  return const SizedBox.shrink();
+                }
                 final effectForm = natural?.forme[form];
                 if (effectForm != null &&
                     naturalFormFilter != null &&
@@ -805,11 +859,27 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         ],
       ),
     );
-    if (!mounted || chosen == null || currentSheetScrollId() != origin) return;
+    if (!mounted ||
+        chosen == null ||
+        currentSheetScrollId() != origin ||
+        !_eivaAimValid(_eivaAim)) {
+      return;
+    }
+    if (thresholdFight != null &&
+        _eivaAnchor(onlineCombatEncounterId) != thresholdFight) {
+      return;
+    }
     if (natural != null &&
         (!skills.contains(natural) ||
             chosen >= natural.forme.length ||
+            !combatNaturalFormAvailable(natural.forme[chosen]) ||
             naturalFormFilter?.call(natural.forme[chosen]) == false)) {
+      return;
+    }
+    if (art != null &&
+        artSkill != null &&
+        (!combatArtFormAvailable(art, artSkill, chosen + 1) ||
+            artFormFilter?.call(chosen + 1) == false)) {
       return;
     }
     final description =
@@ -837,6 +907,8 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     try {
       if (natural != null && skills.contains(natural)) {
         await usaFormaSkill(natural, skills.indexOf(natural), chosen);
+        // The threshold attack already handled its complete declaration.
+        if (threshold) return;
       } else if (art != null &&
           artSkill != null &&
           arti.contains(art) &&
@@ -949,10 +1021,12 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     String cost = '',
     String cooldown = '',
     bool locked = false,
+    eiva_settings.FightPanels? panels,
   }) async {
     final resolved = effects.where((effect) => effect.enabled).toList();
-    await showDialog<void>(
+    await _showCombatInfo(
       context: context,
+      panels: panels,
       builder: (dialog) => AlertDialog(
         scrollable: true,
         title: Row(
@@ -1040,8 +1114,10 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
 
   Future<void> showCombatSubtraitDetails(
     HiddenEyeStat stat,
-    OculumCombatAbilityRole role,
-  ) => showCombatAbilityDetails(
+    OculumCombatAbilityRole role, {
+    eiva_settings.FightPanels? panels,
+  }) => showCombatAbilityDetails(
+    panels: panels,
     name: '${stat.nome} · ${hiddenEyeTotal(stat)}',
     description:
         'Tiro d20 con bonus attuale ${hiddenEyeTotal(stat)}. ${switch (role) {
@@ -1306,9 +1382,106 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     }
   }
 
-  Future<void> showCombatActionPanel(OculumCombatAbilityRole role) async {
+  /// Vitalium is a separate, confirmed self-use, even on a pending defense.
+  /// Never attach its cost to a target, a die roll or a defense retry.
+  Widget _vitaliumActions({
+    String? encounterId,
+    eiva_settings.FightPanels? panels,
+    ValueChanged<VoidCallback>? onChoose,
+    int defensesToRoll = 0,
+  }) {
+    final stock = vitaliumAvailability(encounterId: encounterId);
+    if (!stock.canRaw && !stock.canRefined) return const SizedBox.shrink();
+    final ownSheet = currentSheetScrollId();
+    Widget button(bool refined) {
+      final label = refined ? _refinedVitalium : _rawVitalium;
+      final quantity = refined
+          ? '×${stock.refinedUnits}'
+          : '${stock.totalGrams} g';
+      void use() {
+        if (!mounted || panels?.closed == true || currentSheetScrollId() != ownSheet) return;
+        unawaited(useVitalium(refined: refined, encounterId: encounterId, panels: panels));
+      }
+      return FilledButton.icon(
+        key: ValueKey('fight-vitalium-${refined ? "refined" : "raw"}'),
+        style: oculumFightActionStyle(defend: true).copyWith(
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12,vertical: 9)),
+        ),
+        onPressed: () => onChoose == null ? use() : onChoose(use),
+        icon: Icon(refined ? Icons.auto_awesome : Icons.water_drop_outlined,size: 18),
+        label: Text('$label   $quantity',textAlign: TextAlign.center,softWrap:true),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            [
+              t('Cura personale · ${stock.turnCost}', 'Self-heal · ${stock.turnCost}'),
+              if (defensesToRoll == 1)
+                t('La difesa resta da tirare', 'Defense roll still required')
+              else if (defensesToRoll > 1)
+                t(
+                  'Restano $defensesToRoll difese da tirare',
+                  '$defensesToRoll defense rolls still required',
+                ),
+            ].join('\n'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13,fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 7),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (stock.canRaw) button(false),
+              if (stock.canRefined) button(true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> showCombatActionPanel(
+    OculumCombatAbilityRole role, {
+    String? encounterId,
+    eiva_settings.FightPanels? panels,
+    _EivaAim? attackAim,
+  }) async {
+    bool current() =>
+        mounted &&
+        panels?.closed != true &&
+        (encounterId == null || onlineCombatEncounterId == encounterId);
+    if (!current()) return;
     if (!requireConfirmedSheetRoll()) return;
-    alignCombatEncounterForRoll();
+    if (encounterId == null) alignCombatEncounterForRoll();
+    final anchor = encounterId == null ? null : _eivaAnchor(encounterId);
+    if (encounterId != null && (anchor == null || !_eivaSheetEditable(anchor))) {
+      return;
+    }
+    Widget liveCommands(Widget child) {
+      if (anchor == null) return child;
+      return ListenableBuilder(
+        listenable: Listenable.merge([_eivaRevision, activeSheetSummaryRevision]),
+        child: child,
+        builder: (context, controls) {
+          if (current() && _eivaSheetEditable(anchor)) return controls!;
+          return AlertDialog(
+            title: Text(t('Comandi non disponibili', 'Commands unavailable')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(t('Chiudi', 'Close')),
+              ),
+            ],
+          );
+        },
+      );
+    }
     if (parasiteOwnerLocked) {
       await showDialog<void>(
         context: context,
@@ -1320,15 +1493,21 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       return;
     }
     if (isLarvalParasite && role == OculumCombatAbilityRole.attack) {
-      await planOnlineAttack();
+      await planOnlineAttack(attackAim: attackAim);
       return;
     }
+    // Entering combat can persist a cooldown and notify the sheet underneath
+    // this route. Do it once before the dialog, never in its build callback.
+    synchronizeFightStartCooldowns();
     final origin = currentSheetScrollId();
     final selected = await showDialog<VoidCallback>(
       context: context,
-      builder: (dialog) => StatefulBuilder(
+      builder: (dialog) => panels?.track(dialog) == false
+          ? const SizedBox.shrink()
+          : liveCommands(StatefulBuilder(
         builder: (context, refresh) => AlertDialog(
           scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
           title: Text(switch (role) {
             OculumCombatAbilityRole.attack => t('Attacco', 'Attack'),
             OculumCombatAbilityRole.defense => t('Difesa', 'Defense'),
@@ -1342,6 +1521,16 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                _vitaliumActions(
+                  encounterId: encounterId,
+                  panels: panels,
+                  onChoose: (action) => Navigator.pop(dialog, action),
+                ),
+                combatAbilityQuickBar(
+                  onlyRole: role,
+                  panels: panels,
+                  onChoose: (action) => Navigator.pop(dialog, action),
+                ),
                 ...stat35ActionWidgets(
                   role,
                   select: (action) => Navigator.pop(dialog, action),
@@ -1636,10 +1825,6 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                     icon: const Icon(Icons.search),
                     label: const Text('Cerca tana · Percezione con Vantaggio'),
                   ),
-                combatAbilityQuickBar(
-                  onlyRole: role,
-                  onChoose: (action) => Navigator.pop(dialog, action),
-                ),
                 if (role == OculumCombatAbilityRole.defense)
                   defenseRollControls(refresh, origin),
               ],
@@ -1652,10 +1837,20 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
             ),
           ],
         ),
-      ),
+      )),
     );
-    if (mounted && selected != null && currentSheetScrollId() == origin) {
-      selected();
+    if (current() &&
+        selected != null &&
+        currentSheetScrollId() == origin &&
+        (anchor == null || _eivaSheetEditable(anchor)) &&
+        (encounterId == null || _eivaAnchor(encounterId) == anchor)) {
+      if (attackAim == null) {
+        selected();
+      } else if (_eivaAimValid(attackAim)) {
+        // A single dispatch can continue via several asynchronous ability
+        // handlers. Scope the hint to them, never to an unrelated tap in the next command.
+        runZoned(selected, zoneValues: {_eivaAimKey: attackAim});
+      }
     }
   }
 
@@ -1663,8 +1858,20 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     OculumCombatAbilityRole? onlyRole,
     ValueChanged<VoidCallback>? onChoose,
     bool onlyOpens = false,
+    eiva_settings.FightPanels? panels,
   }) {
-    if (!onlyOpens) synchronizeFightStartCooldowns();
+    bool canAccess() =>
+        mounted &&
+        panels?.closed != true &&
+        (schedePersonaggio.isEmpty
+            ? realtimeService?.isConnected != true && !currentCombatIsActive()
+            : _stat35CanEdit &&
+                  !readBoolValue(
+                    schedePersonaggio[schedaCorrente]['realtimeSharedSheet'],
+                  ) &&
+                  (!currentCombatIsActive() ||
+                      controlsOnlineCombatSheet(sheetTagAt(schedaCorrente))));
+    if (onlyRole != null && !canAccess()) return const SizedBox.shrink();
     Set<OculumCombatAbilityRole> rolesFor(
       Iterable<OculumStructuredEffect> effects, {
       String explicitType = '',
@@ -1673,20 +1880,49 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       explicitType: explicitType,
       variables: formulaValueContext(),
     );
-    final entries =
-        <
-          ({
-            String name,
-            Set<OculumCombatAbilityRole> roles,
-            bool enabled,
-            Color color,
-            String hint,
-            VoidCallback use,
-            VoidCallback? details,
-          })
-        >[];
+
+    final entries = <_CombatQuickEntry>[];
+    final blocked = <_CombatBlocked>[];
+    void unavailable(
+      String name,
+      Set<OculumCombatAbilityRole> roles, {
+      OculumAbilityCooldown? cooldown,
+      OculumSkillCost? cost,
+      String? reason,
+    }) {
+      if (onlyRole == null || !roles.contains(onlyRole)) return;
+      if (cooldown != null && !cooldown.ready) {
+        reason =
+            '${t("Ricarica", "Cooldown")} · ${cooldown.remaining} ${cooldown.unit}';
+      }
+      if (reason == null &&
+          cost != null &&
+          cost.isValid(subtraits: hiddenEyeStats)) {
+        final price = <String>[];
+        for (final charge in [cost, ...cost.additionalCosts]) {
+          final resource = charge.resource;
+          if (resource == 'nessuna') continue;
+          final label = resource.contains(':')
+              ? t('oggetto o materiale', 'item or material')
+              : oculumArtSkillCostResourceLabel(
+                  resource,
+                  english: linguaInglese,
+                );
+          price.add(
+            '${charge.variable ? charge.minimum : charge.amountExpression} $label',
+          );
+        }
+        if (price.isNotEmpty) {
+          reason =
+              '${t("Risorse insufficienti", "Insufficient resources")} · ${price.join(" + ")}';
+        }
+      }
+      if (reason != null) blocked.add((name: name, reason: reason));
+    }
+
     if (!onlyOpens && canActivatePosteaTransformArmor) {
       entries.add((
+        origin: _CombatOrigin.gear,
         name: t('Trasformazione Postea', 'Postea transformation'),
         roles: {OculumCombatAbilityRole.support},
         color: eyePupilGlowColor,
@@ -1704,6 +1940,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       if (shot == null) continue;
       final name = shield ? 'Gun Shield' : 'Gunblade';
       entries.add((
+        origin: _CombatOrigin.gear,
         name: '$name · ${t('Colpo gratuito', 'Free shot')}',
         roles: {
           shield
@@ -1729,6 +1966,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
               oculumTurnUnit(entry.cooldown.unit) == 'turni',
         )) {
       entries.add((
+        origin: _CombatOrigin.rolls,
         name: 'Prepara ricariche iniziali',
         roles: {OculumCombatAbilityRole.support},
         color: eyePupilGlowColor,
@@ -1745,6 +1983,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       if (attack &&
           (onlineCombatTokens().isNotEmpty || currentCombatIsActive())) {
         entries.add((
+          origin: _CombatOrigin.rolls,
           name: 'Bersaglio del fight',
           roles: {onlyRole},
           color: eyePupilGlowColor,
@@ -1755,6 +1994,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         ));
       }
       entries.add((
+        origin: _CombatOrigin.rolls,
         name: support
             ? t('Aiuta compagno', 'Help ally')
             : '${attack ? 'VC' : 'CM'} +${attack ? vc() : cm()}',
@@ -1777,6 +2017,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       ));
       if (support) {
         entries.add((
+          origin: _CombatOrigin.rolls,
           name: 'Cura · valore concordato',
           roles: {onlyRole},
           color: statFormulaColor('resilienza'),
@@ -1811,6 +2052,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         (s) => oculumCombatSubtraitSelectable(s) && allowed.contains(s.id),
       )) {
         entries.add((
+          origin: _CombatOrigin.rolls,
           name:
               '${stat.nome} +${hiddenEyeTotal(stat) + hiddenEyeStatRollQuickBonus(stat) + tiroGlobaleBonus()}',
           roles: {onlyRole},
@@ -1819,70 +2061,105 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           hint: const {'concentrazione', 'adattamento'}.contains(stat.id)
               ? 'Utility di combattimento: attiva il beneficio al prossimo momento utile.'
               : 'Tiro alternativo: descrivi e motiva come lo usi.',
-          details: () => showCombatSubtraitDetails(stat, onlyRole),
+          details: () =>
+              showCombatSubtraitDetails(stat, onlyRole, panels: panels),
           use: () => unawaited(useCombatRoll(onlyRole, stat: stat)),
         ));
       }
     }
     for (final title in {...titoli, ...trattiRazziali}) {
-      void addTitleSkill(TitleExtraSkillEntry? extra) {
-        final text = extra?.descrizione ?? title.skill;
+      final hasSlot = availableTitleSlot(title) != null;
+      void addTitleSkill(
+        TitleExtraSkillEntry? extra, {
+        bool openSkill = false,
+        TitleOpenEntry? openExtra,
+      }) {
+        final text = titleAbilityText(
+          title,
+          extra,
+          openSkill: openSkill,
+          openExtra: openExtra,
+        );
         final configured = extra?.effects ?? title.skillEffects;
         if ((text.trim().isEmpty && configured.isEmpty) ||
-            RegExp(r'^\s*passiva\b', caseSensitive: false).hasMatch(text)) {
+            RegExp(r'^\s*passiv[ao]\b', caseSensitive: false).hasMatch(text)) {
           return;
         }
-        final effects = configured.isNotEmpty
-            ? configured
-            : oculumParseAbilityMechanics(
-                text,
-                subtraits: hiddenEyeStats,
-              ).effects;
-        final cost = extra?.cost ?? title.skillCost;
-        final cooldown =
-            extra?.cooldown ?? (extra == null ? title.skillCooldown : null);
-        if (onlyRole != null && cooldown?.ready == false) return;
-        final name = extra == null
-            ? title.nome
-            : '${extra.nome.trim().isEmpty ? 'Skill extra' : extra.nome} · ${title.nome}';
-        final unresolvedRequirement = oculumCombatTextHasUnresolvedRequirement(
+        final effects = oculumResolveAbilityEffects(
+          configured,
           text,
+          subtraits: hiddenEyeStats,
         );
+        final cost =
+            (extra == null ? title.skillCost : extra.cost) ??
+            oculumStructuredCostFromText(text);
+        final cooldown = extra == null ? title.skillCooldown : extra.cooldown;
+
+        final owner = openExtra?.nome ?? title.openName;
+        final skillName = extra?.nome.trim() ?? '';
+        final name = openSkill
+            ? '${skillName.isNotEmpty
+                  ? skillName
+                  : owner.trim().isEmpty
+                  ? title.nome
+                  : owner} · Skill Open · ${title.nome}'
+            : extra == null
+            ? '${title.nome} · Titolo'
+            : '${skillName.isEmpty ? 'Skill extra' : skillName} · ${title.nome} · Titolo';
+        final requirementsMet =
+            hasSlot &&
+            (!openSkill || title.evoluto) &&
+            combatTextRequirementsMet(text);
+
+        final skillRoles = rolesFor(
+          effects,
+          explicitType: extra?.combatRole ?? title.skillCombatRole,
+        );
+        final enabled =
+            requirementsMet &&
+            (cooldown?.ready ?? true) &&
+            combatAbilityCostAvailable(cost, text);
+        if (!enabled && requirementsMet) {
+          unavailable(name, skillRoles, cooldown: cooldown, cost: cost);
+        }
+        final color = combatAbilityResourceColor([cost?.resource ?? 'nessuna']);
         entries.add((
-          name: '$name · Titolo',
-          roles: rolesFor(
-            effects,
-            explicitType: extra?.combatRole ?? title.skillCombatRole,
-          ),
-          color: combatAbilityResourceColor([
-            cost?.resource ??
-                oculumParseAbilityCost(text)?.resource ??
-                'nessuna',
-          ]),
-          enabled:
-              (cooldown?.ready ?? true) &&
-              !unresolvedRequirement &&
-              combatAbilityCostAvailable(cost, text),
-          hint:
-              '${extra?.descrizione ?? title.skill}${cooldown?.ready == false ? '\nRicarica: ${cooldown!.remaining} ${cooldown.unit}' : ''}',
+          origin: openSkill
+              ? _CombatOrigin.opens
+              : trattiRazziali.contains(title)
+              ? _CombatOrigin.traits
+              : _CombatOrigin.titles,
+          name: name,
+          roles: skillRoles,
+          color: color,
+          enabled: enabled,
+          hint: cooldown?.ready == false
+              ? 'Ricarica ${cooldown!.remaining} ${cooldown.unit} · $text'
+              : text,
           details: () => showCombatAbilityDetails(
-            name: '$name · Titolo',
+            panels: panels,
+            name: name,
             description: text,
-            color: combatAbilityResourceColor([
-              cost?.resource ??
-                  oculumParseAbilityCost(text)?.resource ??
-                  'nessuna',
-            ]),
+            color: color,
             effects: effects,
             cost: cost == null
                 ? ''
-                : '${cost.minimum}/${cost.maximum} ${cost.resource}',
+                : [
+                    for (final item in [cost, ...cost.additionalCosts])
+                      if (item.resource != 'nessuna')
+                        '${item.variable ? "${item.minimum}/${item.maximum}" : item.amountExpression} ${item.resource}',
+                  ].join(' + '),
             cooldown: cooldown == null
                 ? ''
                 : '${cooldown.remaining} ${cooldown.unit}',
-            locked: oculumCombatTextHasUnresolvedRequirement(text),
+            locked: !requirementsMet,
           ),
-          use: () => usaSkillTitolo(title, skillExtra: extra),
+          use: () => usaSkillTitolo(
+            title,
+            skillExtra: extra,
+            openSkill: openSkill,
+            openExtra: openExtra,
+          ),
         ));
       }
 
@@ -1893,12 +2170,19 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         }
       }
       void addTitleOpen(TitleOpenEntry? extra) {
+        final config = extra == null
+            ? title.openSkillConfig
+            : extra.openSkillConfig;
+        // Activation and the separately configured skill have independent clocks.
+        if (config != null) {
+          addTitleSkill(config, openSkill: true, openExtra: extra);
+        }
         final used = extra?.usedSinceLongRest ?? title.openUsedSinceLongRest;
-        if (!onlyOpens && used) return;
+        if (!onlyOpens && used && onlyRole == null) return;
         final name = extra?.nome ?? title.openName;
         final description =
             '${extra?.descrizione ?? title.openDescription}\n${extra?.openBuff ?? title.openBuff}';
-        final skill = extra?.openSkill ?? title.openSkill;
+        final skill = config == null ? extra?.openSkill ?? title.openSkill : '';
         final effects = extra?.effects ?? title.openEffects;
         if (name.trim().isEmpty &&
             description.trim().isEmpty &&
@@ -1907,34 +2191,50 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           return;
         }
         final active = extra?.attiva ?? title.openAttiva;
-        final ready =
-            !onlyOpens ||
-            OculumOpenLifecycleProgress.fromJson(
-              extra?.openLifecycle ?? title.openLifecycle,
-              legacyUsed: used,
-              legacyActive: active,
-            ).ready;
+
+        final ready = OculumOpenLifecycleProgress.fromJson(
+          extra?.openLifecycle ?? title.openLifecycle,
+          legacyUsed: used,
+          legacyActive: active,
+        ).ready;
+        final activationRoles = rolesFor(
+          effects.isEmpty
+              ? oculumParseAbilityMechanics(
+                  '$description $skill',
+                  subtraits: hiddenEyeStats,
+                ).effects
+              : effects,
+          explicitType: extra?.combatRole ?? title.openCombatRole,
+        );
+        final owner = name.trim().isEmpty ? title.nome : name;
+        if (!onlyOpens && (used || !ready)) {
+          if (!active &&
+              title.evoluto &&
+              hasSlot &&
+              combatTextRequirementsMet('$description\n$skill')) {
+            unavailable(
+              owner,
+              activationRoles,
+              reason: t('Recupero ai riposi', 'Recovers with rests'),
+            );
+          }
+          return;
+        }
         entries.add((
-          name:
-              '${active ? 'Chiudi' : 'Apri'} ${name.trim().isEmpty ? title.nome : name} · Titolo',
-          roles: rolesFor(
-            effects.isEmpty
-                ? oculumParseAbilityMechanics(
-                    '$description $skill',
-                    subtraits: hiddenEyeStats,
-                  ).effects
-                : effects,
-            explicitType: extra?.combatRole ?? title.openCombatRole,
-          ),
+          origin: _CombatOrigin.opens,
+          name: '${active ? "Chiudi" : "Apri"} $owner · Titolo',
+          roles: activationRoles,
           color: statFormulaColor('oculum'),
           enabled:
               title.evoluto &&
-              (active || ready) &&
-              !oculumCombatTextHasUnresolvedRequirement('$description\n$skill'),
+              hasSlot &&
+              (active ||
+                  ready && combatTextRequirementsMet('$description\n$skill')),
           hint: onlyOpens && !active && !ready
               ? t('Recupero ai riposi', 'Recovers with rests')
               : '$description\n$skill',
           details: () => showCombatAbilityDetails(
+            panels: panels,
             name: name,
             description: '$description\n$skill',
             color: eyePupilGlowColor,
@@ -1966,60 +2266,74 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           .where((f) => !f.tipo.toLowerCase().contains('passiv'))
           .toList();
       if (forms.isEmpty) continue;
-      final levelForms = forms
-          .where(
-            (f) =>
-                (int.tryParse(f.livello) ?? 0) <=
-                leggiNumero(livelloController),
-          )
-          .toList();
-      if (onlyRole != null &&
-          levelForms.isNotEmpty &&
-          levelForms.every((f) => f.cooldownStrutturato?.ready == false)) {
-        continue;
+      Set<OculumCombatAbilityRole> formRoles(CharacterSkillForm form) =>
+          _thresholdAttacks.containsKey(skill.thresholdData['kind'])
+          ? {OculumCombatAbilityRole.attack}
+          : rolesFor(
+              oculumResolveAbilityEffects(
+                form.effettiStrutturati,
+                '${form.descrizione}\n${form.effetto}\n${form.buff}\n${form.danni}\n${form.cura}\n${form.difesa}',
+                subtraits: hiddenEyeStats,
+                investedOculum: true,
+              ),
+              explicitType: form.tipo,
+            );
+
+      final roles = <OculumCombatAbilityRole>{};
+      final visible = <CharacterSkillForm>[];
+      for (final (index, form) in forms.indexed) {
+        if (!_combatNaturalUnlocked(form)) continue;
+        final rs = formRoles(form);
+        if (onlyRole != null && !rs.contains(onlyRole)) continue;
+        if (!combatNaturalFormAvailable(form)) {
+          unavailable(
+            '${skill.nome} · ${artLevelRoman(index + 1)}',
+            rs,
+            cooldown: form.cooldownStrutturato,
+            cost:
+                form.costoStrutturato ??
+                oculumStructuredCostFromText(form.costo) ??
+                (form.usaOculumConfigurabile
+                    ? OculumSkillCost(
+                        amountExpression: '${form.oculumMinimoUtilizzabile}',
+                      )
+                    : null),
+          );
+          continue;
+        }
+        roles.addAll(rs);
+        visible.add(form);
       }
-      final allFormsLocked = forms.every(
-        (form) => oculumCombatTextHasUnresolvedRequirement(
-          '${form.descrizione}\n${form.effetto}\n${form.buff}\n${form.danni}\n${form.cura}\n${form.difesa}',
-        ),
-      );
-      final roles = <OculumCombatAbilityRole>{
-        for (final form in forms)
-          ...rolesFor(
-            oculumResolveAbilityEffects(
-              form.effettiStrutturati,
-              '${form.descrizione}\n${form.effetto}\n${form.buff}\n${form.danni}\n${form.cura}\n${form.difesa}',
-              subtraits: hiddenEyeStats,
-              investedOculum: true,
-            ),
-            explicitType: form.tipo,
-          ),
-      };
+      if (visible.isEmpty) continue;
       entries.add((
+        origin: _CombatOrigin.skills,
         name: skill.nome,
         roles: roles,
         color: combatAbilityResourceColor(
-          forms.map(
+          visible.map(
             (f) =>
                 f.costoStrutturato?.resource ??
                 oculumParseAbilityCost(f.costo)?.resource ??
                 f.costo,
           ),
         ),
-        enabled: forms.any(combatNaturalFormAvailable),
+        enabled: true,
         hint: 'Skill · scegli la forma e conferma il costo',
         details: () => showCombatAbilityDetails(
+          panels: panels,
           name: skill.nome,
-          description: forms
+          description: visible
               .map(
                 (form) =>
-                    '${artLevelRoman(readIntValue(form.livello))} · ${form.descrizione}',
+                    '${artLevelRoman(skill.forme.indexOf(form) + 1)} · ${form.descrizione}',
               )
               .join('\n\n'),
           color: combatAbilityResourceColor(
-            forms.map((form) => form.costoStrutturato?.resource ?? form.costo),
+            visible.map(
+              (form) => form.costoStrutturato?.resource ?? form.costo,
+            ),
           ),
-          effects: forms.expand(
+          effects: visible.expand(
             (form) => oculumResolveAbilityEffects(
               form.effettiStrutturati,
               '${form.descrizione}\n${form.effetto}\n${form.buff}\n${form.danni}\n${form.cura}\n${form.difesa}',
@@ -2027,86 +2341,76 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
               investedOculum: true,
             ),
           ),
-          locked: allFormsLocked,
+          locked: false,
         ),
-        use: () => chooseCombatAbilityForm(natural: skill),
+        use: () => chooseCombatAbilityForm(
+          natural: skill,
+          naturalFormFilter: (f) =>
+              skill.equipaggiata &&
+              (onlyRole == null || formRoles(f).contains(onlyRole)),
+        ),
       ));
     }
     for (final art in arti) {
       for (final skill in onlyOpens ? const <ArtSkill>[] : art.skills) {
-        final eligibleForms = [
-          for (var f = 1; f <= artMaxLevel(art); f++)
-            if (leggiNumero(livelloController) >=
-                (int.tryParse(
-                      RegExp(
-                            r'Richiede livello\s+(\d+)',
-                            caseSensitive: false,
-                          ).firstMatch(skill.testoEvoluzione(f))?.group(1) ??
-                          '',
-                    ) ??
-                    0))
-              f,
-        ];
-        if (onlyRole != null &&
-            eligibleForms.isNotEmpty &&
-            eligibleForms.every(
-              (f) => !skill.cooldownPerLivello[f - 1].ready,
-            )) {
-          continue;
-        }
-        if (skill.tipiPerLivello
-            .take(3)
-            .every((t) => t.toLowerCase().contains('passiv'))) {
-          continue;
-        }
-        final roles = <OculumCombatAbilityRole>{
-          for (var form = 1; form <= artMaxLevel(art); form++)
-            ...rolesFor(
-              oculumResolveAbilityEffects(
-                skill.effettiEvoluzione(form),
-                skill.testoEvoluzione(form),
-                subtraits: hiddenEyeStats,
-                investedOculum: true,
-              ),
-              explicitType: skill.tipoPerLivello(form),
-            ),
-        };
-        final texts = [
-          for (var form = 1; form <= artMaxLevel(art); form++)
+        Set<OculumCombatAbilityRole> formRoles(int form) => rolesFor(
+          oculumResolveAbilityEffects(
+            skill.effettiEvoluzione(form),
             skill.testoEvoluzione(form),
-        ];
-        final allFormsLocked = texts.every(
-          oculumCombatTextHasUnresolvedRequirement,
+            subtraits: hiddenEyeStats,
+            investedOculum: true,
+          ),
+          explicitType: skill.tipoPerLivello(form),
         );
+
+        final roles = <OculumCombatAbilityRole>{};
+        final visible = <int>[];
+        for (var form = 1; form <= artMaxLevel(art); form++) {
+          if (!_combatArtUnlocked(art, skill, form)) continue;
+          final rs = formRoles(form);
+          if (onlyRole != null && !rs.contains(onlyRole)) continue;
+          if (!combatArtFormAvailable(art, skill, form)) {
+            unavailable(
+              '${skill.nome} · ${art.nome} ${artLevelRoman(form)}',
+              rs,
+              cooldown: skill.cooldownPerLivello[form - 1],
+              cost: OculumSkillCost(
+                resource: effectiveArtCostResource(art, skill, form),
+                amountExpression: '${skill.oculumMinimoPerLivello(form)}',
+                additionalCosts: skill.additionalCostsPerLevel[form - 1],
+              ),
+            );
+            continue;
+          }
+          roles.addAll(rs);
+          visible.add(form);
+        }
+        if (visible.isEmpty) continue;
         entries.add((
+          origin: _CombatOrigin.arts,
           name: '${skill.nome} · ${art.nome}',
           roles: roles,
           color: combatAbilityResourceColor([
-            for (var form = 1; form <= artMaxLevel(art); form++)
+            for (final form in visible)
               effectiveArtCostResource(art, skill, form),
           ]),
-          enabled:
-              art.sbloccata &&
-              art.inUso &&
-              List.generate(
-                artMaxLevel(art),
-                (i) => i + 1,
-              ).any((form) => combatArtFormAvailable(art, skill, form)),
+          enabled: true,
           hint: art.inUso
               ? 'Art · scegli la forma e conferma il costo'
               : 'Seleziona prima questa Art nella scheda',
           details: () => showCombatAbilityDetails(
+            panels: panels,
             name: '${skill.nome} · ${art.nome}',
             description: [
-              for (var form = 1; form <= artMaxLevel(art); form++)
+              for (final form in visible)
                 '${artLevelRoman(form)} · ${skill.testoEvoluzione(form)}',
             ].join('\n\n'),
             color: combatAbilityResourceColor([
-              for (var form = 1; form <= artMaxLevel(art); form++)
+              for (final form in visible)
                 effectiveArtCostResource(art, skill, form),
             ]),
             effects: [
-              for (var form = 1; form <= artMaxLevel(art); form++)
+              for (final form in visible)
                 ...oculumResolveAbilityEffects(
                   skill.effettiEvoluzione(form),
                   skill.testoEvoluzione(form),
@@ -2114,29 +2418,29 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                   investedOculum: true,
                 ),
             ],
-            locked: allFormsLocked,
+            locked: false,
           ),
-          use: () => chooseCombatAbilityForm(art: art, artSkill: skill),
+          use: () => chooseCombatAbilityForm(
+            art: art,
+            artSkill: skill,
+            artFormFilter: (f) =>
+                onlyRole == null || formRoles(f).contains(onlyRole),
+          ),
         ));
       }
       if (art.openName.trim().isNotEmpty ||
-          onlyOpens &&
-              (art.openDescription.trim().isNotEmpty ||
-                  art.openBuff.trim().isNotEmpty ||
-                  art.openSkill.trim().isNotEmpty ||
-                  art.openDescriptionEffects.isNotEmpty ||
-                  art.openBuffEffects.isNotEmpty ||
-                  art.openSkillEffects.isNotEmpty)) {
-        final openName = onlyOpens
-            ? artOpenDisplayName(art, arti.indexOf(art))
-            : art.openName;
-        final openReady =
-            !onlyOpens ||
-            OculumOpenLifecycleProgress.fromJson(
-              art.openLifecycle,
-              legacyUsed: art.openUsedSinceLongRest,
-              legacyActive: art.openAttiva,
-            ).ready;
+          art.openDescription.trim().isNotEmpty ||
+          art.openBuff.trim().isNotEmpty ||
+          art.openSkill.trim().isNotEmpty ||
+          art.openDescriptionEffects.isNotEmpty ||
+          art.openBuffEffects.isNotEmpty ||
+          art.openSkillEffects.isNotEmpty) {
+        final openName = artOpenDisplayName(art, arti.indexOf(art));
+        final openReady = OculumOpenLifecycleProgress.fromJson(
+          art.openLifecycle,
+          legacyUsed: art.openUsedSinceLongRest,
+          legacyActive: art.openAttiva,
+        ).ready;
         final descriptionEffects = oculumResolveAbilityEffects(
           art.openDescriptionEffects,
           art.openDescription,
@@ -2152,16 +2456,67 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
           art.openBuff,
           subtraits: hiddenEyeStats,
         );
-        final roles = rolesFor([
-          ...descriptionEffects,
-          ...skillEffects,
-          ...buffEffects,
-        ], explicitType: art.openSkillType);
+        final activationRoles = <OculumCombatAbilityRole>{
+          if (descriptionEffects.isNotEmpty ||
+              art.openDescription.trim().isNotEmpty)
+            ...rolesFor(
+              descriptionEffects,
+              explicitType: art.openDescriptionType,
+            ),
+          if (buffEffects.isNotEmpty || art.openBuff.trim().isNotEmpty)
+            ...rolesFor(buffEffects, explicitType: art.openBuffType),
+        };
+        if (activationRoles.isEmpty) {
+          activationRoles.add(OculumCombatAbilityRole.support);
+        }
+        final skillRoles = rolesFor(
+          skillEffects,
+          explicitType: art.openSkillType,
+        );
         final cooldown = art.openDescriptionCooldown?.ready == false
             ? art.openDescriptionCooldown
             : art.openBuffCooldown?.ready == false
             ? art.openBuffCooldown
             : null;
+
+        if (onlyRole != null && artOpenSbloccata(art) && art.inUso) {
+          if (!art.openAttiva &&
+              art.switchPhase.isEmpty &&
+              combatTextRequirementsMet(art.openDescription)) {
+            if (!openReady || art.openUsedSinceLongRest || cooldown != null) {
+              unavailable(
+                openName,
+                activationRoles,
+                cooldown: cooldown,
+                reason: t('Recupero ai riposi', 'Recovers with rests'),
+              );
+            } else if (art.hasIntegrity &&
+                !oculumIsMonsterWeakOpen(art) &&
+                oculumRecognizedArtKind(art) != 'emblem' &&
+                !oculumArtCanActivate(
+                  art.integritaCorrente,
+                  cost: artUseCost(oculumArtActivationCost),
+                )) {
+              unavailable(
+                openName,
+                activationRoles,
+                reason: t('Integrità insufficiente', 'Insufficient integrity'),
+              );
+            }
+          }
+          if ((art.openSkill.trim().isNotEmpty ||
+                  art.openSkillEffects.isNotEmpty) &&
+              combatTextRequirementsMet(art.openSkill) &&
+              (art.openSkillCooldown?.ready == false ||
+                  !combatAbilityCostAvailable(null, art.openSkill))) {
+            unavailable(
+              '$openName · Skill Open',
+              skillRoles,
+              cooldown: art.openSkillCooldown,
+              cost: oculumStructuredCostFromText(art.openSkill),
+            );
+          }
+        }
         if (onlyOpens ||
             (!art.openUsedSinceLongRest &&
                 (onlyRole == null ||
@@ -2169,17 +2524,20 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                     ((art.openDescriptionCooldown?.ready ?? true) &&
                         (art.openBuffCooldown?.ready ?? true))))) {
           entries.add((
+            origin: _CombatOrigin.opens,
             name: '${art.openAttiva ? 'Chiudi' : 'Apri'} $openName',
-            roles: roles,
+            roles: activationRoles,
             color: eyePupilGlowColor,
             enabled:
                 artOpenSbloccata(art) &&
                 ((onlyOpens && art.openAttiva) ||
                     (openReady &&
+                        combatTextRequirementsMet(art.openDescription) &&
                         art.inUso &&
                         art.switchPhase.isEmpty &&
                         cooldown == null &&
-                        (oculumIsMonsterWeakOpen(art) ||
+                        (!art.hasIntegrity ||
+                            oculumIsMonsterWeakOpen(art) ||
                             oculumRecognizedArtKind(art) == 'emblem' ||
                             oculumArtCanActivate(
                               art.integritaCorrente,
@@ -2197,6 +2555,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
             use: () => usaOpenArt(arti.indexOf(art)),
             details: onlyOpens
                 ? () => showCombatAbilityDetails(
+                    panels: panels,
                     name: openName,
                     description: '${art.openDescription}\n${art.openBuff}',
                     color: eyePupilGlowColor,
@@ -2210,12 +2569,14 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 art.openSkillEffects.isNotEmpty) &&
             (onlyRole == null || (art.openSkillCooldown?.ready ?? true))) {
           entries.add((
+            origin: _CombatOrigin.opens,
             name: '$openName · Skill Open',
-            roles: roles,
+            roles: skillRoles,
             color: eyePupilGlowColor,
             enabled:
                 artOpenSbloccata(art) &&
-                (!onlyOpens || art.inUso) &&
+                art.inUso &&
+                combatTextRequirementsMet(art.openSkill) &&
                 (art.openSkillCooldown?.ready ?? true) &&
                 combatAbilityCostAvailable(null, art.openSkill),
             hint: onlyOpens && art.openSkillCooldown?.ready == false
@@ -2223,6 +2584,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 : 'Skill Open · cooldown originale',
             details: onlyOpens
                 ? () => showCombatAbilityDetails(
+                    panels: panels,
                     name: '$openName · Skill Open',
                     description: art.openSkill,
                     color: eyePupilGlowColor,
@@ -2235,14 +2597,24 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         }
       }
     }
-    for (final item in inventario.where(
+
+    final localItems = onlyRole == null
+        ? inventario
+        : inventario.where(_combatInventoryItemVisible);
+    for (final item in localItems.where(
       (item) =>
           !onlyOpens &&
           item.quantita > 0 &&
           item.craftData['scroll'] is! Map &&
+          // A role panel already offers the aggregated, validated stock.
+          // Keep the generic inventory command out even when no turn remains.
+          (onlyRole == null ||
+              (!_isVitalium(item, refined: false) &&
+                  !_isVitalium(item, refined: true))) &&
           isMerchantConsumable(item),
     )) {
       entries.add((
+        origin: _CombatOrigin.items,
         name: 'Item · ${item.nome} ×${item.quantita}',
         roles: oculumInventoryItemCombatRoles(item),
         color: statFormulaColor('resilienza'),
@@ -2254,7 +2626,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         use: () => unawaited(useMerchantConsumable(item)),
       ));
     }
-    for (final item in inventario.where(
+    for (final item in localItems.where(
       (item) =>
           !onlyOpens && item.quantita > 0 && item.craftData['scroll'] is Map,
     )) {
@@ -2268,8 +2640,23 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       final costText = sfera
           ? '1 Azione · 0 Oculum/Volontà'
           : '$willCost Volontà';
+
       final color = statFormulaColor(sfera ? 'oculum' : 'volonta');
+      if (onlyRole != null &&
+          willCost > 0 &&
+          canEquipInventoryItem(item) &&
+          artSkillCostResourceAvailable('volonta') < willCost) {
+        unavailable(
+          '${scroll['name'] ?? item.nome}',
+          oculumScrollCombatRoles(scroll, effects),
+          cost: OculumSkillCost(
+            resource: 'volonta',
+            amountExpression: '$willCost',
+          ),
+        );
+      }
       entries.add((
+        origin: _CombatOrigin.scrolls,
         name:
             'Item · ${scroll['name'] ?? item.nome} · Pergamena ×${item.quantita}',
         roles: oculumScrollCombatRoles(scroll, effects),
@@ -2279,6 +2666,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
             artSkillCostResourceAvailable('volonta') >= willCost,
         hint: '${scroll['description'] ?? item.note}\nMonouso · $costText',
         details: () => showCombatAbilityDetails(
+          panels: panels,
           name: '${scroll['name'] ?? item.nome}',
           description: '${scroll['description'] ?? item.note}',
           color: color,
@@ -2288,14 +2676,14 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         use: () => unawaited(useScrollAbility(scroll, item: item)),
       ));
     }
-    for (final item in inventario.where(
+    for (final item in localItems.where(
       (i) =>
           (onlyOpens || i.equipaggiata) &&
           i.quantita > 0 &&
           (i.titleAbility != null ||
               (onlyOpens
                   ? i.titleExtraAbilities.isNotEmpty
-                  : i.ability != null)),
+                  : i.ability != null || i.materialAbilities.isNotEmpty)),
     )) {
       for (final ability
           in onlyOpens
@@ -2308,9 +2696,6 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         }
         if (!onlyOpens) ability.ensureForms();
         for (final (index, form) in ability.forme.indexed) {
-          if (onlyRole != null && form.cooldownStrutturato?.ready == false) {
-            continue;
-          }
           if (form.tipo.toLowerCase().contains('passiv')) continue;
           final effects = form.effettiStrutturati.isNotEmpty
               ? form.effettiStrutturati
@@ -2328,14 +2713,44 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
             itemLevel: oculumEquipmentSkillItemLevel(item, form),
             formLevel: form.livello,
           );
+          final inlay = oculumIsVitaliumInlay(form);
+          final abilityLabel = inlay
+              ? '${ability.nome} · ${item.nome}'
+              : '${ability.nome} ${index + 1} · ${item.nome}';
+          final inlayBlock = inlay
+              ? vitaliumInlayBlockReason(item, form)
+              : null;
+
+          if (onlyRole != null &&
+              itemSkillLevelReady &&
+              canEquipInventoryItem(item) &&
+              _combatNaturalUnlocked(form)) {
+            final titleReady = itemTitleFormAvailable(item, form);
+            if (!titleReady ||
+                inlayBlock != null ||
+                !combatNaturalFormAvailable(form)) {
+              unavailable(
+                abilityLabel,
+                roles,
+                cooldown: form.cooldownStrutturato,
+                cost:
+                    form.costoStrutturato ??
+                    oculumStructuredCostFromText(form.costo),
+                reason: !titleReady
+                    ? t('Recupero ai riposi', 'Recovers with rests')
+                    : inlayBlock,
+              );
+            }
+          }
           final recoveringOpen =
               onlyOpens &&
               index == 0 &&
               !itemOpenLifecycle(item, ability, persist: false).ready;
           entries.add((
+            origin: _CombatOrigin.gear,
             name: onlyOpens
                 ? '${form.nome} · ${item.nome}'
-                : '${ability.nome} ${index + 1} · ${item.nome}',
+                : abilityLabel,
             roles: roles,
             color: combatAbilityResourceColor([
               form.costoStrutturato?.resource ?? form.costo,
@@ -2347,6 +2762,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                           oculumItemTitleEvolutionReady(item) &&
                           !recoveringOpen
                     : itemTitleFormAvailable(item, form)) &&
+                inlayBlock == null &&
                 combatNaturalFormAvailable(form) &&
                 (form.cooldownStrutturato?.ready ?? true) &&
                 oculumEquipmentSkillLevelAvailable(
@@ -2354,10 +2770,11 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                   itemLevel: oculumEquipmentSkillItemLevel(item, form),
                   formLevel: form.livello,
                 ),
-            hint: recoveringOpen
+            hint: inlayBlock ?? (recoveringOpen
                 ? t('Recupero ai riposi', 'Recovers with rests')
-                : '${itemSkillLevelReady ? '' : 'Richiede livello $requiredEquipmentLevel dell’oggetto/personaggio.\n'}${item.titleAbility?.forme.contains(form) == true ? '${oculumItemTitleSummary(item)}\n' : ''}${form.descrizione}',
+                : '${itemSkillLevelReady ? '' : 'Richiede livello $requiredEquipmentLevel dell’oggetto/personaggio.\n'}${item.titleAbility?.forme.contains(form) == true ? '${oculumItemTitleSummary(item)}\n' : ''}${form.descrizione}'),
             details: () => showCombatAbilityDetails(
+              panels: panels,
               name: '${ability.nome} ${index + 1}',
               description: form.descrizione,
               color: combatAbilityResourceColor([
@@ -2390,17 +2807,20 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         : const <String, dynamic>{};
     final hasPatalpaSummon =
         '${activeSheet['monsterBookSourceId'] ?? ''}' == 'patalpa_dolce' ||
-        inventario.any(
+        localItems.any(
           (item) =>
               item.nome.toLowerCase().contains('armatura del patalpa') &&
               item.quantita > 0,
         );
-    if (!onlyOpens && hasPatalpaSummon) {
+    if (!onlyOpens &&
+        hasPatalpaSummon &&
+        (onlyRole == null || !currentCombatIsActive())) {
       final fightsRemaining = max(
         0,
         readIntValue(activeSheet['patalpaSummonCooldownFightsRemaining']),
       );
       entries.add((
+        origin: _CombatOrigin.rolls,
         name: 'CD ripristinata',
         roles: {OculumCombatAbilityRole.support},
         color: eyePupilGlowColor,
@@ -2440,6 +2860,52 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         ],
       );
     }
+
+    void details(_CombatQuickEntry e) {
+      final detail = e.details;
+      if (detail != null) {
+        detail();
+        return;
+      }
+      showCombatAbilityDetails(
+        panels: panels,
+        name: e.name,
+        description: e.hint,
+        color: e.color,
+        effects: oculumResolveAbilityEffects(
+          const [],
+          e.hint,
+          subtraits: hiddenEyeStats,
+          investedOculum: true,
+        ),
+        locked: oculumCombatTextHasUnresolvedRequirement(e.hint),
+      );
+    }
+
+    if (onlyRole != null) {
+      final origin = currentSheetScrollId();
+      final scope = _settingsInkScope();
+      final encounter = onlineCombatEncounterId;
+      return _CombatAbilityBrowser(
+        key: ValueKey((origin, scope, onlyRole, encounter)),
+        scope: scope,
+        preferences: _prefs,
+        panels: panels,
+        valid: () =>
+            canAccess() &&
+            origin == currentSheetScrollId() &&
+            _settingsInkScope() == scope &&
+            onlineCombatEncounterId == encounter,
+        t: t,
+        accent: eyePupilGlowColor,
+        commands: entries
+            .where((e) => e.enabled && e.roles.contains(onlyRole))
+            .toList(),
+        blocked: blocked,
+        details: details,
+        onChoose: onChoose,
+      );
+    }
     if (entries.isEmpty) return const SizedBox.shrink();
     Widget buildOptions(BuildContext context, BoxConstraints constraints) {
       Widget group(OculumCombatAbilityRole role) {
@@ -2465,44 +2931,8 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
                 message:
                     '${e.name}\n${e.hint}\nTieni premuto o clicca con il tasto destro per i dettagli.',
                 child: GestureDetector(
-                  onLongPress: () {
-                    final detail = e.details;
-                    if (detail != null) {
-                      detail();
-                      return;
-                    }
-                    showCombatAbilityDetails(
-                      name: e.name,
-                      description: e.hint,
-                      color: e.color,
-                      effects: oculumResolveAbilityEffects(
-                        const [],
-                        e.hint,
-                        subtraits: hiddenEyeStats,
-                        investedOculum: true,
-                      ),
-                      locked: oculumCombatTextHasUnresolvedRequirement(e.hint),
-                    );
-                  },
-                  onSecondaryTap: () {
-                    final detail = e.details;
-                    if (detail != null) {
-                      detail();
-                      return;
-                    }
-                    showCombatAbilityDetails(
-                      name: e.name,
-                      description: e.hint,
-                      color: e.color,
-                      effects: oculumResolveAbilityEffects(
-                        const [],
-                        e.hint,
-                        subtraits: hiddenEyeStats,
-                        investedOculum: true,
-                      ),
-                      locked: oculumCombatTextHasUnresolvedRequirement(e.hint),
-                    );
-                  },
+                  onLongPress: () => details(e),
+                  onSecondaryTap: () => details(e),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 132,
@@ -2545,7 +2975,6 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
               ),
           ],
         );
-        if (onlyRole != null) return options;
         return ExpansionTile(
           key: PageStorageKey('combat_abilities_${role.name}'),
           title: Text(
@@ -2557,7 +2986,6 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         );
       }
 
-      if (onlyRole != null) return group(onlyRole);
       if (constraints.maxWidth < 900) {
         return Column(
           children: [
@@ -2574,7 +3002,433 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
       );
     }
 
-    if (onlyRole != null) return buildOptions(context, const BoxConstraints());
     return LayoutBuilder(builder: buildOptions);
+  }
+}
+
+Future<void> _showCombatInfo({
+  required BuildContext context,
+  required eiva_settings.FightPanels? panels,
+  required WidgetBuilder builder,
+}) => showDialog<void>(
+  context: context,
+  builder: (dialog) => panels?.track(dialog) == false
+      ? const SizedBox.shrink()
+      : builder(dialog),
+);
+
+enum _CombatOrigin {
+  rolls(Icons.casino_outlined, 'Tiri e azioni', 'Rolls and actions'),
+  skills(Icons.bolt_outlined, 'Skill', 'Skills'),
+  titles(Icons.workspace_premium_outlined, 'Titoli', 'Titles'),
+  traits(Icons.fingerprint, 'Tratti razziali', 'Racial traits'),
+  opens(Icons.auto_awesome, 'Open e Skill Open', 'Opens and Open Skills'),
+  arts(Icons.blur_on, 'Art', 'Arts'),
+  gear(Icons.shield_outlined, 'Equipaggiamento', 'Equipment'),
+  scrolls(Icons.history_edu, 'Pergamene', 'Scrolls'),
+  items(Icons.inventory_2_outlined, 'Oggetti', 'Items');
+
+  const _CombatOrigin(this.icon, this.it, this.en);
+  final IconData icon;
+  final String it, en;
+}
+
+typedef _CombatQuickEntry = ({
+  _CombatOrigin origin,
+  String name,
+  Set<OculumCombatAbilityRole> roles,
+  bool enabled,
+  Color color,
+  String hint,
+  VoidCallback use,
+  VoidCallback? details,
+});
+
+typedef _CombatBlocked = ({String name, String reason});
+
+/// Search and stars live in the dialog. Opening it never edits a sheet or
+/// serializes a label, campaign, character tag or favorite into a game save.
+class _CombatAbilityBrowser extends StatefulWidget {
+  const _CombatAbilityBrowser({
+    super.key,
+    required this.scope,
+    required this.panels,
+    required this.preferences,
+    required this.valid,
+    required this.t,
+    required this.accent,
+    required this.commands,
+    required this.blocked,
+    required this.details,
+    required this.onChoose,
+  });
+  final String? scope;
+  final eiva_settings.FightPanels? panels;
+  final Future<SharedPreferences> Function() preferences;
+  final bool Function() valid;
+  final String Function(String, String) t;
+  final Color accent;
+  final List<_CombatQuickEntry> commands;
+  final List<_CombatBlocked> blocked;
+  final ValueChanged<_CombatQuickEntry> details;
+  final ValueChanged<VoidCallback>? onChoose;
+
+  @override
+  State<_CombatAbilityBrowser> createState() => _CombatAbilityBrowserState();
+}
+
+class _CombatAbilityBrowserState extends State<_CombatAbilityBrowser> {
+  final _filter = TextEditingController();
+  final _favorites = <String>{};
+  final _keys = <_CombatQuickEntry, String>{};
+  final _terms = <_CombatQuickEntry, String>{};
+  SharedPreferences? _store;
+  Future<void> _writes = Future.value();
+  bool _ready = false;
+  bool _temporary = false;
+  String? get _prefKey =>
+      widget.scope == null ? null : 'oculum_combat_stars_v1_${widget.scope}';
+
+  @override
+  void initState() {
+    super.initState();
+    _index();
+    unawaited(_restore());
+  }
+
+  @override
+  void didUpdateWidget(_CombatAbilityBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _index();
+  }
+
+  void _index() {
+    _keys.clear();
+    _terms.clear();
+    final numbers = RegExp(r'(?:\s+×\d+|\s+[+-]\d+)$');
+    for (final entry in widget.commands) {
+      final origin = entry.origin;
+      final label =
+          origin == _CombatOrigin.rolls ||
+              origin == _CombatOrigin.items ||
+              origin == _CombatOrigin.scrolls
+          ? entry.name.replaceFirst(numbers, '')
+          : entry.name;
+      _keys[entry] = _inkDigest([widget.scope ?? '', origin.name, label]);
+      _terms[entry] = oculumNormalizeText(
+        '${entry.name} ${widget.t(origin.it, origin.en)}',
+      );
+    }
+  }
+
+  Future<void> _restore() async {
+    final key = _prefKey;
+    if (key == null) {
+      _ready = true;
+      return;
+    }
+    try {
+      final store = await widget.preferences();
+      if (!mounted || !widget.valid()) return;
+      final saved = store.getStringList(key) ?? const <String>[];
+      _store = store;
+      _favorites.addAll(
+        saved.where((id) => RegExp(r'^[\w-]{43}=$').hasMatch(id)),
+      );
+    } catch (_) {
+      // A damaged or unavailable preference store never blocks combat.
+      _store = null;
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  void _toggle(_CombatQuickEntry entry) {
+    if (!_ready || !widget.valid()) return;
+    final id = _keys[entry]!;
+    final key = _prefKey;
+    final store = _store;
+    setState(() {
+      if (!_favorites.remove(id)) _favorites.add(id);
+      _temporary = key == null || store == null;
+    });
+    if (key == null || store == null) return;
+    final saved = _favorites.toList()..sort();
+    _writes = _writes.then((_) async {
+      var ok = false;
+      try {
+        ok = saved.isEmpty
+            ? await store.remove(key)
+            : await store.setStringList(key, saved);
+      } catch (_) {}
+      if (mounted && _temporary == ok) setState(() => _temporary = !ok);
+    });
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  void _why() {
+    if (!widget.valid()) return;
+    final t = widget.t;
+    _showCombatInfo(
+      context: context,
+      panels: widget.panels,
+      builder: (dialog) => AlertDialog(
+        key: const ValueKey('combat-unavailable-list'),
+        scrollable: true,
+        title: Text(t('Perché non posso?', 'Why can’t I?')),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final item in widget.blocked)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item.name),
+                  subtitle: Text(item.reason),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(t('Indietro', 'Back')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _legible(Color source) {
+    final scheme = Theme.of(context).colorScheme;
+    final surface = scheme.surface.computeLuminance();
+    Color ink = source;
+    for (var i = 0; i < 5; i++) {
+      final value = ink.computeLuminance();
+      if ((max(surface, value) + .05) / (min(surface, value) + .05) >= 4.5) {
+        break;
+      }
+      ink = Color.lerp(ink, scheme.onSurface, .22)!;
+    }
+    return ink;
+  }
+
+  Widget _command(_CombatQuickEntry entry) {
+    final t = widget.t;
+    final selected = _favorites.contains(_keys[entry]);
+    final name = entry.name;
+    final color = _legible(entry.color);
+    void details() {
+      if (widget.valid()) widget.details(entry);
+    }
+
+    void use() {
+      if (!widget.valid()) return;
+      final choose = widget.onChoose;
+      if (choose == null) {
+        entry.use();
+      } else {
+        choose(entry.use);
+      }
+    }
+
+    final starLabel = selected
+        ? t('Rimuovi $name dalle preferite', 'Remove $name from favorites')
+        : t('Aggiungi $name alle preferite', 'Add $name to favorites');
+    return Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: '$name\n${entry.hint}',
+            child: GestureDetector(
+              onLongPress: details,
+              onSecondaryTap: details,
+              child: OutlinedButton(
+                onPressed: use,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  visualDensity: VisualDensity.standard,
+                  alignment: AlignmentDirectional.centerStart,
+                  foregroundColor: color,
+                  backgroundColor: color.withValues(alpha: .06),
+                  side: BorderSide(color: color.withValues(alpha: .52)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                ),
+                child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.standard,
+          tooltip: t('Dettagli di $name', 'Details for $name'),
+          icon: const Icon(Icons.info_outline, size: 20),
+          onPressed: details,
+        ),
+        Semantics(
+          toggled: selected,
+          child: IconButton(
+            visualDensity: VisualDensity.standard,
+            tooltip: starLabel,
+            icon: Icon(
+              selected ? Icons.star_rounded : Icons.star_border_rounded,
+              color: selected ? const Color(0xFFFFCE68) : null,
+            ),
+            onPressed: _ready ? () => _toggle(entry) : null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(
+    String title,
+    IconData icon,
+    List<_CombatQuickEntry> entries,
+  ) {
+    final columns =
+        entries.length > 1 &&
+        MediaQuery.sizeOf(context).width >= 750 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Row(
+              children: [
+                Icon(icon, size: 17, color: _legible(widget.accent)),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: _legible(widget.accent),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${entries.length}',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(child: Divider()),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (var i = 0; i < entries.length; i += columns ? 2 : 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Expanded(child: _command(entries[i])),
+                  if (columns) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: i + 1 < entries.length
+                          ? _command(entries[i + 1])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.valid()) return const SizedBox.shrink();
+    final t = widget.t;
+    final words = oculumNormalizeText(
+      _filter.text,
+    ).split(' ').where((s) => s.isNotEmpty).toList();
+    final favorites = <_CombatQuickEntry>[];
+    final grouped = <_CombatOrigin, List<_CombatQuickEntry>>{};
+    for (final entry in widget.commands) {
+      if (!words.every(_terms[entry]!.contains)) continue;
+      if (_favorites.contains(_keys[entry])) {
+        favorites.add(entry);
+      } else {
+        (grouped[entry.origin] ??= []).add(entry);
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('combat-command-search'),
+          controller: _filter,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: t('Nome o origine', 'Name or source'),
+            prefixIcon: const Icon(Icons.search_rounded),
+            border: const OutlineInputBorder(),
+            suffixIcon: _filter.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: t('Cancella ricerca', 'Clear search'),
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(_filter.clear),
+                  ),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_temporary)
+          Text(
+            t(
+              'Preferite temporanee per questo pannello',
+              'Favorites are temporary in this panel',
+            ),
+          ),
+        if (favorites.isNotEmpty)
+          _section(t('Preferite', 'Favorites'), Icons.star_rounded, favorites),
+        for (final source in _CombatOrigin.values)
+          if (grouped[source] case final entries?)
+            _section(t(source.it, source.en), source.icon, entries),
+        if (grouped.isEmpty && favorites.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              t(
+                'Nessun comando disponibile per questa ricerca.',
+                'No available commands match this search.',
+              ),
+            ),
+          ),
+        if (widget.blocked.isNotEmpty) ...[
+          const Divider(height: 22),
+          TextButton.icon(
+            key: const ValueKey('combat-unavailable'),
+            style: TextButton.styleFrom(
+              foregroundColor: _legible(widget.accent),
+            ),
+            onPressed: _why,
+            icon: const Icon(Icons.help_outline_rounded),
+            label: Text(t('Perché non posso?', 'Why can’t I?')),
+          ),
+        ],
+      ],
+    );
   }
 }

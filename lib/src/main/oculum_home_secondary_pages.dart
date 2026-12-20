@@ -10,6 +10,25 @@ const _monsterBookCoreStatKeys = [
   'oculum',
 ];
 
+Map<String, String> _editedMonsterResistances(
+  String text,
+  String originalText,
+  Map<String, String> original,
+) {
+  if (text == originalText) return Map.of(original);
+  final entries = <String, String>{};
+  // Keep decimal commas in values. A comma before another key=value pair
+  // is a separator, as are line breaks and semicolons.
+  for (final raw in text.split(RegExp(r'[\r\n;]+|,(?=[^\r\n,;=]+=)'))) {
+    final split = raw.indexOf('=');
+    if (split < 1) continue;
+    final key = raw.substring(0, split).trim();
+    final value = raw.substring(split + 1).trim();
+    if (key.isNotEmpty) entries[key] = value;
+  }
+  return entries..removeWhere((_, value) => value.isEmpty);
+}
+
 Map<String, int> oculumMonsterBookEditedStats(
   Map<String, int> saved,
   Map<String, String> edited,
@@ -4299,10 +4318,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                 icon: const Icon(Icons.casino),
                 label: Text(
                   encounterFightStarted(selectedMasterInitiativeGroupId)
-                      ? t('Fine combattimento', 'End fight')
+                      ? _reviewFightLabel(selectedMasterInitiativeGroupId)
                       : t('Inizia fight', 'Start fight'),
                 ),
               ),
+              ..._firstKillReviewButtons(selectedMasterInitiativeGroupId),
               for (final boss in masterInitiativeTokens.where(
                 (token) => token['ventusInitializedFor'] != null,
               ))
@@ -5124,12 +5144,13 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     final weakPointEnController = TextEditingController(
       text: existing?.weakPointDescriptionEn ?? '',
     );
+    final originalResistances =
+        existing?.damageResistancePresets ?? const <String, String>{};
+    final originalResistanceText = originalResistances.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('\n');
     final damageResistanceController = TextEditingController(
-      text:
-          existing?.damageResistancePresets.entries
-              .map((entry) => '${entry.key}=${entry.value}')
-              .join('\n') ??
-          '',
+      text: originalResistanceText,
     );
     final elementController = TextEditingController(
       text: existing?.elementId ?? 'fisico',
@@ -5578,19 +5599,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       weakPointEn: cleanUiText(
                         weakPointEnController.text,
                       ).trim(),
-                      damageResistancePresets:
-                          <String, String>{
-                            for (final raw
-                                in damageResistanceController.text.split(
-                                  RegExp(r'[\n,;]+'),
-                                ))
-                              if (raw.contains('='))
-                                raw.substring(0, raw.indexOf('=')).trim(): raw
-                                    .substring(raw.indexOf('=') + 1)
-                                    .trim(),
-                          }..removeWhere(
-                            (key, value) => key.isEmpty || value.isEmpty,
-                          ),
+                      damageResistancePresets: _editedMonsterResistances(
+                        damageResistanceController.text,
+                        originalResistanceText,
+                        originalResistances,
+                      ),
                       stats: oculumMonsterBookEditedStats(
                         existing?.stats ?? const {},
                         {
@@ -6572,127 +6585,142 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   }
 
   Future<void> showMonsterBookPartyEntry(MonsterBookEntry entry) async {
-    final resistances = entry.incomingDamageResistancePresets;
-    String resistanceLabel(String type, String preset) =>
-        '${type[0].toUpperCase()}${type.substring(1)} · $preset';
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => ValueListenableBuilder<int>(
-        valueListenable: combatKnowledgeRevision,
-        builder: (context, revision, child) {
-          final knowledge = monsterBookPartyKnowledge(entry.id);
-          final identified = monsterBookPartyKnowsName(entry.id);
-          final weakPointKnown = knowledge?['weakPoint'] == true;
-          final knownDropIds = haPermessiMaster
-              ? null
-              : oculumPartyKnownMonsterDropIds(partyChest, entry.id);
-          return AlertDialog(
-            backgroundColor: const Color(0xFF11121A),
-            title: Text(identified ? entry.nameIt : '???'),
-            content: SizedBox(
-              width: 620,
-              child: OculumMonsterBookPage(
-                monster: entry,
-                purchased: knowledge?['pagePurchased'] == true,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          partyMonsterBookPreview(entry, identified, size: 72),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              identified
-                                  ? '${entry.presetType} · ${elementDisplayName(entry.elementId)}'
-                                  : 'Creatura non identificata. Combattendola o consultando una pagina del Monster Book registrerai le informazioni scoperte.',
-                            ),
+    var nameDisplayed = false;
+    await _showSpeciesDialog(
+      permitted: () =>
+          entry.visibleInMonsterBook &&
+          (haPermessiMaster || monsterBookPartyKnowsAny(entry.id)) &&
+          (!nameDisplayed || monsterBookPartyKnowsName(entry.id)),
+      builder: (dialog) {
+        final knowledge = monsterBookPartyKnowledge(entry.id);
+        final identified = monsterBookPartyKnowsName(entry.id);
+        nameDisplayed = identified;
+        final weakPointKnown = identified && knowledge?['weakPoint'] == true;
+        final showPurchasedPage = identified && knowledge?['pagePurchased'] == true;
+        final knownDropIds = haPermessiMaster
+            ? null
+            : oculumPartyKnownMonsterDropIds(partyChest, entry.id);
+        return AlertDialog(
+          backgroundColor: const Color(0xFF11121A),
+          title: Text(identified ? entry.nameIt : '???'),
+          content: SizedBox(
+            width: 620,
+            child: OculumMonsterBookPage(
+              monster: entry,
+              purchased: showPurchasedPage,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        partyMonsterBookPreview(entry, identified, size: 72),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            identified
+                                ? '${entry.presetType} · ${elementDisplayName(entry.elementId)}'
+                                : 'Creatura non identificata. Combattendola o consultando una pagina del Monster Book registrerai le informazioni scoperte.',
                           ),
-                        ],
-                      ),
-                      if (knowledge?['pagePurchased'] == true) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          'Potenza base · Livello 0: ${oculumMonsterBookBasePowerAtLevelZero(entry)}',
-                          style: TextStyle(
-                            color: tertiaryColor,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Calcolata sulle statistiche base della voce, senza i punti di Livello e Grado.',
                         ),
                       ],
-                      if (identified)
-                        monsterReadingOverview(
-                          entry,
-                          weakPointKnown: weakPointKnown,
-                          knownDropIds: knownDropIds,
+                    ),
+                    if (showPurchasedPage) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Potenza base · Livello 0: ${oculumMonsterBookBasePowerAtLevelZero(entry)}',
+                        style: TextStyle(
+                          color: tertiaryColor,
+                          fontWeight: FontWeight.w800,
                         ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Calcolata sulle statistiche base della voce, senza i punti di Livello e Grado.',
+                      ),
+                    ],
+                    if (identified)
+                      monsterReadingOverview(
+                        entry,
+                        weakPointKnown: weakPointKnown,
+                        knownDropIds: knownDropIds,
+                      )
+                    else
                       Text(
                         monsterKillCountLabel(entry.id),
                         style: TextStyle(color: tertiaryColor),
                       ),
-                      if (partyHuntsForMonster(entry.id).isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          partyHuntProgressText(entry.id),
-                          style: TextStyle(color: tertiaryColor),
+                    if (partyHuntsForMonster(entry.id).isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        partyHuntProgressText(entry.id),
+                        style: TextStyle(color: tertiaryColor),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      t(
+                        'Punto debole e Precisione',
+                        'Weak point and Precision',
+                      ),
+                      style: TextStyle(
+                        color: tertiaryColor,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (weakPointKnown) ...[
+                      // Older entries and Master edits may include their own
+                      // label and punctuation. Display the saved text as is.
+                      Text(
+                        linguaInglese && entry.weakPointEn.trim().isNotEmpty
+                            ? entry.weakPointDescriptionEn
+                            : entry.weakPointDescriptionIt,
+                      ),
+                      Text(
+                        t(
+                          'Puoi mirare al punto debole con Precisione. Il tiro segue le regole normali e può fallire.',
+                          'You can target the weak point with Precision. The usual roll still applies and can miss.',
                         ),
-                      ],
+                      ),
+                    ] else
+                      Text(
+                        t(
+                          'Punto debole: ???\nIl party deve scoprirlo o acquistare la pagina per poterlo mirare con Precisione.',
+                          'Weak point: ???\nThe party must discover it or buy the page before targeting it with Precision.',
+                        ),
+                      ),
+                    if (identified) ...[
                       const SizedBox(height: 14),
                       Text(
-                        'Punto debole e Precisione',
+                        'Resistenze e vulnerabilità',
                         style: TextStyle(
                           color: tertiaryColor,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        weakPointKnown
-                            ? 'Punto debole scoperto: ${entry.weakPointDescriptionIt}. In combattimento è disponibile il tiro Precisione mirato; il confronto resta quello normale e il colpo può fallire.'
-                            : 'Punto debole: ???. Nessun tiro Precisione mirato è disponibile finché il party non lo scopre o acquista la pagina della creatura.',
+                      _speciesSummary(entry),
+                      const SizedBox(height: 12),
+                      monsterReadingAbilities(
+                        entry,
+                        knownDropIds: knownDropIds,
                       ),
-                      if (identified) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          'Resistenze e vulnerabilità',
-                          style: TextStyle(
-                            color: tertiaryColor,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          resistances.isEmpty
-                              ? 'Nessuna resistenza anatomica particolare; si applica la percentuale della scheda.'
-                              : resistances.entries
-                                    .map((e) => resistanceLabel(e.key, e.value))
-                                    .join(' · '),
-                        ),
-                        monsterReadingAbilities(
-                          entry,
-                          knownDropIds: knownDropIds,
-                        ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Chiudi'),
-              ),
-            ],
-          );
-        },
-      ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Chiudi'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -10012,6 +10040,22 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       );
     }
 
+    if (activating && _eivaAim != null) {
+      final opponentsOnly = skill
+          .effettiEvoluzione(livelloNuovo)
+          .any(
+            (effect) => effect.enabled && effect.id == oculumAnymareapEffect,
+          );
+      final team = combatScoutSide(sheetTagAt(schedaCorrente));
+      if (!_eivaAimValid(
+        _eivaAim,
+        candidates: onlineAttackTokens().where(
+          (token) => !opponentsOnly || _attackTokenIsOpponent(token, team),
+        ),
+      )) {
+        return;
+      }
+    }
     if (activating &&
         !allowImbrytoadSpitDeclaration(skill.effettiEvoluzione(livelloNuovo))) {
       return;
@@ -10946,7 +10990,9 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     }
     final weakOpen = oculumIsMonsterWeakOpen(targetArt);
     final activationCost =
-        weakOpen || oculumRecognizedArtKind(targetArt) == 'emblem'
+        !targetArt.hasIntegrity ||
+            weakOpen ||
+            oculumRecognizedArtKind(targetArt) == 'emblem'
         ? 0
         : artUseCost(oculumArtActivationCost);
     if (artOpenSbloccata(targetArt) && !targetArt.openAttiva) {
@@ -11083,7 +11129,10 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Future<void> usaSkillOpenMostro(int artIndex) async {
     if (artIndex < 0 || artIndex >= arti.length) return;
     final art = arti[artIndex];
-    if (!art.sbloccata || !art.inUso || !artOpenSbloccata(art)) {
+    if (!art.sbloccata ||
+        !art.inUso ||
+        !artOpenSbloccata(art) ||
+        !combatTextRequirementsMet(art.openSkill)) {
       return;
     }
     final cooldown = art.openSkillCooldown;
@@ -11144,6 +11193,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               arti.contains(art) &&
               art.sbloccata &&
               art.inUso &&
+              combatTextRequirementsMet(art.openSkill) &&
               artOpenSbloccata(art),
         );
         if (used && mounted) {
@@ -11181,6 +11231,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         sheetTagAt(schedaCorrente) != sourceTag ||
         artIndex >= arti.length ||
         !identical(arti[artIndex], art) ||
+        !artOpenSbloccata(art) ||
+        !combatTextRequirementsMet(art.openSkill) ||
         !art.inUso ||
         (cooldown != null && !cooldown.ready)) {
       return;

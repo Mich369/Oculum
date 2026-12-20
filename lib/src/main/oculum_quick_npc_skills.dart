@@ -21,6 +21,8 @@ List<OculumCatalogueEntry> oculumRankMasterSkillChoices(
   if (query.isEmpty) return choices.toList(growable: false);
   final nameQuery = OculumNameQuery(query);
   final maxDistance = query.length < 7 ? 1 : 2;
+  // All moves of a creature share its aliases for this one query.
+  final creatureScores = Map<MonsterBookEntry, int>.identity();
 
   bool matchesPreferredElement(OculumCatalogueEntry entry) {
     final natural = entry.natural;
@@ -67,13 +69,20 @@ List<OculumCatalogueEntry> oculumRankMasterSkillChoices(
     if (nameMatch == 1000) return (nameMatch, true, 0);
 
     final monster = monsterBookEntryById(entry.id.split(':').first);
-    final sources = {
-      entry.label,
-      if (monster != null) ...oculumMonsterNameSearchAliases(monster),
-    }.map(oculumNormalizeText);
-    final sourceMatch = sources.fold(
-      0,
-      (best, name) => max(best, oculumNameMatchScore(query, name)),
+    final creatureMatch = monster == null
+        ? 0
+        : creatureScores.putIfAbsent(
+            monster,
+            () => oculumMonsterNameSearchAliases(monster)
+                .map(oculumNormalizeText)
+                .fold<int>(
+                  0,
+                  (best, name) => max(best, oculumNameMatchScore(query, name)),
+                ),
+          );
+    final sourceMatch = max(
+      creatureMatch,
+      oculumNameMatchScore(query, oculumNormalizeText(entry.label)),
     );
     final literalMatch = max(nameMatch, sourceMatch);
     if (literalMatch > 0) {
@@ -111,6 +120,7 @@ List<OculumCatalogueEntry> oculumRankMasterSkillChoices(
         literalMatch: nameQuery.rank(
           literalMatch,
           preferredElement:
+              nameQuery.hasRelatedNames &&
               preferredElements.isNotEmpty &&
               literalMatch >= 520 &&
               matchesPreferredElement(entry),

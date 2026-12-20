@@ -35,20 +35,25 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
   }
 
   bool _fxVisible(Map token) =>
-      !_oculumVttBool(token['hidden']) &&
-      _oculumVttBool(token['visible'], true);
+      vttHasPermission('view') && oculumMapTokenPublic(token);
+
+  bool _canIdentifyEffect(Map token) =>
+      _fxVisible(token) &&
+      !_oculumVttBool(token['forgottenByBalena']) &&
+      token['name'] != '???';
 
   String? _effectArt(Map<String, dynamic> token) {
     final tag = '${token['sheetTag'] ?? token['ownerTag'] ?? ''}';
-    if (tag.isEmpty || !_fxVisible(token)) return null;
+    if (tag.isEmpty || !_canIdentifyEffect(token)) return null;
     if (!vttUsesLocalMasterRoomState) {
       final rows = realtimeVisibleInitiativeSnapshot['tokens'];
       if (rows is! List) return null;
       final visible = rows
           .whereType<Map>()
           .where((row) => oculumSameSheetIdentity(row['id'], tag))
-          .firstOrNull;
-      return _monsterFxArt[visible?['spriteAssetPath']];
+          .singleOrNull;
+      if (visible == null || !_canIdentifyEffect(visible)) return null;
+      return _monsterFxArt[visible['spriteAssetPath']];
     }
     final idx = localSheetIndexForOculumTag(tag);
     if (idx >= 0) {
@@ -111,7 +116,11 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
       target: targetTag,
       pendingToResolved: true,
       landed: landed,
-      historical: payload['historicalFx'] == true,
+      historical:
+          payload['historicalFx'] == true ||
+          payload['suppressFx'] == true ||
+          request['historicalFx'] == true ||
+          request['suppressFx'] == true,
       visible: true,
     )) {
       return;
@@ -124,7 +133,7 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
         .where(
           (t) => oculumSameSheetIdentity(t['sheetTag'] ?? t['ownerTag'], tag),
         )
-        .firstOrNull;
+        .singleOrNull;
     final actor = find('${request['sourceTag'] ?? ''}'),
         target = find(targetTag);
     if (actor != null && target != null) {
@@ -138,7 +147,7 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
     bool impact,
   ) {
     final art = _effectArt(actor);
-    if (art == null || !_fxVisible(target) || !mounted) return;
+    if (art == null || !_canIdentifyEffect(target) || !mounted) return;
     final scene = vttUsesLocalMasterRoomState
         ? activeVttScene
         : realtimeVisibleVttScene;
@@ -170,14 +179,44 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
     double width,
     double height,
   ) sync* {
+    if (monsterFx.isEmpty) return;
+    final minimal =
+        modalitaLeggera ||
+        modalitaVeloce ||
+        vttState.graphicsQuality == 'low' ||
+        MediaQuery.disableAnimationsOf(context);
     for (final fx in monsterFx) {
       if (fx.room != _fxRoom || fx.scene != scene.id) continue;
-      final target = tokens.where((t) => t['id'] == fx.token).firstOrNull;
-      final actor = tokens.where((t) => t['id'] == fx.source).firstOrNull;
-      if (target == null || actor == null || !_fxVisible(target)) continue;
+      final target = tokens.where((t) => t['id'] == fx.token).singleOrNull;
+      final actor = tokens.where((t) => t['id'] == fx.source).singleOrNull;
+      if (target == null || actor == null || !_canIdentifyEffect(target)) continue;
       final art = _effectArt(actor);
       if (art == null || !fx.asset.contains('/$art-')) continue;
-      final size = scene.tokenDiameterForViewport(target, width) * 1.8;
+      final size = max(22.0, scene.tokenDiameterForViewport(target, width) * 1.8);
+      final impact = fx.asset.endsWith('-colpo-fx.webp');
+      Widget indicator() {
+        final color = impact ? const Color(0xFFFFCF80) : const Color(0xFF82EBE1);
+        final diameter = (size * .4).clamp(22.0, 34.0);
+        return Center(
+          child: Container(
+            width: diameter,
+            height: diameter,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF071923),
+              border: Border.all(color: color, width: 1.5),
+            ),
+            child: Icon(
+              impact ? Icons.adjust : Icons.open_with,
+              semanticLabel: impact
+                  ? t('Colpo', 'Hit')
+                  : t('Movimento', 'Movement'),
+              size: diameter * .7,
+              color: color,
+            ),
+          ),
+        );
+      }
       yield Positioned(
         key: ValueKey(fx.serial),
         left: localMapTokenAxis(target, 'x') * width - size / 2,
@@ -185,17 +224,14 @@ extension _OculumMonsterBoardEffects on _OculumHomePageState {
         width: size,
         height: size,
         child: IgnorePointer(
-          child: MediaQuery.disableAnimationsOf(context)
-              ? Center(
-                  child: Icon(
-                    fx.asset.endsWith('-colpo-fx.webp')
-                        ? Icons.adjust
-                        : Icons.arrow_forward,
-                    size: 16,
-                    color: Colors.white,
-                  ),
-                )
-              : Image.asset(fx.asset, fit: BoxFit.contain),
+          child: minimal
+              ? indicator()
+              : Image.asset(
+                  fx.asset,
+                  fit: BoxFit.contain,
+                  cacheWidth: size <= 64 ? 192 : 384,
+                  errorBuilder: (_, _, _) => indicator(),
+                ),
         ),
       );
     }

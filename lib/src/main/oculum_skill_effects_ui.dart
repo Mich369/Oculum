@@ -3,6 +3,12 @@ part of '../../main.dart';
 // ignore_for_file: invalid_use_of_protected_member
 
 extension _OculumSkillEffectsUi on _OculumHomePageState {
+  Iterable<TitleExtraSkillEntry> _titleAdditionalSkills(OculumTitle title) => {
+    ...title.skillExtra,
+    ?title.openSkillConfig,
+    for (final open in title.openExtra) ?open.openSkillConfig,
+  };
+
   OculumAbilityCooldown corruptionSkillCooldown(CharacterSkill skill) {
     skill.ensureForms();
     return skill.forme.first.cooldownStrutturato ??= OculumAbilityCooldown(
@@ -29,7 +35,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       if (title.skillCooldown case final cooldown?) {
         yield (name: title.nome, cooldown: cooldown);
       }
-      for (final extra in title.skillExtra) {
+      for (final extra in _titleAdditionalSkills(title)) {
         if (extra.cooldown case final cooldown?) {
           yield (name: '${title.nome} · ${extra.nome}', cooldown: cooldown);
         }
@@ -198,7 +204,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
     }
     for (final title in {...titoli, ...trattiRazziali}) {
       changed = (title.skillCooldown?.tick(unit) ?? false) || changed;
-      for (final extra in title.skillExtra) {
+      for (final extra in _titleAdditionalSkills(title)) {
         changed = (extra.cooldown?.tick(unit) ?? false) || changed;
       }
     }
@@ -1216,7 +1222,11 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }
 
   String structuredEffectResourceLabel(String key) {
+    if (key.startsWith('item:') || key.startsWith('material:')) return key;
     return switch (oculumNormalizeEffectResource(key)) {
+      'obser' => 'Obser',
+      'follia' => t('Follia', 'Madness'),
+      'ki_mortale' => t('Ki mortale', 'Mortal Ki'),
       'vita' => t('Vita', 'Life'),
       'fortuna' => t('Fortuna', 'Fortune'),
       'scudo' => t('Scudo', 'Shield'),
@@ -1291,6 +1301,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }
 
   Widget structuredCooldownEditor({
+    StateSetter? draftState,
     required OculumAbilityCooldown? cooldown,
     required ValueChanged<OculumAbilityCooldown> onChanged,
     String storageId = '',
@@ -1323,7 +1334,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
               : value.remaining.clamp(0, nextAmount).toInt(),
         ),
       );
-      programmaSalvataggio(invalidateCaches: false);
+      if (draftState == null) programmaSalvataggio(invalidateCaches: false);
     }
 
     return ExpansionTile(
@@ -1345,6 +1356,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
           children: [
             Expanded(
               child: campoModello(
+                draftOnly: draftState != null,
                 fieldKey: ValueKey('cooldown_amount_$storageId'),
                 label: t('Durata cooldown', 'Cooldown duration'),
                 initialValue: '${value.amount}',
@@ -1360,6 +1372,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                 initialValue: <String>['turni', 'tiri'].contains(value.unit)
                     ? value.unit
                     : 'turni',
+                isExpanded: true,
                 dropdownColor: const Color(0xFF10121A),
                 decoration: fieldDecoration(t('Unità', 'Unit')),
                 items: <DropdownMenuItem<String>>[
@@ -1393,6 +1406,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         ),
         if (!value.startsReady && value.amount > 0)
           campoModello(
+            draftOnly: draftState != null,
             fieldKey: ValueKey('cooldown_initial_$storageId'),
             label: t(
               'Recupero rimanente all’inizio',
@@ -1409,6 +1423,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }
 
   Widget additionalCostsEditor({
+    StateSetter? draftState,
     required List<OculumSkillCost> costs,
     required String storageId,
     required String primaryResource,
@@ -1416,11 +1431,11 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }) {
     final maximum = primaryResource == 'nessuna' ? 4 : 3;
     void update(VoidCallback mutate) {
-      setState(() {
+      (draftState ?? setState)(() {
         mutate();
         onChanged();
       });
-      programmaSalvataggio();
+      if (draftState == null) programmaSalvataggio();
     }
 
     return Column(
@@ -1480,6 +1495,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                 ),
                 if (costs[i].resource.startsWith('item:'))
                   campoModello(
+                    draftOnly: draftState != null,
                     label: 'Oggetto / materiale (nome o ID)',
                     initialValue: costs[i].resource.substring(5),
                     onChanged: (value) =>
@@ -1558,6 +1574,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }
 
   Widget structuredCostEditor({
+    StateSetter? draftState,
     required OculumSkillCost? cost,
     required String storageId,
     required ValueChanged<OculumSkillCost?> onChanged,
@@ -1569,7 +1586,6 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       'obser',
       'follia',
       'fortuna',
-      'hp',
       'scudo',
       'scudo_oculum',
       'vita',
@@ -1586,11 +1602,13 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
     void update(VoidCallback mutation) {
       mutation();
       onChanged(current);
-      programmaSalvataggio(invalidateCaches: false);
+      if (draftState == null) programmaSalvataggio(invalidateCaches: false);
     }
 
     return ExpansionTile(
-      key: PageStorageKey<String>('structured_cost_$storageId'),
+      // A PageStorageKey here would also be inherited by the text fields.
+      // Their scroll offset cannot read an expansion flag as a double.
+      key: ValueKey<String>('structured_cost_$storageId'),
       tilePadding: EdgeInsets.zero,
       title: Text(t('Costo strutturato opzionale', 'Optional structured cost')),
       subtitle: Text(
@@ -1603,18 +1621,23 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         value: enabled,
         onChanged: (value) {
           onChanged(value ? current : null);
-          programmaSalvataggio(invalidateCaches: false);
+          if (draftState == null) programmaSalvataggio(invalidateCaches: false);
         },
       ),
       children: [
         if (enabled) ...[
           DropdownButtonFormField<String>(
-            initialValue: resources.contains(current.resource)
-                ? current.resource
-                : 'oculum',
+            key: ValueKey(
+              current.resource.startsWith('item:') ||
+                      current.resource.startsWith('material:')
+                  ? 'custom'
+                  : current.resource,
+            ),
+            isExpanded: true,
+            initialValue: current.resource,
             decoration: fieldDecoration(t('Risorsa', 'Resource')),
             items: [
-              for (final resource in resources)
+              for (final resource in {...resources, current.resource})
                 DropdownMenuItem(
                   value: resource,
                   child: Text(structuredEffectResourceLabel(resource)),
@@ -1626,24 +1649,23 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
             },
           ),
           const SizedBox(height: 8),
-          TextFormField(
+          campoModello(
+            fieldKey: ValueKey('custom_cost_$storageId'),
+            draftOnly: true, // update() owns persistence outside a draft, too.
+            enableCommandAutocomplete: false,
+            label: t(
+              'Oggetto o materiale (item:Nome / material:Nome)',
+              'Item or material (item:Name / material:Name)',
+            ),
+            helper: t(
+              'Il costo verifica inventario e quantità, poi consuma l’oggetto o i grammi richiesti.',
+              'The cost checks inventory and quantity, then consumes the required item or grams.',
+            ),
             initialValue:
                 current.resource.startsWith('item:') ||
                     current.resource.startsWith('material:')
                 ? current.resource
                 : '',
-            decoration:
-                fieldDecoration(
-                  t(
-                    'Oggetto o materiale (item:Nome / material:Nome)',
-                    'Item or material (item:Name / material:Name)',
-                  ),
-                ).copyWith(
-                  helperText: t(
-                    'Il costo verifica inventario e quantità, poi consuma l’oggetto o i grammi richiesti.',
-                    'The cost checks inventory and quantity, then consumes the required item or grams.',
-                  ),
-                ),
             onChanged: (value) {
               final dynamicResource = value.trim();
               if (dynamicResource.startsWith('item:') ||
@@ -1696,6 +1718,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
               ],
             ),
           additionalCostsEditor(
+            draftState: draftState,
             costs: current.additionalCosts,
             storageId: storageId,
             primaryResource: current.resource,
@@ -1826,6 +1849,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       return OculumStructuredEffect(
         id: seed.id,
         sourceScrollGrade: seed.sourceScrollGrade,
+        scaleMonsterWeakOpen: seed.scaleMonsterWeakOpen,
         chargeOculumPerTurn: max(
           0,
           int.tryParse(chargeCostController.text) ?? 0,
@@ -3095,12 +3119,18 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
   }
 
   Widget structuredEffectsEditor({
+    StateSetter? draftState,
     required List<OculumStructuredEffect> effects,
     required VoidCallback onChanged,
     String freeText = '',
     List<OculumStructuredEffect>? previousEffects,
     String storageId = '',
   }) {
+    void change(VoidCallback task) {
+      (draftState ?? setState)(task);
+      if (draftState == null) programmaSalvataggio();
+    }
+
     Future<void> reviewFreeText() async {
       final existing = effects.map(oculumStructuredEffectSemanticKey).toSet();
       final parsed = oculumRecognizeSkillDraft(
@@ -3177,7 +3207,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
       );
       if (!mounted || choice == null) return;
       final current = effects.map(oculumStructuredEffectSemanticKey).toSet();
-      setState(() {
+      change(() {
         for (final effect in choice) {
           if (current.add(oculumStructuredEffectSemanticKey(effect))) {
             effects.add(effect);
@@ -3185,7 +3215,6 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         }
         onChanged();
       });
-      programmaSalvataggio();
     }
 
     Future<void> editEffect(int? index) async {
@@ -3193,7 +3222,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         initial: index == null ? null : effects[index],
       );
       if (updated == null || !mounted) return;
-      setState(() {
+      change(() {
         if (index == null) {
           effects.add(updated);
         } else {
@@ -3201,9 +3230,11 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
         }
         onChanged();
       });
-      programmaSalvataggio();
     }
 
+    // Existing effects can share a timestamp ID. Only disambiguate sibling
+    // cards in this editor, preserving the IDs in the character sheet.
+    final rowIds = <String>{};
     final editor = Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(10),
@@ -3246,17 +3277,18 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
               children: List.generate(effects.length, (index) {
                 final effect = effects[index];
                 return Card(
-                  key: ValueKey('${storageId}_${effect.id}'),
+                  key: rowIds.add(effect.id)
+                      ? ValueKey('${storageId}_${effect.id}')
+                      : ValueKey((storageId, effect.id, index)),
                   color: Colors.white.withValues(alpha: 0.045),
                   child: ListTile(
                     leading: Switch.adaptive(
                       value: effect.enabled,
                       onChanged: (value) {
-                        setState(() {
+                        change(() {
                           effect.enabled = value;
                           onChanged();
                         });
-                        programmaSalvataggio();
                       },
                     ),
                     title: Text(structuredEffectTypeLabel(effect.type)),
@@ -3276,7 +3308,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                           unawaited(editEffect(index));
                           return;
                         }
-                        setState(() {
+                        change(() {
                           if (action == 'duplicate') {
                             effects.insert(index + 1, effect.copyWithNewId());
                           } else if (action == 'delete') {
@@ -3289,7 +3321,6 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                           }
                           onChanged();
                         });
-                        programmaSalvataggio();
                       },
                       itemBuilder: (context) => <PopupMenuEntry<String>>[
                         if (index > 0)
@@ -3336,7 +3367,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                   onPressed: previousEffects.isEmpty
                       ? null
                       : () {
-                          setState(() {
+                          change(() {
                             effects
                               ..clear()
                               ..addAll(
@@ -3346,7 +3377,6 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                               );
                             onChanged();
                           });
-                          programmaSalvataggio();
                         },
                   icon: const Icon(Icons.content_copy),
                   label: Text(

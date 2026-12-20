@@ -17,6 +17,7 @@ class OculumQuickEditEntry {
     this.isNumber = true,
     this.maxLines = 1,
     this.assetIconPath,
+    this.liveLabel,
     this.onChanged,
   });
 
@@ -25,6 +26,7 @@ class OculumQuickEditEntry {
   final bool isNumber;
   final int maxLines;
   final String? assetIconPath;
+  final Widget? liveLabel;
   final ValueChanged<String>? onChanged;
 }
 
@@ -262,7 +264,8 @@ class _QuickEditSectionWidget extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                         ),
                         decoration: InputDecoration(
-                          labelText: entry.label,
+                          label: entry.liveLabel,
+                          labelText: entry.liveLabel == null ? entry.label : null,
                           prefixIcon: entry.assetIconPath == null
                               ? null
                               : Padding(

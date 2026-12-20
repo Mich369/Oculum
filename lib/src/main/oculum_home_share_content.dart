@@ -2,6 +2,98 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member, unused_element
 
+typedef _Recipient = ({int index, String title, String subtitle});
+
+/// Each dialog starts empty. A choice belongs to the identity that was shown,
+/// never to a position in a roster which can change during the conversation.
+class _ContentRecipients {
+  _ContentRecipients(this.valid, this._load) {
+    refresh();
+  }
+
+  final bool Function() valid;
+  final Map<String, _Recipient> Function() _load;
+  Map<String, _Recipient> rows = {};
+  final selected = <String>{};
+  bool _submitted = false;
+
+  bool refresh() {
+    final current = valid() ? _load() : <String, _Recipient>{};
+    final previous = selected.length;
+    selected.retainWhere(current.containsKey);
+    if (mapEquals(rows, current)) return previous != selected.length;
+    rows = current;
+    return true;
+  }
+
+  // Never send a subset if any checked identity disappeared between displaying
+  // a button and tapping it. Reordering alone is safe because keys are stable.
+  bool verify() {
+    final count = selected.length;
+    refresh();
+    return count > 0 && selected.length == count;
+  }
+
+  bool confirm(BuildContext context, StateSetter update) {
+    if (_submitted ||
+        !context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    if (!verify()) {
+      update(() {});
+      return false;
+    }
+    _submitted = true;
+    return true;
+  }
+
+  Set<int> get indexes => {for (final key in selected) rows[key]!.index};
+}
+
+/// The host's setState does not rebuild a dialog route. Observe the roster only
+/// while the picker is mounted, and rebuild only when the choices change.
+class _RecipientDialog extends StatefulWidget {
+  const _RecipientDialog({required this.recipients, required this.builder});
+  final _ContentRecipients recipients;
+  final StatefulWidgetBuilder builder;
+
+  @override
+  State<_RecipientDialog> createState() => _RecipientDialogState();
+}
+
+class _RecipientDialogState extends State<_RecipientDialog> {
+  late final Timer _watch;
+
+  @override
+  void initState() {
+    super.initState();
+    _watch = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive || widget.recipients._submitted) {
+        return;
+      }
+      if (!widget.recipients.valid()) {
+        route.navigator?.removeRoute(route);
+      } else if (widget.recipients.refresh()) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _watch.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.recipients._submitted) widget.recipients.refresh();
+    return widget.builder(context, setState);
+  }
+}
+
 extension _OculumHomeShareContent on _OculumHomePageState {
   bool get haPermessiMaster => realtimeService?.isConnected == true
       ? realtimeIsMasterRole || realtimeIsCoMasterRole
@@ -125,51 +217,164 @@ extension _OculumHomeShareContent on _OculumHomePageState {
         .toList();
   }
 
-  List<int> _defaultContentTargets() {
-    final indexes = List<int>.generate(
-      schedePersonaggio.length,
-      (i) => i,
-    ).where((i) => i != schedaCorrente).toList();
-    return indexes.isEmpty ? <int>[schedaCorrente] : indexes;
+  _ContentRecipients _contentRecipients(
+    Map<String, _Recipient> Function() load, {
+    bool Function()? allowed,
+  }) {
+    final scope = permissionScope;
+    final campaign = activeCampaignId;
+    final owner = OculumAuthService.instance.state.userId;
+    final service = realtimeService;
+    final connected = service?.isConnected == true;
+    final role = service?.authenticatedRole;
+    final source = _shareSheetKey(schedaCorrente);
+    return _ContentRecipients(
+      () =>
+          mounted &&
+          !salvataggioBloccatoPerErrore &&
+          identical(service, realtimeService) &&
+          connected == (service?.isConnected == true) &&
+          role == service?.authenticatedRole &&
+          campaign == activeCampaignId &&
+          scope == permissionScope &&
+          owner == OculumAuthService.instance.state.userId &&
+          source != null &&
+          source == _shareSheetKey(schedaCorrente) &&
+          (allowed?.call() ?? true),
+      load,
+    );
   }
 
+  String? _shareSheetKey(int index) {
+    if (index < 0 || index >= schedePersonaggio.length) return null;
+    final sheet = schedePersonaggio[index];
+    final tag = normalizeOculumFriendTag('${sheet['sheetTag'] ?? ''}');
+    if (tag.isEmpty ||
+        readBoolValue(sheet['realtimeRestrictedByMaster']) ||
+        readBoolValue(sheet['realtimeReadOnlyByMaster'])) {
+      return null;
+    }
+    if (!readBoolValue(sheet['realtimeSharedSheet'])) return tag;
+    final remote = normalizeOculumFriendTag(
+      '${sheet['realtimeSourceSheetTag'] ?? sheet['realtimeOwnerTag'] ?? ''}',
+    );
+    if (!haPermessiMaster ||
+        (realtimeService?.isConnected == true &&
+            realtimeService?.authenticatedRole == null) ||
+        (!realtimeIsMasterRole && !coMasterCanEditSheets) ||
+        remote.isEmpty ||
+        isOculumFriendBlocked(remote) ||
+        isOculumFriendBlocked('${sheet['realtimeOwnerTag'] ?? ''}')) {
+      return null;
+    }
+    return jsonEncode([
+      tag,
+      sheet['realtimeSourceKey'],
+      sheet['realtimeCampaignId'],
+      sheet['realtimeOwnerTag'],
+      sheet['realtimeSourceSheetTag'],
+    ]);
+  }
+
+  _ContentRecipients _sheetRecipients({
+    bool excludeCurrent = false,
+    bool ownCharactersOnly = false,
+    bool Function()? allowed,
+  }) => _contentRecipients(() {
+    final rows = <String, _Recipient>{};
+    final seen = <String>{};
+    for (var i = 0; i < schedePersonaggio.length; ++i) {
+      final sheet = schedePersonaggio[i];
+      if ((excludeCurrent && i == schedaCorrente) ||
+          (ownCharactersOnly &&
+              (readBoolValue(sheet['realtimeSharedSheet']) ||
+                  readBoolValue(sheet['occhioCaduto'])))) {
+        continue;
+      }
+      final key = _shareSheetKey(i);
+      if (key == null) continue;
+      if (!seen.add(key)) {
+        rows.remove(key);
+        continue;
+      }
+      rows[key] = (
+        index: i,
+        title: nomeSchedaPersonaggio(i),
+        subtitle: i == schedaCorrente
+            ? t('Copia nella scheda aperta', 'Copy into open sheet')
+            : tipoSchedaPersonaggio(i),
+      );
+    }
+    return rows;
+  }, allowed: allowed);
+
   Widget _sheetTargetSelector(
-    Set<int> selected,
-    void Function(void Function()) setDialogState,
-  ) {
+    _ContentRecipients targets,
+    StateSetter update, {
+    String? heading,
+    String? emptyMessage,
+    bool single = false,
+  }) {
+    final rows = targets.rows;
+    final selected = targets.selected;
+    final all = rows.isNotEmpty && rows.keys.every(selected.contains);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          t('Invia a schede', 'Send to sheets'),
+          heading ?? t('Invia a schede', 'Send to sheets'),
           style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 8),
-        for (int i = 0; i < schedePersonaggio.length; i++)
+        if (rows.isEmpty)
+          Text(
+            emptyMessage ??
+                t(
+                  'Nessun destinatario disponibile.',
+                  'No available recipients.',
+                ),
+          )
+        else if (!single)
+          TextButton.icon(
+            key: const ValueKey('content-toggle-all'),
+            onPressed: () => update(() {
+              selected.clear();
+              // Only select the rows the user could see at the time of the tap.
+              if (!all) selected.addAll(rows.keys);
+            }),
+            icon: Icon(all ? Icons.deselect : Icons.select_all),
+            label: Text(
+              all
+                  ? t('Deseleziona tutti', 'Deselect all')
+                  : t('Seleziona tutti', 'Select all'),
+            ),
+          ),
+        for (final entry in rows.entries)
           CheckboxListTile(
+            key: ValueKey('content-target-${entry.key}'),
             contentPadding: EdgeInsets.zero,
             dense: true,
             activeColor: tertiaryColor,
-            value: selected.contains(i),
+            value: selected.contains(entry.key),
             title: Text(
-              '${i + 1}. ${nomeSchedaPersonaggio(i)}',
+              entry.value.index < 0
+                  ? entry.value.title
+                  : '${entry.value.index + 1}. ${entry.value.title}',
               style: const TextStyle(color: Colors.white),
             ),
-            subtitle: Text(
-              i == schedaCorrente
-                  ? t('copia nella scheda aperta', 'copy into open sheet')
-                  : tipoSchedaPersonaggio(i),
-              style: const TextStyle(color: Colors.white70),
-            ),
-            onChanged: (value) {
-              setDialogState(() {
-                if (value == true) {
-                  selected.add(i);
-                } else {
-                  selected.remove(i);
-                }
-              });
-            },
+            subtitle: entry.value.subtitle.isEmpty
+                ? null
+                : Text(
+                    entry.value.subtitle,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+            onChanged: (value) => update(() {
+              if (single) selected.clear();
+              if (value == true) {
+                selected.add(entry.key);
+              } else {
+                selected.remove(entry.key);
+              }
+            }),
           ),
       ],
     );
@@ -187,6 +392,46 @@ extension _OculumHomeShareContent on _OculumHomePageState {
         .toList();
   }
 
+  // The open sheet has its own save-and-sync path. For other sheets, keep
+  // pending edits durable, and address only the owners explicitly selected.
+  Future<void> _saveContentTargets(Set<int> targets) async {
+    final pending = <String>{};
+    for (final index in targets) {
+      final sheet = schedePersonaggio[index];
+      if (index == schedaCorrente ||
+          !readBoolValue(sheet['realtimeSharedSheet'])) {
+        continue;
+      }
+      final key = _shareSheetKey(index);
+      if (key == null) continue;
+      sheet['realtimeDirtyLocal'] = true;
+      sheet['realtimeDirtyAt'] = DateTime.now().toIso8601String();
+      pending.add(key);
+    }
+    final roster = pending.isEmpty ? null : _sheetRecipients();
+    final revision = salvataggioRevisione;
+    await salvaDati();
+    if (roster == null ||
+        !mounted ||
+        salvataggioRevisione <= revision ||
+        salvataggioFallimentiConsecutivi != 0 ||
+        realtimeService?.isConnected != true) {
+      return;
+    }
+    var sent = false;
+    for (final key in pending) {
+      // The write or a previous delivery may have involved a room change,
+      // role downgrade, revoked permission, replacement or reordered roster.
+      roster.refresh();
+      final index = roster.rows[key]?.index;
+      if (index == null || index == schedaCorrente) continue;
+      if (await _sendRealtimeEditedSharedSheetBack(sheetIndex: index)) {
+        sent = true;
+      }
+    }
+    if (sent && roster.valid()) await salvaDatiSoloLocale();
+  }
+
   Future<void> _afterContentSent(String label, Set<int> targets) async {
     setState(() {
       risultato = t(
@@ -196,7 +441,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
       aggiungiLog(risultato);
     });
 
-    await salvaDati();
+    await _saveContentTargets(targets);
   }
 
   Future<void> _sendTitleToTargets(OculumTitle edited, Set<int> targets) async {
@@ -301,7 +546,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
 
   Future<void> mostraDialogCopiaTitolo(OculumTitle source) async {
     final edited = copiaTitolo(source);
-    final targets = _defaultContentTargets().toSet();
+    final targets = _sheetRecipients();
     final nome = TextEditingController(text: edited.nome);
     final tipo = TextEditingController(text: edited.tipo);
     final ottenimento = TextEditingController(text: edited.ottenimento);
@@ -317,10 +562,11 @@ extension _OculumHomeShareContent on _OculumHomePageState {
     var openActive = edited.openAttiva;
 
     try {
-      await showDialog<void>(
+      await oculumShowDialogUntilClosed<void>(
         context: context,
         builder: (context) {
-          return StatefulBuilder(
+          return _RecipientDialog(
+            recipients: targets,
             builder: (context, setDialogState) {
               return AlertDialog(
                 backgroundColor: const Color(0xFF10121A),
@@ -446,9 +692,13 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                     child: Text(t('Annulla', 'Cancel')),
                   ),
                   ElevatedButton.icon(
-                    onPressed: targets.isEmpty
+                    key: const ValueKey('content-send'),
+                    onPressed: targets.selected.isEmpty
                         ? null
                         : () async {
+                            if (!targets.confirm(context, setDialogState)) {
+                              return;
+                            }
                             edited
                               ..nome = nome.text.trim().isEmpty
                                   ? source.nome
@@ -466,7 +716,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                               ..equipaggiato = equipped
                               ..openAttiva = openActive;
                             Navigator.pop(context);
-                            await _sendTitleToTargets(edited, targets);
+                            await _sendTitleToTargets(edited, targets.indexes);
                           },
                     icon: const Icon(Icons.send),
                     style: ElevatedButton.styleFrom(
@@ -500,7 +750,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
 
   Future<void> mostraDialogCopiaSkill(CharacterSkill source) async {
     final edited = copiaSkill(source);
-    final targets = _defaultContentTargets().toSet();
+    final targets = _sheetRecipients();
     final nome = TextEditingController(text: edited.nome);
     final tipo = TextEditingController(text: edited.tipo);
     final costo = TextEditingController(text: edited.costo);
@@ -515,10 +765,11 @@ extension _OculumHomeShareContent on _OculumHomePageState {
     var equipped = false;
 
     try {
-      await showDialog<void>(
+      await oculumShowDialogUntilClosed<void>(
         context: context,
         builder: (context) {
-          return StatefulBuilder(
+          return _RecipientDialog(
+            recipients: targets,
             builder: (context, setDialogState) {
               return AlertDialog(
                 backgroundColor: const Color(0xFF10121A),
@@ -649,9 +900,13 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                     child: Text(t('Annulla', 'Cancel')),
                   ),
                   ElevatedButton.icon(
-                    onPressed: targets.isEmpty
+                    key: const ValueKey('content-send'),
+                    onPressed: targets.selected.isEmpty
                         ? null
                         : () async {
+                            if (!targets.confirm(context, setDialogState)) {
+                              return;
+                            }
                             edited
                               ..nome = nome.text.trim().isEmpty
                                   ? source.nome
@@ -668,7 +923,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                               ..difesa = readIntValue(difesa.text)
                               ..equipaggiata = equipped;
                             Navigator.pop(context);
-                            await _sendSkillToTargets(edited, targets);
+                            await _sendSkillToTargets(edited, targets.indexes);
                           },
                     icon: const Icon(Icons.send),
                     style: ElevatedButton.styleFrom(
@@ -702,7 +957,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
 
   Future<void> mostraDialogCopiaOggetto(InventoryItem source) async {
     final edited = copiaOggetto(source);
-    final targets = _defaultContentTargets().toSet();
+    final targets = _sheetRecipients();
     final nome = TextEditingController(text: edited.nome);
     final peso = TextEditingController(text: '${edited.peso}');
     final quantita = TextEditingController(text: '${edited.quantita}');
@@ -720,10 +975,11 @@ extension _OculumHomeShareContent on _OculumHomePageState {
     var equipped = edited.equipaggiata;
 
     try {
-      await showDialog<void>(
+      await oculumShowDialogUntilClosed<void>(
         context: context,
         builder: (context) {
-          return StatefulBuilder(
+          return _RecipientDialog(
+            recipients: targets,
             builder: (context, setDialogState) {
               return AlertDialog(
                 backgroundColor: const Color(0xFF10121A),
@@ -870,9 +1126,13 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                     child: Text(t('Annulla', 'Cancel')),
                   ),
                   ElevatedButton.icon(
-                    onPressed: targets.isEmpty
+                    key: const ValueKey('content-send'),
+                    onPressed: targets.selected.isEmpty
                         ? null
                         : () async {
+                            if (!targets.confirm(context, setDialogState)) {
+                              return;
+                            }
                             edited
                               ..nome = nome.text.trim().isEmpty
                                   ? source.nome
@@ -898,7 +1158,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                               ..protegge = protects
                               ..equipaggiata = equipped;
                             Navigator.pop(context);
-                            await _sendItemToTargets(edited, targets);
+                            await _sendItemToTargets(edited, targets.indexes);
                           },
                     icon: const Icon(Icons.send),
                     style: ElevatedButton.styleFrom(
@@ -931,7 +1191,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
 
   Future<void> mostraDialogCopiaArt(CharacterArt source) async {
     final edited = copiaArt(source);
-    final targets = _defaultContentTargets().toSet();
+    final targets = _sheetRecipients();
     final nome = TextEditingController(text: edited.nome);
     final tipo = TextEditingController(text: edited.tipo);
     final descrizione = TextEditingController(text: edited.descrizione);
@@ -946,10 +1206,11 @@ extension _OculumHomeShareContent on _OculumHomePageState {
     var unlocked = edited.sbloccata;
 
     try {
-      await showDialog<void>(
+      await oculumShowDialogUntilClosed<void>(
         context: context,
         builder: (context) {
-          return StatefulBuilder(
+          return _RecipientDialog(
+            recipients: targets,
             builder: (context, setDialogState) {
               return AlertDialog(
                 backgroundColor: const Color(0xFF10121A),
@@ -1036,9 +1297,13 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                     child: Text(t('Annulla', 'Cancel')),
                   ),
                   ElevatedButton.icon(
-                    onPressed: targets.isEmpty
+                    key: const ValueKey('content-send'),
+                    onPressed: targets.selected.isEmpty
                         ? null
                         : () async {
+                            if (!targets.confirm(context, setDialogState)) {
+                              return;
+                            }
                             edited
                               ..nome = nome.text.trim().isEmpty
                                   ? source.nome
@@ -1054,7 +1319,7 @@ extension _OculumHomeShareContent on _OculumHomePageState {
                               ).clamp(0, maxSkillLevel).toInt();
                             }
                             Navigator.pop(context);
-                            await _sendArtToTargets(edited, targets);
+                            await _sendArtToTargets(edited, targets.indexes);
                           },
                     icon: const Icon(Icons.send),
                     style: ElevatedButton.styleFrom(
@@ -1441,4 +1706,23 @@ extension _OculumHomeShareContent on _OculumHomePageState {
       ),
     );
   }
+}
+
+@visibleForTesting
+extension OculumContentRecipientsProbe on OculumPerformanceProbe {
+  Future<void> copyTitle(OculumTitle title) =>
+      _state.mostraDialogCopiaTitolo(title);
+  Future<void> copySkill(CharacterSkill skill) =>
+      _state.mostraDialogCopiaSkill(skill);
+  Future<void> copyItem(InventoryItem item) =>
+      _state.mostraDialogCopiaOggetto(item);
+  Future<void> copyArt(CharacterArt art) => _state.mostraDialogCopiaArt(art);
+  Future<void> donateItem(InventoryItem item) =>
+      _state.donateReferenceItem(item);
+  Future<void> copyEye(Map<String, dynamic> eye) =>
+      _state.copyFallenEyeToAllOwnSheets(eye);
+  Future<bool> shareEye(Map<String, dynamic> eye) =>
+      _state.sendFallenEyeToRealtime(eye);
+  Future<void> shareDiaryCorrection(DiaryEntity entity) =>
+      _state.chooseDiaryKnowledgeRecipients(entity);
 }

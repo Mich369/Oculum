@@ -85,6 +85,19 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
     }
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
+    if (encounterId != selectedMasterInitiativeGroupId) {
+      // Refresh a published encounter without promoting the selected
+      // encounter or sending staff sheets from the current selection.
+      final edited = masterParticipantGroup(encounterId);
+      if (edited != null &&
+          !_isPrivateTurnOrder(edited) &&
+          readBoolValue(edited['published']) &&
+          !realtimeHiddenEncounterIds.contains(encounterId) &&
+          !realtimeUsesSameAccountMaster) {
+        sendRealtimeInitiativeSnapshot(includeStaffSheets: false);
+      }
+      return;
+    }
     sendRealtimeInitiativeSnapshotIfPublished();
   }
 
@@ -265,6 +278,7 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
         anchor.encounterId,
         token,
         expectedFightId: anchor.fightId,
+        stillValid: () => resolveMasterParticipantAnchor(anchor) != null,
       );
       return;
     }

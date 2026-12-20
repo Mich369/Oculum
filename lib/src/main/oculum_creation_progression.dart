@@ -273,6 +273,10 @@ extension _OculumCreationProgression on _OculumHomePageState {
           (planarState['progressionConsumptionReceipts'] as List? ?? [])
               .contains(progressionConsumptionKey(r));
     }
+    if (progressionMaterialKey(material) ==
+        progressionMaterialKey(_rawVitalium)) {
+      return _rawVitaliumStockGrams(_vitaliumStock(false)) >= grams;
+    }
     return progressionMaterialStacks(material).fold<int>(
           0,
           (n, i) => n + progressionMaterialUnitGrams(i) * i.quantita,
@@ -286,14 +290,34 @@ extension _OculumCreationProgression on _OculumHomePageState {
       return false;
     }
     if (progressionMaterialRequirementMet(r)) return true;
-    final stacks = progressionMaterialStacks('${r['material'] ?? ''}');
-    var remaining = readIntValue(r['materialGrams']);
-    if (remaining <= 0 ||
-        stacks.fold<int>(
-              0,
-              (n, i) => n + progressionMaterialUnitGrams(i) * i.quantita,
-            ) <
-            remaining) {
+    final material = '${r['material'] ?? ''}';
+    final grams = readIntValue(r['materialGrams']);
+    if (grams <= 0 || !_spendProgressionMaterial(material, grams)) return false;
+    planarState['progressionConsumptionReceipts'] = [
+      ...(planarState['progressionConsumptionReceipts'] as List? ?? []),
+      progressionConsumptionKey(r),
+    ];
+    aggiungiLog(
+      '[SBLOCCO] Consumati ${r['materialGrams']} g di ${r['material']}; pagamento registrato una sola volta.',
+    );
+    programmaSalvataggio();
+    return true;
+  }
+
+  bool _spendProgressionMaterial(String material, int remaining) {
+    if (progressionMaterialKey(material) ==
+        progressionMaterialKey(_rawVitalium)) {
+      final stock = _vitaliumStock(false).toList();
+      if (_rawVitaliumStockGrams(stock) < remaining) return false;
+      oculumSpendRawVitaliumGrams(inventario, stock, remaining);
+      return true;
+    }
+    final stacks = progressionMaterialStacks(material);
+    if (stacks.fold<int>(
+          0,
+          (n, i) => n + progressionMaterialUnitGrams(i) * i.quantita,
+        ) <
+        remaining) {
       return false;
     }
     for (final item in stacks) {
@@ -311,15 +335,7 @@ extension _OculumCreationProgression on _OculumHomePageState {
       item.craftData = {...item.craftData, 'grams': left};
       if (item.quantita == 0) inventario.remove(item);
     }
-    planarState['progressionConsumptionReceipts'] = [
-      ...(planarState['progressionConsumptionReceipts'] as List? ?? []),
-      progressionConsumptionKey(r),
-    ];
-    aggiungiLog(
-      '[SBLOCCO] Consumati ${r['materialGrams']} g di ${r['material']}; pagamento registrato una sola volta.',
-    );
-    programmaSalvataggio();
-    return true;
+    return remaining == 0;
   }
 
   /// Personal progress is deliberately separate from the public Monster Book.

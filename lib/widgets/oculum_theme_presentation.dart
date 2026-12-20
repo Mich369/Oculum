@@ -128,7 +128,8 @@ Future<void> loadOculumThemePresentation() async {
 
 OculumThemePresentation oculumThemePresentationForSheet(String sheetId) {
   final id = sheetId.trim();
-  final selected = id.isEmpty ? null : oculumSheetRelicSelections.value[id];
+  if (id.isEmpty) return oculumThemePresentation.value;
+  final selected = oculumSheetRelicSelections.value[id];
   final effective = selected ?? oculumSheetMonsterThemes.value[id];
   return effective == null
       ? oculumThemePresentation.value

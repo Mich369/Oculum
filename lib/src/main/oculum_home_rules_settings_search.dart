@@ -909,33 +909,40 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
-  Future<void> esportaBackupNegliAppunti() async {
+  Future<void> esportaBackupNegliAppunti({bool soloFile = false}) async {
     final backup = creaBackupJson();
-
-    await Clipboard.setData(ClipboardData(text: backup));
-    if (kIsWeb) {
-      final now = DateTime.now();
-      final stamp =
-          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-      await oculumDownloadBytes(
-        bytes: Uint8List.fromList(utf8.encode(backup)),
-        fileName: 'oculum_backup_$stamp.json',
-        mimeType: 'application/json',
-      );
-    }
-
+    final stamp = DateTime.now().toIso8601String().replaceAll(
+      RegExp(r'[^0-9]'), '',
+    );
+    final file = 'oculum_backup_$stamp.json';
+    final result = await oculumExportBackup(
+      copy: soloFile ? null : () => Clipboard.setData(ClipboardData(text: backup)),
+      web: kIsWeb,
+      save: () => kIsWeb
+          ? oculumDownloadBytes(
+              bytes: Uint8List.fromList(utf8.encode(backup)),
+              fileName: file,
+              mimeType: 'application/json',
+            )
+          : oculumSaveBackupFile(file, backup),
+    );
+    if (!mounted) return;
+    final message = switch ((result.copied, result.file)) {
+      (true, true) => t('Backup copiato. Download JSON richiesto.', 'Backup copied. JSON download requested.'),
+      (true, false) => t('Backup copiato negli appunti. Incollalo in un file JSON.', 'Backup copied to the clipboard. Paste it into a JSON file.'),
+      (false, true) when kIsWeb => t('Appunti non disponibili. Verifica il backup JSON nei download.', 'Clipboard unavailable. Check your downloads for the JSON backup.'),
+      (false, true) when oculumPrivateBackupOnly => t(
+        'Backup verificato nella memoria privata dell’app. Puoi ritrovarlo con «Cerca campagne».',
+        'Backup verified in private app storage. Find it with “Find campaigns”.',
+      ),
+      (false, true) => t('Backup JSON salvato e verificato.', 'JSON backup saved and verified.'),
+      _ => t('Backup non esportato. Controlla gli appunti o scegli un nuovo file.', 'Backup not exported. Check your clipboard or choose a new file.'),
+    };
     setState(() {
-      risultato = t(
-        kIsWeb
-            ? 'Backup completo copiato e scaricato in JSON.'
-            : 'Backup completo esportato negli appunti. Incollalo in un file di testo per conservarlo.',
-        kIsWeb
-            ? 'Full backup copied and downloaded as JSON.'
-            : 'Full backup exported to clipboard. Paste it into a text file to keep it safe.',
-      );
-
-      aggiungiLog('Backup esportato negli appunti.');
+      risultato = message;
+      aggiungiLog(message);
     });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   String get sheetShareCodePrefix => oculumSheetShareCodePrefix;
@@ -2272,17 +2279,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
   String _tutorialMonsterBaseId(String id) =>
       id.replaceFirst(RegExp(r'_variante_[a-z]+$'), '');
 
-  List<MonsterBookEntry> _tutorialMonsterForms(String baseId) {
-    final cleanBaseId = _tutorialMonsterBaseId(baseId.trim());
-    final base = monsterBookEntryById(cleanBaseId);
-    if (base == null) return const <MonsterBookEntry>[];
-    return <MonsterBookEntry>[
-      base,
-      ...monsterBookEntries.where(
-        (entry) => entry.id.startsWith('${base.id}_variante_'),
-      ),
-    ];
-  }
+  List<MonsterBookEntry> _tutorialMonsterForms(String baseId) =>
+      systemMonsterPresetForms(baseId);
 
   int tutorialMonsterVariantChance(String difficulty) => switch (difficulty) {
     'facile' => 10,
@@ -2296,7 +2294,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       return null;
     }
     final forms = _tutorialMonsterForms(tutorialMonsterPresetId);
-    if (forms.isEmpty) return monsterBookEntryById(tutorialMonsterPresetId);
+    if (forms.isEmpty) return monsterById(tutorialMonsterPresetId.trim());
     final requested = tutorialMonsterVariantId.trim();
     if (requested.isNotEmpty) {
       return forms.firstWhere(
@@ -3003,8 +3001,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           ? (selectedMonster?.presetType ?? tutorialMonsterTier)
           : 'Personaggio';
       if (selectedMonster != null) {
-        scudoCriticoController.text =
-            '${selectedMonster.encounterRules['criticalShields'] ?? 0}';
         schivateOculumBonus = readIntValue(
           selectedMonster.encounterRules['oculumDodges'],
         );
@@ -3015,6 +3011,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         notePersonaggioController.text = selectedMonster.descIt;
         schedePersonaggio[schedaCorrente]['monsterBookSourceId'] =
             selectedMonster.id;
+        scudoCriticoController.text =
+            '${_criticalCount(selectedMonster.encounterRules['criticalShields'])}';
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovalRequired');
         schedePersonaggio[schedaCorrente].remove('monsterBookApproved');
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
@@ -3203,6 +3201,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (step == 0) _campaignSearchOffer(),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(13),
@@ -3925,6 +3924,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         );
       },
     ).whenComplete(() {
+      _localCampaigns.offer = false;
       tutorialDialogPending = false;
     });
   }
@@ -5375,11 +5375,24 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                   color: Colors.redAccent,
                 ),
               ],
+              _campaignReferenceNotice(),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  _campaignSearchButton(),
+                  if (!kIsWeb)
+                    OutlinedButton.icon(
+                      key: const ValueKey('campaign-save-json'),
+                      onPressed: () => esportaBackupNegliAppunti(soloFile: true),
+                      icon: const Icon(Icons.save_alt),
+                      label: Text(
+                        oculumPrivateBackupOnly
+                            ? t('Crea copia interna', 'Create internal backup')
+                            : t('Salva file JSON', 'Save JSON file'),
+                      ),
+                    ),
                   ElevatedButton.icon(
                     onPressed: () async {
                       await salvaDati();
@@ -6056,7 +6069,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
     if (query.isEmpty
         ? settingsCategory == 'appearance'
-        : 'aspetto sfondo personale wallpaper background telefono tablet pc tema skin pelle gui trasparenza transparency animazioni carattere font design vita atelier immagini galleria'
+        : ('aspetto sfondo personale wallpaper background telefono tablet pc '
+                  'tema skin pelle gui trasparenza transparency animazioni '
+                  'carattere font design vita atelier immagini galleria '
+                  'grafica automatica grafica e suoni del fight grafica fight '
+                  'effetti grafici rifai il test flame profilo leggero bilanciato '
+                  'completo fight graphics and audio automatic graphics animations visual effects')
               .contains(query)) {
       panels.add(
         settingsSectionBanner(
@@ -6370,30 +6388,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                 },
               ),
               const Divider(height: 24),
-              ValueListenableBuilder<bool>(
-                valueListenable: oculumGraphicsEnabled,
-                builder: (context, enabled, _) => SwitchListTile(
-                  value: enabled,
-                  secondary: const Icon(Icons.animation),
-                  title: Text(
-                    t(
-                      'Animazioni ed effetti grafici',
-                      'Animations and visual effects',
-                    ),
-                  ),
-                  subtitle: Text(
-                    t(
-                      'Disattiva per ridurre transizioni, sfondi decorativi e memoria grafica. Le funzioni restano disponibili.',
-                      'Turn off to reduce transitions, decorative backgrounds and graphics memory. All features remain available.',
-                    ),
-                  ),
-                  onChanged: (value) {
-                    setState(() => oculumGraphicsEnabled.value = value);
-                    unawaited(setOculumGraphicsPreference(value));
-                  },
-                ),
+              OculumGraphicsOptions(
+                english: linguaInglese,
+                readInkScope: _settingsInkScope,
               ),
-              const Divider(height: 24),
               ListTile(
                 leading: const Icon(Icons.layers_outlined),
                 title: const Text('Atelier · Immagini e colori statistiche'),
@@ -6923,6 +6921,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                       },
               ),
               const Divider(height: 24),
+              ..._memoryDelegationOptions(),
               SwitchListTile(
                 value: coMasterCanSetCoMaster,
                 title: Text(
@@ -7189,7 +7188,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
     if (query.isEmpty
         ? settingsCategory == 'data'
-        : 'salvataggi save backup autosave autosalvataggio esporta importa import export codice parser osservato forme skill archivio archivia log eventi'
+        : 'salvataggi save backup autosave autosalvataggio esporta importa import export cerca campagne sul dispositivo find campaigns codice parser osservato forme skill archivio archivia log eventi'
               .contains(query)) {
       panels.add(
         settingsSectionBanner(
@@ -7222,8 +7221,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const SizedBox(height: 8),
               smallInfoText(
                 t(
-                  'Esporta copia tutte le schede negli appunti in formato JSON. Importa permette di incollare quel JSON e ripristinare il salvataggio.',
-                  'Export copies all sheets to the clipboard as JSON. Import lets you paste that JSON and restore the save.',
+                  'Esporta tutte le campagne e le schede in JSON. Per aggiungere campagne senza sostituire quelle attuali usa «Cerca campagne» in Salvataggi.',
+                  'Export all campaigns and sheets as JSON. To add missing campaigns without replacing local ones, use Find campaigns under Saves.',
                 ),
               ),
               const SizedBox(height: 14),
@@ -7368,4 +7367,138 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
   }
 
   // =====================================================
+}
+
+class OculumGraphicsOptions extends StatelessWidget {
+  const OculumGraphicsOptions({
+    super.key,
+    required this.english,
+    this.readInkScope,
+  });
+  final String? Function()? readInkScope;
+  final bool english;
+
+  String _t(String it, String en) => english ? en : it;
+
+  Future<void> _select(BuildContext context, bool? choice) async {
+    final saved = await setOculumGraphicsPreference(choice);
+    if (saved || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          _t(
+            'Memoria locale non disponibile. Scelta valida per questa sessione.',
+            'Local storage unavailable. This choice applies to this session only.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = eiva_settings.fightSettings;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        oculumGraphicsEnabled,
+        oculumFightGraphicsEnabled,
+        settings,
+      ]),
+      builder: (context, _) {
+        final fight = oculumFightGraphicsEnabled.value;
+        final sheet = oculumGraphicsEnabled.value;
+        final bool? choice = !fight
+            ? false
+            : sheet
+            ? true
+            : null;
+        final quality = english
+            ? const {
+                'light': 'Light',
+                'balanced': 'Balanced',
+                'full': 'Full',
+              }[settings.detail.name]
+            : eiva_settings.fightProfiles[settings.detail];
+        final source = settings.manual
+            ? _t('Manuale', 'Manual')
+            : _t('Grafica automatica', 'Automatic graphics');
+        final description = switch (choice) {
+          null => _t(
+            'Impostazione iniziale. Fondali e transizioni della scheda spenti. Fight usa il suo profilo locale.',
+            'Default. Sheet backgrounds and transitions are off. Fight uses its local profile.',
+          ),
+          true => _t(
+            'Fondali e transizioni della scheda attivi. Fight usa il suo profilo locale.',
+            'Sheet backgrounds and transitions are on. Fight uses its local profile.',
+          ),
+          false => _t(
+            'Effetti spenti anche in Fight. Turni, tiri ed esiti restano visibili.',
+            'Effects are also off in Fight. Turns, rolls and outcomes remain visible.',
+          ),
+        };
+        final status = !fight
+            ? _t(
+                'Per il test scegli «Solo Fight» o «Scheda e Fight».',
+                'Choose Fight only or Sheet and Fight to run the test.',
+              )
+            : eiva_probe.fightMotionDisabled(context)
+            ? _t(
+                'Riduzione del movimento attiva sul dispositivo.',
+                'Reduced motion is enabled on this device.',
+              )
+            : !settings.motion
+            ? _t(
+                'Attiva «Animazioni» nel pannello per eseguire il test.',
+                'Enable animations in the panel to run the test.',
+              )
+            : settings.probing
+            ? _t('Test locale in corso', 'Local test in progress')
+            : '$source · $quality';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.animation),
+              title: Text(
+                _t(
+                  'Animazioni ed effetti grafici',
+                  'Animations and visual effects',
+                ),
+              ),
+              subtitle: Text(description),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (value, label) in [
+                  (null, _t('Solo Fight', 'Fight only')),
+                  (true, _t('Scheda e Fight', 'Sheet and Fight')),
+                  (false, _t('Disattivati', 'Off')),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: value == choice,
+                    onSelected: (selected) {
+                      if (selected) unawaited(_select(context, value));
+                    },
+                  ),
+              ],
+            ),
+            const Divider(height: 24),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: Text(
+                _t('Grafica e suoni del Fight', 'Fight graphics and audio'),
+              ),
+              subtitle: Text(status),
+              onTap: () => eiva_settings.showFightSettings(
+                context,
+                readInkScope: readInkScope,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

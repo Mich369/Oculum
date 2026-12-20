@@ -37,8 +37,9 @@ class DiaryDocument {
     required this.text,
     required this.day,
     this.source = DiarySource.diary,
+    this.ownerTag = '',
   });
-  final String id, author, diary, title, text;
+  final String id, author, ownerTag, diary, title, text;
   final int day;
   final DiarySource source;
   bool get isFightReceipt => source == DiarySource.fight;
@@ -121,12 +122,13 @@ class DiaryCombatDeath {
   const DiaryCombatDeath({
     required this.id,
     required this.killerName,
+    this.ownerTag = '',
     required this.victimTag,
     required this.victimName,
     this.day = 0,
   });
 
-  final String id, killerName, victimTag, victimName;
+  final String id, killerName, ownerTag, victimTag, victimName;
   final int day;
 }
 
@@ -136,13 +138,14 @@ class DiaryCombatEscape {
   const DiaryCombatEscape({
     required this.id,
     required this.observer,
+    this.ownerTag = '',
     required this.opponentTag,
     required this.opponentName,
     required this.opponentFled,
     required this.day,
   });
 
-  final String id, observer, opponentTag, opponentName;
+  final String id, observer, ownerTag, opponentTag, opponentName;
   final bool opponentFled;
   final int day;
 }
@@ -287,6 +290,7 @@ class DiaryMemory {
         DiaryDocument(
           id: 'stone:$tag:${Uri.encodeComponent(campaign)}:${Uri.encodeComponent(window.deathId)}',
           author: owner,
+          ownerTag: ownerTag,
           diary: english ? 'Resurrection' : 'Resurrezione',
           title: english ? 'Resurrection Stone' : 'Pietra della Resurrezione',
           text: english
@@ -324,6 +328,7 @@ class DiaryMemory {
         DiaryDocument(
           id: 'quest:$tag:${Uri.encodeComponent(questCampaign)}:$id',
           author: owner,
+          ownerTag: ownerTag,
           diary: 'Quest',
           title: english ? 'Quest complete' : 'Quest completata',
           text: english
@@ -377,6 +382,7 @@ class DiaryMemory {
       final source = DiaryDocument(
         id: id,
         author: owner,
+        ownerTag: ownerTag,
         diary: 'Rebirth',
         title: english ? 'A new cycle' : 'Un nuovo ciclo',
         text: text,
@@ -422,6 +428,7 @@ class DiaryMemory {
       final source = DiaryDocument(
         id: 'combat-escape:${event.id}',
         author: event.observer,
+        ownerTag: event.ownerTag,
         source: DiarySource.fight,
         diary: english ? 'Fight memories' : 'Memorie del Fight',
         title: event.opponentFled
@@ -474,6 +481,7 @@ class DiaryMemory {
         id: 'combat-death:${death.id}',
         source: DiarySource.fight,
         author: death.killerName,
+        ownerTag: death.ownerTag,
         diary: english ? 'Fight memories' : 'Memorie del Fight',
         title: english ? 'Final blow' : 'Colpo finale',
         text: text,

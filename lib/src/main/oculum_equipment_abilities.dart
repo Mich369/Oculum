@@ -510,6 +510,10 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         !oculumAllEquipmentAbilities(item).any((s) => s.forme.contains(form))) {
       return;
     }
+    if (oculumIsVitaliumInlay(form)) {
+      await _prepareVitaliumInlay(item, form);
+      return;
+    }
     if (item.craftData.containsKey('posteaUses') &&
         readIntValue(item.craftData['posteaUses']) <= 0) {
       aggiungiLog('[POSTEA] Runa esaurita: nessun utilizzo rimasto.');
@@ -790,12 +794,25 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     OculumAbilityCooldown? cooldown,
     bool Function()? valid,
     bool paymentOnly = false,
+    Widget? paymentSummary,
     bool freeActivation = false,
     String? turnResourceOverride,
+    VoidCallback? onTurnSpent,
     void Function(Map<String, int>)? onPaid,
     bool Function(Map<String, int>)? commitPayment,
   }) async {
     assert(commitPayment == null || paymentOnly);
+    final owner = _eivaRoute;
+    final fight = owner is _EivaFightRoute ? owner : null;
+    bool sameFight() =>
+        _eivaAimValid(_eivaAim) &&
+        (fight == null ||
+            (identical(_eivaRoute, fight) &&
+                fight.isActive &&
+                !fight.panels.closed &&
+                _eivaSheetEditable(fight.anchor) &&
+                _eivaAnchor(fight.anchor.encounter) == fight.anchor));
+    if (!sameFight()) return false;
     if (skillOculumUseDialogOpen || !mounted || (valid != null && !valid())) {
       return false;
     }
@@ -1089,6 +1106,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
           ),
           cooldown: cooldown,
           turnResourceOverride: turnResourceOverride,
+          onTurnSpent: onTurnSpent,
           onPaid: onPaid,
           valid: () => (valid == null || valid()) && targetIsValid(),
         ),
@@ -1105,18 +1123,21 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         .toSet()
         .toList();
     if (options.isNotEmpty) {
+      if (!mounted || !sameFight()) return false;
       final selected = await showDialog<String>(
         context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text('Come usi $source?'),
-          children: [
-            for (final option in options)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, option),
-                child: Text(option),
-              ),
-          ],
-        ),
+        builder: (dialog) => fight?.panels.track(dialog) == false
+            ? const SizedBox.shrink()
+            : SimpleDialog(
+              title: Text('Come usi $source?'),
+              children: [
+                for (final option in options)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(dialog, option),
+                    child: Text(option),
+                  ),
+              ],
+            ),
       );
       if (!mounted || selected == null) return false;
       effects = effects
@@ -1136,7 +1157,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       return false;
     }
 
-    if (!summonIsAvailable()) return false;
+    if (!mounted || !sameFight() || !summonIsAvailable()) return false;
     final resolved = cost ?? OculumSkillCost(resource: 'nessuna');
     if (!resolved.isValid(subtraits: hiddenEyeStats)) {
       aggiungiLog('$source: costo non valido.');
@@ -1187,6 +1208,9 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         context: context,
         builder: (dialog) => StatefulBuilder(
           builder: (dialog, refresh) {
+            if (fight?.panels.track(dialog) == false) {
+              return const SizedBox.shrink();
+            }
             final selected = int.tryParse(input.text);
             final available = resource == 'nessuna'
                 ? 1 << 30
@@ -1258,7 +1282,12 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Costo ${resolved.variable ? "$minimum/$maximum" : "$fixed/$fixed"} $resource · disponibili ${resource == "nessuna" ? "—" : available}',
+                      paymentSummary != null && !resolved.variable && resource == 'volonta'
+                          ? t(
+                              'Costo · $fixed Volontà · disponibili $available',
+                              'Cost · $fixed Will · $available available',
+                            )
+                          : 'Costo ${resolved.variable ? "$minimum/$maximum" : "$fixed/$fixed"} $resource · disponibili ${resource == "nessuna" ? "—" : available}',
                     ),
                     if (resource == 'oculum' && mortalKi > 0)
                       CheckboxListTile(
@@ -1393,11 +1422,15 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                           onChanged: (_) => refresh(() {}),
                         ),
                       ),
-                    for (final effect in effects.where((e) => e.enabled))
-                      Text(oculumStructuredEffectDescription(effect)),
-                    const Text(
-                      'I dadi degli effetti vengono tirati alla conferma.',
-                    ),
+                    if (paymentSummary != null)
+                      paymentSummary
+                    else ...[
+                      for (final effect in effects.where((e) => e.enabled))
+                        Text(oculumStructuredEffectDescription(effect)),
+                      const Text(
+                        'I dadi degli effetti vengono tirati alla conferma.',
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1407,6 +1440,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                   child: const Text('Annulla'),
                 ),
                 FilledButton(
+                  style: paymentSummary == null ? null : _vitaliumConfirmStyle,
                   onPressed: accepted
                       ? () {
                           selectedPayments = Map.of(payments);
@@ -1448,6 +1482,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     }
     if (!mounted ||
         paid == null ||
+        !sameFight() ||
         origin != currentSheetScrollId() ||
         (valid != null && !valid()) ||
         (cooldown != null && !cooldown.ready)) {
@@ -1589,6 +1624,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       )) {
         return false;
       }
+      onTurnSpent?.call();
     }
     if (!canPayArtSkillPayments(selectedPayments)) {
       return false;
@@ -1689,7 +1725,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     final ability =
         abilityOverride ?? (title ? item.titleAbility : item.ability);
     if (ability == null) {
-      return OutlinedButton.icon(
+      final add = OutlinedButton.icon(
         icon: const Icon(Icons.auto_fix_high),
         label: const Text('Aggiungi skill dell’oggetto'),
         onPressed: () {
@@ -1704,6 +1740,19 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
           );
           programmaSalvataggio();
         },
+      );
+      // Recipes can grant a material power without a primary equipment skill.
+      // Keep that power accessible without silently generating another one.
+      if (title || abilityOverride != null || item.materialAbilities.isEmpty) {
+        return add;
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          add,
+          for (final material in item.materialAbilities)
+            equipmentAbilityEditor(item, abilityOverride: material),
+        ],
       );
     }
     void changed() {
@@ -1762,7 +1811,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
               ),
               structuredCostEditor(
                 cost: form.costoStrutturato,
-                storageId: 'gear_${identityHashCode(item)}_$i',
+                storageId: 'gear_${identityHashCode(ability)}_$i',
                 onChanged: (v) {
                   setState(() => form.costoStrutturato = v);
                   changed();
@@ -1770,7 +1819,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
               ),
               structuredCooldownEditor(
                 cooldown: form.cooldownStrutturato,
-                storageId: 'gear_${identityHashCode(item)}_$i',
+                storageId: 'gear_${identityHashCode(ability)}_$i',
                 onChanged: (v) {
                   setState(() => form.cooldownStrutturato = v);
                   changed();
@@ -1779,14 +1828,19 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
               structuredEffectsEditor(
                 effects: form.effettiStrutturati,
                 freeText: form.descrizione,
-                storageId: 'gear_${identityHashCode(item)}_$i',
+                storageId: 'gear_${identityHashCode(ability)}_$i',
                 onChanged: changed,
               ),
+              if (oculumIsVitaliumInlay(form))
+                if (vitaliumInlayBlockReason(item, form) case final String reason)
+                  smallInfoText(reason),
               FilledButton.icon(
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Usa skill dell’oggetto'),
                 onPressed:
                     !item.equipaggiata ||
+                        (oculumIsVitaliumInlay(form) &&
+                            vitaliumInlayBlockReason(item, form) != null) ||
                         !canEquipInventoryItem(item) ||
                         !progressionRequirementsMet(form.unlockRequirements) ||
                         !itemTitleFormAvailable(item, form) ||
