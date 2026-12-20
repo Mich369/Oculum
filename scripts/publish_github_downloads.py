@@ -540,7 +540,7 @@ def checked_windows_installer(item):
 
 # Set only after verifying the artwork at this exact, public Mich369/Oculum
 # commit. Do not infer it from the workflow's source, a branch or the catalog.
-DOWNLOAD_BANNER_COMMIT = ""
+DOWNLOAD_BANNER_COMMIT = "cf88ee1d2203bdee6d306c414270440e7b562784"
 
 
 def notes(catalog):
