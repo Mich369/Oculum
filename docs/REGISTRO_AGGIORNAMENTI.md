@@ -1,5 +1,184 @@
 # Registro cumulativo per i giocatori
 
+## Campagne e aggiornamenti · 20 dicembre 2026
+
+- A ogni nuova versione Oculum confronta le campagne con le copie locali conosciute. Se ci sono tutte, il controllo rimane invisibile. Se manca un riferimento, puoi controllare le copie in **Impostazioni** e scegliere se recuperare una campagna separata.
+- **Nuova campagna** parte con turni, cartelle, note, mappa e orologio indipendenti. **Archivia e riparti** mantiene il collegamento al vecchio archivio. I riferimenti dubbi rimangono disponibili per la verifica del Master, anche quando si tratta di ospiti.
+- Su Windows l’aggiornatore mostra il peso del download prima della conferma. Riusa i file integri e scarica quelli cambiati o mancanti. Una copia separata contiene i soli file della versione scelta. Conserva la vecchia cartella fino a quando hai verificato le tue campagne.
+
+## Azioni, difese e ricompense · 20 dicembre 2026
+
+- Nella visuale Fight trovi le Skill favorite, le altre divise per origine e il motivo per cui una tecnica è temporaneamente indisponibile. Il Vitalium si usa anche da Difesa, con conferma separata dal tiro.
+- **Vitalium Grezzo** ha una sola scorta in grammi per cure, sblocchi e forgia. Per ogni Vita base spendi 5 g e 1 Oculum, poi applichi Medicina. Un intarsio attivato cura una volta per uso riuscito, anche contro più nemici. Con 8 Oculum disponibili su 12 massimi recuperi 4 Vita, oppure 6 da 3 kg di Grezzo nell’oggetto.
+- Solo a zero Oculum puoi pagare 2 Materia e 2 Volontà per Vita, sempre con 5 g di Grezzo. Il Ridefinito usa una unità. Ogni uso diretto costa una sola Azione nel tuo turno oppure una Reazione fuori turno.
+- Puoi avere fino a tre Scudi critici complessivi, inclusi quelli collegati. Lo Scudo e lo Scudo Oculum conservano i loro valori.
+- Appena prima del proprio turno un mostro può usare le Reazioni rimaste scegliendo mosse valide. Il Master può disattivare questa opzione indipendentemente dal timer.
+- La prima morte nemica confermata premia l’uccisore e fino a due aiutanti. Contano anche cure, protezioni e sostegno effettivi. Il Master verifica i casi dubbi e il giocatore sceglie fra i sottotratti a pari utilizzo.
+- Se una squadra si ritira, le altre due possono continuare a combattere. Nelle sfide fra soli PG il Master conferma esito e premi.
+
+## Visuale Fight e squadre · 20 dicembre 2026
+
+- Tocca il nome di una squadra o apri **Colori del Fight**. Scegli due tinte per ciascun gruppo, la direzione della sfumatura e l’intensità dell’alone. Puoi cambiare anche tutto il campo. Le scelte restano sul tuo dispositivo, legate al tuo account, alla campagna e alla scheda. Vale anche per il Master.
+- Per cambiare i nomi o i colori di base per tutti, il Master può usare **Squadre** o il Fight Creator. Il tuo gruppo resta a sinistra anche con tre squadre. Le pedine restano esagonali e i neutrali aggiuntivi hanno uno spazio laterale.
+- Il Master può salvare e riaprire più preparazioni private, anche con gli stessi PG. Salvataggio e avvio dello scontro sono comandi distinti.
+- Il Master può attivare i 90 secondi per Azione. Con **Passa** o a tempo scaduto, solo la prima parata prima del prossimo turno riceve +25% alla CM. Il bonus non si accumula.
+- Se il d20 naturale è fra 1 e 11 e il tiro fallisce, il Fight propone le Ispirazioni disponibili. Il secondo tentativo di difesa consuma al massimo una Reazione. Ora puoi confermare il tiro direttamente nella visuale Fight.
+- Quando un colpo raggiunge più bersagli, **Vedi tutti gli esiti** mostra il risultato per ciascuno. Lo Scudo è azzurro e lo Scudo Oculum viola. Dopo la rottura puoi verificare se hai perso Vita. La cura è verde. La schivata di Riflessi si vede solo quando riesce.
+- Il finale segue la morte confermata. Un colpo di Taglio separa la pedina in diagonale. Se sei a terra resti visibile per i tiri contro la morte. Con **Partecipanti** trovi anche le pedine più piccole.
+- In **Grafica e suoni** puoi provare il profilo automatico, alleggerire, accelerare o disattivare le animazioni, scegliere uno sfondo e regolare musica ed effetti. Il profilo Leggero riutilizza i ritratti fermi già disegnati.
+- Le schede delle creature riportano le affinità effettive. Una tecnica automatica non rende la bestia un automa. Le personalizzazioni salvate hanno la precedenza.
+- Quando condividi scegli tu i destinatari, inizialmente tutti deselezionati. **Seleziona tutti** diventa **Deseleziona tutti** quando li hai scelti tutti. Corrette anche le riconsegne di ricompense già registrate.
+- Nella mappa il Master può disegnare mezzi muri che bloccano il movimento a terra e lasciano libera la visuale. Puoi misurare le distanze e distinguere la griglia visibile dal movimento vincolato.
+- In Impostazioni puoi cercare i backup delle campagne e scegliere se ripetere la ricerca all’avvio. L’importazione richiede la tua scelta. Negli Occhi dei Ricordi puoi tenere brevi note locali con i permessi della campagna.
+
+## Pedine e aggiornamenti — 15 dicembre 2026
+
+- Su mappa e turni il ritratto riempie il centro dell’esagono. La cornice segue la squadra. Se un nemico non ha un ritratto, vedi la sua forma nel tema quando disponibile.
+- Nella Fight condivisa, quando il Master rivela un nemico vedi la variante scelta. Un soprannome personale non svela la creatura. La mappa usa il colore della squadra anche se riceve solo il codice pubblico del partecipante.
+- Con **Mezzo muro** disegni una linea azzurra tratteggiata. Ferma il passaggio a terra e lascia liberi visuale e tiri. Con il tasto destro o una pressione prolungata puoi alzare, abbassare o rimuovere il muro.
+- In **Modifica token** ogni pressione rapida di +1 mm o −1 mm conta. Cambiare il diametro conserva anche il movimento con i decimali e quello ereditato dalla scheda. Se inserisci un numero non valido per elevazione, visione, aura o rotazione, resta il valore precedente.
+- Il controllo aggiornamenti riconosce le nuove versioni senza Windows Test. Il menu web e l’app usano la stessa versione e sospendono i download se manca un pacchetto principale o se ne trovano due per la stessa piattaforma.
+
+## Fight e movimento sulla mappa — 15 dicembre 2026
+
+- In **Modifica token** puoi scrivere il diametro in millimetri oppure usare −1 mm e +1 mm. La misura segue la scala della mappa anche quando cambi zoom. Per un metro inserisci 1000. I token esistenti conservano la grandezza precedente finché non salvi un valore diverso.
+- Una difesa ricevuta prima dell’attacco, ripetuta o associata a un altro scontro non consuma una nuova reazione.
+- Sulle mappe con esagoni piccoli il righello e il rilascio delle pedine seguono la stessa griglia. Il Master verifica anche la posizione finale dei movimenti a distanza rispetto ai muri.
+- Quando evochi un Occhio dei Caduti sulla griglia, cerca un esagono libero vicino al proprietario rispettando i muri e i bordi.
+
+## Sfondo del tema e mappe — 15 dicembre 2026
+
+- In Impostazioni → Aspetto → Sfondo personale del tema puoi scegliere un’immagine, leggere le misure consigliate in pixel e vederla intera oppure regolarne il ritaglio. Telefono, tablet e PC hanno impostazioni separate e locali. Ripristina tema riattiva l’illustrazione originale.
+- La mappa aperta conserva la risoluzione originale. La libreria dimensiona le anteprime in base allo schermo e la mappa separa il disegno dello sfondo dalle pedine.
+
+- In Mappe pronte trovi 30 arene larghe 105,6 m e 22 territori larghi 369,6 m. Cerca per nome o luogo. Nei territori scegli uno dei 49 settori per ingrandirlo senza muovere pedine né spendere metri. Attiva griglia e muri dalla barra sopra la mappa. Le vecchie scene conservano scala e modifiche.
+- Su 21 territori trovi più dettagli nei sentieri e nella vegetazione. In modalità Sposta o Seleziona, fai doppio clic o doppio tocco sul terreno per ingrandire quel punto. I tratti di griglia e muri restano sottili. La barra dei territori indica il settore centrale e lo zoom.
+- Al livello 0 il Movimento è un terzo, al livello 1 metà, al livello 2 tre quarti e dal livello 3 intero. Con Materia 0 sono 10, 15, 23 e 30 metri per turno prima di bonus e penalità.
+- Solo sulla mappa, le gittate standard sono 4, 16, 40 e 60 metri. Fuori portata vedi quanti metri mancano prima del tiro. Le gittate speciali delle Skill hanno precedenza.
+- Il Master può nascondere e rivelare gruppi di nemici. Usa lo zoom per riconoscere le pedine e selezionale per le azioni rapide.
+- Durante il tuo turno, tocca un token con Sposta o Seleziona per attaccare o concordare una cura. La cura ripristina Vita. Il menu esteso rimane disponibile con il tasto destro o la pressione lunga.
+- L’Occhio dei Caduti colloca l’evocazione accanto al proprietario sulla mappa gestita in locale se trova spazio. Le pedine ereditano il colore della squadra.
+- Dal secondo attaccante diverso della stessa squadra contro un bersaglio nello stesso round, anche a distanza, si applicano Vantaggio all’attacco e Svantaggio alla sola difesa del bersaglio. Il bonus non si moltiplica.
+- Su Windows il salvataggio riprova brevemente se un file è occupato. Rimangono attivi i meccanismi di recupero.
+- Risolti errori alla chiusura delle note e delle zone interattive. Una bozza con identificativi obsoleti viene respinta prima di creare uno scontro parziale.
+
+## Correzioni al Rito e alla Fight — 15 dicembre 2026
+
+- Cambiando Art nel Rito si aggiornano anche elemento e Dardo. Le Skill non più disponibili lasciano liberi gli slot. Riaprendo la scheda ritrovi Art e Fato selezionati.
+- Le tecniche razziali conservano nomi personalizzati e recuperi anche se cambi l’altra origine dell’ibrido. L’anteprima mostra le tecniche effettive.
+- Copia Vita controlla di nuovo turno e bersaglio prima di applicare il risultato. Chi entra in una Fight in corso viene associato allo scontro quando il suo identificativo è univoco.
+
+## Rito di Creazione e ibridi — 15 dicembre 2026
+
+- Nel tutorial confronta Umano, Elfo, Nano, Orco, Gnomo, Halfling, Mezzelfo, Mezzorco e Doppelganger. I passaggi mostrano cosa manca e il riepilogo permette di tornare alle scelte.
+- Scegli due Skill razziali fra sei, oltre alle tre dell’Art. La passiva cresce ai livelli 5 e 10. Gli ibridi hanno una tecnica per origine e una sola passiva sorteggiata. Puoi controllare il risultato prima di confermare.
+- Il Doppelganger può tentare di copiare la Vita una volta per Fight. Se la forma cade, riemerge dopo un turno con il 75% della Vita che aveva prima della copia, minimo 1.
+- Su Windows tieni Oculum-Setup.exe e Oculum-Windows.zip insieme. L’installer verifica lo ZIP e installa in una nuova cartella personale.
+
+## Ottimizzazioni del 15 dicembre 2026
+
+- I livelli delle immagini personalizzate riusano i dati già decodificati quando cambia solo la disposizione.
+- Le animazioni degli occhi e dell’atmosfera riutilizzano colori e strumenti di disegno.
+- Le copie di schede e campagne riutilizzano le immagini immutabili e mantengono indipendenti i dati modificabili.
+
+## Oculum 0.9.99.2 ridefinita — 12 dicembre 2026
+
+- Le tavole di Deadly Sins e del Pupazzo Artigliato mostrano le nuove scene scelte per il formato orizzontale.
+- Se ripeti il Rito con la stessa Art e le stesse Skill, conservi l’Art in uso con i suoi danni e i tempi di recupero. La scheda evita di aggiungere una copia a integrità piena.
+- Nelle vecchie schede il Rito usa le scelte salvate per riconoscere anche un’Art rinominata. Nella pagina Art la guida ha più spazio ai lati, così la cornice lascia visibili le prime lettere.
+
+- Nel Rito di Creazione il riepilogo distingue le statistiche di base dai bonus attivi del titolo e della prima Skill di soglia. Su una nuova scheda il Rito usa il primo spazio libero per l’Art iniziale e ne inizializza il nucleo.
+- Nuove tavole della Serpe del Tuono Quieto, della Medusa dei Cumulonembi e del Cavaliere del Non Ritorno. Per la Serpe puoi scegliere anche una colorazione alternativa.
+
+- I filtri Quest e Resurrezione mostrano le missioni completate con la tua ricevuta e i ritorni in vita confermati dalla Pietra. D’ora in poi la scheda conserva i nuovi ricordi della Pietra anche dopo un’altra morte. Gli esiti senza un giorno registrato compaiono in fondo con «Data sconosciuta».
+
+- Il filtro Rebirth ripercorre i cicli registrati nella campagna con il livello precedente e il Grado mantenuto. Le voci senza una data di calendario rimangono in fondo. Ritirare l’iniziativa o unire due Fight in corso conserva le fughe confermate.
+- Apri Diramazioni della trama dalla Mappa degli Occhi. Cerca nei ricordi, segui un nome e distingui le fonti scritte dagli esiti del Fight. Le frasi automatiche seguono la lingua italiana o inglese. I diari conservano le tue parole.
+- L’occhio rosso ricorda la fuga. Se dai il colpo finale e la morte viene confermata, sulla mappa compare l’occhio morto. La fuga rimane nel ramo precedente. Il peso dei legami e la Potenza totale cambiano la dimensione degli occhi.
+- Le note composte soltanto da segni di punteggiatura si riaprono correttamente. Le creature omonime conservano ricordi distinti quando la Fight ne ha registrato l’identità.
+- Quando selezioni un avversario con un esito registrato, puoi vedere anche l’occhio personale che gli hai assegnato. Un pronome può riprendere un nome nella frase precedente. In «Ho incontrato Arven. Lui era ferito e lei era morta» il diario collega ad Arven solo la ferita. La testimonianza scritta rimane distinta dall’esito del Fight.
+
+## Ventus, Dardi e nuove origini — 12 dicembre 2026
+
+- In Fight, le cure e le modifiche della Vita mantengono il turno già svolto o saltato. Le evocazioni alleate conservano la squadra di chi le ha chiamate. Unendo due preparazioni con la stessa scheda di Ventus il boss compare una sola volta. Se il cambio di lato viene respinto, il nuovo nome del token resta sincronizzato.
+
+- Su Windows puoi aprire e arrestare il Salotto locale dalla sezione Amici Oculum della pagina Online. Il Salotto si apre nel browser. Prova chat, gruppi temporanei da 2 a 6 persone e chiamate fra finestre dello stesso PC. Microfono e webcam partono spenti. Puoi fissare una persona o staccare la finestra. Le sessioni usano nomi di prova, separati dagli account.
+- Nel menu compatto puoi raggiungere anche Mappa, Ricette e Online. Il conteggio degli oggetti è più leggibile e il pulsante di allenamento mostra subito quando è attivo.
+- Ventus è un boss solitario con quattro nuclei volanti selezionabili. Una volta distrutti, il corpo subisce il 75% in meno di danni fisici. Il quinto nucleo evocabile ripristina l’intangibilità.
+- Ogni elemento ha un Dardo modificabile. Il bonus al danno aumenta con la spesa da 1 a 30 Oculum. Un colpo che toglie Vita può applicare uno stato negativo per 1d4 turni.
+- Aggiunte 24 origini, incluse Lost Town alta e bassa. Le 29 origini con percorsi usano gli stessi bonus per difficoltà nelle nuove creazioni. Cambiare scelta evita l’accumulo dei bonus.
+- Il mercato ricontrolla l’offerta prima di addebitare la spesa. Sul Web in orizzontale i testi restano leggibili anche con poco spazio verticale.
+- Se usi il tutorial per passare da un mostro a un personaggio, la scheda perde il collegamento al vecchio mostro del catalogo. L’identificativo della scheda e le personalizzazioni restano disponibili.
+- Dopo il riavvio di una Fight, le cure e i bonus riconosciuti come appartenenti alla Fight precedente non modificano la nuova. Postea può curare di nuovo nello stesso turno di un nuovo scontro.
+- Se la cura di Postea o un trattamento arrivano prima dell’ordine dei turni, il mittente può riprovare l’invio senza duplicare gli effetti.
+- Le nuove cure inviate dopo la fine dello scontro funzionano anche se i token sono ancora sulla mappa. Le cure tardive legate allo scontro concluso restano escluse.
+- Sulla mappa locale compare un solo comando per incollare. Prima permette di inserire la mappa, poi di aggiungere un token. Fight Creator mostra «1 partecipante» quando è selezionata una sola scheda.
+- Il cursore di 46 interruttori, compreso quello dei permessi dei token, riprende il contrasto del tema. Le scelte salvate restano invariate.
+- L’alchimista riporta nel registro il prezzo pagato per ogni Ascension Dust. Restano invariati il costo, il saldo e il limite di tre acquisti per Riposo Lungo. I consigli del mercato mostrano il valore di partenza e il bonus dell’oggetto anche quando i font online sono indisponibili.
+- Se un’offerta importata contiene bonus personalizzati, il consiglio conserva le voci extra senza attribuirle a Oculum.
+
+## Due scene telefono complete — 10 dicembre 2026
+
+- Frammenti discordanti e Cattedrale tempesta hanno due scene verticali dedicate in Expressive Ink. Nei ritagli stretti restano visibili la tazza e il grande cubo di Frammenti discordanti e le due campane della Cattedrale, prima esclusi dal ritaglio centrale dello sfondo desktop.
+- Le due composizioni si adattano anche a tablet e finestre compatte. La scelta tra scena verticale e desktop segue lo spazio effettivo dello sfondo, tenendo conto delle barre dell'app anche sul telefono in orizzontale. Le finestre larghe continuano a usare lo sfondo desktop scelto; le immagini personali mantengono il proprio comportamento.
+- Le scelte telefono sono delegate dall'utente e distinte dalle due B desktop già confermate. Gli sfondi desktop, le reliquie e gli ID salvati conservano le proprie selezioni; le immagini e le impostazioni personali mantengono la precedenza.
+
+## Due sfondi Expressive Ink scelti — 10 dicembre 2026
+
+- Frammenti discordanti e Cattedrale tempesta usano la proposta B, Ombre d’inchiostro, scelta dall’utente. Restano gli stessi ID dei temi e le impostazioni salvate.
+- Le immagini personali mantengono la precedenza. Le scene telefono dedicate e le reliquie conservano le proprie selezioni; dove manca una scena telefono dedicata resta il normale fallback desktop.
+
+## Monster Book e salvataggi delle campagne — 10 dicembre 2026
+
+- Il catalogo condiviso del Monster Book è separato dai due vecchi minigiochi in preparazione di Rinascita. Restano gli stessi identificativi di mostri e bottini: le schede e le personalizzazioni salvate continuano a riferirsi alle stesse creature.
+- Le scoperte del Monster Book Party e i dati della cassa, compresi i bottini conosciuti, vengono scritti nel salvataggio completo e nella copia della propria campagna. Si conservano anche i riferimenti a mostri personalizzati o storici.
+- Recuperando una copia da Altri dispositivi, scoperte e cassa seguono la nuova campagna senza rinominare mostri, oggetti o bottini. L’eliminazione confermata rimuove solo le informazioni della campagna scelta; un cambio di campagna mentre la conferma è aperta annulla l’operazione.
+
+## Difese tardive dopo il riavvio di una Fight — 3 dicembre 2026
+
+- Quando il Master riavvia una Fight sulla stessa turnistica, le richieste precedenti si chiudono. Le vecchie risposte e i loro duplicati non risolvono colpi, non spendono Azioni o Reazioni e non aggiungono log o contributi alle ricompense della nuova Fight.
+- Il controllo segue l’incontro anche quando il Player ne sta guardando un altro e conserva la compatibilità con le richieste storiche prive dell’istanza del combattimento.
+- Le nuove richieste di protezione Pawn conservano il legame con la Fight anche durante un’attesa o dopo un timeout. Una risposta diventata obsoleta libera la richiesta senza sottrarre Vita nella nuova Fight.
+
+## Gambio: ombre e pennello — 2 dicembre 2026
+
+- La posa Capriola nella conca di Gambio usa la resa F · Sintesi equilibrata scelta dall’utente: ombre più unite nel nido e sul fianco, meno tratteggio uniforme, pennello concentrato sul muso e sulle orecchie. Si applica fino al Grado I incluso; dal Grado II resta H.
+- I token salvati con la precedente C riconoscono la nuova resa del catalogo. Indaco e salvia, Gelso e ambra e le immagini personali conservano le proprie selezioni. Gli effetti di movimento e impatto restano collegati alla stessa posa e palette.
+
+## Vita delle schede storiche e creazione oggetti — 1 dicembre 2026
+
+- Una scheda inattiva viva che non ha ancora salvato la Vita attuale entra nella turnistica con la propria Vita massima. Lo zero già salvato, i KO e le morti confermate restano invariati. La Vita della scheda aperta non viene sostituita.
+- Le ricompense non attribuiscono più EXP per Vita mancante a una scheda storica sana soltanto perché il vecchio salvataggio non contiene quel valore.
+- Dopo il tiro di creazione, materiali e Oculum vengono ricontrollati prima del pagamento. Se non bastano più, la creazione si annulla senza consumare altre risorse o produrre l’oggetto. Un cambio di scheda o campagna annulla la conferma precedente.
+- I campi delle quantità intercettano valori troppo grandi e quantità positive inferiori alla precisione accettata, senza mandare in errore la finestra.
+- Rinnovando un consumabile personalizzato, un bonus portato a zero nel JSON rimuove il suo precedente effetto. Gli altri bonus e le personalizzazioni dell’oggetto restano conservati.
+
+## Reliquie e sfondi telefono — 30 novembre 2026
+
+- Trenta reliquie trasparenti passano alla resa Expressive Ink. Sono inclusi i temi prioritari Sogno, Ferro lunare, Angelico, Radice, Marea abissale, Eclissi lunare, Lume, Benedict, Vervain, Kingi e Reliquiario solare e le diciannove reliquie dei lotti più recenti.
+- Cinque scene verticali dedicate su telefono: Marea abissale (D), Benedict (F), Ferro lunare (B), Sogno (F) e Kingi (D). Gli sfondi desktop conservano le tavole già scelte.
+- Le selezioni sono delegate dall’utente. Restano gli stessi ID del catalogo e le impostazioni salvate; gli artwork personali mantengono la precedenza. Angelico su telefono e le quattro superfici di Senka conservano i propri canoni.
+- La reliquia resta selezionabile separatamente dallo sfondo. Dimensione, opacità, variante e movimento si regolano dagli editor esistenti.
+
+## Dieci reliquie Expressive Ink — 29 novembre 2026
+
+- Nel selettore delle reliquie, dieci tavole trasparenti scelte. Principe slime (C), Legno (D), Spine del bastione (B), Originale (C), Reliquia della risacca (A), Navata consacrata (B), Postea (D), Disco del vespro (B), Fisico · Canva (D) e Placche del fabbro (F).
+- La reliquia è selezionabile separatamente dallo sfondo. Le scelte salvate continuano a usare gli stessi identificativi del catalogo.
+
+## Caricamento della scheda dopo la scelta del ruolo — 29 novembre 2026
+
+- Durante l’ingresso come Player o Master, Oculum evita il caricamento dell’indice delle risorse usato dalle vecchie build. Anche dopo un precaricamento interrotto può riprovare ad aprire la scheda.
+
+## Sfondi e reliquie Expressive Ink — 29 novembre 2026
+
+- Sul tabellone, Golem di Carne, Rondine delle guglie e Gambio hanno effetti di movimento e di impatto legati alla tavola visibile. Con movimento ridotto compare un indicatore fermo.
+- Otto sfondi desktop scelti per i temi esistenti. Strati pergamena (C), Spiritualità (D), Carrozza cupa (B), Ghiaccio · Canva (C), Regno demoniaco (E), Leggenda JRPG (E), Isole volanti (E) e Regno affogato (E).
+- Due reliquie trasparenti aggiornate nel selettore. Demone del bosco profondo (C) e Natura (E). L’editor continua a usare gli stessi temi e le selezioni salvate continuano a risolvere gli stessi ID.
+- Dieci reliquie aggiuntive nel selettore. Vetro strega (B), Griglia ossidiana (C), Falò d’eclissi (B), Giorno di scuola (B), Lanterna dei mostri (C), Sangue (D), Oracolo di cenere (F), Rosa cattedrale (C), Porta d’ombra (C) e Rito di brace (D).
+- Fayrek arriva nel Monster Book e nel Fight Creator del Regno Mezzano. È un boss cremisi di livello 1 con 29 PT, corpo ispirato all’aye-aye e muso da lupo. Il Tronco grezzo parte equipaggiato e dà +2 Danni fisici. Arma, Morso cremisi e Guardia ferina sono modificabili nella scheda.
+- Il Cinghiale del Fango Bipede ha la propria tavola Expressive Ink e la tecnica Zanna d’argilla. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario. Il Master può selezionarlo direttamente.
+- Nuove illustrazioni per 12 creature. Nel selettore sono disponibili 24 varianti visive, tra cui Marmo e Natura per il Golem di Carne. Gambio usa C · Capriola nella conca fino al Grado I incluso e la tavola H dal Grado II. Le sue varianti Indaco e salvia e Gelso e ambra restano selezionabili a ogni Grado.
+
 ## Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026
 
 - Dopo un salvataggio interrotto, Oculum verifica che le copie siano leggibili prima di sceglierne una. Può recuperare la copia verificata o quella lasciata a metà di una sostituzione da una versione precedente. Le nuove scritture verificano il file temporaneo prima di sostituire il salvataggio.

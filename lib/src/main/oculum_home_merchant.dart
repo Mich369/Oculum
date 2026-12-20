@@ -1207,6 +1207,212 @@ int oculumMerchantDefenseValue(int materia) => 5 + 2 * max(0, materia);
 int oculumMerchantAttackValue(int base, int will) =>
     max(0, base) + max(0, will) ~/ 2;
 
+const _rawVitalium = 'Vitalium Grezzo';
+const _refinedVitalium = 'Vitalium Ridefinito';
+
+final _vitaliumConfirmStyle = FilledButton.styleFrom(
+  backgroundColor: const Color(0xFFF3C575),
+  foregroundColor: const Color(0xFF201708),
+  disabledBackgroundColor: const Color(0xFF383634),
+  disabledForegroundColor: const Color(0xFFB7B2A9),
+  minimumSize: const Size(88, 44),
+);
+const _vitaliumGramCost = 5;
+final _vitaliumUsing = Expando<bool>();
+
+typedef OculumVitaliumAvailability = ({
+  int rawGrams,
+  int materialGrams,
+  int maxRawPoints,
+  int maxMaterialPoints,
+  int refinedUnits,
+  int maxPoints,
+  bool alternate,
+  bool canRaw,
+  bool canRefined,
+  String turnCost,
+  String rawReason,
+  String refinedReason,
+});
+
+typedef _VitaliumTurn = ({
+  String resource,
+  String cost,
+  String blocked,
+  Object key,
+});
+
+bool _hasDedicatedConsumableEffect(InventoryItem item) =>
+    item.craftData['rpgConsumable'] is Map ||
+    item.craftData['resurrectionStone'] == true ||
+    item.craftData['antiCorruption'] == true ||
+    item.craftData['redcapBody'] == true ||
+    item.craftData['powerScanner'] == true ||
+    item.craftData['dustCrystal'] != null ||
+    item.craftData['posteaAntimalus'] == true ||
+    item.craftData['summoningEmblem'] is Map ||
+    item.craftData['witheredHeart'] == true ||
+    item.craftData['chaosSign'] is Map ||
+    item.craftData['fateSign'] is Map ||
+    item.craftData['smokingHerbs'] is Map ||
+    item.craftData['creatureCore'] == true ||
+    item.craftData['pawn'] == true ||
+    item.craftData['alchemyPet'] != null ||
+    item.craftData['scroll'] is Map ||
+    item.monsterLoot['food'] is Map ||
+    oculumStatGemNames.containsKey(item.statGemStat);
+
+bool _combatInventoryItemVisible(InventoryItem item) =>
+    item.craftData['hidden'] != true &&
+    item.craftData['visible'] != false &&
+    item.monsterLoot['hidden'] != true &&
+    item.monsterLoot['visible'] != false;
+
+bool _isVitaliumMaterial(InventoryItem item) =>
+    item.craftData['material'] == 'vitalium_grezzo';
+
+bool _isVitalium(InventoryItem item, {required bool refined}) =>
+    item.nome.trim() == (refined ? _refinedVitalium : _rawVitalium) &&
+    (item.craftData['material'] == null ||
+        (!refined && _isVitaliumMaterial(item))) &&
+    !oculumCraftWearable(item) &&
+    !item.equipaggiata &&
+    !_hasDedicatedConsumableEffect(item) &&
+    item.craftData['active'] != true &&
+    item.craftData['titleItem'] != true &&
+    !const {
+      'forgedRecipes',
+      'blacksmithReceipts',
+      'craftLuckReceipts',
+      'materialInlays',
+      'creation',
+      'creationId',
+      'creationStarterWeapon',
+    }.any(item.craftData.containsKey) &&
+    item.monsterLoot['material'] != true &&
+    item.monsterLoot['food'] == null &&
+    item.ability == null &&
+    item.titleAbility == null &&
+    item.titleExtraAbilities.isEmpty &&
+    item.materialAbilities.isEmpty &&
+    item.statGemStat.isEmpty;
+
+/// Use physical mass. Legacy crafting reduced peso before it began updating
+/// craftData.grams. Only round away the numerical noise of kg conversion.
+int _vitaliumMass(InventoryItem item) {
+  if (item.quantita <= 0 || !item.peso.isFinite || item.peso <= 0) return 0;
+  final grams = item.peso * 1000 * item.quantita;
+  if (!grams.isFinite || grams > 9007199254740991) return 0;
+  return (grams + 1e-8).floor();
+}
+
+/// Component totals are retained for old saves and for choosing which lot
+/// is used first. They share the same cost, availability and payment.
+int oculumRawVitaliumGrams(InventoryItem item) =>
+    _isVitalium(item, refined: false) && !_isVitaliumMaterial(item)
+    ? _vitaliumMass(item)
+    : 0;
+
+int oculumMaterialVitaliumGrams(InventoryItem item) =>
+    _isVitalium(item, refined: false) && _isVitaliumMaterial(item)
+    ? _vitaliumMass(item)
+    : 0;
+
+int oculumAvailableRawVitaliumGrams(InventoryItem item) =>
+    _combatInventoryItemVisible(item) && _isVitalium(item, refined: false)
+    ? _vitaliumMass(item)
+    : 0;
+
+extension OculumVitaliumTotal on OculumVitaliumAvailability {
+  int get totalGrams => rawGrams + materialGrams;
+}
+
+// Aliases can occur in an old live editor. Remove only repeated references to
+// the lots being spent. Independent identical lots must remain independent.
+void _deduplicateVitaliumLots(
+  List<InventoryItem> inventory,
+  Iterable<InventoryItem> lots,
+) {
+  final included = Set<InventoryItem>.identity();
+  final candidates = Set<InventoryItem>.identity()..addAll(lots);
+  inventory.removeWhere((i) => candidates.contains(i) && !included.add(i));
+}
+
+/// Validate all references before consuming anything. No persistent merged
+/// object is created. The remaining grams retain the original lot's metadata.
+void oculumSpendRawVitaliumGrams(
+  List<InventoryItem> inventory,
+  List<InventoryItem> stock,
+  int grams,
+) {
+  if (grams < 0) throw ArgumentError.value(grams, 'grams');
+  if (grams == 0) return;
+  final lots = List<InventoryItem>.of(stock, growable: false);
+  final present = Set<InventoryItem>.identity()..addAll(inventory);
+  final seen = Set<InventoryItem>.identity();
+  var available = 0;
+  for (final item in lots) {
+    final count = oculumAvailableRawVitaliumGrams(item);
+    if (count < 1 || !seen.add(item) || !present.contains(item)) {
+      throw StateError('Il lotto di Vitalium non è disponibile.');
+    }
+    available += count;
+  }
+  if (available < grams) {
+    throw StateError('Vitalium insufficiente.');
+  }
+  if (present.length != inventory.length) {
+    _deduplicateVitaliumLots(inventory, seen);
+  }
+  var remaining = grams;
+  for (final item in lots) {
+    final unit = item.peso * 1000;
+    final taken = min(remaining, _vitaliumMass(item));
+    final left = unit * item.quantita - taken;
+    remaining -= taken;
+    if (left < 1e-8) {
+      inventory.removeWhere((i) => identical(i, item));
+    } else if (_isVitaliumMaterial(item)) {
+      final whole = (left + 1e-8).floor();
+      item
+        ..quantita = 1
+        ..peso = ((left - whole).abs() < 1e-8 ? whole : left) / 1000
+        ..craftData = {...item.craftData, 'grams': whole};
+    } else {
+      final intact = min(item.quantita, ((left + 1e-8) / unit).floor());
+      final remainder = left - intact * unit;
+      // A custom pack can have a fractional mass. Do not separate it into
+      // two rounded-down balances if that would strand a whole gram.
+      final splitLosesGram = (remainder + 1e-8).floor() +
+              (intact * unit + 1e-8).floor() <
+          (left + 1e-8).floor();
+      if (intact == 0 || splitLosesGram) {
+        item
+          ..quantita = 1
+          ..peso = left / 1000;
+      } else {
+        item.quantita = intact;
+        if (remainder >= 1e-8) {
+          final rest = InventoryItem.fromJson(item.toJson())
+            ..quantita = 1
+            ..peso = remainder / 1000;
+          inventory.insert(inventory.indexOf(item), rest);
+        }
+      }
+    }
+    if (remaining == 0) break;
+  }
+}
+
+String _rawVitaliumDescription(int grade) =>
+    'Confezioni e materiale sfuso formano una sola scorta. '
+    'Ogni punto di Vita base richiede $_vitaliumGramCost g e 1 Oculum. '
+    'A zero Oculum servono invece $_vitaliumGramCost g, 2 Materia e 2 Volontà. '
+    '${oculumRawVitaliumRuleForGrade(grade)}';
+
+String _vitaliumCost(int points, bool alternate) =>
+    '${points * _vitaliumGramCost} g · ${alternate ? "${points * 2} Materia + ${points * 2} Volontà" : "$points Oculum"}';
+
 /// Tiro automatico del Vitalium Grezzo. Un 1 naturale e' un critico negativo:
 /// puo' ridurre la cura, ma chi usa il risultato la limita sempre a zero.
 int oculumRawVitaliumMedicineRoll({required int die, required int medicine}) {
@@ -1931,25 +2137,26 @@ extension _OculumHomeMerchant on _OculumHomePageState {
   }
 
   String merchantRecommendation(Map<String, dynamic> offer) {
-    if (oculumMerchantNeedScore(offer, merchantNeedStats) <= 0) return '';
+    final stats = merchantNeedStats;
+    if (oculumMerchantNeedScore(offer, stats) <= 0) return '';
     final bonuses = offer['statBonuses'];
     if (bonuses is! Map) return '';
-    final entries =
-        bonuses.entries
-            .where(
-              (e) =>
-                  readIntValue(e.value) > 0 &&
-                  (e.key != 'oculum' || merchantGemStatValue('oculum') > 0),
-            )
-            .toList()
-          ..sort(
-            (a, b) => merchantGemStatValue(
-              '${a.key}',
-            ).compareTo(merchantGemStatValue('${b.key}')),
-          );
-    if (entries.isEmpty) return '';
-    final stat = '${entries.first.key}';
-    return 'Consigliato: $stat ${merchantGemStatValue(stat)} → +${entries.first.value} mentre equipaggiato.\n';
+    // Keep imported bonuses intact, but only recommend a known, usable stat.
+    String? stat;
+    for (final key in bonuses.keys.whereType<String>()) {
+      final value = stats[key];
+      if (value == null || (key == 'oculum' && value == 0)) continue;
+      if (readIntValue(bonuses[key]) <= 0) continue;
+      if (stat == null || value < stats[stat]!) stat = key;
+    }
+    if (stat == null) return '';
+    final label = statLabel(stat);
+    final base = stats[stat]!;
+    final bonus = readIntValue(bonuses[stat]);
+    return t(
+      "Consigliato. $label parte da $base e guadagna +$bonus con l'oggetto equipaggiato.\n",
+      'Recommended. $label starts at $base and gains +$bonus while the item is equipped.\n',
+    );
   }
 
   int merchantGemStatValue(String key) => max(
@@ -2468,7 +2675,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       monsterSpriteStableSeed(currentSheetScrollId()) ^
           DateTime.now().microsecondsSinceEpoch,
     );
-    final rawVitaliumRule = oculumRawVitaliumRuleForGrade(
+    final rawVitaliumRule = _rawVitaliumDescription(
       max(0, leggiNumero(gradoController)),
     );
     merchantStock = <Map<String, dynamic>>[
@@ -2485,8 +2692,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
         'name': 'Vitalium Grezzo',
         'cost': 13 + random.nextInt(7),
         'kind': 'raw_vitalium',
-        'desc':
-            'Consumabile: scegli quanto Oculum immettere e recuperi altrettanti HP. Se non hai Oculum, puoi alimentarlo spendendo 2 Materia e 2 Volontà per ogni punto. $rawVitaliumRule',
+        'desc': rawVitaliumRule,
       },
       if (random.nextInt(50) != 0)
         {
@@ -3177,8 +3383,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
           'kind': 'raw_vitalium',
           'cost': 25,
           'nurseCatalog': true,
-          'desc':
-              'Consumabile: cura HP spendendo Oculum o le statistiche previste.',
+          'desc': _rawVitaliumDescription(max(0, leggiNumero(gradoController))),
         },
         <String, dynamic>{
           'id': 'nurse_vitalium_refined',
@@ -4125,7 +4330,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       return '${readIntValue(offer['remaining']) > 0 ? 'Disponibile: 1' : 'Esaurita'} · Consumabile: recupera punti attuali di ${oculumStatGemNames[stat]?.replaceFirst('Gemma di ', '') ?? stat} di 1d$faces. Eccesso fino al riposo lungo. Potenza fissata all acquisto. Prezzo: 3 Obser +3 ogni 10 punti di questa statistica.';
     }
     if ('${offer['kind'] ?? ''}' == 'raw_vitalium') {
-      return 'Consumabile: scegli quanto Oculum immettere; recuperi altrettanti HP. Se non hai Oculum, paghi 2 Materia e 2 Volontà per punto. ${oculumRawVitaliumRuleForGrade(max(0, leggiNumero(gradoController)))}';
+      return _rawVitaliumDescription(max(0, leggiNumero(gradoController)));
     }
     if ('${offer['kind'] ?? ''}' == 'title_item') {
       final level = max(0, readIntValue(offer['level']));
@@ -4408,8 +4613,8 @@ extension _OculumHomeMerchant on _OculumHomePageState {
                           'Dust purchased · available after a Long Rest',
                         )
                       : t(
-                          '$merchantDustPrice Obser → 1 Ascension Dust · $merchantDustPurchaseCount/3 per Riposo Lungo',
-                          '$merchantDustPrice Obser → 1 Ascension Dust · $merchantDustPurchaseCount/3 per Long Rest',
+                          '1 Ascension Dust · $merchantDustPrice Obser · $merchantDustPurchaseCount/3 per Riposo Lungo',
+                          '1 Ascension Dust · $merchantDustPrice Obser · $merchantDustPurchaseCount/3 per Long Rest',
                         ),
                 ),
               ),
@@ -4557,11 +4762,18 @@ extension _OculumHomeMerchant on _OculumHomePageState {
         _vaiternPaymentRangeFor(offer, cost) != null;
   }
 
-  Future<void> buyMerchantOffer(Map<String, dynamic> offer) async {
-    if (offer['kind'] == _resurrectionStoneOfferKind &&
-        !merchantOfferMatchesShop(offer)) {
-      return;
+  bool _isCurrentMerchantOffer(Map<String, dynamic> offer) {
+    // The chronicle sells its canonical page directly, outside shop stock.
+    if (mapEquals(offer, _OculumCorruptionChronicle.corruptionPageOffer)) {
+      return true;
     }
+    // Loading a sheet or revisiting a profile recreates the maps. A previous
+    // callback may still hold the same ID with an outdated price or quantity.
+    return merchantStock.contains(offer) && merchantOfferMatchesShop(offer);
+  }
+
+  Future<void> buyMerchantOffer(Map<String, dynamic> offer) async {
+    if (!_isCurrentMerchantOffer(offer)) return;
     if (!oculumMerchantCanPurchaseOffer(
       offer,
       characterGrade: leggiNumero(gradoController),
@@ -4582,6 +4794,20 @@ extension _OculumHomeMerchant on _OculumHomePageState {
     if (cost <= 0) return;
     final origin = currentSheetScrollId();
     final originMerchant = merchantActiveProfileId;
+    final originShop = merchantShopType;
+    bool purchaseStillValid() =>
+        mounted &&
+        currentSheetScrollId() == origin &&
+        merchantActiveProfileId == originMerchant &&
+        merchantShopType == originShop &&
+        _isCurrentMerchantOffer(offer) &&
+        !merchantOfferUnavailable(offer) &&
+        merchantOfferCost(offer) == cost &&
+        oculumMerchantCanPurchaseOffer(
+          offer,
+          characterGrade: leggiNumero(gradoController),
+        );
+
     final range = _vaiternPaymentRangeFor(offer, cost);
     var pieceCount = 0;
     var requestedPieces = <InventoryItem, int>{};
@@ -4596,17 +4822,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       } finally {
         _vaiternDialogOpen[this] = false;
       }
-      if (currentSheetScrollId() != origin ||
-          merchantActiveProfileId != originMerchant ||
-          !_offerAcceptsVaiternPieces(offer) ||
-          merchantOfferUnavailable(offer) ||
-          merchantOfferCost(offer) != cost ||
-          !oculumMerchantCanPurchaseOffer(
-            offer,
-            characterGrade: leggiNumero(gradoController),
-          )) {
-        return;
-      }
+      if (!purchaseStillValid() || !_offerAcceptsVaiternPieces(offer)) return;
     }
     final cash = cost - pieceCount * _vaiternPieceValue;
     if (cash < 0 || leggiNumero(obserController) < cash) return;
@@ -4639,7 +4855,13 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       return;
     }
     if (kind == 'corruption_page') {
-      if (ownsCorruptionPage) return;
+      // Without a current character, planarState is a temporary map and
+      // cannot retain ownership after charging the player.
+      if (schedaCorrente < 0 ||
+          schedaCorrente >= schedePersonaggio.length ||
+          ownsCorruptionPage) {
+        return;
+      }
       // ignore: invalid_use_of_protected_member
       setState(() {
         obserController.text = '${leggiNumero(obserController) - cost}';
@@ -4722,11 +4944,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
           ) ??
           '';
       if (titleType.isEmpty ||
-          !mounted ||
-          currentSheetScrollId() != origin ||
-          merchantActiveProfileId != originMerchant ||
-          merchantOfferUnavailable(offer) ||
-          merchantOfferCost(offer) != cost ||
+          !purchaseStillValid() ||
           leggiNumero(obserController) < cash) {
         return;
       }
@@ -5264,21 +5482,23 @@ extension _OculumHomeMerchant on _OculumHomePageState {
   }
 
   void buyAscensionDustFromMerchant() {
-    if (merchantDustPurchaseCount >= 3 ||
-        merchantShopType != 'alchimista' ||
-        leggiNumero(obserController) < merchantDustPrice) {
+    if (merchantDustPurchaseCount >= 3 || merchantShopType != 'alchimista') {
       return;
     }
+    final price = merchantDustPrice;
+    final balance = leggiNumero(obserController);
+    if (balance < price) return;
     // ignore: invalid_use_of_protected_member
     setState(() {
-      obserController.text = (leggiNumero(obserController) - merchantDustPrice)
-          .toString();
+      obserController.text = (balance - price).toString();
       ascensionDustController.text = (leggiNumero(ascensionDustController) + 1)
           .toString();
       merchantDustPurchaseCount++;
       merchantDustPurchasedSinceLongRest = merchantDustPurchaseCount >= 3;
-      risultato =
-          'Alchimista: $merchantDustPrice Obser per 1 Ascension Dust · $merchantDustPurchaseCount/3.';
+      risultato = t(
+        'Alchimista: $price Obser per 1 Ascension Dust · $merchantDustPurchaseCount/3.',
+        'Alchemist: $price Obser for 1 Ascension Dust · $merchantDustPurchaseCount/3.',
+      );
       aggiungiLog(risultato);
     });
     programmaSalvataggio();
@@ -5631,8 +5851,7 @@ extension _OculumHomeMerchant on _OculumHomePageState {
         nome: 'Vitalium Grezzo',
         peso: .1,
         quantita: 1,
-        note:
-            'Consumabile: scegli quanto Oculum immettere e recuperi altrettanti HP. Se non hai Oculum, paghi 2 Materia e 2 Volontà per punto. ${oculumRawVitaliumRuleForGrade(max(0, leggiNumero(gradoController)))}',
+        note: _rawVitaliumDescription(max(0, leggiNumero(gradoController))),
       );
     }
     if (kind == 'refined_vitalium') {
@@ -5844,28 +6063,637 @@ extension _OculumHomeMerchant on _OculumHomePageState {
     return null;
   }
 
+  _VitaliumTurn _vitaliumTurn(String? expected) {
+    _VitaliumTurn block(String message) =>
+        (resource: '', cost: '', blocked: message, key: '');
+    if (!mounted ||
+        schedaCorrente < 0 ||
+        schedaCorrente >= schedePersonaggio.length) {
+      return block('Scheda non disponibile.');
+    }
+    final sheet = schedePersonaggio[schedaCorrente];
+    final tag = sheetTagAt(schedaCorrente);
+    if (readBoolValue(sheet['realtimeReadOnlyByMaster']) ||
+        readBoolValue(sheet['realtimeRestrictedByMaster']) ||
+        !controlsOnlineCombatSheet(normalizeOculumFriendTag(tag))) {
+      return block('Non puoi modificare questa scheda.');
+    }
+    if (hpCorrenti() <= 0) {
+      return block('Devi essere in grado di usare un oggetto.');
+    }
+    if (_sharedTurnReconnecting) {
+      return block('Attendi la riconnessione al turno.');
+    }
+    final fight = referenceTurnEncounter();
+    final id = onlineCombatEncounterId;
+    final activeFight =
+        fight['fightStarted'] == true ||
+        (fight['fightStarted'] == null && currentCombatIsActive());
+    if (expected != null &&
+        (expected != id || !activeFight || fight['combatEnded'] == true)) {
+      return block('Questa Fight non è più attiva.');
+    }
+    if (!activeFight) {
+      return (resource: '', cost: 'Fuori Fight', blocked: '', key: id);
+    }
+    if (!currentTurnTrackerIsActive() ||
+        executingCombatCommand != null ||
+        mutantRatPupActiveSheet ||
+        stat20OculumChargeActive ||
+        hasCondition('paralisi_fato') ||
+        elementalSphereSoulSeparated ||
+        elementalSphereFrozen) {
+      return block('Azione e Reazione non disponibili.');
+    }
+    final tokens = (fight['tokens'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final actor = tokens.indexWhere((t) => combatTokenMatchesSheet(t, tag));
+    final active = readIntValue(fight['activeIndex'], fallback: -1);
+    if (actor < 0 || active < 0 || active >= tokens.length) {
+      return block('Verifica la partecipazione e il turno attivo.');
+    }
+    final token = tokens[actor];
+    if (!masterInitiativeTokenCanAct(token) ||
+        masterInitiativeTokenIsTemporary(token) ||
+        _isGoblinRoyalGuard(token) ||
+        _isGoblinRoyalGuard(sheet)) {
+      return block('Questa pedina non può agire.');
+    }
+    final own = actor == active;
+    final round = readIntValue(fight['round']);
+    final key = (
+      id,
+      token['fightInstanceId'],
+      fight['fightInstanceId'],
+      round,
+      active,
+      tokens[active]['id'],
+      token['id'],
+      token['outsideFight'],
+      token['actionTurnRound'],
+    );
+    final resource = own ? 'azione' : 'reazione';
+    if (_necthrallControlsResources(tag, resource)) {
+      return block('La pedina è sotto controllo.');
+    }
+    if (own) {
+      if (masterInitiativeActionUsed(token) ||
+          artDebtForToken(token, 'action') > 0 ||
+          token['meccanioReactionsOnly'] == true ||
+          (isMeccanio && !meccanioSphereReady)) {
+        return block('Non hai Azioni disponibili in questo turno.');
+      }
+      return (
+        resource: resource,
+        cost: '1 Azione',
+        blocked: '',
+        key: (key, token['actionUsed'], token['kiExtraActions']),
+      );
+    }
+    if (totalPowerExhausted || totalPowerExhaustedForTag(tag)) {
+      return block('Reazioni esaurite.');
+    }
+    final granted = onlineCombatRequests.entries
+        .where((e) => _availableFreeReaction(e.value, tag))
+        .firstOrNull;
+    if (granted != null) {
+      return (
+        resource: resource,
+        cost: '1 Reazione gratuita',
+        blocked: '',
+        key: (key, granted.key),
+      );
+    }
+    final available = masterInitiativeReactionAvailable(token, round: round);
+    if (available <= 0 || artDebtForToken(token, 'reaction') > 0) {
+      return block('Non hai Reazioni disponibili.');
+    }
+    final normal = masterInitiativeNormalReactionRemaining(token, round: round);
+    return (
+      resource: resource,
+      cost: normal > 0 ? '1 Reazione normale' : '1 Reazione veloce',
+      blocked: '',
+      key: (key, normal, available),
+    );
+  }
+
+  Iterable<InventoryItem> _vitaliumStock(bool refined) sync* {
+    final seen = Set<InventoryItem>.identity();
+    for (final item in inventario) {
+      final usable = refined
+          ? _isVitalium(item, refined: true) &&
+                _combatInventoryItemVisible(item) &&
+                item.quantita > 0
+          : oculumAvailableRawVitaliumGrams(item) > 0;
+      if (usable && seen.add(item) && canEquipInventoryItem(item)) yield item;
+    }
+  }
+
+  OculumVitaliumAvailability vitaliumAvailability({String? encounterId}) =>
+      _vitaliumAvailability(_vitaliumTurn(encounterId));
+
+  OculumVitaliumAvailability _vitaliumAvailability(_VitaliumTurn turn) {
+    if (!mounted ||
+        schedaCorrente < 0 ||
+        schedaCorrente >= schedePersonaggio.length) {
+      return (
+        rawGrams: 0,
+        materialGrams: 0,
+        maxRawPoints: 0,
+        maxMaterialPoints: 0,
+        refinedUnits: 0,
+        maxPoints: 0,
+        alternate: false,
+        canRaw: false,
+        canRefined: false,
+        turnCost: '',
+        rawReason: turn.blocked,
+        refinedReason: turn.blocked,
+      );
+    }
+    var raw = 0, material = 0;
+    for (final item in _vitaliumStock(false)) {
+      if (_isVitaliumMaterial(item)) {
+        material += _vitaliumMass(item);
+      } else {
+        raw += _vitaliumMass(item);
+      }
+    }
+    final units = _vitaliumStock(
+      true,
+    ).fold<int>(0, (n, item) => n + item.quantita);
+    final oculum = max(0, oculumTotale());
+    final alternate = oculum == 0;
+    final affordable = alternate
+        ? min(
+                currentSpendableStatValue('materia'),
+                currentSpendableStatValue('volonta'),
+              ) ~/
+              2
+        : mortalKiLocked || hasCondition('oculum_sigillato')
+        ? 0
+        : min(
+            oculum,
+            max(
+              0,
+              currentTemporaryOculumState().total - currentOculumRuntimeFloor(),
+            ),
+          );
+    final missing = max(0, maxHp() - hpCorrenti());
+    final limit = min(missing, affordable);
+    final totalPoints = min(limit, (raw + material) ~/ _vitaliumGramCost);
+    final rawPoints = min(limit, raw ~/ _vitaliumGramCost);
+    final materialPoints = min(limit, material ~/ _vitaliumGramCost);
+    final rawReason = turn.blocked.isNotEmpty
+        ? turn.blocked
+        : raw + material < _vitaliumGramCost
+        ? 'Servono almeno $_vitaliumGramCost g di Grezzo in tutto.'
+        : missing == 0
+        ? 'Vita già al massimo.'
+        : affordable <= 0
+        ? (alternate
+              ? 'A zero Oculum servono almeno 2 Materia e 2 Volontà.'
+              : 'Non puoi spendere Oculum.')
+        : '';
+    final canRestore =
+        missing > 0 ||
+        const ['resilienza', 'materia', 'volonta', 'oculum'].any(
+          (stat) =>
+              readIntValue(currentStatController(stat).text) <
+              currentStatNaturalControllerMax(stat),
+        ) ||
+        arti.any(
+          (art) =>
+              art.hasIntegrity &&
+              art.integritaCorrente >= 0 &&
+              art.integritaCorrente < artIntegrityEffectiveMaximum(art),
+        );
+    final refinedReason = turn.blocked.isNotEmpty
+        ? turn.blocked
+        : units == 0
+        ? 'Serve 1 Vitalium Ridefinito utilizzabile.'
+        : !canRestore
+        ? 'Vita, statistiche e integrità delle Art sono già al massimo.'
+        : '';
+    return (
+      rawGrams: raw,
+      materialGrams: material,
+      maxRawPoints: rawPoints,
+      maxMaterialPoints: materialPoints,
+      refinedUnits: units,
+      maxPoints: totalPoints,
+      alternate: alternate,
+      canRaw: rawReason.isEmpty,
+      canRefined: refinedReason.isEmpty,
+      turnCost: turn.cost,
+      rawReason: rawReason,
+      refinedReason: refinedReason,
+    );
+  }
+
+  Future<({int points, bool material})?> _confirmVitalium(
+    bool refined,
+    OculumVitaliumAvailability available, {
+    required bool useMaterial,
+    eiva_settings.FightPanels? panels,
+  }) {
+    var material = useMaterial;
+    var points = 1;
+    var submitted = false;
+    final grade = max(0, leggiNumero(gradoController));
+    final life = hpCorrenti(), limit = maxHp();
+    return showDialog<({int points, bool material})>(
+      context: context,
+      builder: (dialog) => panels?.track(dialog) == false
+          ? const SizedBox.shrink()
+          : StatefulBuilder(
+              builder: (dialog, update) {
+                final maximum = available.maxPoints;
+                final valid = refined || points > 0 && points <= maximum;
+                final cost = valid && !refined ? points * _vitaliumGramCost : 0;
+                final packs = material
+                    ? max(0, cost - available.materialGrams)
+                    : min(cost, available.rawGrams);
+                final looseGrams = cost - packs;
+                return AlertDialog(
+                  scrollable: true,
+                  insetPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  title: Text(refined ? _refinedVitalium : _rawVitalium),
+                  content: SizedBox(
+                    width: 360,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Vita $life / $limit · ${available.turnCost}'),
+                        const SizedBox(height: 12),
+                        if (refined) ...[
+                          Text(
+                            'Consumi 1 unità su ${available.refinedUnits}.',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Ripristini Vita, statistiche attuali e integrità delle Art ai massimi.',
+                          ),
+                        ] else ...[
+                          Text(
+                            t('Scorta unica · ${available.totalGrams} g',
+                                'Total stock · ${available.totalGrams} g'),
+                            key: const ValueKey('vitalium-total'),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          if (available.rawGrams > 0 &&
+                              available.materialGrams > 0) ...[
+                            const SizedBox(height: 8),
+                            Text(t('Usa prima', 'Use first')),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final loose in [false, true])
+                                  ChoiceChip(
+                                    key: ValueKey(
+                                      loose
+                                          ? 'vitalium-stock-material'
+                                          : 'vitalium-stock-raw',
+                                    ),
+                                    label: Text(loose
+                                        ? t('Sfuso · ${available.materialGrams} g', 'Loose · ${available.materialGrams} g')
+                                        : t('Confezioni · ${available.rawGrams} g', 'Packs · ${available.rawGrams} g')),
+                                    selected: material == loose,
+                                    onSelected: (_) =>
+                                        update(() => material = loose),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            key: const ValueKey('vitalium-points'),
+                            initialValue: '1',
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
+                            autovalidateMode: AutovalidateMode.disabled,
+                            decoration: InputDecoration(
+                              labelText: maximum > 0
+                                  ? 'Vita base (1–$maximum)'
+                                  : 'Vita base',
+                              helperText: '$_vitaliumGramCost g per punto',
+                              errorText: valid
+                                  ? null
+                                  : maximum == 0
+                                  ? 'Servono almeno $_vitaliumGramCost g.'
+                                  : 'Scegli da 1 a $maximum.',
+                              errorMaxLines: 2,
+                            ),
+                            onChanged: (value) {
+                              final input = value.trim();
+                              update(
+                                () =>
+                                    points = RegExp(r'^[0-9]+$').hasMatch(input)
+                                    ? int.tryParse(input) ?? 0
+                                    : 0,
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          if (valid)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                '${_vitaliumCost(points, available.alternate)}\n+$points Vita base',
+                                key: const ValueKey('vitalium-cost'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          if (valid) ...[
+                            if (packs > 0 && looseGrams > 0)
+                              Text(t('$packs g in confezioni · $looseGrams g sfusi',
+                                  '$packs g packed · $looseGrams g loose'),
+                                  key: const ValueKey('vitalium-split')),
+                            Text(t('Rimangono ${available.totalGrams - cost} g',
+                                '${available.totalGrams - cost} g remaining'),
+                                key: const ValueKey('vitalium-left')),
+                          ],
+                          if (grade >= 1) ...[
+                            const SizedBox(height: 8),
+                            Text(oculumRawVitaliumRuleForGrade(grade)),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialog).pop(),
+                      child: const Text('Annulla'),
+                    ),
+                    FilledButton(
+                      key: const ValueKey('vitalium-confirm'),
+                      style: _vitaliumConfirmStyle,
+                      onPressed: !valid
+                          ? null
+                          : () {
+                              if (submitted ||
+                                  ModalRoute.of(dialog)?.isCurrent != true) {
+                                return;
+                              }
+                              submitted = true;
+                              Navigator.of(
+                                dialog,
+                              ).pop((points: points, material: material));
+                            },
+                      child: const Text('Usa'),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  void _takeVitalium(List<InventoryItem> stock, int points, bool refined) {
+    if (refined) {
+      final item = stock.first;
+      _deduplicateVitaliumLots(inventario, [item]);
+      if (--item.quantita == 0) inventario.remove(item);
+      return;
+    }
+    oculumSpendRawVitaliumGrams(inventario, stock, points * _vitaliumGramCost);
+  }
+
+  String _vitaliumRestore(bool refined, int points, bool alternate) {
+    final before = hpCorrenti();
+    if (refined) {
+      // Resilience contributes to maxHp, so restore the stats first.
+      refullaStatsAttuali();
+      for (final key in const ['resilienza', 'materia', 'volonta', 'oculum']) {
+        syncVisibleCurrentStatEditor(key);
+      }
+      invalidateDerivedDataCaches();
+      for (final art in arti) {
+        if (!art.hasIntegrity) continue;
+        art.integritaCorrente = artIntegrityEffectiveMaximum(art);
+      }
+      writeHealedLife(max(before, maxHp()));
+      return '$_refinedVitalium · 1 unità. Vita, statistiche attuali e integrità delle Art ripristinate.';
+    }
+    final grade = max(0, leggiNumero(gradoController));
+    final faces = grade >= 3
+        ? 30
+        : grade == 2
+        ? 20
+        : 10;
+    final die = Random().nextInt(faces) + 1;
+    final roll = oculumRawVitaliumMedicineRoll(
+      die: die,
+      medicine: medicinaAttualeAggiustaNucleo(),
+    );
+    final bonus = oculumRawVitaliumMedicineBonus(
+      grade: grade,
+      medicineRoll: roll,
+    );
+    if (alternate) {
+      // Plasma expires at the end of the Fight. Spend it first, without
+      // triggering the extra effects that belong to a Skill payment.
+      final cost = points * 2;
+      final temporary = max(
+        0,
+        readIntValue(planarState['plasmaTemporaryMatter']),
+      );
+      final fromPlasma = min(cost, temporary);
+      if (fromPlasma > 0) {
+        planarState['plasmaTemporaryMatter'] = temporary - fromPlasma;
+      }
+      if (cost > fromPlasma) {
+        currentMateriaController.text =
+            '${currentMateria() - (cost - fromPlasma)}';
+      }
+      currentVolontaController.text = '${currentVolonta() - cost}';
+      syncVisibleCurrentStatEditor('materia');
+      syncVisibleCurrentStatEditor('volonta');
+    } else {
+      spendOculum(points, scheduleSave: false);
+      recordCurrentOculumProgress();
+    }
+    final heal = max(0, points + bonus);
+    writeHealedLife(min(maxHp(), before + heal));
+    final details = grade < 1
+        ? ''
+        : ' Medicina d$faces · $die, totale $roll, bonus ${bonusConSegno(bonus)}.';
+    return '$_rawVitalium · ${_vitaliumCost(points, alternate)}. '
+        'Vita +${max(0, hpCorrenti() - before)}.$details'
+        '${heal == 0 && bonus < 0 ? " Cura annullata dal critico negativo." : ""}';
+  }
+
+  bool _vitaliumNotice(String message) {
+    if (mounted && message.isNotEmpty) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(message)));
+    }
+    return false;
+  }
+
+  Future<bool> useVitalium({
+    required bool refined,
+    String? encounterId,
+    InventoryItem? item,
+    eiva_settings.FightPanels? panels,
+  }) async {
+    if (!mounted || panels?.closed == true || _vitaliumUsing[this] == true) {
+      return false;
+    }
+    _vitaliumUsing[this] = true;
+    try {
+      final initial = _vitaliumTurn(encounterId);
+      if (initial.blocked.isNotEmpty) return _vitaliumNotice(initial.blocked);
+      if (initial.resource.isNotEmpty) alignCombatEncounterForRoll();
+      final turn = _vitaliumTurn(encounterId);
+      if (turn != initial) {
+        return _vitaliumNotice('Il turno è cambiato. Riprova.');
+      }
+      final available = _vitaliumAvailability(turn);
+      final blocked = refined ? available.refinedReason : available.rawReason;
+      if (blocked.isNotEmpty) return _vitaliumNotice(blocked);
+      final stock = _vitaliumStock(refined).toList();
+      if (item != null) {
+        if (!stock.remove(item)) {
+          return _vitaliumNotice('Oggetto non disponibile.');
+        }
+        stock.insert(0, item);
+      }
+      final tag = sheetTagAt(schedaCorrente);
+      Object origin() => (
+        _campaignTransitionToken,
+        OculumAuthService.instance.state.userId,
+        currentSheetScrollId(),
+        schedaCorrente,
+        activeCampaignId,
+        permissionScope,
+        selectedMasterInitiativeGroupId,
+        realtimeSelectedEncounterId,
+        realtimeService,
+        currentHpController.text,
+        maxHp(),
+        currentOculum(),
+        temporaryOculum,
+        currentMateria(),
+        !refined && available.alternate
+            ? readIntValue(planarState['plasmaTemporaryMatter'])
+            : 0,
+        currentVolonta(),
+        currentResilienza(),
+        leggiNumero(gradoController),
+        medicinaAttualeAggiustaNucleo(),
+        jsonEncode([for (final entry in stock) entry.toJson()]),
+        arts: refined
+            ? jsonEncode([
+                for (final art in arti)
+                  [
+                    art.nome,
+                    art.hasIntegrity,
+                    art.integritaCorrente,
+                    artIntegrityEffectiveMaximum(art),
+                  ],
+              ])
+            : '',
+      );
+      final expected = origin();
+      final choice = await _confirmVitalium(
+        refined,
+        available,
+        useMaterial:
+            !refined &&
+            (item == null
+                ? available.rawGrams == 0
+                : _isVitaliumMaterial(item)),
+        panels: panels,
+      );
+      if (!mounted || choice == null || panels?.closed == true) return false;
+      final points = choice.points;
+      final maximum = available.maxPoints;
+      final selected = refined
+          ? stock
+          : [
+              for (final first in [choice.material, !choice.material])
+                ...stock.where((entry) => _isVitaliumMaterial(entry) == first),
+            ];
+      final current = _vitaliumTurn(encounterId);
+      if (turn != current ||
+          tag != sheetTagAt(schedaCorrente) ||
+          expected != origin() ||
+          _vitaliumAvailability(current) != available ||
+          stock.any((entry) => !inventario.contains(entry) || !canEquipInventoryItem(entry)) ||
+          points < 1 ||
+          selected.isEmpty ||
+          (!refined && points > maximum)) {
+        return _vitaliumNotice(
+          'Scheda, inventario o turno cambiati. Riapri la conferma.',
+        );
+      }
+      var committed = false;
+      void apply() {
+        if (committed) return;
+        committed = true;
+        final before = hpCorrenti();
+        // ignore: invalid_use_of_protected_member
+        setState(() {
+          final message = _vitaliumRestore(
+            refined,
+            points,
+            available.alternate,
+          );
+          _takeVitalium(selected, points, refined);
+          invalidateDerivedDataCaches();
+          final source = refined
+              ? ''
+              : ' Restano ${available.totalGrams - points * _vitaliumGramCost} g.';
+          risultato = '$message$source ${turn.cost}.';
+          aggiungiLog(risultato);
+        });
+        final after = hpCorrenti();
+        if (turn.resource.isNotEmpty && after > before) {
+          _showPaidVitalium(tag, before, after);
+        }
+        if (after != before) sendRealtimeHpChanged();
+        programmaSalvataggio();
+        if (turn.resource.isNotEmpty) {
+          unawaited(flushPendingCombatTurnResources());
+          if (turn.resource == 'azione') {
+            advanceMasterInitiativeAfterAction(tag);
+          }
+        }
+      }
+
+      if (turn.resource.isEmpty) {
+        apply();
+      } else {
+        await requestUtilitySpend(
+          turn.resource,
+          preferFreeReaction: turn.resource == 'reazione',
+          grantFastRollBonus: false,
+          deferMasterTurn: true,
+          onPaid: apply,
+        );
+      }
+      return committed;
+    } finally {
+      _vitaliumUsing[this] = false;
+    }
+  }
+
   bool isMerchantConsumable(InventoryItem item) =>
-      item.craftData['rpgConsumable'] is Map ||
-      item.craftData['resurrectionStone'] == true ||
-      item.craftData['antiCorruption'] == true ||
-      item.craftData['redcapBody'] == true ||
-      item.craftData['powerScanner'] == true ||
-      item.craftData['dustCrystal'] != null ||
-      item.craftData['posteaAntimalus'] == true ||
-      item.craftData['summoningEmblem'] is Map ||
-      item.craftData['witheredHeart'] == true ||
-      item.craftData['chaosSign'] is Map ||
-      item.craftData['fateSign'] is Map ||
-      item.craftData['smokingHerbs'] is Map ||
-      item.craftData['creatureCore'] == true ||
-      item.craftData['pawn'] == true ||
-      item.craftData['alchemyPet'] != null ||
-      item.craftData['scroll'] is Map ||
-      item.monsterLoot['food'] is Map ||
-      oculumStatGemNames.containsKey(item.statGemStat) ||
+      _isVitalium(item, refined: false) ||
+      _isVitalium(item, refined: true) ||
+      _hasDedicatedConsumableEffect(item) ||
       const <String>{
-        'Vitalium Grezzo',
-        'Vitalium Ridefinito',
         'Vitalium Solare',
         'Fiala di Oculum',
         'Pergamena della Prigione d Ossa',
@@ -6167,120 +6995,25 @@ extension _OculumHomeMerchant on _OculumHomePageState {
       programmaSalvataggio();
       return;
     }
-    var amount = 0;
-    var payWithCoreStats = false;
-    if (item.nome.trim() == 'Vitalium Grezzo') {
-      final available = max(0, leggiNumero(currentOculumController));
-      payWithCoreStats = available <= 0;
-      final affordable = payWithCoreStats
-          ? min(
-                  leggiNumero(currentMateriaController),
-                  leggiNumero(currentVolontaController),
-                ) ~/
-                2
-          : available;
-      if (affordable <= 0) {
-        risultato = payWithCoreStats
-            ? 'Vitalium Grezzo: servono almeno 2 Materia e 2 Volontà per usarlo senza Oculum.'
-            : 'Vitalium Grezzo: non hai Oculum da immettere.';
-        aggiungiLog(risultato);
-        return;
-      }
-      final input = TextEditingController(text: '1');
-      amount =
-          await showDialog<int>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              title: const Text('Vitalium Grezzo'),
-              content: TextField(
-                controller: input,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: payWithCoreStats
-                      ? 'Unità da alimentare · costo 2 Materia + 2 Volontà ciascuna (1–$affordable)'
-                      : 'Oculum da immettere (1–$available)',
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Annulla'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(
-                    dialogContext,
-                    readIntValue(input.text).clamp(1, affordable),
-                  ),
-                  child: const Text('Usa'),
-                ),
-              ],
-            ),
-          ) ??
-          0;
-      input.dispose();
-      if (amount <= 0) return;
+    if (_isVitalium(item, refined: false) || _isVitalium(item, refined: true)) {
+      await useVitalium(
+        refined: item.nome.trim() == _refinedVitalium,
+        item: item,
+      );
+      return;
     }
+    var amount = 0;
     // ignore: invalid_use_of_protected_member
     setState(() {
       switch (item.nome.trim()) {
-        case 'Vitalium Grezzo':
-          final grade = max(0, leggiNumero(gradoController));
-          final medicineDieFaces = grade >= 3
-              ? 30
-              : grade >= 2
-              ? 20
-              : 10;
-          final medicineDie = Random().nextInt(medicineDieFaces) + 1;
-          final medicineRoll = oculumRawVitaliumMedicineRoll(
-            die: medicineDie,
-            medicine: medicinaAttualeAggiustaNucleo(),
-          );
-          final medicineBonus = oculumRawVitaliumMedicineBonus(
-            grade: grade,
-            medicineRoll: medicineRoll,
-          );
-          final heal = max(0, amount + medicineBonus);
-          if (payWithCoreStats) {
-            currentMateriaController.text = max(
-              0,
-              leggiNumero(currentMateriaController) - amount * 2,
-            ).toString();
-            currentVolontaController.text = max(
-              0,
-              leggiNumero(currentVolontaController) - amount * 2,
-            ).toString();
-          } else {
-            currentOculumController.text = max(
-              0,
-              leggiNumero(currentOculumController) - amount,
-            ).toString();
-          }
-          currentHpController.text = min(
-            maxHp(),
-            leggiNumero(currentHpController) + heal,
-          ).toString();
-          final medicineDetails = grade < 1
-              ? ' d$medicineDieFaces Medicina: $medicineDie, tiro $medicineRoll: nessun bonus prima del Grado I.'
-              : grade >= 3
-              ? ' d$medicineDieFaces Medicina: $medicineDie, tiro $medicineRoll: ${medicineBonus >= 0 ? '+' : ''}$medicineBonus HP.'
-              : ' d$medicineDieFaces Medicina: $medicineDie, tiro $medicineRoll, metà: ${medicineBonus >= 0 ? '+' : ''}$medicineBonus HP.';
-          risultato =
-              'Vitalium Grezzo: ${payWithCoreStats ? '-${amount * 2} Materia e -${amount * 2} Volontà' : '-$amount Oculum'}, +$heal HP.$medicineDetails${heal == 0 && medicineBonus < 0 ? ' Il critico negativo ha annullato la cura, senza infliggere danno.' : ''}';
-          break;
-        case 'Vitalium Ridefinito':
-          currentHpController.text = maxHp().toString();
-          for (final art in arti) {
-            art.integritaCorrente = artIntegrityEffectiveMaximum(art);
-          }
-          refullaStatsAttuali();
-          risultato =
-              'Vitalium Ridefinito: HP, statistiche attuali e integrità delle Art ripristinati ai massimali.';
-          break;
         case 'Vitalium Solare':
+          final before = scudoCritico();
           useLusierSolarVitalium();
-          risultato =
-              'Vitalium Solare: metà dei deficit recuperata per eccesso e +1 Scudo critico.';
+          final gained = scudoCritico() - before;
+          risultato = t(
+            'Vitalium Solare · metà dei deficit recuperata per eccesso. Scudi critici +$gained (${scudoCritico()}/$oculumMaxCriticalShields).',
+            'Solar Vitalium · half of each deficit restored, rounded up. Critical Shields +$gained (${scudoCritico()}/$oculumMaxCriticalShields).',
+          );
           break;
         case 'Fiala di Oculum':
           amount = Random().nextInt(4) + 1;
@@ -6320,4 +7053,19 @@ extension _OculumHomeMerchant on _OculumHomePageState {
     });
     programmaSalvataggio();
   }
+}
+
+@visibleForTesting
+extension OculumVitaliumProbe on OculumPerformanceProbe {
+  OculumVitaliumAvailability vitaliumAvailability({String? encounterId}) =>
+      _state.vitaliumAvailability(encounterId: encounterId);
+  Future<bool> useVitalium({
+    required bool refined,
+    String? encounterId,
+    eiva_settings.FightPanels? panels,
+  }) => _state.useVitalium(
+    refined: refined,
+    encounterId: encounterId,
+    panels: panels,
+  );
 }

@@ -21,10 +21,11 @@ class _AssignmentTransport extends OculumRealtimeService {
     authenticatedRole = master ? 'master' : 'player';
   }
   final String user;
+  bool connected = true;
   @override
-  bool get isConnected => true;
+  bool get isConnected => connected;
   @override
-  String get authenticatedUserId => user;
+  String? get authenticatedUserId => connected ? user : null;
 }
 
 Map<String, dynamic> receipt(String tag) => {
@@ -221,14 +222,22 @@ void main() {
     (tester) async {
       final (state, p) = await fixtures.mountFight(tester);
       final transport = _AssignmentTransport('player-user');
-      state.realtimeService = transport;
       await prepareSave(tester, state);
+      // A receipt without an authenticated session must not touch the roster.
       final body = p.snapshot()
         ..['id'] = 'GiftOcu:3690TEST'
         ..['sheetTag'] = 'GiftOcu:3690TEST'
         ..['nome'] = 'Gift';
       body['claimedEncounterRewardIds'] = ['previous-award'];
+      body['scudoCritico'] = '8';
       final item = receipt('GiftOcu:3690TEST');
+      final beforeConnect = jsonEncode(state.schedePersonaggio);
+      expect(
+        await applyAndPump(tester, () => p.applyAssignment(item, body)),
+        isFalse,
+      );
+      expect(jsonEncode(state.schedePersonaggio), beforeConnect);
+      state.realtimeService = transport;
       expect(
         await applyAndPump(tester, () => p.applyAssignment(item, body)),
         isTrue,
@@ -239,6 +248,8 @@ void main() {
       expect(gifts, hasLength(1));
       expect(gifts.single['realtimeSharedSheet'], isNot(true));
       expect(gifts.single['claimedEncounterRewardIds'], ['previous-award']);
+      expect(gifts.single['scudoCritico'], '3');
+      expect(body['scudoCritico'], '8');
       final saved = await tester.runAsync(p.savedRaw);
       expect(saved, contains(oculumSheetAssignmentReceipt(item, local: true)));
       expect(
@@ -272,15 +283,65 @@ void main() {
     },
   );
   testWidgets(
+    'Account lost during conflict confirmation leaves the owned sheet intact',
+    (tester) async {
+      final (state, p) = await fixtures.mountFight(tester);
+      await prepareSave(tester, state);
+      final transport = _AssignmentTransport('player-user');
+      state.realtimeService = transport;
+      try {
+        final tag = p.ownerTag();
+        final body = p.snapshot()..['nome'] = 'Gift';
+        final item = receipt(tag);
+        final pending = p.applyAssignment(item, body);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final accept = find.widgetWithText(
+          FilledButton,
+          'Conserva copia e ricevi',
+        );
+        expect(accept, findsOneWidget);
+        final before = jsonEncode(state.schedePersonaggio);
+        transport.connected = false;
+        await tester.tap(accept);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(await applyAndPump(tester, () => pending), isFalse);
+        expect(jsonEncode(state.schedePersonaggio), before);
+        expect(state.schedePersonaggio.first['sheetAssignmentReceipt'], isNull);
+        transport.connected = true;
+        expect(
+          await applyAndPump(
+            tester,
+            () => p.applyAssignment(item, body, preserveCopy: true),
+          ),
+          isTrue,
+        );
+        expect(state.schedePersonaggio, hasLength(2));
+        expect(
+          state.schedePersonaggio.first['sheetAssignmentReceipt'],
+          oculumSheetAssignmentReceipt(item, local: true),
+        );
+        expect(state.schedePersonaggio.last['sheetTag'], isNot(tag));
+      } finally {
+        state.realtimeService = null;
+        await transport.dispose();
+        await closeFixture(tester, p);
+      }
+    },
+  );
+
+  testWidgets(
     'Master moves the given sheet into Online only after verified saving',
     (tester) async {
       final (state, p) = await fixtures.mountFight(tester);
       final transport = _AssignmentTransport('master-user', master: true);
-      state.realtimeService = transport;
       await prepareSave(tester, state);
+      // Loading a store invalidates any previous room, even before first use.
+      state.realtimeService = transport;
       final tag = p.ownerTag();
       final item = receipt(tag);
-      final body = p.assignmentBody(0);
+      state.scudoCriticoController.text = '3';
+      final body = p.assignmentBody(0)..['scudoCritico'] = '11';
       expect(
         await applyAndPump(
           tester,
@@ -296,6 +357,9 @@ void main() {
         'oculum_received_online_sheets',
       );
       expect((state.realtimeSharedSheets as List), hasLength(1));
+      expect(state.schedePersonaggio[0]['scudoCritico'], '3');
+      expect(state.realtimeSharedSheets.single['sheet']['scudoCritico'], '3');
+      expect(body['scudoCritico'], '11');
       final saved = await tester.runAsync(p.savedRaw);
       expect(saved, contains(oculumSheetAssignmentReceipt(item, local: false)));
       state.realtimeService = null;

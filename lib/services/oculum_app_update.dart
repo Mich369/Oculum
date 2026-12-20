@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'oculum_download_artifacts.dart';
 
 const oculumSourceCommit = String.fromEnvironment('OculumSourceCommit');
 
@@ -192,60 +193,33 @@ Future<OculumAppUpdate?> oculumCheckAppUpdate(
   }
 
   final release = await read('releases/tags/oculum-downloads');
-  if (release['draft'] != false || release['prerelease'] == true) return null;
-  final body = '${release['body'] ?? ''}';
-  const marker = '<!-- OCULUM_DOWNLOADS:';
-  if (!body.contains(marker)) return null;
-  final catalog = jsonDecode(body.split(marker).last.split(' -->').first);
-  if (catalog is! Map) return null;
-  final groups =
-      catalog.values
-          .whereType<Map>()
-          .where((g) => g['workflow'] == 'Build distribution')
-          .toList()
-        ..sort(
-          (a, b) => (int.tryParse('${b['runId']}') ?? 0).compareTo(
-            int.tryParse('${a['runId']}') ?? 0,
-          ),
-        );
-  var latestPublishedCommit = '';
-  for (final group in groups) {
-    final commit = '${group['commit']}';
-    final run = int.tryParse('${group['runId']}') ?? 0;
-    if (!RegExp(r'^[a-f0-9]{40}$').hasMatch(commit) || run <= 0) continue;
-    latestPublishedCommit = commit;
-    if (commit == currentCommit) break;
-    final comparison = await read('compare/$currentCommit...$commit');
-    // Branches that diverge or are older can never overwrite the installed app.
-    if (comparison['status'] != 'ahead') break;
-    final entries = (group['artifacts'] as List? ?? []).whereType<Map>();
-    if (!const [
-      'Oculum-Windows',
-      'Oculum-Test-Windows',
-      'Oculum-Android',
-      'Oculum-macOS',
-      'Oculum-Linux',
-    ].every((name) => entries.any((e) => e['name'] == name))) {
-      return null;
-    }
-    for (final entry in entries.where((e) => e['name'] == artifact)) {
-      final url =
-          'https://github.com/Mich369/Oculum/releases/download/oculum-build-$run/$artifact.zip';
-      final hash = '${entry['sha256'] ?? ''}'.replaceFirst('sha256:', '');
-      final bytes = int.tryParse('${entry['bytes']}') ?? 0;
-      if (entry['url'] != url ||
-          !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
-          bytes <= 0) {
-        return null;
-      }
+  final build = OculumPublishedBuild.parse(release);
+  if (build == null) return null;
+  final latestPublishedCommit = build.commit;
+  if (latestPublishedCommit != currentCommit) {
+    final comparison = await read(
+      'compare/$currentCommit...$latestPublishedCommit',
+    );
+    // Never cross editions or replace an installation with a divergent branch.
+    if (comparison['status'] == 'ahead') {
+      final entry = build.entries[artifact];
+      if (entry == null) return null;
+      final digest = entry['sha256'];
+      if (digest is! String) return null;
+      final changes = build.group['changes'];
       return OculumAppUpdate(
-        commit: commit,
-        url: url,
-        sha256: hash,
-        bytes: bytes,
-        runId: run,
-        incremental: _incrementalReference(group, entries, artifact, run),
-        changes: (group['changes'] as List? ?? [])
+        commit: latestPublishedCommit,
+        url: entry['url'] as String,
+        sha256: digest.split(':').last,
+        bytes: entry['bytes'] as int,
+        runId: build.run,
+        incremental: _incrementalReference(
+          build.group,
+          build.entries.values,
+          artifact,
+          build.run,
+        ),
+        changes: (changes is List ? changes : const [])
             .whereType<String>()
             .map((s) => s.trim())
             .where((s) => s.isNotEmpty)
@@ -253,7 +227,6 @@ Future<OculumAppUpdate?> oculumCheckAppUpdate(
             .toList(),
       );
     }
-    break;
   }
 
   // A successful source push can be newer than the last fully published

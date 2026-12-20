@@ -13,9 +13,12 @@ void main() {
         for (var level = 0; level <= 4; level++)
           oculumBaseMovement(level: level, materia: 0),
       ],
-      [17, 21, 26, 30, 30],
+      [10, 15, 23, 30, 30],
     );
-    expect(oculumBaseMovement(level: 0, materia: 18), 18);
+    expect(oculumBaseMovement(level: 0, materia: 18), 11);
+    expect(oculumBaseMovement(level: 0, materia: 120), 17);
+    expect(oculumBaseMovement(level: 1, materia: 18), 17);
+    expect(oculumBaseMovement(level: 2, materia: 18), 25);
     expect(oculumBaseMovement(level: 3, materia: 18), 33);
   });
 
@@ -37,12 +40,12 @@ void main() {
       ..remove('derivedMovementBase')
       ..remove('derivedMovementBeforeConditions'));
     final dynamic saved = state.schedePersonaggio[1];
-    expect(p.sheetMovement(1), 21);
+    expect(p.sheetMovement(1), 14);
     saved['conditions'] = [
       {'conditionType': 'rallentato'},
     ];
     saved['derivedUnwoundedMovimento'] = 26;
-    expect(p.sheetMovement(1), 16);
+    expect(p.sheetMovement(1), 11);
     saved['derivedMovementLevelAdjusted'] = true;
     saved['derivedUnwoundedMovimento'] = 16;
     expect(p.sheetMovement(1), 16);
@@ -50,8 +53,9 @@ void main() {
     saved['derivedMovementBase'] = 17;
     saved['derivedMovementBeforeConditions'] = 19;
     saved['derivedMovementConditionFlat'] = 0;
+    expect(p.sheetMovement(1), 9);
     saved['livello'] = '1';
-    expect(p.sheetMovement(1), 18);
+    expect(p.sheetMovement(1), 13);
     saved['livello'] = '3';
     expect(p.sheetMovement(1), 24);
     await closeFixture(tester, p);

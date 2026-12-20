@@ -16,6 +16,7 @@ class OculumEncounterStage extends StatefulWidget {
     this.onIdentify,
     this.onReveal,
     this.onOpenSheet,
+    this.onOpenPortrait,
     this.onMoveToRole,
     this.onParticipantMenu,
     this.events = const [],
@@ -30,6 +31,7 @@ class OculumEncounterStage extends StatefulWidget {
   final void Function(Map<String, dynamic>)? onIdentify;
   final void Function(Map<String, dynamic>)? onReveal;
   final void Function(Map<String, dynamic>)? onOpenSheet;
+  final void Function(Map<String, dynamic>)? onOpenPortrait;
   final void Function(Map<String, dynamic>)? onMoveToRole;
   final void Function(Map<String, dynamic>, Offset)? onParticipantMenu;
   final List<String> events;
@@ -178,21 +180,22 @@ class _OculumEncounterStageState extends State<OculumEncounterStage> {
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _participantColor(widget.tokens[i])
-                                .withValues(
-                                  alpha:
-                                      (widget.tokens[i]['id'] ?? i) ==
-                                          _brightTeam
-                                      ? 1
-                                      : .55,
-                                ),
-                            width: i == _selected ? 2 : 1,
-                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _participantColor(widget.tokens[i])
+                                  .withValues(
+                                    alpha:
+                                        (widget.tokens[i]['id'] ?? i) ==
+                                            _brightTeam
+                                        ? 1
+                                        : .55,
+                                  ),
+                              blurRadius: i == _selected ? 9 : 4,
+                              spreadRadius: i == _selected ? -1 : -5,
+                            ),
+                          ],
                         ),
-                        child: ClipOval(
-                          child: widget.portraitBuilder(widget.tokens[i]),
-                        ),
+                        child: widget.portraitBuilder(widget.tokens[i]),
                       ),
                     ),
                   ),
@@ -240,8 +243,11 @@ class _OculumEncounterStageState extends State<OculumEncounterStage> {
                       SizedBox(
                         width: 74,
                         height: 94,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(5),
+                        child: InkWell(
+                          key: ValueKey('encounter-portrait-${token['id']}'),
+                          onTap: widget.onOpenPortrait == null
+                              ? null
+                              : () => widget.onOpenPortrait!(token),
                           child: widget.portraitBuilder(token),
                         ),
                       ),

@@ -121,11 +121,21 @@ class _AtmospherePainter extends CustomPainter {
     this.reduced,
     this.staticFrame,
   ) : ink = _InkAtmosphere.forTheme(id),
+      fire = _firePattern.hasMatch(id),
+      snow = _snowPattern.hasMatch(id),
+      mist = _mistPattern.hasMatch(id),
       super(repaint: clock);
+  static final _firePattern = RegExp(
+    'fuoch|lava|demoni|hidenas|ember|solare|granscost',
+  );
+  static final _snowPattern = RegExp('ghiaccio|gelo|frost|ice');
+  static final _mistPattern = RegExp(
+    'nuvol|vento|indigo|cloud|aurora|sogno|acqua|affog',
+  );
   final Animation<double> clock;
   final String id;
   final Color accent;
-  final bool reduced, staticFrame;
+  final bool reduced, staticFrame, fire, snow, mist;
   final _InkAtmosphere? ink;
 
   @override
@@ -135,13 +145,6 @@ class _AtmospherePainter extends CustomPainter {
       _paintInk(canvas, size, profile);
       return;
     }
-    final fire = RegExp(
-      'fuoch|lava|demoni|hidenas|ember|solare|granscost',
-    ).hasMatch(id);
-    final snow = RegExp('ghiaccio|gelo|frost|ice').hasMatch(id);
-    final mist = RegExp(
-      'nuvol|vento|indigo|cloud|aurora|sogno|acqua|affog',
-    ).hasMatch(id);
     final phase = clock.value * math.pi * 2;
     final color = fire
         ? const Color(0xffffb45e)

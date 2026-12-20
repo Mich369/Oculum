@@ -63,6 +63,25 @@ String oculumFightOrdinal(int number) {
   return text.toString();
 }
 
+// The session tracker survives combat. A PG who escaped is already in Role
+// while the opponents and allies who stayed still see the active Fight.
+String? _roleTurnLabel(Map encounter, String viewerTag) {
+  if (encounter['combatEnded'] != true) {
+    final raw = encounter['tokens'];
+    if (viewerTag.isEmpty ||
+        raw is! List ||
+        !raw.whereType<Map>().any(
+          (token) =>
+              token['outsideFight'] == true &&
+              oculumSameSheetIdentity(token['sheetTag'] ?? token['id'], viewerTag),
+        )) {
+      return null;
+    }
+  }
+  final name = '${encounter['roleName'] ?? ''}'.trim();
+  return name.isEmpty ? 'Role' : name;
+}
+
 /// Read actual spends, never infer a Reaction from somebody being off turn.
 /// Completed, cancelled and other-fight requests cannot hold this indicator open.
 String oculumCombatTurnStatus(
@@ -70,17 +89,26 @@ String oculumCombatTurnStatus(
   Iterable<Map<String, dynamic>> requests = const [],
   Iterable<Map<String, dynamic>> rollingSpends = const [],
   bool english = false,
+  String viewerTag = '',
 }) {
   final tokens = (encounter['tokens'] as List? ?? const [])
       .whereType<Map>()
       .toList();
   final ordinal = max(1, readIntValue(encounter['fightOrdinal'], fallback: 1));
-  final fight = 'Fight ${oculumFightOrdinal(ordinal)}';
+  final role = _roleTurnLabel(encounter, viewerTag);
+  final fight = role ?? 'Fight ${oculumFightOrdinal(ordinal)}';
   final index = readIntValue(encounter['activeIndex'], fallback: -1);
-  if (index < 0 || index >= tokens.length) {
+  if (index < 0 ||
+      index >= tokens.length ||
+      role != null &&
+          (const {'dead', 'expired', 'downed'}.contains(tokens[index]['status']) ||
+              readBoolValue(tokens[index]['downed']))) {
     return '$fight | ${english ? 'No active turn' : 'Nessun turno attivo'}';
   }
   final owner = oculumReferenceEncounterTokenName(tokens[index]);
+  if (role != null) {
+    return english ? "$role | $owner's turn" : '$role | Turno di $owner';
+  }
   final activityNames = <String, String>{};
   void addSpend(Map spend) {
     if (spend['activityComplete'] == true) return;
@@ -223,6 +251,7 @@ extension _OculumCombatTurnStatus on _OculumHomePageState {
         ? pendingOnlineCombatTurnResourceSpends
         : const [],
     english: linguaInglese,
+    viewerTag: sheetTagAt(schedaCorrente),
   );
 
   void stepReferenceTurn(int delta, String encounterId) {

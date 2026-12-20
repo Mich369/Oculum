@@ -214,8 +214,14 @@ extension _OculumHomeDialogsQuickEdit on _OculumHomePageState {
             controller: scudoController,
           ),
           OculumQuickEditEntry(
-            label: t('Scudo Critico', 'Critical Shield'),
+            label: _criticalShieldFieldLabel,
             controller: scudoCriticoController,
+            // A staff edit can replace the crystals while this route stays
+            // open, even when the personal count itself has not changed.
+            liveLabel: ListenableBuilder(
+              listenable: activeSheetSummaryRevision,
+              builder: (_, _) => Text(_criticalShieldFieldLabel),
+            ),
           ),
           OculumQuickEditEntry(
             label: 'Scudo Oculum',
@@ -550,9 +556,12 @@ extension _OculumHomeDialogsQuickEdit on _OculumHomePageState {
                       SizedBox(height: compact ? 6 : 10),
                       quickField(t('Scudo', 'Shield'), scudoController),
                       SizedBox(height: compact ? 6 : 10),
-                      quickField(
-                        t('Scudo Critico', 'Critical Shield'),
-                        scudoCriticoController,
+                      ListenableBuilder(
+                        listenable: activeSheetSummaryRevision,
+                        builder: (_, _) => quickField(
+                          _criticalShieldFieldLabel,
+                          scudoCriticoController,
+                        ),
                       ),
                       SizedBox(height: compact ? 6 : 10),
                       quickField('Scudo Oculum', scudoOculumController),

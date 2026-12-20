@@ -146,12 +146,16 @@ void main() {
         'interception',
       );
       final carrierHp = probe.currentHp();
+      // The copied sheet has enough maximum HP to take the fixed fall without
+      // a random low-health Force State healing it before the assertion.
+      final passengerStart = probe.maximumHp();
+      expect(passengerStart - 60, greaterThan((passengerStart / 4).ceil()));
       state.schedePersonaggio.add({
         ...carrier,
         'id': 'OTHER',
         'sheetTag': 'OTHER',
         'nome': 'Passeggero',
-        'currentHp': '100',
+        'currentHp': '$passengerStart',
         'partialAwakeningHalfHpTriggered': true,
         'planarRuntime': <String, dynamic>{},
       });
@@ -238,7 +242,7 @@ void main() {
       expect(passengerMap['x'], .25);
       expect(passengerMap['y'], .75);
       expect(probe.currentHp(), carrierHp);
-      expect(state.schedePersonaggio[1]['currentHp'], '100');
+      expect(state.schedePersonaggio[1]['currentHp'], '$passengerStart');
       expect(probe.planarStateSnapshot()['wingEscapeFallReceipts'], isNull);
       expect(offer['wingEscapeFall']['rolls'], {
         offer['sourceTag']: 60,
@@ -261,7 +265,7 @@ void main() {
       final passengerHp = int.parse('${passenger['currentHp']}');
       expect(
         passengerHp,
-        lessThan(100),
+        lessThan(passengerStart),
         reason:
             'Tag ${passenger['sheetTag']}, coda '
             '${state.onlineCombatRequests[offer['id']]?['wingEscapeFall']}, '

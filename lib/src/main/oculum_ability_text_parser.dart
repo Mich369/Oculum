@@ -40,6 +40,16 @@ List<OculumStructuredEffect> oculumResolveAbilityEffects(
 ({int minimum, int maximum, String resource})? oculumParseAbilityCost(
   String raw,
 ) {
+  // The initiative tracker handles actions and reactions. Feeding those
+  // labels to the stat normalizer otherwise charges Oculum a second time.
+  raw = raw.replaceAll(
+    RegExp(
+      r'\b\d+(?:\s*[/–-]\s*\d+)?\s*(?:re)?azion[ei]\b'
+      r'(?:\s+veloc[ei])?(?:\s*(?:\+|e\b)\s*)?',
+      caseSensitive: false,
+    ),
+    '',
+  );
   // Authored ranges in cost fields: "Materia da 1 a 10" and
   // "Costo: da 1 a 10 Materia" share the same editable structured cost.
   final proseRange = RegExp(

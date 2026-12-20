@@ -16,19 +16,95 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   static const String _privateRelayInvitePrefix = 'OCULUM-LOCK:';
   static const String _legacyRelayInvitePrefix = 'OCULUM-ONLINE|';
 
+  bool get _hasCampaignPeerSession =>
+      isMasterHost ||
+      isConnectedToMaster ||
+      relayConnecting ||
+      usingInternetRelay ||
+      relayConnected ||
+      waitingInternetInvite ||
+      relayReconnectTimer?.isActive == true ||
+      _sessions.pendingPeerStarts > 0 ||
+      _masterServer != null ||
+      _myClientSocket != null ||
+      _clientSockets.isNotEmpty ||
+      _relaySocket != null;
+
+  Future<void> _closePeerSocket(WebSocket socket) async {
+    try {
+      await socket.close(WebSocketStatus.goingAway);
+    } catch (_) {
+      // The remote peer may already have disconnected.
+    }
+  }
+
+  Future<void> _closePeerServer(HttpServer server) async {
+    try {
+      await server.close(force: true);
+    } catch (_) {
+      // The server might already be closing.
+    }
+  }
+
+  void _detachCampaignPeerSession() {
+    // Drop references before closing. A delayed onDone must never disconnect
+    // the next campaign, reconnect the previous one or send its sheet.
+    final sockets = <WebSocket>{
+      ..._clientSockets,
+      ?_myClientSocket,
+      ?_relaySocket,
+    };
+    final server = _masterServer;
+    final radar = _udpSocket;
+    _masterServer = null;
+    _udpSocket = null;
+    _myClientSocket = null;
+    _relaySocket = null;
+    _clientSockets.clear();
+    _sessions.pendingPeerStarts = 0;
+    stopRelayFastTimers();
+    isMasterHost = false;
+    isConnectedToMaster = false;
+    usingInternetRelay = false;
+    relayConnected = false;
+    waitingInternetInvite = false;
+    relayConnecting = false;
+    connectedMasterIp = '';
+    relayStatus = '';
+    relayLastRole = '';
+    relayLastRoom = '';
+    relayLatencyMs = 0;
+    relayPingSentAt = null;
+    availablePlayers = [];
+    internetAvailablePlayers = [];
+    radar?.close();
+    if (server != null) unawaited(_closePeerServer(server));
+    for (final socket in sockets) {
+      unawaited(_closePeerSocket(socket));
+    }
+  }
+
   // ---------------------------------------------------------
   // UDP DISCOVERY
   // ---------------------------------------------------------
 
   Future<void> startUdpListener() async {
+    final transition = _campaignTransitionToken;
     try {
       _udpSocket?.close();
-      _udpSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 4444);
-      _udpSocket?.broadcastEnabled = true;
+      _udpSocket = null;
+      final radar = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 4444);
+      if (!mounted || transition != _campaignTransitionToken) {
+        radar.close();
+        return;
+      }
+      _udpSocket = radar;
+      radar.broadcastEnabled = true;
 
-      _udpSocket?.listen((RawSocketEvent event) {
+      radar.listen((RawSocketEvent event) {
+        if (!mounted || _udpSocket != radar) return;
         if (event == RawSocketEvent.read) {
-          Datagram? datagram = _udpSocket?.receive();
+          final datagram = radar.receive();
           if (datagram != null) {
             String message = utf8.decode(datagram.data);
             String senderIp = datagram.address.address;
@@ -59,6 +135,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
         }
       });
     } catch (e) {
+      if (!mounted || transition != _campaignTransitionToken) return;
       aggiungiLog('Errore radar online: $e');
     }
   }
@@ -80,6 +157,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   }
 
   void _showInviteDialog(String masterName, String masterIp) {
+    final transition = _campaignTransitionToken;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -115,6 +193,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
               ),
               onPressed: () {
                 Navigator.of(context).pop();
+                if (!mounted || transition != _campaignTransitionToken) return;
                 connectToMaster(masterIp);
               },
               child: Text(t('Sì', 'Yes')),
@@ -130,8 +209,15 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   // ---------------------------------------------------------
 
   Future<void> startHosting() async {
+    final transition = _campaignTransitionToken;
+    _sessions.pendingPeerStarts++;
     try {
-      _masterServer = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
+      final server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
+      if (!mounted || transition != _campaignTransitionToken) {
+        await _closePeerServer(server);
+        return;
+      }
+      _masterServer = server;
       setState(() {
         usingInternetRelay = false;
         relayConnected = false;
@@ -143,13 +229,24 @@ extension _OculumP2PNetwork on _OculumHomePageState {
         aggiungiLog(risultato);
       });
 
-      _masterServer?.listen((HttpRequest request) async {
+      server.listen((HttpRequest request) async {
+        if (!mounted || _masterServer != server) return;
         if (WebSocketTransformer.isUpgradeRequest(request)) {
-          WebSocket socket = await WebSocketTransformer.upgrade(request);
+          final WebSocket socket;
+          try {
+            socket = await WebSocketTransformer.upgrade(request);
+          } catch (_) {
+            return;
+          }
+          if (!mounted || _masterServer != server) {
+            await _closePeerSocket(socket);
+            return;
+          }
           _clientSockets.add(socket);
 
           socket.listen(
             (message) {
+              if (!mounted || _masterServer != server) return;
               _handleMessageFromClient(message, socket);
             },
             onDone: () {
@@ -161,9 +258,12 @@ extension _OculumP2PNetwork on _OculumHomePageState {
 
       startUdpListener();
     } catch (e) {
+      if (!mounted || transition != _campaignTransitionToken) return;
       setState(() {
         risultato = t('Errore avvio server: $e', 'Server start error: $e');
       });
+    } finally {
+      if (transition == _campaignTransitionToken) _sessions.pendingPeerStarts--;
     }
   }
 
@@ -253,11 +353,18 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   // ---------------------------------------------------------
 
   Future<void> connectToMaster(String ip) async {
+    final transition = _campaignTransitionToken;
+    _sessions.pendingPeerStarts++;
     try {
-      _myClientSocket = await WebSocket.connect(
+      final socket = await WebSocket.connect(
         'ws://$ip:8080',
       ).timeout(_lanConnectTimeout);
-      _myClientSocket?.pingInterval = const Duration(seconds: 10);
+      if (!mounted || transition != _campaignTransitionToken) {
+        await _closePeerSocket(socket);
+        return;
+      }
+      _myClientSocket = socket;
+      socket.pingInterval = const Duration(seconds: 10);
       setState(() {
         usingInternetRelay = false;
         relayConnected = false;
@@ -275,11 +382,14 @@ extension _OculumP2PNetwork on _OculumHomePageState {
       sendSheetToMaster();
       syncStorySessionNotesP2p();
 
-      _myClientSocket?.listen(
+      socket.listen(
         (message) {
+          if (!mounted || _myClientSocket != socket) return;
           _handleMessageFromMaster(message);
         },
         onDone: () {
+          if (!mounted || _myClientSocket != socket) return;
+          _myClientSocket = null;
           setState(() {
             isConnectedToMaster = false;
             risultato = t(
@@ -290,21 +400,25 @@ extension _OculumP2PNetwork on _OculumHomePageState {
         },
       );
     } catch (e) {
+      if (!mounted || transition != _campaignTransitionToken) return;
       setState(() {
         risultato = t('Errore connessione: $e', 'Connection error: $e');
       });
+    } finally {
+      if (transition == _campaignTransitionToken) _sessions.pendingPeerStarts--;
     }
   }
 
   Future<void> disconnectFromLocalMaster() async {
-    try {
-      await _myClientSocket?.close(WebSocketStatus.goingAway);
-    } catch (_) {
-      // Socket already closed.
-    }
-
+    final transition = _campaignTransitionToken;
+    final socket = _myClientSocket;
     _myClientSocket = null;
-    if (!mounted) return;
+    if (socket != null) await _closePeerSocket(socket);
+    if (!mounted ||
+        transition != _campaignTransitionToken ||
+        _myClientSocket != null) {
+      return;
+    }
 
     setState(() {
       isConnectedToMaster = false;
@@ -446,7 +560,9 @@ extension _OculumP2PNetwork on _OculumHomePageState {
       return;
     }
 
+    final transition = _campaignTransitionToken;
     await Clipboard.setData(ClipboardData(text: invite));
+    if (!mounted || transition != _campaignTransitionToken) return;
     setState(() {
       risultato = t(
         'Invito privato copiato. Server e IP non sono visibili in chiaro.',
@@ -457,7 +573,9 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   }
 
   Future<void> pasteRelayInviteAndJoin() async {
+    final transition = _campaignTransitionToken;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted || transition != _campaignTransitionToken) return;
     final text = data?.text ?? '';
     if (text.trim().isEmpty) {
       setState(() {
@@ -575,6 +693,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
     required String role,
     required String room,
   }) async {
+    final transition = _campaignTransitionToken;
     final url = normalizedRelayUrl();
     if (url.isEmpty) {
       setState(() {
@@ -597,10 +716,15 @@ extension _OculumP2PNetwork on _OculumHomePageState {
         risultato = relayStatus;
       });
       await disconnectInternetRelay(silent: true);
+      if (!mounted || transition != _campaignTransitionToken) return;
       relayLastRole = role;
       relayLastRoom = room;
 
       final socket = await WebSocket.connect(url).timeout(_relayConnectTimeout);
+      if (!mounted || transition != _campaignTransitionToken) {
+        await _closePeerSocket(socket);
+        return;
+      }
       socket.pingInterval = const Duration(seconds: 10);
       _relaySocket = socket;
 
@@ -628,7 +752,10 @@ extension _OculumP2PNetwork on _OculumHomePageState {
       });
 
       socket.listen(
-        _handleRelayMessage,
+        (message) {
+          if (!mounted || _relaySocket != socket) return;
+          _handleRelayMessage(message);
+        },
         onDone: () {
           if (_relaySocket != socket) return;
           if (!mounted) return;
@@ -671,6 +798,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
 
       startRelayFastTimers(role: role, room: room);
     } catch (e) {
+      if (!mounted || transition != _campaignTransitionToken) return;
       setState(() {
         relayConnecting = false;
         relayConnected = false;
@@ -687,14 +815,16 @@ extension _OculumP2PNetwork on _OculumHomePageState {
 
   Future<void> disconnectInternetRelay({bool silent = false}) async {
     stopRelayFastTimers();
-    try {
-      await _relaySocket?.close(WebSocketStatus.goingAway);
-    } catch (_) {
-      // La socket potrebbe essere già chiusa dal sistema operativo.
-    }
+    final transition = _campaignTransitionToken;
+    final socket = _relaySocket;
     _relaySocket = null;
-
-    if (!silent && mounted) {
+    if (socket != null) await _closePeerSocket(socket);
+    if (!mounted ||
+        transition != _campaignTransitionToken ||
+        _relaySocket != null) {
+      return;
+    }
+    if (!silent) {
       setState(() {
         relayConnected = false;
         usingInternetRelay = false;
@@ -981,6 +1111,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   }
 
   void _showInternetInviteDialog(Map<dynamic, dynamic> data) {
+    final transition = _campaignTransitionToken;
     final room = normalizeRelayRoom('${data['room'] ?? ''}');
     final masterName = '${data['masterName'] ?? 'Master'}';
     if (room.isEmpty) return;
@@ -1017,6 +1148,7 @@ extension _OculumP2PNetwork on _OculumHomePageState {
               ),
               onPressed: () {
                 Navigator.of(context).pop();
+                if (!mounted || transition != _campaignTransitionToken) return;
                 acceptInternetInvite(room);
               },
               child: Text(t('Sì', 'Yes')),

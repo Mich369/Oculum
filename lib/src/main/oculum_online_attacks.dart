@@ -2,6 +2,79 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 
+/// Return the receipt of a real earlier attack, never a draft or a retry
+/// from the same character. A bonus is local to one target of the volley.
+String? oculumFocusSupport({
+  required String scope,
+  required String encounter,
+  required int round,
+  required String source,
+  required String target,
+  required Map<String, Map<String, dynamic>> roster,
+  required Iterable<Map<String, dynamic>> history,
+}) {
+  final actor = roster[source];
+  final victim = roster[target];
+  if (actor == null || victim == null || round < 0 ||
+      combatParticipantsShareTeam(actor, victim)) {
+    return null;
+  }
+  final fight = '${victim['fightInstanceId'] ?? ''}';
+  if (fight.isEmpty || actor['fightInstanceId'] != fight) return null;
+  for (final old in history) {
+    if (old['scope'] != scope ||
+        old['encounterId'] != encounter ||
+        old['targetFightInstance'] != fight ||
+        old['focusRound'] != round ||
+        old['targetTag'] != target ||
+        old['opposedRollDraft'] == true ||
+        !const {'pending', 'resolved'}.contains(old['status']) ||
+        old['attackGroupId'] == null ||
+        old['attack'] is! num) {
+      continue;
+    }
+    final other = roster[old['sourceTag']];
+    if (other == null ||
+        other['fightInstanceId'] != fight ||
+        !combatParticipantsShareTeam(other, actor) ||
+        oculumSameSheetIdentity(old['sourceTag'], source) ||
+        identical(actor, other)) {
+      continue;
+    }
+    final id = '${old['id'] ?? ''}';
+    if (id.isNotEmpty) return id;
+  }
+  return null;
+}
+
+int oculumFocusRollAdjustment(int existing, {required bool defense}) {
+  final alreadyApplied = defense ? -existing : existing;
+  final missing = 3 - alreadyApplied.clamp(0, 3);
+  return defense ? -missing : missing;
+}
+
+class _PendingDirectHelp {
+  _PendingDirectHelp(OculumRealtimeService service, this.packet)
+    : session = service.roomSessionId,
+      account = service.authenticatedUserId;
+
+  final String session;
+  final String? account;
+  final Map<String, dynamic> packet;
+  final age = Stopwatch()..start();
+  int retries = 0;
+  bool inFlight = false;
+
+  Future<void> send(OculumRealtimeService service) async {
+    inFlight = true;
+    try {
+      await service.sendCombatEvent('combat_help', packet);
+    } finally {
+      inFlight = false;
+    }
+  }
+}
+
 final _blackDragonShadowFlameEffect = RegExp(
   r'^realm_black_dragon_shield_0_forma_[123]_0$',
 );
@@ -103,9 +176,112 @@ class _OpposedAttackReview {
 
 final _opposedAttackReviews = Expando<Map<String, _OpposedAttackReview>>();
 
+// Transport state only. Acknowledgements already granted by the game stay
+// intact; reconnect waits for a new transport ACK without logging them again.
+final _deferredCombatResync = Expando<OculumRealtimeService>();
+final _combatResyncPhase = Expando<String>();
+
 extension _OculumOnlineAttacks on _OculumHomePageState {
+  Map<String, double> _mapAttackDistances(String actor, Set<String> tags) {
+    if (!mounted || tags.isEmpty || !currentCombatIsActive()) return const {};
+    final remote = vttShowingRemoteScene;
+    final scene = vttSceneForDisplay();
+    final pieces = remote ? scene.tokens : localMapTokens;
+    if (pieces.length < 2) return const {};
+    final roster = onlineCombatTokens();
+    Map<String, dynamic>? piece(String tag) {
+      final row = roster
+          .where((t) => combatTokenMatchesSheet(t, tag))
+          .singleOrNull;
+      if (row == null) return null;
+      final id = '${row['mapTokenId'] ?? ''}';
+      // An owner may have multiple summoned creatures. Never use ownerTag
+      // or a display name to resolve the actor or a target.
+      final found = pieces
+          .where(
+            (p) => id.isNotEmpty
+                ? p['id'] == id
+                : oculumSameSheetIdentity(p['sheetTag'], tag),
+          )
+          .singleOrNull;
+      if (found == null || !_fxVisible(found)) return null;
+      final linked = '${found['sheetTag'] ?? ''}';
+      if (linked.isNotEmpty && !combatTokenMatchesSheet(row, linked)) {
+        return null;
+      }
+      return found;
+    }
+
+    final source = piece(actor);
+    if (source == null) return const {};
+    final width = remote ? scene.widthMeters : mapWidthMetersValue();
+    final height = remote ? scene.heightMeters : mapHeightMetersValue();
+    final distances = <String, double>{};
+    for (final tag in tags) {
+      final target = piece(tag);
+      if (target == null || identical(source, target)) continue;
+      final dx =
+          (localMapTokenAxis(source, 'x') - localMapTokenAxis(target, 'x')) *
+          width;
+      final dy =
+          (localMapTokenAxis(source, 'y') - localMapTokenAxis(target, 'y')) *
+          height;
+      final dz =
+          readDoubleValue(source['elevationMeters']) -
+          readDoubleValue(target['elevationMeters']);
+      final metres = sqrt(dx * dx + dy * dy + dz * dz);
+      if (metres.isFinite) distances[tag] = metres;
+    }
+    return distances;
+  }
+
+  bool _mapRangeStillValid(
+    String actor,
+    Iterable<String> targets,
+    OculumMapRange? band,
+  ) {
+    final distances = _mapAttackDistances(actor, targets.toSet());
+    if (distances.isEmpty) return band == null;
+    if (band != null && distances.values.every(band.reaches)) return true;
+    final difference = distances.values.reduce(max) - (band?.metres ?? 0);
+    aggiungiLog(
+      band == null
+          ? '[MAPPA] Distanza cambiata. Scegli la gittata.'
+          : '[MAPPA] Fuori gittata · mancano ${((difference * 10 - 1e-8).ceil() / 10).toStringAsFixed(1)} m.',
+    );
+    return false;
+  }
+
   Map<String, _OpposedAttackReview> get _activeOpposedAttackReviews =>
       _opposedAttackReviews[this] ??= {};
+
+  void _closeOpposedReview(
+    String group,
+    _OpposedAttackReview review, {
+    required bool cancel,
+  }) {
+    final active = _activeOpposedAttackReviews;
+    if (!identical(active[group], review)) return;
+    active.remove(group);
+    if (!cancel) return;
+    if (!review.ready.isCompleted) review.ready.complete(false);
+    for (final request in review.requests.values) {
+      unawaited(_sendOpposedReviewEvent(request, 'cancel'));
+    }
+  }
+
+  void _revokeOutgoingAttackReviews() {
+    // Switching to a sheet outside the encounter removes our route to its
+    // defenders. Revoke here while ownership and the room still match.
+    final active = _opposedAttackReviews[this];
+    if (active == null || active.isEmpty) return;
+    final owner = sheetTagAt(schedaCorrente);
+    for (final entry in active.entries.toList()) {
+      if (entry.value.requests.values.firstOrNull?['sourceTag'] == owner) {
+        _closeOpposedReview(entry.key, entry.value, cancel: true);
+      }
+    }
+  }
 
   bool _canNegotiateOpposedAttack(Iterable<String> targets) {
     if (realtimeService?.isConnected != true) return false;
@@ -260,6 +436,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       );
     }
     final draft = Map<String, dynamic>.from(payload)
+      ..removeWhere((key, _) => _privateDefenseFields.contains(key))
       ..remove('opposedRollReviewStage')
       ..['opposedRollDraft'] = true
       ..['opposedDraftAttack'] = payload['attack']
@@ -269,6 +446,21 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (mounted) setState(() {});
     programmaSalvataggio();
   }
+
+  // These values come from the defender's local roll, never the attacker.
+  static const _privateDefenseFields = {
+    _draftQuickGuard,
+    'firstDefense',
+    'firstDefenseNatural',
+    'firstDefenseChoice',
+    'defenseRetryApproved',
+    'defenseRetryUsed',
+    'defenseRetryDecision',
+    'defenseRetryDecisionApplied',
+    'opposedRollDefenseReply',
+    'opposedRollDraft',
+    'freeReaction',
+  };
 
   bool _acceptOpposedFinalAttack(Map<String, dynamic> packet) {
     final id = '${packet['id']}';
@@ -285,7 +477,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       return false;
     }
     final request = <String, dynamic>{
-      ...packet,
+      for (final field in packet.entries)
+        if (!_privateDefenseFields.contains(field.key)) field.key: field.value,
       'status': 'pending',
       'opposedRollFinalAttack': packet['attack'],
       'opposedRollDefenseReply': reply,
@@ -315,7 +508,12 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'masterActionResourceTag': draft['masterActionResourceTag'],
       },
     }..remove('damageDisplayImpact');
+    request.remove('ventusBodyProtected');
+    final reserved = draft[_draftQuickGuard];
     onlineCombatRequests[id] = request;
+    if (reserved is String && request['opposedRollDefenseChoice'] == 'cm') {
+      _useGuard('${request['targetTag']}', '${request['encounterId']}', reserved);
+    }
     receiveLocalCombatAttack(request);
     unawaited(_finishOpposedDefense(request));
     if (mounted) setState(() {});
@@ -327,12 +525,32 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final id = '${request['id']}';
     if (request['opposedRollFinal'] != true ||
         request['opposedRollDefenseReply'] is! Map ||
-        request['status'] != 'pending' ||
-        request['targetTag'] != sheetTagAt(schedaCorrente) ||
+        request['firstDefense'] != null ||
+        !_pendingDefenseHere(request) ||
         !onlineCombatResolving.add(id)) {
       return;
     }
     try {
+      // Only the final attack has the actual damage and the attacker's
+      // confirmed roll. A draft can be cancelled or rerolled in the meantime.
+      final reply = request['opposedRollDefenseReply'] as Map;
+      if (reply['comparison'] == 'roll' &&
+          readIntValue(request['opposedRollDefenseNatural']) > 0 &&
+          readIntValue(request['damage']) > 0 &&
+          _canPayDefenseRetry(request) &&
+          oculumAttackOutcome(
+                readIntValue(request['opposedRollFinalAttack']) +
+                    readIntValue(reply['attackAdjustment']),
+                readIntValue(reply['defense']),
+                difficulty: '${request['difficulty'] ?? 'normale'}',
+              ) != OculumAttackOutcome.avoided) {
+        request['firstDefense'] = request['opposedRollDefenseBase'];
+        request['firstDefenseChoice'] = request['opposedRollDefenseChoice'];
+        request['firstDefenseNatural'] = request['opposedRollDefenseNatural'];
+        notifyActiveSheetSummaryChanged();
+        programmaSalvataggio();
+        return;
+      }
       await applyResolvedOnlineDefense(
         request,
         '${request['opposedRollDefenseChoice']}',
@@ -486,10 +704,12 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final reviews = _activeOpposedAttackReviews;
     final review = _OpposedAttackReview(requests);
     reviews[group] = review;
+    bool valid() => identical(reviews[group], review) && isCurrent();
     var completed = false;
     try {
-      for (var attempt = 0; attempt < 15 && isCurrent(); attempt++) {
+      for (var attempt = 0; attempt < 15 && valid(); attempt++) {
         for (final request in requests.values) {
+          if (!identical(reviews[group], review)) return null;
           if (!review.replies.containsKey('${request['id']}')) {
             await _sendOpposedReviewEvent(request, 'proposal');
           }
@@ -501,7 +721,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           break;
         }
       }
-      if (!isCurrent() || review.replies.length != requests.length) {
+      if (!identical(reviews[group], review)) return null;
+      if (!valid() || review.replies.length != requests.length) {
         if (mounted) {
           aggiungiLog(
             '[ATTACCO] Difese non ricevute per tutti i bersagli. Nessun colpo applicato.',
@@ -531,17 +752,12 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         total: total,
         totalForNatural: totalForNatural,
         succeeds: succeeds,
-        canCommit: isCurrent,
+        canCommit: valid,
       );
-      completed = result != null && isCurrent();
+      completed = result != null && valid();
       return completed ? result : null;
     } finally {
-      if (identical(reviews[group], review)) reviews.remove(group);
-      if (!completed) {
-        for (final request in requests.values) {
-          unawaited(_sendOpposedReviewEvent(request, 'cancel'));
-        }
-      }
+      _closeOpposedReview(group, review, cancel: !completed);
     }
   }
 
@@ -1018,7 +1234,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       'targetControlChancePercent': controlChancePercent.clamp(0, 100),
     };
     onlineCombatRequests[id] = request;
-    if (memoryOfSelfBlocksCorruption(request, sheetIndex: index)) {
+    if (isVentusBodyProtected(schedePersonaggio[index]) ||
+        memoryOfSelfBlocksCorruption(request, sheetIndex: index)) {
       completeCorruptionApplication(request);
       return;
     }
@@ -1043,6 +1260,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     Map<String, dynamic> request,
     String choice,
   ) async {
+    if (!_onlineCombatFightIsCurrent(request)) return null;
     if (!const {'crepa', 'fermezza'}.contains(choice)) return null;
     final targetLevel = leggiNumero(livelloController);
     final sourceLevel = readIntValue(request['level']);
@@ -1077,7 +1295,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         result = total;
       },
     );
-    if (!mounted || currentSheetScrollId() != origin || result == null) {
+    if (!mounted ||
+        currentSheetScrollId() != origin ||
+        result == null ||
+        !_onlineCombatFightIsCurrent(request)) {
       return null;
     }
     final penalty = oculumCorruptionDefensePenalty(
@@ -1109,6 +1330,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       return;
     }
     try {
+      if (request['isCorruptionEscape'] != true && _ventusBodyProtectedNow) {
+        completeCorruptionApplication(request);
+        return;
+      }
       if (choice != 'accept' &&
           await rollCorruptionResistance(request, choice) == null) {
         return;
@@ -1148,7 +1373,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               '${token['sheetTag'] ?? token['id']}' == targetTag,
         )
         .firstOrNull;
-    final chance = blockedByMemory
+    final blockedByCores = isVentusBodyProtected(sheet);
+    final blocked = blockedByMemory || blockedByCores;
+    final chance = blocked
         ? 0
         : oculumCorruptionChanceAfterResistance(
             chancePercent: request['fromMastery'] == true
@@ -1164,11 +1391,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                 ? currentCorruptionResistancePercent()
                 : oculumCorruptionResistanceInSheet(sheet),
           );
-    final roll = blockedByMemory ? 0 : Random.secure().nextInt(100) + 1;
+    final roll = blocked ? 0 : Random.secure().nextInt(100) + 1;
     var infected =
-        !blockedByMemory &&
-        request['corruptionResisted'] != true &&
-        roll <= chance;
+        !blocked && request['corruptionResisted'] != true && roll <= chance;
     request.addAll({
       'phase': 'result',
       'status': 'resolved',
@@ -1215,7 +1440,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       sendRealtimeMasterVisibleTokenAt(index);
       sendRealtimeInitiativeSnapshotIfPublished();
     }
-    final message = blockedByMemory
+    final message = blockedByCores
+        ? '[VENTUS] La Corruzione non raggiunge il corpo intangibile.'
+        : blockedByMemory
         ? '[CORRUZIONE] ${request['targetName']}: $memoryOfSelfRedCorruptionMessage'
         : request['corruptionResisted'] == true
         ? '[CORRUZIONE] ${request['targetName']} resiste con ${request['corruptionDefenseChoice']} ${request['corruptionDefense']} contro ${request['attack']}.'
@@ -1237,6 +1464,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
   }
 
   Future<bool> offerCorruptionResistance(Map<String, dynamic> request) async {
+    if (!_onlineCombatFightIsCurrent(request)) return true;
     if (request.containsKey('corruptionResisted')) {
       return request['corruptionResisted'] == true;
     }
@@ -1274,7 +1502,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         ),
       ),
     );
-    if (!mounted || tag != sheetTagAt(schedaCorrente)) return true;
+    if (!mounted ||
+        tag != sheetTagAt(schedaCorrente) ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return true;
+    }
     if (choice == null) return true;
     if (choice == 'accept') {
       request['corruptionResisted'] = false;
@@ -1334,17 +1566,33 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     );
   }
 
-  Future<void> manualPartyHealing() async {
+  Future<void> manualPartyHealing({
+    String? targetTag,
+    String? targetName,
+    bool Function()? stillValid,
+  }) async {
     final origin = currentSheetScrollId();
-    final controller = TextEditingController();
+    var enteredAmount = '';
     final amount = await showDialog<int>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Cura · valore concordato con il Master'),
+        scrollable: true,
+        title: Text(
+          targetTag == null
+              ? 'Cura · valore concordato con il Master'
+              : 'Cura · $targetName',
+        ),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => enteredAmount = value,
+          autofocus: targetTag != null,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Vita da recuperare'),
+          decoration: InputDecoration(
+            labelText: 'Vita da recuperare',
+            helperText: targetTag == null
+                ? null
+                : 'Valore concordato con il Master',
+            helperMaxLines: 2,
+          ),
         ),
         actions: [
           TextButton(
@@ -1353,29 +1601,38 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           ),
           FilledButton(
             onPressed: () {
-              final value = int.tryParse(controller.text);
+              final value = int.tryParse(enteredAmount);
               if (value != null && value > 0 && value <= 1000000) {
                 Navigator.pop(dialog, value);
               }
             },
-            child: const Text('Scegli destinatario'),
+            child: Text(
+              targetTag == null ? 'Scegli destinatario' : 'Conferma cura',
+            ),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (!mounted || amount == null || currentSheetScrollId() != origin) return;
-    activeStructuredEffects.add({
+    if (stillValid?.call() == false) return;
+    final heal = <String, dynamic>{
       'type': 'pending_target',
       'source': 'Cura concordata',
       'effect': OculumStructuredEffect(
         type: 'cura',
+        resource: 'vita',
         recipient: 'alleato',
         valueExpression: '$amount',
         duration: '0',
       ).toJson(),
-    });
-    await deliverPendingSupport();
+    };
+    if (targetTag == null) {
+      activeStructuredEffects.add(heal);
+      await deliverPendingSupport();
+    } else {
+      // The map action must never redirect other pending skills.
+      await deliverPendingSupport(selectedTags: [targetTag], directHeal: heal);
+    }
   }
 
   Future<Map<String, dynamic>?> chooseHelpTarget({String? sourceTag}) async {
@@ -1415,6 +1672,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       combatParticipantSideColor(token);
 
   Future<void> deliverPendingSupport({
+    Map<String, dynamic>? directHeal,
     int minimum = 1,
     int maximum = 1,
     List<String>? selectedTags,
@@ -1422,7 +1680,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     String? sourcePrefix,
   }) async {
     final origin = currentSheetScrollId();
-    final pending = activeStructuredEffects
+    final pending = (directHeal == null ? activeStructuredEffects : [directHeal])
         .where(
           (e) =>
               e['type'] == 'pending_target' &&
@@ -1617,6 +1875,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           'targetTag': tag,
           'targetName': '${target['name'] ?? '???'}',
         };
+        _rememberGenericHelpFightInstances(request);
         attachPendingCombatTurnResources(request);
         onlineCombatRequests['${request['id']}'] = request;
         receiveCombatHelp(permissionEnvelope(request));
@@ -1747,6 +2006,102 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     syncSharedSheetToMasterEncounters(index);
   }
 
+  // Every mode that falls through to ordinary Help must pass the same
+  // restart guard, including older bonus packets with a non-empty mode.
+  bool _isGenericCombatHelp(Map<String, dynamic> payload) => !const {
+    _elementalSphereIceHelpMode,
+    _bunnysHelpMode,
+    _stat35ResGroupHealMode,
+    'reward_receipt',
+    'turn_resource',
+  }.contains(payload['helpMode']);
+
+  void _rememberGenericHelpFightInstances(Map<String, dynamic> request) {
+    // Tokens can stay on the board after combat. Do not bind new support
+    // to their finished Fight, or erase stamps from delayed packets.
+    if (referenceTurnEncounter()['combatEnded'] == true) return;
+    _rememberOnlineCombatFightInstances(request);
+  }
+
+  bool _genericCombatHelpFightIsCurrent(Map<String, dynamic> payload) {
+    bool closed(Map<String, dynamic> request) =>
+        request['closedForFightRestart'] == true ||
+        const {'closed', 'cancelled'}.contains(request['status']);
+    if (closed(payload) || !_onlineCombatFightIsCurrent(payload)) return false;
+    // A stamped support must never land on pre-Fight tokens or on a board
+    // whose Fight has ended. Unstamped legacy support still works outside it.
+    final targetFight = '${payload['targetFightInstance'] ?? ''}';
+    if ((targetFight.isNotEmpty ||
+            '${payload['sourceFightInstance'] ?? ''}'.isNotEmpty) &&
+        referenceTurnEncounter()['combatEnded'] == true) {
+      return false;
+    }
+    if (targetFight.isNotEmpty &&
+        !(_onlineCombatFightTokens(payload) ?? const []).any(
+          (token) =>
+              onlineCombatTokenTag(token) == payload['targetTag'] &&
+              '${token['fightInstanceId'] ?? ''}' == targetFight,
+        )) {
+      return false;
+    }
+    final existing = onlineCombatRequests['${payload['id'] ?? ''}'];
+    return existing == null ||
+        !closed(existing) && _onlineCombatFightIsCurrent(existing);
+  }
+
+  // A direct heal can reach the player before the Master's initiative update.
+  // Retry only the original outbound packet: the receiving client must never
+  // guess the order of opaque Fight IDs or queue untrusted inbound effects.
+  Future<void> _sendDirectHelp(Map<String, dynamic> packet) async {
+    final service = realtimeService;
+    if (service == null) return;
+    final id = packet['id'] as String;
+    if (service.isConnected &&
+        '${packet['targetFightInstance'] ?? ''}'.isNotEmpty) {
+      if (_pendingDirectHelps.containsKey(id)) return;
+      if (_pendingDirectHelps.length >= 32) {
+        _pendingDirectHelps.remove(_pendingDirectHelps.keys.first);
+      }
+      final pending = _PendingDirectHelp(service, packet);
+      _pendingDirectHelps[id] = pending;
+      return pending.send(service);
+    }
+    await service.sendCombatEvent('combat_help', packet);
+  }
+
+  void _retryDirectHelps() {
+    for (final id in _pendingDirectHelps.keys.toList()) {
+      final pending = _pendingDirectHelps[id];
+      if (pending == null) continue;
+      final service = realtimeService;
+      final packet = pending.packet;
+      if (!mounted ||
+          service == null ||
+          !service.isConnected ||
+          pending.session != service.roomSessionId ||
+          pending.account != service.authenticatedUserId ||
+          pending.age.elapsed >= const Duration(seconds: 45) ||
+          pending.retries >= 6 ||
+          packet['scope'] != permissionScope ||
+          packet['senderRole'] != realtimeLocalRole()) {
+        _pendingDirectHelps.remove(id);
+        continue;
+      }
+      if (pending.inFlight ||
+          packet['encounterId'] != onlineCombatEncounterId ||
+          packet['sourceTag'] != sheetTagAt(schedaCorrente)) {
+        continue;
+      }
+      if (!_genericCombatHelpFightIsCurrent(packet)) {
+        _pendingDirectHelps.remove(id);
+        continue;
+      }
+      pending.retries++;
+      // Slow acknowledgements must not block attack or defense dispatch.
+      unawaited(pending.send(service));
+    }
+  }
+
   void receiveCombatHelp(Map<String, dynamic> payload) {
     if (payload['helpMode'] == _elementalSphereIceHelpMode) {
       receiveElementalSphereIceAlly(payload);
@@ -1764,7 +2119,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       receiveRewardSupportReceipt(payload);
       return;
     }
-    if (!validPermissionSender(payload) ||
+    if (payload['helpMode'] == 'turn_resource' ||
+        !validPermissionSender(payload) ||
+        !_genericCombatHelpFightIsCurrent(payload) ||
         payload['encounterId'] != onlineCombatEncounterId) {
       return;
     }
@@ -2032,6 +2389,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'helperHp': hpCorrenti(),
         'helperMaxHp': maxHp(),
       };
+      _rememberGenericHelpFightInstances(request);
       attachPendingCombatTurnResources(request);
       onlineCombatRequests['${request['id']}'] = request;
       receiveCombatHelp(permissionEnvelope(request));
@@ -2083,7 +2441,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final source = request['sourceName'] ?? t('Attaccante', 'Attacker');
     final target = request['targetName'] ?? t('Bersaglio', 'Target');
     return combatImpactLog(
-      '[DANNO RISOLTO] $source → $target',
+      '[DANNO RISOLTO] $source → $target'
+      '${request['focusSupportId'] != null ? t(' · Superiorità numerica', ' · Numerical advantage') : ''}',
       receipt is Map
           ? _CombatLogImpact.fromReceipt(
               receipt,
@@ -2208,9 +2567,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     bool isOwn(Map<String, dynamic> t) => combatTokenMatchesSheet(t, own);
     final actingToken = tokens
         .where(
-          (t) =>
-              isOwn(t) &&
-              !const {'dead', 'fled', 'expired'}.contains(t['status']),
+          (t) => isOwn(t) && _canIssueFightCommand(t),
         )
         .firstOrNull;
     if (actingToken == null) {
@@ -2223,6 +2580,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               onlineCombatTokenTag(t).isNotEmpty &&
               !isOwn(t) &&
               !const {'dead', 'fled', 'expired'}.contains(t['status']) &&
+              !isVentusBodyProtected(t) &&
               referenceTargetAllowed(t) &&
               evergreenTargetAllowed(t, actingToken: actingToken),
         )
@@ -2313,6 +2671,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final resolvingKey = 'counter-reply:${original['id']}';
     if (response == null ||
         original['status'] != 'resolved' ||
+        !_onlineCombatFightIsCurrent(original) ||
         !controlsOnlineCombatSheet('${original['sourceTag']}')) {
       return;
     }
@@ -2350,6 +2709,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           defenseNatural: readIntValue(original['natural']),
         );
       }
+      if (!mounted || !_onlineCombatFightIsCurrent(original)) return;
       original['counterDamageReceipt'] = request['damageReceipt'];
       final reflection = oculumCounterReflectionPacket(original, response);
       if (mounted &&
@@ -2369,6 +2729,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             readIntValue(reflection['attack']),
           );
         }
+        if (!mounted || !_onlineCombatFightIsCurrent(original)) return;
         original['counterReflectionReceipt'] = returned['damageReceipt'];
         original['counterReflectionSkipped'] =
             returned['counterReflectionSkipped'];
@@ -2448,6 +2809,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
   }
 
   Future<void> planOnlineAttack({
+    _EivaAim? attackAim,
     String? escapeReactionOf,
     String? targetId,
     String? freeReactionId,
@@ -2460,6 +2822,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     bool oculumPowered = false,
     String? counterAttackId,
     bool resourceAlreadySpent = false,
+    _ThresholdAttack? thresholdAttack,
     bool rabbitHat = false,
     OculumMateria35Attack? materia35Attack,
     bool stat35Decisive = false,
@@ -2478,6 +2841,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
   }) async {
     if (!requireConfirmedSheetRoll()) return;
     if (elementalSphereScrollAvailable?.call() == false) return;
+    if (thresholdAttack?.available() == false) return;
+    final thresholdTurn = thresholdAttack == null
+        ? null
+        : _turnSpendRetryScope(onlineCombatEncounterId);
     final scrollSphere = elementalSphereScrollEffects
         ?.where(
           (effect) =>
@@ -2608,6 +2975,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       aggiungiLog('[FUORI FIGHT] Rientra prima di attaccare.');
       return;
     }
+    if (!_canUseFightCommands(sheetTagAt(schedaCorrente))) return;
     final cycleSpines = max(0, readIntValue(planarState['cycleSpines']));
     final cycleStomp = max(0, readIntValue(planarState['cycleLunarStomp']));
     final cycleBite = planarState['cycleLunarBite'] == true;
@@ -2736,6 +3104,27 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     final robotAttack = pendingMeccanioAttack();
     if (!meccanioMayRelease()) return;
+    if (thresholdAttack != null &&
+        (isThunderBot ||
+            isLarvalParasite ||
+            masked.isNotEmpty ||
+            robotAttack.isNotEmpty ||
+            sandTailPrepared.isNotEmpty ||
+            cycleSpines > 0 ||
+            cycleStomp > 0 ||
+            cycleBite ||
+            cycleThrow ||
+            goblinVanish > 0 ||
+            goblinRegalStrike > 0 ||
+            readIntValue(planarState['boneFourSlash']) > 0 ||
+            senkaMoonVolleyPending != null ||
+            lunarGuardianVolleyPending != null ||
+            activeStructuredEffects.any(
+              (entry) => entry['type'] == 'pending_target',
+            ))) {
+      aggiungiLog('Risolvi separatamente gli attacchi preparati.');
+      return;
+    }
     if (isThunderBot) {
       if (hpCorrenti() <= 0) return;
       final prepared = activeStructuredEffects.any(
@@ -2920,9 +3309,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (freeReactionId != null && freeReaction != null) {
       final ownTag = sheetTagAt(schedaCorrente);
       final ownIsActive = onlineCombatTokens().any(
-        (token) =>
-            onlineCombatTokenTag(token) == ownTag &&
-            !const {'dead', 'fled', 'expired'}.contains(token['status']),
+        (token) => onlineCombatTokenTag(token) == ownTag && _canIssueFightCommand(token),
       );
       final reactionTargetTag = '${freeReaction['sourceTag'] ?? ''}';
       if (ownIsActive &&
@@ -2982,9 +3369,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final encounter = onlineCombatEncounterId;
     final counterBonus = freeReaction?['doubleDefense'] == true ? 9 : 0;
     if (freeReactionId != null &&
-        (freeReaction?['freeReaction'] != true ||
-            freeReaction?['reactionUsed'] == true ||
-            freeReaction?['targetTag'] != sheetTagAt(schedaCorrente))) {
+        (freeReaction == null ||
+            !_availableFreeReaction(freeReaction, sheetTagAt(schedaCorrente)))) {
       return;
     }
     final schiantoReaction = onlineCombatRequests[schiantoReactionId];
@@ -3240,9 +3626,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         : oculumNormalizeElementId(
             '${anymareapEffect['elementType'] ?? 'spirituale'}',
           );
-    final specificAttackElement = anymareapElement.isNotEmpty
-        ? anymareapElement
-        : scrollSphere?.elementType ?? specificStructuredActionElement();
+    final specificAttackElement =
+        thresholdAttack?.element ??
+        (anymareapElement.isNotEmpty
+            ? anymareapElement
+            : scrollSphere?.elementType ?? specificStructuredActionElement());
     final attackElements = frutibushLeaves
         ? ['natura']
         : aculotideCorona
@@ -3318,6 +3706,32 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
     }
     final forcedCommand = executingCombatCommand;
+    final mapActor = sheetTagAt(schedaCorrente);
+    // Anymareap selects opponents, and Missile hits every opponent once.
+    // Other multi-hit techniques may deliberately repeat a target.
+    final robotAllOpponents = robotAttack['allOpponents'] == true;
+    final distinctTargets = anymareap != null || robotAllOpponents;
+    final skillRange = balenaRay != null
+        ? 'Raggio d’acqua · ${balenaRayFocused ? oculumBalenaRayFocusedRange : oculumBalenaRayBaseRange} m'
+        : oculiathRay != null && !aculotideCorona && !frutibushLeaves
+        ? 'Raggio oculare · ${oculiathRay.range} m'
+        : windStep || openMateria
+        ? 'Gittata determinata dal movimento della Skill'
+        : null;
+    if (thresholdAttack != null) {
+      minimumTargets = maximumTargets = 1;
+    }
+    // Explicit, forced and automatic targets take precedence. An unavailable
+    // clicked token must never silently become the first entry in the planner.
+    final aim =
+        forcedCommand != null ||
+            allOpponents ||
+            freeReactionId != null ||
+            schiantoReactionId != null ||
+            sphereSoulOpportunityId != null
+        ? null
+        : attackAim ?? (targetId == null ? _eivaAim : null);
+    if (!_eivaAimValid(aim, candidates: byId.values)) return;
     final plan = forcedCommand != null
         ? OculumAttackPlan(
             '${forcedCommand['attackTarget']}',
@@ -3338,6 +3752,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         : await showDialog<OculumAttackPlan>(
             context: context,
             builder: (_) => OculumAttackPlanner(
+              mapDistances: (tags) => _mapAttackDistances(mapActor, tags),
+              mapRevision: vttCanvasRevision,
+              skillRange: skillRange,
+              abilitySummary: thresholdAttack?.summary,
               targets: {
                 for (final e in byId.entries)
                   e.key: combatParticipantTeamId(e.value) == ownSide
@@ -3368,6 +3786,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                   : elementoDannoDominante(),
               initialTarget:
                   targetId ??
+                  aim?.id ??
                   (isBanditFamily
                       ? tokens
                             .where(banditTargetMarked)
@@ -3380,6 +3799,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                   combatTokenWeakPointKnown(byId[targetTag] ?? const {}),
               minimumTargets: minimumTargets.clamp(1, 100),
               maximumTargets: maximumTargets.clamp(1, 100),
+              distinctTargets: distinctTargets,
               choices: choices,
               chance: (tag, option) {
                 // Never derive hidden enemy statistics from a replicated private
@@ -3435,6 +3855,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (!mounted ||
         plan == null ||
         currentSheetScrollId() != origin ||
+        !_canUseFightCommands(sheetTagAt(schedaCorrente)) ||
         (realtimeService?.isConnected != true && !localTurnCombat) ||
         encounter != onlineCombatEncounterId) {
       return;
@@ -3477,6 +3898,16 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           )
         : redirectedPlan;
     final currentTokens = onlineAttackTokens();
+    final automaticDistances = (allOpponents || forcedCommand != null) &&
+        skillRange == null
+        ? _mapAttackDistances(mapActor, controlledPlan.targetIds.toSet())
+        : const <String,double>{};
+    final rangeBand = automaticDistances.isEmpty
+        ? plan.mapRange
+        : OculumMapRange.forDistance(automaticDistances.values.reduce(max));
+    bool inMapRange() => skillRange != null ||
+        _mapRangeStillValid(mapActor, controlledPlan.targetIds, rangeBand);
+    if (!inMapRange()) return;
     final currentIds = {
       for (final token in currentTokens) onlineCombatTokenTag(token),
     };
@@ -3490,7 +3921,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         controlledPlan.targetIds.length > maximumTargets) {
       return;
     }
-    if (anymareap != null) {
+    if (distinctTargets) {
       final currentSide = combatScoutSide(sheetTagAt(schedaCorrente));
       final opponents = {
         for (final token in currentTokens)
@@ -3498,7 +3929,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             onlineCombatTokenTag(token),
       };
       final selected = controlledPlan.targetIds;
-      if (!activeStructuredEffects.contains(anymareap) ||
+      if ((anymareap != null && !activeStructuredEffects.contains(anymareap)) ||
+          (robotAllOpponents && selected.length != opponents.length) ||
           selected.toSet().length != selected.length ||
           !opponents.containsAll(selected)) {
         return;
@@ -3646,6 +4078,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             ))) {
       return;
     }
+    if (!inMapRange()) return;
     if (sandTailAttack &&
         (controlledPlan.targetIds.length != 1 ||
             masked.isNotEmpty ||
@@ -3661,6 +4094,17 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         '[CODA DI SABBIA] La sferzata gratuita è un solo colpo di '
         'coda, separato dalle raffiche e dalle altre tecniche preparate.',
       );
+      return;
+    }
+    // Check the final, editable selection again after all nested dialogs.
+    if (aim != null &&
+        !_eivaAimValid(
+          aim,
+          selection: {
+            for (final id in controlledPlan.targetIds)
+              id: byId[id]?['fightInstanceId'],
+          },
+        )) {
       return;
     }
     if (sandTailAttack &&
@@ -3681,6 +4125,25 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (elementalSphereScrollAvailable?.call() == false) return;
     if (forcedCommand?['kind'] == _necthrallCommandKind &&
         !_necthrallCommandCanExecute(forcedCommand!)) {
+      return;
+    }
+    if (thresholdAttack != null &&
+        (!thresholdAttack.available() ||
+            _turnSpendRetryScope(encounter) != thresholdTurn ||
+            controlledPlan.targetIds.length != 1 ||
+            !onlineAttackTokens().any(
+              (token) =>
+                  onlineCombatTokenTag(token) == controlledPlan.targetId &&
+                  token['fightInstanceId'] ==
+                      byId[controlledPlan.targetId]?['fightInstanceId'],
+            ))) {
+      return;
+    }
+    if (!_canUseFightCommands(sheetTagAt(schedaCorrente)) ||
+        (freeReactionId != null &&
+            (freeReaction == null ||
+                !identical(freeReaction, onlineCombatRequests[freeReactionId]) ||
+                !_availableFreeReaction(freeReaction, sheetTagAt(schedaCorrente))))) {
       return;
     }
     final dominionReceipt = pendingStatOpenDominionPenaltyReceipt();
@@ -3734,7 +4197,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     final label =
         '${sphereSoulOpportunityId != null ? 'Attacco di opportunità' : 'Attacco'} contro $target${escapeInterception == null ? '' : ' · 1d16 contro la Fuga'}${controlledPlan.reason.isEmpty ? '' : ' · ${controlledPlan.reason}'}';
     final participatingWeapons =
-        !stat35OculumBlast &&
+        thresholdAttack == null &&
+            !stat35OculumBlast &&
             !milestoneAttack &&
             robotAttack.isEmpty &&
             !independentTargetDamage &&
@@ -3765,7 +4229,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           effect['id'] == oculumSoulFighterCutEffect &&
           effect['type'] == 'danno_percentuale',
     );
-    final element = weldSpiderBeam != null
+    final element = thresholdAttack != null
+        ? thresholdAttack.element
+        : weldSpiderBeam != null
         ? weldBeamElement
         : frutibushLeaves
         ? 'natura'
@@ -3802,6 +4268,25 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         )
         .firstOrNull;
     final targetEffects = [
+      // The base damage is already included by the ordinary attack. Only
+      // the second element of the ray needs its own copy of that base.
+      if (thresholdAttack != null)
+        OculumStructuredEffect(
+          id: 'threshold:${thresholdAttack.kind}',
+          type: 'danno',
+          valueExpression: '${thresholdAttack.bonus}',
+          elementType: thresholdAttack.element,
+          bypassResistance: thresholdAttack.kind == 'strike',
+          recipient: 'nemico',
+        ).toJson(),
+      if (thresholdAttack?.kind == 'ray')
+        OculumStructuredEffect(
+          id: 'threshold:ray:magia',
+          type: 'danno',
+          valueExpression: '${preparedDamage + 5}',
+          elementType: 'magia',
+          recipient: 'nemico',
+        ).toJson(),
       if (scrollSphere != null)
         for (final effect in elementalSphereScrollEffects!)
           if (effect.enabled) effect.toJson(),
@@ -3953,6 +4438,19 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         ? 0
         : hiddenEyeTotal(precisionStat);
     final id = '$sourceTag:${DateTime.now().microsecondsSinceEpoch}';
+    // These describe the attacker at declaration. Paying the skill later
+    // must not lower a second, derivative value in the packet.
+    final thresholdStats = thresholdAttack == null
+        ? null
+        : (
+            power: scoutTotalPowerAt(schedaCorrente),
+            will: volontaTotale(),
+            total:
+                resilienzaTotale() +
+                volontaTotale() +
+                materiaTotale() +
+                oculumTotale(),
+          );
     final sourceRewardPower = currentEncounterRewardTotalPower();
     recordFightRewardPowerSample(
       sourceTag,
@@ -4086,6 +4584,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         (preparedSkill.isEmpty ||
             identical(planarState['preparedSkill'], preparedAttack)) &&
         elementalSphereScrollAvailable?.call() != false &&
+        thresholdAttack?.available() != false &&
         sphereSoulOpportunityStillAvailable() &&
         (forcedCommand?['kind'] != _necthrallCommandKind ||
             _necthrallCommandCanExecute(forcedCommand!)) &&
@@ -4096,6 +4595,27 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     int? stagedAttackPercent;
     int? stagedRawTotal;
     Map<String, int>? stagedTargetOffsets;
+    final focusRound = readIntValue(referenceTurnEncounter()['round'], fallback: -1);
+    final focusRoster = <String, Map<String, dynamic>>{
+      for (final token in onlineCombatTokens()) onlineCombatTokenTag(token): token,
+    };
+    final focusSupport = {
+      for (final tag in hatTargets.toSet())
+        tag: oculumFocusSupport(
+          scope: permissionScope,
+          encounter: encounter,
+          round: focusRound,
+          source: sourceTag,
+          target: tag,
+          roster: focusRoster,
+          history: onlineCombatRequests.values,
+        ),
+    };
+    final focusAccuracy = oculumFocusRollAdjustment(
+      vantaggioTiroBonus(),
+      defense: false,
+    );
+    int focusBonus(String tag) => focusSupport[tag] == null ? 0 : focusAccuracy;
     int attackFlatBonus() =>
         (openKnights ? statOpenKnightRollBonusFor(openId) : 0) +
         (openMateria ? statOpenValue(openId, 'precisionBonus') : 0) -
@@ -4133,7 +4653,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     void resolved(int natural, int total) {
       if (!mounted ||
           currentSheetScrollId() != origin ||
-          encounter != onlineCombatEncounterId) {
+          encounter != onlineCombatEncounterId ||
+          !inMapRange()) {
         return;
       }
       if (oculiathRay != null &&
@@ -4145,6 +4666,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               ))) {
         return;
       }
+      if (thresholdAttack != null && !thresholdAttack.commit()) return;
       if (scrollSphere != null) {
         if (sphereScrollCommitted ||
             elementalSphereScrollAvailable?.call() == false) {
@@ -4471,7 +4993,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             participatingWeapons,
             attackElement: element,
           ),
-          'sourceTotalPower': scoutTotalPowerAt(schedaCorrente),
+          'sourceTotalPower':
+              thresholdStats?.power ?? scoutTotalPowerAt(schedaCorrente),
           if (eligibleCorruptionPassive)
             'corruptionControlChancePercent': readIntValue(
               corruptionMastery?.scrollData['targetControlPercent'],
@@ -4582,6 +5105,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             (c) => c.conditionType == 'invisibile',
           ),
           'targetTag': selectedTag,
+          if (rangeBand != null) 'mapRangeMeters': rangeBand.metres,
           'targetLevel': readIntValue(byId[selectedTag]?['level']),
           'lusierBeyondDefense': lusierReplyBonus(selectedTag).beyondDefense,
           if (chosenBodyParts.containsKey(selectedTag))
@@ -4590,11 +5114,21 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             'targetBodyPartLabel': chosenBodyParts[selectedTag]!['label'],
           'targetName': '${byId[selectedTag]!['name'] ?? '???'}',
           'attackGroupId': id,
+          'focusRound': focusRound,
+          'focusSupportId': ?focusSupport[selectedTag],
           if (stagedReviewCompleted) 'opposedRollFinal': true,
           'choice': controlledPlan.choiceId,
           if (controlledPlan.choiceId == 'precisione_punto_debole')
             'targetWeakPointPrecision': true,
-          if (effectsForTarget.isNotEmpty)
+          if (thresholdAttack != null) ...{
+            'abilityName': thresholdAttack.name,
+            'thresholdAttack': thresholdAttack.kind,
+            'ranged': const {'echo', 'ray'}.contains(thresholdAttack.kind),
+            'meleeAttack': const {
+              'strike',
+              'lever',
+            }.contains(thresholdAttack.kind),
+          } else if (effectsForTarget.isNotEmpty)
             'abilityName': activeStructuredEffects
                 .where((effect) => effect['type'] == 'pending_target')
                 .map((effect) => '${effect['source'] ?? ''}')
@@ -4607,7 +5141,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               : total -
                     readIntValue(chosenBodyParts[selectedTag]?['penalty']) +
                     lusierReplyBonus(selectedTag).accuracy +
-                    scostuVeteranAccuracyAgainst(selectedTag),
+                    scostuVeteranAccuracyAgainst(selectedTag) +
+                    focusBonus(selectedTag),
           'natural': natural,
           'dieFaces': attackRollFaces,
           if (rabbitHat) 'rabbitHatAdaptRoll': Random.secure().nextInt(100),
@@ -4649,12 +5184,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             (effect) => effect['target'] == oculumBiterBiteEffect,
           ))
             'sanguifangTotalDamage': dannoTotale(),
-          'sourceWill': volontaTotale(),
+          'sourceWill': thresholdStats?.will ?? volontaTotale(),
           'sourcePlanarStats':
+              thresholdStats?.total ??
               resilienzaTotale() +
-              volontaTotale() +
-              materiaTotale() +
-              oculumTotale(),
+                  volontaTotale() +
+                  materiaTotale() +
+                  oculumTotale(),
           'baseAttack':
               effectsForTarget.isEmpty &&
               !activeStructuredEffects.any(
@@ -4984,7 +5520,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           request['damageTotal'] =
               readIntValue(request['damageTotal']) + aberionTotalBonus;
         }
-        if (attackWeapons.isNotEmpty &&
+        if (participatingWeapons.isNotEmpty &&
             cycleStomp == 0 &&
             slimeCrash == null &&
             freeReaction?['corruptionMentalCounter'] != true &&
@@ -4999,7 +5535,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             !bottledCloudAttackInterrupted(request) &&
             escapeAttackAllowed(request) &&
             !escapeTokenIsOut(selectedTag)) {
-          weaponWearTargets.add(selectedTag);
+          if (attackWeapons.isNotEmpty) weaponWearTargets.add(selectedTag);
+          final charge = _vitaliumWeaponSnapshot(participatingWeapons);
+          if (charge != null) request[_vitaliumWeaponClaim] = charge;
         }
         if (oculumFateCoreReflects(
           monsterBookEntryById(monsterBookIdForCombatToken(byId[selectedTag]!)),
@@ -5120,6 +5658,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       ),
     );
     bool targetsAvailableForFortune() {
+      if (!inMapRange()) return false;
       final active = onlineAttackTokens().map(onlineCombatTokenTag).toSet();
       if (freeReactionId != null && freeReaction != null) {
         final reactionTarget = '${freeReaction['sourceTag'] ?? ''}';
@@ -5127,7 +5666,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         final actorActive = currentTokens.any(
           (token) =>
               combatTokenMatchesSheet(token, sourceTag) &&
-              !const {'dead', 'fled', 'expired'}.contains(token['status']),
+              _canIssueFightCommand(token),
         );
         final mentalCounter =
             freeReaction['status'] == 'counter_available' &&
@@ -5163,6 +5702,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         }
       }
       return elementalSphereScrollAvailable?.call() != false &&
+          thresholdAttack?.available() != false &&
           sphereSoulOpportunityStillAvailable() &&
           controlledPlan.targetIds.every(active.contains) &&
           (oculiathRay == null ||
@@ -5189,18 +5729,20 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         ].every((tag) => fightId(now, tag) == fightId(combatTokens, tag));
       }
 
-      bool isCurrent() =>
+      bool sameTurn() =>
           mounted &&
           scope == permissionScope &&
           current == (sheetFeedbackTarget, activeCampaignId) &&
           encounter == onlineCombatEncounterId &&
           _turnSpendRetryScope(encounter) == turn &&
-          targetsAvailableForFortune() &&
           controlsOnlineCombatSheet(sourceTag) &&
-          !outsideFight &&
           sameFight() &&
-          preparedAttackStillAvailable() &&
           currentCombatIsActive();
+      bool isCurrent() =>
+          sameTurn() &&
+          targetsAvailableForFortune() &&
+          !outsideFight &&
+          preparedAttackStillAvailable();
       if (!isCurrent()) return null;
       stagedFlatAttackBonus = attackFlatBonus();
       stagedAttackPercent = activeStructuredEffectBonus('attacco_percentuale');
@@ -5211,7 +5753,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               (controlledPlan.choiceId == 'schianto' ? schiantoBonus : 0) -
               readIntValue(chosenBodyParts[tag]?['penalty']) +
               lusierReplyBonus(tag).accuracy +
-              scostuVeteranAccuracyAgainst(tag),
+              scostuVeteranAccuracyAgainst(tag) +
+              focusBonus(tag),
       };
       final requests = <String, Map<String, dynamic>>{};
       for (var hit = 0; hit < hatTargets.length; hit++) {
@@ -5220,6 +5763,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         requests[packetId] = {
           'id': packetId,
           'attackGroupId': id,
+          'focusRound': focusRound,
+          'focusSupportId': ?focusSupport[tag],
           'scope': scope,
           'encounterId': encounter,
           'sourceTag': sourceTag,
@@ -5239,6 +5784,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               hasMeccanioCriticalEffect(natural) ||
               hasCorruptionPassive(byId[tag]!),
           'sourceMonsterBookId': sourceMonsterId,
+          if (thresholdAttack != null) 'abilityName': thresholdAttack.name,
           'targetBodyPart': ?chosenBodyParts[tag]?['id'],
           'targetBodyPartLabel': ?chosenBodyParts[tag]?['label'],
           'baseAttack':
@@ -5255,20 +5801,36 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           'canHitIntangible': canHitIntangible,
         };
       }
-      final answer = await _reviewOpposedAttack(
-        label: label,
-        group: id,
-        requests: requests,
-        natural: natural,
-        faces: faces,
-        total: total,
-        totalForNatural: totalForNatural,
-        targetAttack: targetAttack,
-        isCurrent: isCurrent,
-      );
-      stagedReviewCompleted = answer != null;
-      stagedRawTotal = answer?.total;
-      return answer;
+      // Isolate this roll while waiting. A replay of an unrelated packet
+      // must not collect its Action and advance the Master to the next turn.
+      final reserved = pendingOnlineCombatTurnResourceSpends.where((cost) =>
+          cost['sheetTag'] == sourceTag &&
+          cost[_turnSpendRetryScopeField] == turn &&
+          cost['activityComplete'] != true &&
+          !cost.containsKey(_turnSpendRetryTurnField)).toList();
+      pendingOnlineCombatTurnResourceSpends.removeWhere(reserved.contains);
+      try {
+        final answer = await _reviewOpposedAttack(
+          label: label,
+          group: id,
+          requests: requests,
+          natural: natural,
+          faces: faces,
+          total: total,
+          totalForNatural: totalForNatural,
+          targetAttack: targetAttack,
+          isCurrent: isCurrent,
+        );
+        stagedReviewCompleted = answer != null;
+        stagedRawTotal = answer?.total;
+        return answer;
+      } finally {
+        // Only the original turn can submit these costs (once, even on an
+        // area attack). A new fight or owner must never inherit them.
+        if (reserved.isNotEmpty && sameTurn()) {
+          pendingOnlineCombatTurnResourceSpends.insertAll(0, reserved);
+        }
+      }
     }
 
     if (allFateCores) {
@@ -5411,7 +5973,81 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     programmaSalvataggio();
   }
 
+  void _rememberOnlineCombatFightInstances(
+    Map<String, dynamic> request, {
+    Iterable<Map<String, dynamic>>? tokens,
+  }) {
+    final participants =
+        tokens ?? _onlineCombatFightTokens(request) ?? const [];
+    for (final side in const ['source', 'target']) {
+      final field = '${side}FightInstance';
+      if ('${request[field] ?? ''}'.isNotEmpty) continue;
+      final instance = participants
+          .where(
+            (token) => onlineCombatTokenTag(token) == request['${side}Tag'],
+          )
+          .map((token) => '${token['fightInstanceId'] ?? ''}')
+          .where((instance) => instance.isNotEmpty)
+          .firstOrNull;
+      if (instance != null) request[field] = instance;
+    }
+  }
+
+  List<Map<String, dynamic>>? _onlineCombatFightTokens(
+    Map<String, dynamic> request,
+  ) {
+    final encounter = '${request['encounterId'] ?? ''}';
+    if (realtimeService?.isConnected == true &&
+        !realtimeIsMasterRole &&
+        encounter == realtimeVisibleInitiativeSnapshot['encounterId']) {
+      final visible = realtimeVisibleInitiativeSnapshot['tokens'];
+      if (visible is List) {
+        return visible
+            .whereType<Map>()
+            .map((token) => Map<String, dynamic>.from(token))
+            .toList();
+      }
+    }
+    if (encounter.isEmpty || encounter == onlineCombatEncounterId) {
+      return onlineCombatTokens();
+    }
+    final other = realtimeIsMasterRole || localTurnCombat
+        ? masterInitiativeGroups
+              .where((group) => group['id'] == encounter)
+              .firstOrNull
+        : realtimeEncounterSnapshots
+              .where((group) => group['encounterId'] == encounter)
+              .firstOrNull;
+    final raw = other?['tokens'];
+    if (raw is! List) return null;
+    return raw
+        .whereType<Map>()
+        .map((token) => Map<String, dynamic>.from(token))
+        .toList();
+  }
+
+  bool _onlineCombatFightIsCurrent(Map<String, dynamic> request) {
+    if (request['closedForFightRestart'] == true) return false;
+    final tokens = _onlineCombatFightTokens(request);
+    if (tokens == null) return false;
+    for (final side in const ['source', 'target']) {
+      final expected = '${request['${side}FightInstance'] ?? ''}';
+      if (expected.isEmpty) continue; // Older packets can omit this field.
+      final instances = tokens
+          .where(
+            (token) => onlineCombatTokenTag(token) == request['${side}Tag'],
+          )
+          .map((token) => '${token['fightInstanceId'] ?? ''}')
+          .where((instance) => instance.isNotEmpty);
+      // The authenticated source token may arrive after its attack packet.
+      if (instances.isNotEmpty && !instances.contains(expected)) return false;
+    }
+    return true;
+  }
+
   Future<void> sendOnlineCombatRequest(Map<String, dynamic> request) async {
+    if (!_onlineCombatFightIsCurrent(request)) return;
+    _rememberOnlineCombatFightInstances(request);
     if (request[_lamaOrbitaCounter] != null) return;
     if (_isMutantRatBite(request)) {
       await dispatchMutantRatBite(request);
@@ -5489,7 +6125,22 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         payload['encounterId'] != onlineCombatEncounterId) {
       return;
     }
-    final request = onlineCombatRequests['${payload['id']}'];
+    final id = '${payload['id']}';
+    final direct = _pendingDirectHelps[id];
+    if (direct != null && payload['phase'] == 'help') {
+      final packet = direct.packet;
+      if (direct.session == realtimeService?.roomSessionId &&
+          direct.account == realtimeService?.authenticatedUserId &&
+          packet['scope'] == permissionScope &&
+          packet['encounterId'] == payload['encounterId'] &&
+          packet['sourceTag'] == payload['sourceTag'] &&
+          packet['targetTag'] == payload['targetTag'] &&
+          packet['targetTag'] == payload['senderTag']) {
+        _pendingDirectHelps.remove(id);
+      }
+      return;
+    }
+    final request = onlineCombatRequests[id];
     if (request == null ||
         request['scope'] != permissionScope ||
         request['sourceTag'] != payload['sourceTag'] ||
@@ -5504,6 +6155,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         !const {'attack', 'defense', 'help'}.contains(phase)) {
       return;
     }
+    if (phase != 'help' &&
+        (request['encounterId'] != payload['encounterId'] ||
+            !_onlineCombatFightIsCurrent(request))) {
+      return;
+    }
+    if (phase == 'defense' && _unfinishedDefense(request)) return;
+    if (_combatResyncPhase[request] == phase) _combatResyncPhase[request] = null;
     final key = '${phase}Acknowledged';
     if (request[key] == true) {
       return;
@@ -5642,12 +6300,108 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     programmaSalvataggio(invalidateCaches: false);
   }
 
-  Future<void> replayOnlineCombatRequests({bool retryOnly = false}) async {
-    if (realtimeService?.isConnected != true || onlineCombatReplayInFlight) {
+  // Older versions could emit a standard roll between marking it resolved
+  // and applying its damage. Specialized/legacy replies without this normal
+  // roll signature (e.g. theft or an interrupt) have their own rules.
+  bool _unfinishedDefense(Map packet) =>
+      packet['status'] == 'resolved' &&
+      packet['defenseSubtraitTotal'] is num &&
+      packet['outcome'] != null &&
+      packet['damageReceipt'] is! Map;
+
+  bool _defenseInProgress(Map request) =>
+      onlineCombatResolving.contains('defense-result:${request['id']}') ||
+      _unfinishedDefense(request);
+
+  void _storeDefenseImpact(
+    Map<String, dynamic> request,
+    Map rawReceipt,
+    Object? display,
+  ) {
+    request['damageReceipt'] = <String, dynamic>{
+      for (final key in const [
+        'oculumShieldLost',
+        'shieldLost',
+        'temporaryHpLost',
+        'hpLost',
+      ])
+        key: readIntValue(rawReceipt[key]).clamp(0, 100000000),
+      'pawnPending': rawReceipt['pawnPending'] == true,
+      'targetDownedByHit': rawReceipt['targetDownedByHit'] == true,
+      if (rawReceipt.containsKey('landedStrikes'))
+        'landedStrikes': readIntValue(rawReceipt['landedStrikes']).clamp(
+          0,
+          readIntValue(request['statOpenGroupHits']).clamp(0, 100),
+        ),
+    };
+    if (display is Map) {
+      request['damageDisplayImpact'] = _CombatLogImpact.fromReceipt(
+        rawReceipt,
+        display: display,
+      ).toJson();
+    } else {
+      request.remove('damageDisplayImpact');
+    }
+  }
+
+  // Repair a previously accepted partial reply only if the roll and both
+  // participants still match. No second debit, hit, retaliation or reward.
+  void _completeMissingDefenseImpact(
+    Map<String, dynamic> request,
+    Map<String, dynamic> payload,
+  ) {
+    final receipt = payload['damageReceipt'];
+    if (receipt is! Map ||
+        request['damageReceipt'] != null ||
+        request['status'] != 'resolved' ||
+        payload['status'] != 'resolved' ||
+        request['scope'] != permissionScope ||
+        request['sourceFightInstance'] == null ||
+        request['targetFightInstance'] == null ||
+        !const {'reduced', 'full'}.contains(request['outcome']) ||
+        payload['defenseSubtraitTotal'] is! num ||
+        request['defense'] is! int ||
+        request['defenseChoice'] == null ||
+        const [
+          'sourceFightInstance',
+          'targetFightInstance',
+          'attack',
+          'outcome',
+          'defense',
+          'defenseChoice',
+          'defenseNatural',
+        ].any((key) => request[key] != payload[key])) {
       return;
     }
+    _storeDefenseImpact(request, receipt, payload['damageDisplayImpact']);
+    _confirmVitaliumWeapon(request);
+    notifyActiveSheetSummaryChanged();
+    programmaSalvataggio();
+  }
+
+  Future<void> replayOnlineCombatRequests({
+    bool retryOnly = false,
+    bool initiativeRefresh = false,
+  }) async {
+    final service = realtimeService;
+    if (service == null || !service.isConnected) return;
+    final resync = !retryOnly && !initiativeRefresh;
+    if (onlineCombatReplayInFlight) {
+      // A reconnect can land while an old initiative refresh is awaiting I/O.
+      if (resync) _deferredCombatResync[this] = service;
+      return;
+    }
+    bool needsDelivery(Map<String, dynamic> request, String phase) {
+      if (request['${phase}Acknowledged'] != true) return true;
+      if (resync) _combatResyncPhase[request] = phase;
+      return resync || retryOnly && _combatResyncPhase[request] == phase;
+    }
+
     onlineCombatReplayInFlight = true;
     try {
+      // Initiative refreshes must not drain the timed direct support budget.
+      if (retryOnly) _retryDirectHelps();
+      unawaited(_retryGuardDelivery());
       await flushPendingCombatTurnResources(retryOnly: true);
       await replayRewardSupportReceipts();
       final tag = sheetTagAt(schedaCorrente);
@@ -5655,9 +6409,41 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           '${realtimeService?.normalizedRoomId ?? realtimeRoomController.text.trim()}:';
       for (final request in onlineCombatRequests.values.toList()) {
         if (!mounted ||
-            realtimeService?.isConnected != true ||
+            realtimeService != service ||
+            !service.isConnected ||
             sheetTagAt(schedaCorrente) != tag) {
           break;
+        }
+        if (_defenseInProgress(request) ||
+            request['closedForFightRestart'] == true ||
+            request['encounterId'] == onlineCombatEncounterId &&
+                !_onlineCombatFightIsCurrent(request)) {
+          continue;
+        }
+        if (request['escapeEvent'] == true || request['kind'] == 'escape') {
+          // A flight notice is already the Master's acknowledgement. Retry
+          // only our own original offer, with the same roll and spend IDs.
+          if (request['escapeEvent'] == true &&
+              request['stage'] == 'offer' &&
+              request['sourceTag'] == tag &&
+              request['senderTag'] == tag &&
+              readIntValue(request['noticeRevision']) == 0 &&
+              !escapeAuthority &&
+              controlsOnlineCombatSheet(tag) &&
+              _pendingEscape(request) &&
+              (request['passengerTag'] == null ||
+                  _escapeCurrentPassenger(request) != null)) {
+            final offer = permissionEnvelope(request)
+              ..remove('escapePrepared')
+              ..['answers'] = <String, dynamic>{};
+            await realtimeService?.sendCombatEvent('combat_scout', offer);
+          }
+          continue;
+        }
+        if (request['status'] == 'pending' &&
+            '${request['id']}'.startsWith(_monsterReactionId)) {
+          await _dispatchMonsterReaction(request);
+          continue;
         }
         if (_isMutantRatBite(request) &&
             request['status'] == 'pending' &&
@@ -5690,6 +6476,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             request['encounterId'] != onlineCombatEncounterId) {
           continue;
         }
+        if (!_onlineCombatFightIsCurrent(request)) continue;
         if (oculumCombatRequestIsObservation(request)) {
           if (request['sourceTag'] == tag && request['status'] == 'pending') {
             await realtimeService?.sendCombatEvent(
@@ -5710,6 +6497,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           continue;
         }
         claimOnlineVampirism(request);
+        _confirmVitaliumWeapon(request);
         claimPiovraBite(request);
         claimLamaOrbitaAttack(request);
         if (request[_lamaOrbitaCounter] != null &&
@@ -5734,11 +6522,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         }
         if (request['sourceTag'] == tag &&
             request['status'] == 'pending' &&
-            (!retryOnly || request['attackAcknowledged'] != true)) {
+            needsDelivery(request, 'attack')) {
           await sendOnlineCombatRequest(request);
         } else if (request['targetTag'] == tag &&
             request['status'] == 'resolved' &&
-            (!retryOnly || request['defenseAcknowledged'] != true)) {
+            needsDelivery(request, 'defense')) {
           if (!oculumIsFreeProtectiveImpact(request)) {
             attachPendingCombatTurnResources(request);
           }
@@ -5751,10 +6539,42 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
     } finally {
       onlineCombatReplayInFlight = false;
+      final deferred = _deferredCombatResync[this];
+      _deferredCombatResync[this] = null;
+      if (mounted && deferred != null && deferred == realtimeService) {
+        unawaited(replayOnlineCombatRequests());
+      }
     }
   }
 
+  // This is a missed contact, not a successful attack reduced to zero:
+  // critical shield breaks, debuffs and reactions must not be evaluated.
+  void _resolveVentusMiss(Map<String, dynamic> request, String logTag) {
+    if (request['status'] != 'pending') return;
+    request
+      ..remove('damageDisplayImpact')
+      ..['status'] = 'resolved'
+      ..['ventusBodyProtected'] = true
+      ..['defenseChoice'] = 'nessuna'
+      ..['defense'] = 0
+      ..['defenseNatural'] = 0
+      ..['outcome'] = OculumAttackOutcome.avoided.name
+      ..['freeReaction'] = false
+      ..['criticalReaction'] = false
+      ..['damageReceipt'] = <String, int>{
+        'hpLost': 0,
+        'temporaryHpLost': 0,
+        'shieldLost': 0,
+        'oculumShieldLost': 0,
+      };
+    combatLogFor(logTag, '[VENTUS] Il colpo attraversa il corpo intangibile.');
+    if (mounted) setState(() {});
+    programmaSalvataggio();
+  }
+
   void receiveLocalCombatAttack(Map<String, dynamic> request) {
+    if (!_onlineCombatFightIsCurrent(request)) return;
+    _rememberOnlineCombatFightInstances(request);
     if (bottledCloudAttackInterrupted(request)) return;
     if (!escapeAttackAllowed(request) ||
         escapeTokenIsOut('${request['targetTag']}')) {
@@ -5765,6 +6585,16 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     recordMutantRatAttackAttempt(request);
     if (request['received'] == true ||
         !controlsOnlineCombatSheet('${request['targetTag']}')) {
+      return;
+    }
+    // Keep the protection observed at receipt even if another sheet is
+    // selected and the last core is destroyed before opening the defense.
+    final targetIndex = localSheetIndexForOculumTag('${request['targetTag']}');
+    if (targetIndex >= 0 &&
+        isVentusBodyProtected(schedePersonaggio[targetIndex]) &&
+        request['kind'] != 'fauna_revive') {
+      request['received'] = true;
+      request['ventusBodyProtected'] = true;
       return;
     }
     if (request['kind'] != oculumOculumTheftKind) {
@@ -5800,6 +6630,16 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
   }
 
   void receiveOnlineCombatEvent(String event, Map<String, dynamic> payload) {
+    // Authenticate before changing context, then use the same encounter
+    // dispatch as attacks. The selected handler validates the turn itself.
+    final turnIntent =
+        event == 'combat_help' && payload['helpMode'] == _quickModeEvent;
+    if (turnIntent &&
+        (!_quickAuthority ||
+            realtimeService?.isConnected != true ||
+            !validPermissionSender(payload))) {
+      return;
+    }
     final requested = '${payload['encounterId'] ?? ''}';
     final previous = selectedMasterInitiativeGroupId;
     if (!realtimeIsMasterRole &&
@@ -5833,7 +6673,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                 group['id'] == requested && readBoolValue(group['published']),
           )
           .firstOrNull;
-      if (group == null) return;
+      if (group == null || (turnIntent && _isPrivateTurnOrder(group))) return;
       selectMasterInitiativeGroup(requested);
       try {
         receiveOnlineCombatEventForSelectedEncounter(event, payload);
@@ -5850,7 +6690,26 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     String event,
     Map<String, dynamic> payload,
   ) {
+    if (event=='combat_help' && payload['helpMode']==_quickModeEvent) {
+      _receiveTurnIntent(payload);
+      return;
+    }
     final requestId = '${payload['id'] ?? ''}';
+    if (event == 'combat_help' && _isGenericCombatHelp(payload)) {
+      // Reject stale help before its attached Action/Reaction can be posted.
+      if (!_genericCombatHelpFightIsCurrent(payload)) return;
+      // Older senders can omit the Fight identity. Bind only the local copy
+      // so retries retain it without mutating the transport's envelope.
+      payload = Map<String, dynamic>.of(payload);
+      _rememberGenericHelpFightInstances(payload);
+    }
+    if (event == 'combat_attack' || event == 'combat_defense') {
+      final existing = onlineCombatRequests[requestId];
+      if (!_onlineCombatFightIsCurrent(payload) ||
+          existing != null && !_onlineCombatFightIsCurrent(existing)) {
+        return;
+      }
+    }
     try {
       _receiveOnlineCombatEventForSelectedEncounter(event, payload);
     } finally {
@@ -5958,7 +6817,6 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (const {
           'combat_help',
           'combat_attack',
-          'combat_defense',
           'combat_scout',
         }.contains(event) &&
         payload['turnResourceSpends'] is List) {
@@ -6086,11 +6944,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         if (old == null) return;
         onlineCombatRequests.remove(old.key);
       }
-      final request = onlineCombatRequests[id] ??= ({
-        ...payload,
-        'status': 'pending',
-        'received': false,
-      }..remove('damageDisplayImpact'));
+      final request = onlineCombatRequests[id] ??=
+          ({...payload, 'status': 'pending', 'received': false}
+            ..remove('damageDisplayImpact')
+            ..remove('ventusBodyProtected'));
       // A free critical counterattack must refer to an actual resolved defense.
       if (request['forcedCritical'] == true || request['reactionOf'] != null) {
         final original = onlineCombatRequests['${request['reactionOf']}'];
@@ -6175,12 +7032,15 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
       unawaited(sendCombatAcknowledgement(request, 'attack'));
       if (request['status'] == 'resolved' &&
+          !_defenseInProgress(request) &&
           controlsOnlineCombatSheet(target) &&
           sheetTagAt(schedaCorrente) == target) {
-        if (!oculumIsFreeProtectiveImpact(request)) {
-          attachPendingCombatTurnResources(request);
+        if (request['ventusBodyProtected'] != true) {
+          if (!oculumIsFreeProtectiveImpact(request)) {
+            attachPendingCombatTurnResources(request);
+          }
+          attachRewardSupportReceipts(request);
         }
-        attachRewardSupportReceipts(request);
         unawaited(
           realtimeService?.sendCombatEvent(
             'combat_defense',
@@ -6195,6 +7055,27 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               !parasiteStaffPacket(payload, '${request['targetTag']}')) ||
           payload['sourceTag'] != request['sourceTag'] ||
           payload['targetTag'] != request['targetTag']) {
+        return;
+      }
+      // A spend envelope can create a pending request for a new attack.
+      // A defense must never create its own attack or debit a replay.
+      if (request['encounterId'] != payload['encounterId'] ||
+          _unfinishedDefense(payload)) {
+        return;
+      }
+      if (request['status'] == 'pending' &&
+          !_applyIncomingCombatTurnResources(event, payload)) {
+        return;
+      }
+      if (payload['ventusBodyProtected'] == true &&
+          onlineCombatTokens().any(
+            (token) =>
+                onlineCombatTokenTag(token) == target &&
+                !isVentusCoreToken(token) &&
+                monsterBookIdForCombatToken(token) == oculumVentusId,
+          )) {
+        unawaited(sendCombatAcknowledgement(request, 'defense'));
+        _resolveVentusMiss(request, source);
         return;
       }
       if (request['kind'] == oculumOculumTheftKind) {
@@ -6214,6 +7095,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         return;
       }
       if (request['status'] != 'pending') {
+        _completeMissingDefenseImpact(request, payload);
         receiveRewardSupportReceiptsFromReply(payload);
         return;
       }
@@ -6478,6 +7360,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         );
       }
       request['outcome'] = outcome.name;
+      _appliedMonsterImpact(request, payload, outcome);
       resolveAculotideDodge(
         request,
         choice: '${payload['defenseChoice']}',
@@ -6521,32 +7404,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         };
       }
       if (rawReceipt is Map) {
-        request['damageReceipt'] = <String, dynamic>{
-          for (final key in const [
-            'oculumShieldLost',
-            'shieldLost',
-            'temporaryHpLost',
-            'hpLost',
-          ])
-            key: readIntValue(rawReceipt[key]).clamp(0, 100000000),
-          'pawnPending': rawReceipt['pawnPending'] == true,
-          'targetDownedByHit': rawReceipt['targetDownedByHit'] == true,
-          if (rawReceipt.containsKey('landedStrikes'))
-            'landedStrikes': readIntValue(rawReceipt['landedStrikes']).clamp(
-              0,
-              readIntValue(request['statOpenGroupHits']).clamp(0, 100),
-            ),
-        };
+        _storeDefenseImpact(request, rawReceipt, payload['damageDisplayImpact']);
         recordStat35OculumHit(request);
-        final display = payload['damageDisplayImpact'];
-        if (display is Map) {
-          request['damageDisplayImpact'] = _CombatLogImpact.fromReceipt(
-            rawReceipt,
-            display: display,
-          ).toJson();
-        } else {
-          request.remove('damageDisplayImpact');
-        }
         final friendlyFire = _friendlyFireFor(request);
         if (realtimeIsMasterRole && payload['friendlyFireDowned'] is bool) {
           final downed = payload['friendlyFireDowned'] == true;
@@ -6685,6 +7544,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
       senkaConfirmDamage(request);
       confirmPosteaSwordHit(request);
+      _confirmVitaliumWeapon(request);
       faunaForOwnedSheet(source, () => offerGunbladeFollowup(request));
       applySwordBreakerParry(request, payload);
       confirmLusierRegalStrike(request);
@@ -6727,7 +7587,15 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     Map<String, dynamic> request,
     String choice,
   ) async {
-    if (goblinRoyalGuardActiveSheet ||
+    if (!_onlineCombatFightIsCurrent(request)) return;
+    _rememberOnlineCombatFightInstances(request);
+    if (request['kind'] == 'corruption' && _ventusBodyProtectedNow) {
+      await defendCorruptionApplication(request, choice);
+      return;
+    }
+    if (_ventusBodyProtectedNow ||
+        request['ventusBodyProtected'] == true ||
+        goblinRoyalGuardActiveSheet ||
         mutantRatPupActiveSheet ||
         elementalSphereFrozen ||
         elementalSphereSoulSeparated) {
@@ -6744,12 +7612,24 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     final tag = sheetTagAt(schedaCorrente);
     final id = '${request['id']}';
-    if (request['opposedRollDefenseReply'] != null) return;
+    if (request['opposedRollDefenseReply'] != null &&
+        !(request['opposedRollFinal'] == true &&
+            request['defenseRetryApproved'] == true)) {
+      return;
+    }
     if (request['firstDefense'] != null &&
         request['defenseRetryApproved'] != true) {
       return;
     }
     if (request['kind'] == 'guardian_secondary') return;
+    // Automatic protections above still resolve. A manual roll can outlive
+    // the fighter if another hit lands while the defense menu is visible.
+    bool mayRoll() =>
+        mounted &&
+        sheetTagAt(schedaCorrente) == tag &&
+        request['status'] == 'pending' &&
+        _canUseFightCommands(tag);
+    if (!mayRoll()) return;
     prepareGuardianGoldIncomingAttack(request);
     lunarGuardianResolveIncomingElement(request);
     if (parasiteOwnerLocked) return;
@@ -6794,11 +7674,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           '[TURNISTICA] Il primo tiro di difesa non consuma Azione o Reazione.',
         );
       }
-      if (!mounted ||
-          sheetTagAt(schedaCorrente) != tag ||
-          request['status'] != 'pending') {
-        return;
-      }
+      if (!mayRoll()) return;
       if (choice == 'manifestazione_potere') {
         var description = '';
         final accepted = await showDialog<bool>(
@@ -6827,12 +7703,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             ),
           ),
         );
-        if (accepted != true ||
-            !mounted ||
-            sheetTagAt(schedaCorrente) != tag ||
-            request['status'] != 'pending') {
-          return;
-        }
+        if (accepted != true || !mayRoll()) return;
         request['defenseReason'] = description;
         aggiungiLog('[DIFESA · MANIFESTAZIONE] $description');
       }
@@ -6840,21 +7711,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       final guizzoRise = guizzoBonus > 0
           ? await chooseAculotideDodgeRise()
           : 0.0;
-      if (guizzoRise == null ||
-          !mounted ||
-          sheetTagAt(schedaCorrente) != tag ||
-          request['status'] != 'pending') {
-        return;
-      }
+      if (guizzoRise == null || !mayRoll()) return;
       final usePuppetReaction =
           _necthrallDefenseOffer(request) > 0 &&
           await chooseNecthrallDefense(request);
-      if (!mounted ||
-          sheetTagAt(schedaCorrente) != tag ||
-          request['status'] != 'pending') {
-        return;
-      }
+      if (!mayRoll()) return;
       int? defense;
+      final guardEncounter = '${request['encounterId'] ?? ''}';
+      final guard = choice == 'cm' ? _guardFor(tag, guardEncounter) : null;
       final defenseBase = choice == 'cm'
           ? cm()
           : (() {
@@ -6867,6 +7731,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                         hiddenEyeStatRollQuickBonus(stat) +
                         tiroGlobaleBonus();
             })();
+      // A passed turn affects only CM, never the d20, other modifiers,
+      // Reflexes, a second attempt, or the actor's permanent sheet.
+      final passBonus = guard == null ? 0 : max(0, defenseBase) ~/ 4;
       final emergencyBonus = meccanioEmergencyDefense(request, defenseBase);
       int defenseNatural = 0;
       request['defenseHelp'] = _pendingCombatHelpAt(schedaCorrente);
@@ -6879,6 +7746,23 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         incomingElement: '${request['element'] ?? ''}',
         defenseElement: '${request['defenseElement'] ?? ''}',
       );
+      final supportId = request['focusSupportId'];
+      final support = supportId is String ? onlineCombatRequests[supportId] : null;
+      final focusPenalty = support != null &&
+              oculumFocusSupport(
+                scope: permissionScope,
+                encounter: onlineCombatEncounterId,
+                round: readIntValue(request['focusRound'], fallback: -1),
+                source: '${request['sourceTag']}',
+                target: tag,
+                roster: {
+                  for (final token in onlineCombatTokens())
+                    onlineCombatTokenTag(token): token,
+                },
+                history: [support],
+              ) == supportId
+          ? oculumFocusRollAdjustment(vantaggioTiroBonus(), defense: true)
+          : 0;
       int defenseTotalForRoll(
         int total, {
         required int senkaBonus,
@@ -6886,6 +7770,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }) {
         final penalized =
             total +
+            focusPenalty +
             guardianGoldDefenseBonus(request) +
             emergencyBonus -
             collectorDefensePenalty +
@@ -6909,9 +7794,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         if (concentrationPending) defense += (defense * 0.12).ceil();
         final reply = _opposedDefenseComparison(request, choice, defense);
         if (reply['comparison'] != 'roll') return true;
+        final original = request['opposedRollDefenseReply'];
+        final attack = request['opposedRollFinal'] == true && original is Map
+            ? readIntValue(request['opposedRollFinalAttack']) +
+                readIntValue(original['attackAdjustment'])
+            : readIntValue(request['opposedDraftAttack']) +
+                readIntValue(reply['attackAdjustment']);
         return oculumAttackOutcome(
-              readIntValue(request['opposedDraftAttack']) +
-                  readIntValue(reply['attackAdjustment']),
+              attack,
               readIntValue(reply['defense']),
               difficulty: '${request['difficulty'] ?? 'normale'}',
             ) ==
@@ -6971,15 +7861,20 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       }
 
       bool stillPending() =>
-          request['status'] == 'pending' &&
+          (guard == null || _guardFor(tag, guardEncounter) == guard) &&
+          mayRoll() &&
           request['targetTag'] == tag &&
           request['scope'] == permissionScope &&
           request['encounterId'] == onlineCombatEncounterId &&
+          _onlineCombatFightIsCurrent(request) &&
           identical(onlineCombatRequests[id], request) &&
           controlsOnlineCombatSheet(tag) &&
           pawnPendingDamage.isEmpty &&
           !outsideFight;
 
+      final reviewFailure =
+          request['senkaStepDefense'] != true &&
+          (_eivaRoute?.isActive == true || (choice == 'cm' && stagedDefense));
       if (choice == 'volonta') {
         await tiraValoreSpeciale(
           'Volontà',
@@ -6988,18 +7883,18 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           actionLabel: 'Difesa mentale contro ${request['sourceName']}',
           onResolved: resolved,
           canCommitFortuneRoll: stillPending,
+          reviewFailure: reviewFailure,
+          reviewSucceeded: defenseSucceeds,
         );
       } else if (choice == 'cm') {
         await tiraValoreSpeciale(
           'CM',
-          cm(),
+          defenseBase + passBonus,
           applyGlobalRollModifier: false,
           actionLabel: 'Difesa contro ${request['sourceName']}',
           onResolved: resolved,
           canCommitFortuneRoll: stillPending,
-          reviewFailure:
-              request['opposedRollDraft'] == true &&
-              request['senkaStepDefense'] != true,
+          reviewFailure: reviewFailure,
           reviewSucceeded: defenseSucceeds,
         );
       } else {
@@ -7013,10 +7908,22 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           actionLabel: 'Difesa contro ${request['sourceName']}',
           onResolved: resolved,
           canCommitFortuneRoll: stillPending,
+          reviewFailure: reviewFailure,
+          reviewSucceeded: defenseSucceeds,
         );
       }
-      if (!mounted || defense == null || sheetTagAt(schedaCorrente) != tag) {
+      if (!mounted ||
+          defense == null ||
+          !stillPending() ||
+          sheetTagAt(schedaCorrente) != tag) {
         return;
+      }
+      if (guard != null) {
+        if (stagedDefense) {
+          request[_draftQuickGuard] = guard;
+        } else {
+          _useGuard(tag, guardEncounter, guard);
+        }
       }
       bindAculotideDodgeToDefense(request, choice, guizzoRise);
       if (request['opposedRollDraft'] == true) {
@@ -7042,16 +7949,54 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         programmaSalvataggio();
         return;
       }
+      final retried = request['defenseRetryApproved'] == true;
       request['defenseRetryApproved'] = false;
       await applyResolvedOnlineDefense(
         request,
         choice,
         defense!,
         defenseNatural: defenseNatural,
+        retried: retried,
       );
     } finally {
       onlineCombatResolving.remove(id);
     }
+  }
+
+  bool _pendingDefenseHere(Map<String, dynamic> request) {
+    if (!mounted) return false;
+    final tag = sheetTagAt(schedaCorrente);
+    return request['status'] == 'pending' &&
+        request['targetTag'] == tag &&
+        request['scope'] == permissionScope &&
+        request['encounterId'] == onlineCombatEncounterId &&
+        identical(onlineCombatRequests['${request['id']}'], request) &&
+        !oculumCombatRequestIsObservation(request) &&
+        _onlineCombatFightIsCurrent(request) &&
+        controlsOnlineCombatSheet(tag) &&
+        pawnPendingDamage.isEmpty &&
+        !outsideFight;
+  }
+
+  bool _canPayDefenseRetry(Map<String, dynamic> request) {
+    if (request['lunarGuardianStone'] == true ||
+        request['defenseRetryUsed'] == true ||
+        request['opposedRollDraft'] == true ||
+        !currentTurnTrackerIsActive() ||
+        !_canUseFightCommands(sheetTagAt(schedaCorrente)) ||
+        totalPowerExhausted ||
+        elementalSphereFrozen ||
+        elementalSphereSoulSeparated ||
+        stat20OculumChargeActive ||
+        hasCondition('paralisi_fato')) {
+      return false;
+    }
+    final available = currentSheetTurnResourceCounts();
+    return (available['reactions'] ?? 0) > 0 ||
+        (available['fast'] ?? 0) > 0 ||
+        onlineCombatRequests.values.any(
+          (other) => _availableFreeReaction(other, sheetTagAt(schedaCorrente)),
+        );
   }
 
   Future<void> requestDefenseRetry(Map<String, dynamic> request) async {
@@ -7061,20 +8006,31 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       );
       return;
     }
+    final id = '${request['id']}';
     if (request['firstDefense'] == null ||
-        request['status'] != 'pending' ||
-        request['defenseRetryUsed'] == true ||
-        request['targetTag'] != sheetTagAt(schedaCorrente)) {
+        !_pendingDefenseHere(request) ||
+        !_canPayDefenseRetry(request) ||
+        !onlineCombatResolving.add(id)) {
       return;
     }
-    if (!await spendCombatRollResource(forceReaction: true)) return;
-    request['defenseRetryUsed'] = true;
-    request['defenseRetryApproved'] = true;
-    aggiungiLog(
-      '[REAZIONE] Secondo tentativo disponibile: tira una volta ancora prima dei danni.',
-    );
-    notifyActiveSheetSummaryChanged();
-    programmaSalvataggio();
+    try {
+      if (!await spendCombatRollResource(
+            forceReaction: true,
+            defenseRetry: request,
+          ) ||
+          !_pendingDefenseHere(request)) {
+        return;
+      }
+      request['defenseRetryUsed'] = true;
+      request['defenseRetryApproved'] = true;
+      aggiungiLog(
+        '[REAZIONE] Secondo tentativo disponibile: tira una volta ancora prima dei danni.',
+      );
+      notifyActiveSheetSummaryChanged();
+      programmaSalvataggio();
+    } finally {
+      onlineCombatResolving.remove(id);
+    }
   }
 
   void receiveDefenseRetryPermission(
@@ -7150,6 +8106,32 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     String choice,
     int defense, {
     int defenseNatural = 0,
+    bool retried = false,
+  }) async {
+    // 'resolved' blocks double application before asynchronous saves,
+    // interceptions and damage processing have finished. It is not yet a
+    // transport receipt. Hold duplicates and retries until the reply is ready.
+    final gate = 'defense-result:${request['id']}';
+    if (!onlineCombatResolving.add(gate)) return;
+    try {
+      await _finishOnlineDefense(
+        request,
+        choice,
+        defense,
+        defenseNatural: defenseNatural,
+        retried: retried,
+      );
+    } finally {
+      onlineCombatResolving.remove(gate);
+    }
+  }
+
+  Future<void> _finishOnlineDefense(
+    Map<String, dynamic> request,
+    String choice,
+    int defense, {
+    required int defenseNatural,
+    required bool retried,
   }) async {
     final tag = sheetTagAt(schedaCorrente);
     final id = '${request['id']}';
@@ -7158,17 +8140,33 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         request['targetTag'] != tag ||
         request['scope'] != permissionScope ||
         request['encounterId'] != onlineCombatEncounterId ||
+        !_onlineCombatFightIsCurrent(request) ||
         !identical(onlineCombatRequests[id], request) ||
         !controlsOnlineCombatSheet(tag) ||
         pawnPendingDamage.isNotEmpty) {
       return;
     }
+    _rememberOnlineCombatFightInstances(request);
     if (request['opposedRollFinal'] == true &&
         request['opposedRollDefenseReply'] == null) {
       return;
     }
     if (outsideFight) {
       request['status'] = 'cancelled';
+      return;
+    }
+    if (_ventusBodyProtectedNow || request['ventusBodyProtected'] == true) {
+      if (request['opposedRollDraft'] == true) {
+        await _submitOpposedDefense(request, 'nessuna', 0, 0);
+        return;
+      }
+      _resolveVentusMiss(request, tag);
+      if (request['counterAttackDamageOf'] == null) {
+        await realtimeService?.sendCombatEvent(
+          'combat_defense',
+          permissionEnvelope(request),
+        );
+      }
       return;
     }
     final isCounterReflection = request['counterReflectionOf'] != null;
@@ -7340,7 +8338,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     if (mantleDefense) defense = referenceResistanceValue;
     // Apply the prepared resources once above, then use the comparison that
     // this defender already accepted for the whole attack group's review.
-    if (reviewReply != null && reviewReply['comparison'] == 'roll') {
+    if (!retried &&
+        reviewReply != null &&
+        reviewReply['comparison'] == 'roll') {
       defense = readIntValue(reviewReply['defense']);
     }
     final incomingPlanar = (request['effects'] as List? ?? [])
@@ -7383,19 +8383,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     );
     if (request['rabbitHatAdaptRoll'] is num &&
         request['rabbitHatElementResolved'] != true) {
+      final catalogue = _catalogueIncomingDamagePresets;
       final multipliers = <String, double>{
         for (final id in {
           ...incomingDamagePresets.keys,
           ...dannoSubitoPercentPerTipo.keys,
-          ...?defenderMonster?.incomingDamageResistancePresets.keys,
+          ...catalogue.keys,
         })
-          id: dannoSubitoPercentPerTipo.containsKey(id)
-              ? max(0, 1 + readIntValue(dannoSubitoPercentPerTipo[id]) / 100)
-              : damageRuleMultiplierForCommand(
-                  incomingDamagePresets[id] ??
-                      defenderMonster?.incomingDamageResistancePresets[id] ??
-                      'Normale',
-                ),
+          id: _adaptiveIncomingMultiplier(id, catalogue),
       };
       final adapted = oculumRabbitHatElement(
         multipliers,
@@ -7574,6 +8569,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     if (!mounted ||
         sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request) ||
         request['status'] != 'pending') {
       return;
     }
@@ -7689,6 +8685,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       programmaSalvataggio();
     }
     request['outcome'] = outcome.name;
+    final vitaliumProtection = _vitaliumProtectionSnapshot();
     resolveAculotideDodge(
       request,
       choice: choice,
@@ -7751,7 +8748,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       request['element'] = 'spirituale';
     }
     resolvedAttackBaseDamage += await cycleSkeletonCollision(request, defense);
-    if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
     resolvedAttackBaseDamage = oculumCycleCelestialDamage(
       resolvedAttackBaseDamage,
       source: '${request['sourceCelestial'] ?? 'nessuna'}',
@@ -7979,10 +8980,18 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       wholePacket: groupHits == 1,
     );
     if (goblinInterceptedFirstHit && groupHits == 1) return;
-    if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
     // Persist the resolved request and crystal receipt before applying HP damage.
     await salvaDatiSoloLocale();
-    if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
     _CombatLogImpact? displayImpact;
     void captureImpact(_CombatLogImpact impact) {
       displayImpact = displayImpact?.merge(impact) ?? impact;
@@ -8074,6 +9083,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           final strikeHp = hpCorrenti();
           await applicaDannoSubito(
             onImpact: captureImpact,
+            combatFightContext: request,
+            damageIsCurrent: () =>
+                sheetTagAt(schedaCorrente) == tag &&
+                _onlineCombatFightIsCurrent(request),
             damageEncounterId: request['encounterId']?.toString(),
             suppressRegenerativeHit: isCounterReflection,
             meleeAttack: oculumGuardianMeleeAttack(request),
@@ -8229,12 +9242,12 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                     ? 50
                     : 0),
           );
-          if (groupHits == 1) break;
           if (!mounted ||
               sheetTagAt(schedaCorrente) != tag ||
-              request['encounterId'] != onlineCombatEncounterId) {
+              !_onlineCombatFightIsCurrent(request)) {
             return;
           }
+          if (groupHits == 1) break;
           final oculumShieldLost = max(0, strikeOculumShield - scudoOculum());
           final shieldLost = max(0, strikeShield - scudo());
           final tempHpLost = max(0, strikeTempHp - hpTemp());
@@ -8255,6 +9268,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             outcome != OculumAttackOutcome.avoided) {
           await applicaDannoSubito(
             onImpact: captureImpact,
+            combatFightContext: request,
+            damageIsCurrent: () =>
+                sheetTagAt(schedaCorrente) == tag &&
+                _onlineCombatFightIsCurrent(request),
             damageEncounterId: request['encounterId']?.toString(),
             meleeAttack: oculumGuardianMeleeAttack(request),
             dannoEsplicito: readIntValue(request['lusierBeyondDefense']),
@@ -8272,7 +9289,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         }
       }
     }
-    if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
     final receipt = <String, dynamic>{
       'oculumShieldLost': groupHits > 1
           ? groupOculumShieldLost
@@ -8330,7 +9351,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         source: 'Scudo del provocatore',
         attack: request,
       );
-      if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
+      if (!mounted ||
+          sheetTagAt(schedaCorrente) != tag ||
+          !_onlineCombatFightIsCurrent(request)) {
+        return;
+      }
     }
     if (receipt.values.whereType<int>().any((v) => v > 0)) {
       planarState['lastMaskedAttacker'] = request['sourceTag'];
@@ -8446,6 +9471,17 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     boneRuneAfterHpDamage();
     request['damageReceipt'] = receipt;
+    _confirmVitaliumProtection(
+      request,
+      vitaliumProtection,
+      parried:
+          choice == 'cm' &&
+          !isCounter &&
+          !shieldImpact &&
+          !isLusierDerision(request) &&
+          outcome == OculumAttackOutcome.avoided,
+    );
+    _confirmVitaliumWeapon(request);
     claimPiovraBite(request);
     claimLamaOrbitaAttack(request);
     final actualHpLost = readIntValue(receipt['hpLost']);
@@ -8522,6 +9558,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         ),
         critical: critical,
       );
+      if (!mounted ||
+          sheetTagAt(schedaCorrente) != tag ||
+          !_onlineCombatFightIsCurrent(request)) {
+        return;
+      }
     }
     if (outcome != OculumAttackOutcome.avoided) {
       faunaForOwnedSheet(
@@ -8638,6 +9679,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             );
             await applicaDannoSubito(
               dannoEsplicito: amount,
+              combatFightContext: request,
+              damageIsCurrent: () =>
+                  sheetTagAt(schedaCorrente) == tag &&
+                  _onlineCombatFightIsCurrent(request),
               damageEncounterId: request['encounterId']?.toString(),
               confirmedAttack: true,
               meleeAttack: oculumGuardianMeleeAttack(request),
@@ -8647,6 +9692,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               friendlyFire: friendlyFire.friendly,
               friendlyFireResisted: friendlyFire.resisted,
             );
+            if (!mounted ||
+                sheetTagAt(schedaCorrente) != tag ||
+                !_onlineCombatFightIsCurrent(request)) {
+              return;
+            }
             continue;
           }
           if (effect.type == 'danno' ||
@@ -8805,11 +9855,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             aggiungiLog(memoryOfSelfRedCorruptionMessage);
             continue;
           }
-          if (effect.type == 'stato' &&
-              effect.appliedState == 'corruzione' &&
-              await offerCorruptionResistance(request)) {
-            if (!mounted || sheetTagAt(schedaCorrente) != tag) return;
-            continue;
+          if (effect.type == 'stato' && effect.appliedState == 'corruzione') {
+            final resisted = await offerCorruptionResistance(request);
+            if (!mounted ||
+                sheetTagAt(schedaCorrente) != tag ||
+                !_onlineCombatFightIsCurrent(request)) {
+              return;
+            }
+            if (resisted) continue;
           }
           if (effect.id == 'runic_wound_on_hp' &&
               readIntValue(receipt['hpLost']) <= 0) {
@@ -8891,6 +9944,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     if (counterAttackResponse(request) != null) {
       await applyCounterAttackReplyDamage(request);
+      if (!mounted ||
+          sheetTagAt(schedaCorrente) != tag ||
+          !_onlineCombatFightIsCurrent(request)) {
+        return;
+      }
     }
     if (request['guardianSecondaryEvent'] != true) {
       if (outcome != OculumAttackOutcome.avoided &&
@@ -8924,8 +9982,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       );
       if (reflection != null) request['guardianGoldReflection'] = reflection;
     }
-    final reply = {
-      ...request,
+    final details = <String, dynamic>{
       if (friendlyFire.friendly || wasFriendlyFireDowned)
         'friendlyFireDowned': friendlyFireDowned,
       'bringiRetaliation': bringiRetaliation,
@@ -8947,6 +10004,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       'defenseElement': defenseElement,
       'elementalDefenseMultiplier': elementalDefenseMultiplier,
     };
+    final reply = {...request, ...details};
     if (readIntValue(reply['brambleRetaliation']) > 0 &&
         controlsOnlineCombatSheet('${request['sourceTag']}')) {
       await applyRunicReflectedDamage(
@@ -8957,6 +10015,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         attack: request,
       );
     }
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
     if (readIntValue(reply['runicReflectedDamage']) > 0 &&
         controlsOnlineCombatSheet('${request['sourceTag']}')) {
       await applyRunicReflectedDamage(
@@ -8965,20 +10028,45 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         attack: request,
       );
     }
-    if (!shieldImpact && !materiaDodge) attachPendingCombatTurnResources(reply);
+    if (!mounted ||
+        sheetTagAt(schedaCorrente) != tag ||
+        !_onlineCombatFightIsCurrent(request)) {
+      return;
+    }
+    // The attack and the defense share a request ID, not a payer. Do not
+    // echo an incoming attacker's receipts or let an old reply drain a later
+    // spend. The paid retry is also a fallback if its first packet was lost.
+    final prior = reply.remove('turnResourceSpends');
+    if (!shieldImpact && !materiaDodge) {
+      attachPendingCombatTurnResources(reply);
+      final costs = [
+        if (prior is List && request['defenseRetryUsed'] == true)
+          for (final cost in prior.whereType<Map>())
+            if (cost['sheetTag'] == tag &&
+                appliedOnlineCombatTurnResourceSpendIds.contains(cost['id']))
+              cost,
+        ...?reply['turnResourceSpends'] as List?,
+      ];
+      if (costs.isNotEmpty) reply['turnResourceSpends'] = costs;
+    }
+    request.addAll(details);
+    request['turnResourceSpends'] = reply['turnResourceSpends'] ?? const [];
     attachRewardSupportReceipts(reply);
     await realtimeService?.sendCombatEvent(
       'combat_defense',
       permissionEnvelope(reply),
     );
+    if (!mounted || !_onlineCombatFightIsCurrent(request)) return;
     triggerLamaOrbitaCounter(request);
     if (request['guardianSecondaryEvent'] != true) {
       await dispatchGuardianSecondaryAttack(request);
+      if (!mounted || !_onlineCombatFightIsCurrent(request)) return;
       if (request['guardianGoldReflection'] is Map) {
         await dispatchGuardianSecondaryAttack(
           request,
           reflection: request['guardianGoldReflection'] as Map,
         );
+        if (!mounted || !_onlineCombatFightIsCurrent(request)) return;
       }
     }
     advanceMaskedVolley(request, defenseNatural, defense);
@@ -9038,6 +10126,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     String source = 'Specchio runico',
     Map<String, dynamic>? attack,
   }) async {
+    if (attack != null && !_onlineCombatFightIsCurrent(attack)) return;
     final friendlyFire = attack == null ? null : _friendlyFireFor(attack);
     final index = localSheetIndexForOculumTag(target);
     if (index < 0) return;
@@ -9056,6 +10145,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       try {
         await applicaDannoSubito(
           dannoEsplicito: damage,
+          combatFightContext: attack,
+          damageIsCurrent: () =>
+              sheetTagAt(schedaCorrente) == target &&
+              (attack == null || _onlineCombatFightIsCurrent(attack)),
           damageEncounterId: attack?['encounterId']?.toString(),
           confirmedAttack: true,
           friendlyFire: friendlyFire?.friendly == true,
@@ -9063,6 +10156,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         );
       } finally {
         incomingDamageElement = previousElement;
+      }
+      if (!mounted || attack != null && !_onlineCombatFightIsCurrent(attack)) {
+        return;
       }
       salvaSchedaCorrenteInMemoria();
     } finally {
@@ -9144,7 +10240,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     setState(() {});
   }
 
-  Widget onlineCombatRequestsPanel() {
+  Widget onlineCombatRequestsPanel({
+    bool fight = false,
+    eiva_settings.FightPanels? panels,
+    Widget? Function(Map<String, dynamic>)? otherDefenseButton,
+  }) {
     if (realtimeService?.isConnected != true &&
         !localTurnCombat &&
         !onlineCombatRequests.values.any(
@@ -9164,22 +10264,25 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               r['encounterId'] == onlineCombatEncounterId &&
               r['sourceTag'] == tag &&
               r['status'] == 'pending' &&
-              r['kind'] != 'help' &&
+              !const {'help', 'escape'}.contains(r['kind']) &&
               !oculumCombatRequestIsObservation(r),
         )
         .toList();
+    final canAnswer = !fight || _canUseFightCommands(tag);
     final requests = onlineCombatRequests.values
         .where(
           (r) =>
+              canAnswer &&
               r['scope'] == permissionScope &&
               r['encounterId'] == onlineCombatEncounterId &&
               r['targetTag'] == tag &&
-              r['kind'] != 'help' &&
+              !const {'help', 'escape'}.contains(r['kind']) &&
               !oculumCombatRequestIsObservation(r) &&
               (r['status'] == 'pending' ||
-                  (r['freeReaction'] == true && r['reactionUsed'] != true) ||
+                  _availableFreeReaction(r, tag) ||
                   (r['schiantoReactionAvailable'] == true &&
-                      r['schiantoReactionUsed'] != true)),
+                      r['schiantoReactionUsed'] != true)) &&
+              _onlineCombatFightIsCurrent(r),
         )
         .toList();
     final otherTargets = <String, Map<String, dynamic>>{
@@ -9188,17 +10291,52 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             request['encounterId'] == onlineCombatEncounterId &&
             request['status'] == 'pending' &&
             request['targetTag'] != tag &&
-            request['kind'] != 'help' &&
+            !const {'help', 'escape'}.contains(request['kind']) &&
             !oculumCombatRequestIsObservation(request) &&
+            (otherDefenseButton == null || _onlineCombatFightIsCurrent(request)) &&
             controlsOnlineCombatSheet('${request['targetTag']}'))
           '${request['targetTag']}': request,
     };
+    final defenseButtons = <String, Widget>{};
+    if (otherDefenseButton != null) {
+      otherTargets.removeWhere((target, request) {
+        final button = otherDefenseButton(request);
+        if (button == null) return true;
+        defenseButtons[target] = button;
+        return false;
+      });
+    }
     if (requests.isEmpty &&
         outgoing.isEmpty &&
         otherTargets.isEmpty &&
         helpBonus == 0) {
       return guardianSecondaryPanel();
     }
+    // A pending attack can already have its defense on record. Count only
+    // unrolled first defenses, not optional retries or an opposed roll reply.
+    var showVitalium = false;
+    var defensesToRoll = 0;
+    for (final request in requests) {
+      if (request['status'] != 'pending' ||
+          request['attack'] == null ||
+          onlineCombatResolving.contains('${request['id']}')) {
+        continue;
+      }
+      showVitalium = true;
+      if (request['firstDefense'] == null &&
+          request['opposedRollDefenseReply'] == null &&
+          !const {'corruption', 'corruption_target', 'guardian_secondary'}
+              .contains(request['kind'])) {
+        defensesToRoll++;
+      }
+    }
+    final reactionsOnly =
+        fight &&
+        requests.isNotEmpty &&
+        outgoing.isEmpty &&
+        otherTargets.isEmpty &&
+        requests.every((r) => r['status'] != 'pending');
+    final actionStyle = fight ? oculumFightActionStyle() : null;
     return gothicPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9214,7 +10352,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               ),
             ),
           for (final entry in otherTargets.entries)
-            OutlinedButton.icon(
+            defenseButtons[entry.key] ?? OutlinedButton.icon(
               onPressed: () async {
                 final index = localSheetIndexForOculumTag(entry.key);
                 if (index >= 0) await cambiaSchedaPersonaggio(index);
@@ -9233,12 +10371,15 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               ),
             ),
           Text(
-            'Difese e reazioni in attesa',
+            reactionsOnly
+                ? t('Reazioni disponibili', 'Available reactions')
+                : 'Difese e reazioni in attesa',
             style: TextStyle(color: tertiaryColor, fontWeight: FontWeight.bold),
           ),
           for (final request in requests)
             if (request['kind'] == 'corruption_target')
               FilledButton.icon(
+                style: actionStyle,
                 onPressed: () => answerCorruptionTargetRequest(request),
                 icon: const Icon(Icons.visibility),
                 label: Text(
@@ -9269,22 +10410,28 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                     : null,
               )
             else if (request['opposedRollDefenseReply'] != null &&
+                request['firstDefense'] == null &&
                 request['status'] == 'pending')
               ListTile(
                 title: Text(
                   '${request['sourceName']} · ${request['targetName'] ?? nomeController.text}',
                 ),
-                subtitle: Text(
-                  request['opposedRollDraft'] == true
-                      ? 'Difesa registrata. In attesa del risultato finale dell’attacco.'
-                      : 'Attacco confermato. La difesa già registrata verrà applicata.',
-                ),
-                trailing: request['opposedRollDraft'] == true
-                    ? null
-                    : TextButton(
+                subtitle: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request['opposedRollDraft'] == true
+                          ? 'Difesa registrata. In attesa del risultato finale dell’attacco.'
+                          : 'Attacco confermato. La difesa già registrata verrà applicata.',
+                    ),
+                    if (request['opposedRollDraft'] != true)
+                      TextButton(
                         onPressed: () => _finishOpposedDefense(request),
                         child: const Text('Applica il risultato'),
                       ),
+                  ],
+                ),
               )
             else
               Padding(
@@ -9293,7 +10440,22 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      '${request['sourceName']} → ${request['targetName'] ?? nomeController.text} · ${request['abilityName'] ?? request['choice']} · tiro nemico ${request['attack']} · DT da superare ${request['attack']} · ${request['reason'] ?? ''}',
+                      fight && request['status'] != 'pending'
+                          ? [
+                              "${request['sourceName']} → ${request['targetName'] ?? nomeController.text}",
+                              if ((request['abilityName'] ?? request['choice'])
+                                  case final String name
+                                  when name.trim().isNotEmpty)
+                                name == 'vc' ? 'VC' : name,
+                              if (request['attack'] is num)
+                                "${t('Attacco', 'Attack')} ${request['attack']}",
+                              if (request['defense'] is num)
+                                "${t('Difesa', 'Defense')} ${request['defense']}",
+                              if (request['reason'] case final String reason
+                                  when reason.trim().isNotEmpty)
+                                reason,
+                            ].join(' · ')
+                          : '${request['sourceName']} → ${request['targetName'] ?? nomeController.text} · ${request['abilityName'] ?? request['choice']} · tiro nemico ${request['attack']} · DT da superare ${request['attack']} · ${request['reason'] ?? ''}',
                     ),
                     if ('${request['targetBodyPartLabel'] ?? ''}'
                         .trim()
@@ -9308,7 +10470,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                           Text(
                             'Prima difesa: ${request['firstDefense']} · danni ancora sospesi',
                           ),
-                          if (request['defenseRetryUsed'] != true)
+                          if (_pendingDefenseHere(request) &&
+                              _canPayDefenseRetry(request))
                             OutlinedButton.icon(
                               onPressed: () => requestDefenseRetry(request),
                               icon: const Icon(Icons.refresh),
@@ -9321,6 +10484,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                               'Reazione consumata: scegli un nuovo tiro o una skill e poi tira.',
                             ),
                           FilledButton(
+                            style: actionStyle,
                             onPressed:
                                 onlineCombatResolving.contains(
                                   '${request['id']}',
@@ -9346,7 +10510,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                           ),
                         ],
                       ),
-                    if (request['status'] == 'pending')
+                    if (request['status'] == 'pending' &&
+                        (request['firstDefense'] == null ||
+                            request['defenseRetryApproved'] == true))
                       Align(
                         alignment: Alignment.centerLeft,
                         child: OutlinedButton.icon(
@@ -9367,7 +10533,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                           ),
                         ),
                       ),
-                    if (request['status'] == 'pending')
+                    if (request['status'] == 'pending' &&
+                        (request['firstDefense'] == null ||
+                            request['defenseRetryApproved'] == true))
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -9432,6 +10600,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                                   ? null
                                   : () => showCombatActionPanel(
                                       OculumCombatAbilityRole.defense,
+                                      encounterId: fight ? onlineCombatEncounterId : null,
+                                      panels: panels,
                                     ),
                               icon: const Icon(Icons.shield_moon_outlined),
                               label: const Text('Skill e protezioni'),
@@ -9525,13 +10695,15 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                             ),
                         ],
                       )
-                    else if (request['schiantoReactionAvailable'] == true &&
+                    else if (request['status'] != 'pending' &&
+                        request['schiantoReactionAvailable'] == true &&
                         request['schiantoReactionUsed'] != true &&
                         readIntValue(
                               schedePersonaggio[schedaCorrente]['combatSchiantoReactionBonusPending'],
                             ) >=
                             10)
                       FilledButton.icon(
+                        style: actionStyle,
                         onPressed: () => planOnlineAttack(
                           targetId: '${request['sourceTag']}',
                           initialChoice: 'schianto',
@@ -9540,8 +10712,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                         icon: const Icon(Icons.flash_on),
                         label: const Text('Reazione Schianto +10'),
                       )
-                    else
+                    else if (request['status'] != 'pending')
                       FilledButton.icon(
+                        style: actionStyle,
                         onPressed: () => planOnlineAttack(
                           targetId: '${request['sourceTag']}',
                           freeReactionId: '${request['id']}',
@@ -9556,6 +10729,13 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                   ],
                 ),
               ),
+          // Once below all defenses, never once for each incoming hit.
+          if (showVitalium)
+            _vitaliumActions(
+              encounterId: fight ? onlineCombatEncounterId : null,
+              panels: panels,
+              defensesToRoll: defensesToRoll,
+            ),
         ],
       ),
     );

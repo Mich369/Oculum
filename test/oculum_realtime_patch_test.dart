@@ -68,10 +68,19 @@ void main() {
         {'entityId': 'one', 'role': 'enemy', 'history': []},
       ],
       'diaryKnowledgeSync': {'privateKey': 'edited'},
+      'eyeMemoryResurrections': [{'deathId': 'one'}],
+      'resurrectionStoneWindow': {'stoneUseId': 'stone:one'},
     };
     expect(oculumRealtimeBuildSheetPatch(original, edited), {
       'currentHp': '90',
     });
+    for (final key in ['eyeMemoryResurrections', 'resurrectionStoneWindow']) {
+      expect(oculumRealtimeFallbackEditablePatch(edited).containsKey(key), isFalse);
+      expect(
+        oculumRealtimeMergeSheetPatch(edited, {key: null})[key],
+        edited[key],
+      );
+    }
     expect(
       oculumRealtimeFallbackEditablePatch(
         edited,

@@ -2,13 +2,17 @@ part of '../../main.dart';
 
 // ignore_for_file: invalid_use_of_protected_member
 bool oculumEncounterEnemyKilled(Map token) =>
-    token['side'] == 'enemy' && token['status'] == 'dead';
+    !isVentusCoreToken(token) &&
+    token['side'] == 'enemy' &&
+    token['status'] == 'dead';
 
 bool oculumEncounterEnemyCountsForPowerExperience(Map token) =>
+    !isVentusCoreToken(token) &&
     token['side'] == 'enemy' &&
     const {'dead', 'downed'}.contains('${token['status'] ?? ''}');
 
 String oculumEncounterFinalKillerTag(Map token, {Map? sheet}) {
+  if (isVentusCoreToken(token)) return '';
   final recordedAttack = '${token['rewardLastDamageRequestId'] ?? ''}';
   final finalAttack = '${token['rewardFinalAttackId'] ?? recordedAttack}';
   final recordedSource = '${token['rewardLastDamageSourceTag'] ?? ''}';
@@ -189,8 +193,26 @@ String oculumEncounterSettlementId(
   String fightInstanceId,
 ) => 'fight:$encounterId:$fightInstanceId';
 
+// A merged board can close under a different settlement ID. A participant
+// still owns one end-of-fight reward for their original instance. Generated
+// legacy fallbacks are not unique, so keep the old exact-ID check for them.
+String? _encounterParticipantClaimId(
+  String encounter,
+  Object? instance,
+  String tag,
+) {
+  if (encounter.isEmpty ||
+      instance is! String ||
+      instance.trim().isEmpty ||
+      instance.startsWith('legacy:')) {
+    return null;
+  }
+  return 'reward:${oculumEncounterSettlementId(encounter, instance)}:$tag';
+}
+
 final Expando<Set<String>> _oculumEncounterSettlementInFlight =
     Expando<Set<String>>('Oculum encounter settlement');
+final _processingEncounterRewards = Expando<bool>('Oculum reward queue');
 
 int oculumEncounterPermanentTotalPower(Map sheet) =>
     (oculumEncounterPermanentCoreStats(
@@ -790,7 +812,9 @@ Map<String, int> oculumSummonExperienceShares({
   required Map enemy,
   required Map<String, int> participantLevels,
 }) {
-  if (!oculumEncounterEnemyIsSummon(enemy)) return const {};
+  if (isVentusCoreToken(enemy) || !oculumEncounterEnemyIsSummon(enemy)) {
+    return const {};
+  }
   final summonLevel = max(0, readIntValue(enemy['level']));
   final summonerTag = '${enemy['summonerTag'] ?? ''}'.trim();
   final fateAllowsExp = readBoolValue(enemy['fateAllowsExp']);
@@ -978,11 +1002,42 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     Map<String, String> activeFightInstances = const {},
   }) {
     final newlyRewardedOtherSheets = <int>{};
+    // Settling effects can temporarily load another sheet. Such a load
+    // notifies EXP listeners, but must not claim that sheet's pending reward.
+    final nested = _processingEncounterRewards[this];
+    _processingEncounterRewards[this] = true;
+    try {
+      _queueEncounterRewards(
+        rewards,
+        campaignId,
+        activeFightInstances,
+        newlyRewardedOtherSheets,
+      );
+    } finally {
+      _processingEncounterRewards[this] = nested;
+    }
+    claimQueuedEncounterRewards();
+    programmaSalvataggio();
+    if (canShareRealtimeSheetToStaff) {
+      for (final index in newlyRewardedOtherSheets) {
+        sendRealtimeSharedSheetAt(index);
+      }
+    }
+  }
+
+  void _queueEncounterRewards(
+    Iterable<Map> rewards,
+    String? campaignId,
+    Map<String, String> activeFightInstances,
+    Set<int> newlyRewardedOtherSheets,
+  ) {
+    final incomingClaims = <String>{};
     for (final reward in rewards) {
       final id = '${reward['id'] ?? ''}';
       if (id.isEmpty) continue;
       receiveScostuFightSettlements(reward);
       receiveOblivionFightEnd(reward, campaignId: campaignId);
+      _doppelEnd(reward);
       final endedEncounter = '${reward['endedEncounterId'] ?? ''}';
       final activeInstance = activeFightInstances[endedEncounter];
       final prefix = 'fight:$endedEncounter:';
@@ -1034,7 +1089,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
           !closesWholeFight) {
         continue;
       }
-      recordEyeMemoryDeaths(reward['eyeMemoryDeaths']);
+      if (reward['trainingMode'] != true) {
+        recordEyeMemoryDeaths(reward['eyeMemoryDeaths']);
+      }
       var importedFallenEye = false;
       final rawEyes = reward['fallenEyesByParticipant'];
       if (rawEyes is Map) {
@@ -1071,6 +1128,10 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         if (schedePersonaggio[i]['realtimeSharedSheet'] == true) continue;
         final tag = sheetTagAt(i);
         if (!(reward['participants'] as List? ?? []).contains(tag)) continue;
+        if (closesWholeFight && reward['trainingMode'] != true) {
+          _queueFirstKill(reward, i, tag, campaignId: campaignId);
+          recordEyeMemoryEscapes(i, tag, reward);
+        }
         if (grantsMarionettista &&
             _grantMarionettistaHelp(i) &&
             i != schedaCorrente) {
@@ -1078,9 +1139,26 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         }
         final key = 'reward:$id:$tag';
         if (onlineCombatRequests.containsKey(key)) continue;
-        if ((schedePersonaggio[i]['claimedEncounterRewardIds'] as List? ?? [])
-            .contains(key)) {
-          continue;
+        final instances = reward['subtraitFightInstanceIds'];
+        final instance =
+            (instances is Map ? instances[tag] : null) ??
+            reward['subtraitFightInstanceId'];
+        final claim = _encounterParticipantClaimId(
+          endedEncounter,
+          instance,
+          tag,
+        );
+        final claimed =
+            schedePersonaggio[i]['claimedEncounterRewardIds'] as List? ??
+            const [];
+        if (claimed.contains(key)) continue;
+        if (claim != null) {
+          if (!incomingClaims.add(claim)) continue;
+          if (claim != key &&
+              (claimed.contains(claim) ||
+                  onlineCombatRequests.containsKey(claim))) {
+            continue;
+          }
         }
         final escapeAmounts = reward['escapeExperience'] as Map?;
         final amount = newMethod
@@ -1149,6 +1227,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
             'status': 'queued',
             'targetTag': tag,
             'endedEncounterId': reward['endedEncounterId'],
+            'subtraitFightInstanceId': ?instance,
             if (reward['trainingMode'] == true) ...{
               'trainingMode': true,
               'trainingBonusUsed':
@@ -1157,9 +1236,6 @@ extension _OculumEncounterRewards on _OculumHomePageState {
             },
             if (newMethod) ...{
               'rewardMethod': oculumEncounterRewardMethodDifference,
-              'subtraitFightInstanceId':
-                  (reward['subtraitFightInstanceIds'] as Map?)?[tag] ??
-                  reward['subtraitFightInstanceId'],
               'subtraitExperienceMultiplier':
                   (reward['subtraitMultipliersByParticipant'] as Map?)?[tag] ??
                   1.3,
@@ -1181,8 +1257,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                   ? max(0, maxHp() - hpCorrenti())
                   : max(
                       0,
-                      sheetMaxHpForDeathAt(i) -
-                          readIntValue(schedePersonaggio[i]['currentHp']),
+                      sheetMaxHpForDeathAt(i) - sheetCurrentHpForDeathAt(i),
                     ),
               'resourceExperienceEligible':
                   (reward['resourceEligibleByParticipant'] as Map?)?[tag] ==
@@ -1266,22 +1341,34 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         );
       }
     }
-    claimQueuedEncounterRewards();
-    programmaSalvataggio();
-    if (canShareRealtimeSheetToStaff) {
-      for (final index in newlyRewardedOtherSheets) {
-        sendRealtimeSharedSheetAt(index);
-      }
-    }
   }
 
   void claimQueuedEncounterRewards() {
+    // applicaEsperienzaFlat calls notifyExperienceChanged before the receipt
+    // has been saved. Do not recursively claim the rest of the same queue.
+    if (_processingEncounterRewards[this] == true) return;
+    _processingEncounterRewards[this] = true;
+    try {
+      _claimCurrentEncounterRewards();
+      _claimFirstKills();
+    } finally {
+      _processingEncounterRewards[this] = null;
+    }
+  }
+
+  void _claimCurrentEncounterRewards() {
     if (schedaCorrente < 0 ||
         schedaCorrente >= schedePersonaggio.length ||
         schedePersonaggio[schedaCorrente]['realtimeSharedSheet'] == true) {
       return;
     }
     final tag = sheetTagAt(schedaCorrente);
+    late final claimed =
+        (schedePersonaggio[schedaCorrente]['claimedEncounterRewardIds']
+                    as List? ??
+                [])
+            .map((id) => '$id')
+            .toSet();
     for (final reward
         in onlineCombatRequests.values
             .where(
@@ -1291,13 +1378,15 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                   r['targetTag'] == tag,
             )
             .toList()) {
-      final claimed =
-          (schedePersonaggio[schedaCorrente]['claimedEncounterRewardIds']
-                      as List? ??
-                  [])
-              .map((id) => '$id')
-              .toSet();
-      if (claimed.contains(reward['id'])) {
+      // Recheck at claim time too. Several retransmissions can be queued
+      // together while the owner is playing another sheet.
+      final claim = _encounterParticipantClaimId(
+        '${reward['endedEncounterId'] ?? ''}',
+        reward['subtraitFightInstanceId'],
+        tag,
+      );
+      if (claimed.contains(reward['id']) ||
+          claim != null && claimed.contains(claim)) {
         reward['status'] = 'granted';
         continue;
       }
@@ -1467,6 +1556,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       ascensionDustController.text =
           '${max(0, leggiNumero(ascensionDustController)) + awardedDust}';
       claimed.add('${reward['id']}');
+      if (claim != null) claimed.add(claim);
       schedePersonaggio[schedaCorrente]['claimedEncounterRewardIds'] = claimed
           .toList();
       if ('${reward['endedEncounterId'] ?? ''}'.isNotEmpty) {
@@ -1577,6 +1667,13 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         group['combatEnded'] == true) {
       return;
     }
+    final playerFight = _playerFight(masterInitiativeTokens);
+    if (playerFight != null &&
+        (!canUseFightCreator ||
+            automatic &&
+                !(playerFight.allEscaped && group['escapeFinishing'] == true))) {
+      return;
+    }
     final fightInstanceId =
         '${group['rewardFightInstanceId'] ?? masterInitiativeTokens.map((t) => t['fightInstanceId']).whereType<String>().where((s) => s.isNotEmpty).firstOrNull ?? fightRewardInstanceId(group, masterInitiativeTokens.first)}';
     final settlementId =
@@ -1607,7 +1704,14 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     final tokens = masterInitiativeTokens
         .map((t) => Map<String, dynamic>.from(t))
         .toList();
-    final tokenFingerprint = jsonEncode(tokens);
+    // Refreshing team labels can move keys without changing any values.
+    // Preserve token order and every field for the stale-settlement check.
+    String tokenFingerprint(Iterable<Map<String, dynamic>> entries) =>
+        jsonEncode([
+          for (final token in entries)
+            SplayTreeMap<String, dynamic>.from(token),
+        ]);
+    final originalTokens = tokenFingerprint(tokens);
     String outcomeFingerprint(Iterable<Map> entries) => jsonEncode([
       for (final token in entries)
         [
@@ -1625,15 +1729,25 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     );
     final trainingMode = group['trainingMode'] == true;
     if (trainingMode) rewardMethod = oculumEncounterRewardMethodDifference;
-    final partyAlive = tokens.any(
+    // Only the automatic escape check filters spectators and extra turns.
+    // Manual settlements and their saved outcomes retain their prior rules.
+    final escapeEnd =
+        automatic &&
+        (group['escapeFinishing'] == true ||
+            group['enemyEscapeFinishing'] == true);
+    final contenders = escapeEnd ? tokens.where(_escapeCombatant) : tokens;
+    final partyAlive = contenders.any(
       (t) =>
           t['side'] != 'enemy' &&
           !const {'dead', 'fled', 'expired'}.contains('${t['status']}'),
     );
-    final partyEscaped =
-        !partyAlive &&
-        tokens.any((t) => t['side'] != 'enemy' && t['status'] == 'fled');
-    final enemiesResolved = !tokens.any(
+    final partyEscaped = escapeEnd
+        ? group['escapeFinishing'] == true
+        : !partyAlive &&
+              contenders.any(
+                (t) => t['side'] != 'enemy' && t['status'] == 'fled',
+              );
+    final enemiesResolved = !contenders.any(
       (t) =>
           t['side'] == 'enemy' &&
           !const {'dead', 'fled', 'expired'}.contains('${t['status']}'),
@@ -1658,13 +1772,21 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     var amount = 0;
     final defeated = <Map<String, dynamic>>[];
     final eyeMemoryDeaths = <Map<String, dynamic>>[];
+    final escapedObservers = <String>{};
+    final observerTeams = <String, String>{};
+    final memoryEnemies = <Map<String, dynamic>>[];
+    final memoryInstances = <String>{
+      fightInstanceId,
+      ...(group['eyeMemoryMergedFightIds'] as List? ?? const [])
+          .whereType<String>(),
+    }..remove('');
     final participants = <String>{};
     final countedEnemies = <String>{};
     var marionettistaKilled = false;
     for (final token in tokens) {
       if (masterInitiativeTokenIsTemporary(token)) continue;
       if (token['encounterObject'] == true) continue;
-      confirmCombatDeathMetadata(token);
+      confirmCombatDeathMetadata(token, atSettlement: true);
       if (!trainingMode &&
           token['status'] == 'dead' &&
           (!preexistingDead.contains('${token['id']}') ||
@@ -1676,9 +1798,35 @@ extension _OculumEncounterRewards on _OculumHomePageState {
         );
         if (death != null) eyeMemoryDeaths.add(death);
       }
+      // The Role folder also uses "fled" for administrative transfers.
+      final verifiedEscape =
+          token['status'] == 'fled' &&
+          token['outsideFight'] == true &&
+          memoryInstances.contains(token['fightInstanceId']) &&
+          token['eyeMemoryEscapeFightId'] == token['fightInstanceId'];
       if (token['side'] != 'enemy') {
-        participants.add(publicInitiativeSourceTag(token));
+        final observer = publicInitiativeSourceTag(token);
+        participants.add(observer);
+        if (token['status'] != 'fled' || verifiedEscape) {
+          observerTeams[observer] = combatParticipantTeamId(token);
+        }
+        if (verifiedEscape) escapedObservers.add(observer);
         continue;
+      }
+      if (!trainingMode &&
+          token['forgottenByBalena'] != true &&
+          (token['status'] != 'fled' || verifiedEscape) &&
+          !const {'dead', 'expired', 'downed'}.contains(token['status']) &&
+          !oculumEncounterEnemyIsSummon(token)) {
+        final tag = publicInitiativeSourceTag(token);
+        if (tag.isNotEmpty && !campaignHasForgottenCharacter(tag)) {
+          memoryEnemies.add({
+            'tag': tag,
+            'team': combatParticipantTeamId(token),
+            'name': oculumPublicEncounterIdentity(token)['name'],
+            'fled': verifiedEscape,
+          });
+        }
       }
       final corruptionIndex = localSheetIndexForOculumTag(
         publicInitiativeSourceTag(token),
@@ -1952,6 +2100,11 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       );
       return;
     }
+    final firstKillReview =
+        _firstKillDraft(group, tokens, participants, settlementId);
+    final firstKillVersion = jsonEncode(group[_firstKillTrace]);
+    Map<String, dynamic>? firstKillTicket;
+    var chooseOutcome = playerFight?.teamsLeft == 1;
     final ok = automatic
         ? true
         : await showDialog<bool>(
@@ -1964,7 +2117,30 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (playerFight?.teamsLeft == 1)
+                        Text(t(
+                          'Fight tra PG · Resta una squadra in campo. Scegli l’esito e controlla i premi prima di confermare.',
+                          'Player fight · One team remains. Choose the outcome and review rewards before confirming.',
+                        )),
+                      if (firstKillReview != null)
+                        OutlinedButton.icon(
+                          key: const ValueKey('first-kill-review'),
+                          icon: Icon(firstKillTicket == null
+                              ? Icons.workspace_premium_outlined
+                              : Icons.check_circle_outline),
+                          label: Text(firstKillTicket == null
+                              ? 'Verifica premio prima morte'
+                              : 'Prima morte · premio confermato'),
+                          onPressed: () async {
+                            final ticket =
+                                await _showFirstKillReview(firstKillReview);
+                            if (ticket != null && dialog.mounted) {
+                              updateDialog(() => firstKillTicket = ticket);
+                            }
+                          },
+                        ),
                       DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: rewardMethod,
                         decoration: const InputDecoration(
                           labelText: 'Assegnazione EXP',
@@ -1986,7 +2162,8 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                         },
                       ),
                       DropdownButtonFormField<String>(
-                        initialValue: outcome,
+                        isExpanded: true,
+                        initialValue: chooseOutcome ? null : outcome,
                         decoration: const InputDecoration(
                           labelText: 'Esito del party',
                         ),
@@ -2006,7 +2183,10 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                         ],
                         onChanged: (value) {
                           if (value != null) {
-                            updateDialog(() => outcome = value);
+                            updateDialog(() {
+                              chooseOutcome = false;
+                              outcome = value;
+                            });
                           }
                         },
                       ),
@@ -2036,8 +2216,9 @@ extension _OculumEncounterRewards on _OculumHomePageState {
                   ),
                   FilledButton(
                     onPressed:
-                        rewardMethod == oculumEncounterRewardMethodDifference &&
-                            unknownStats.isNotEmpty
+                        chooseOutcome ||
+                            rewardMethod == oculumEncounterRewardMethodDifference &&
+                                unknownStats.isNotEmpty
                         ? null
                         : () => Navigator.pop(dialog, true),
                     child: const Text('Termina, tira i Drop e assegna EXP'),
@@ -2050,11 +2231,13 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     // A second client, an escape or a board edit may have changed the fight
     // while the confirmation was open. Do not settle a stale snapshot.
     if (!masterInitiativeGroups.contains(group) ||
+        playerFight != null && !canUseFightCreator ||
         group['combatEnded'] == true) {
       return;
     }
     selectMasterInitiativeGroup(id);
-    if (jsonEncode(masterInitiativeTokens) != tokenFingerprint) {
+    if (tokenFingerprint(masterInitiativeTokens) != originalTokens ||
+        firstKillVersion != jsonEncode(group[_firstKillTrace])) {
       aggiungiLog(
         '[FINE SCONTRO] La turnistica è cambiata: riapri la conferma per assegnare i premi aggiornati.',
       );
@@ -2801,6 +2984,17 @@ extension _OculumEncounterRewards on _OculumHomePageState {
           : amount,
       'defeated': defeated,
       if (eyeMemoryDeaths.isNotEmpty) 'eyeMemoryDeaths': eyeMemoryDeaths,
+      if (!trainingMode &&
+          (escapedObservers.isNotEmpty ||
+              memoryEnemies.any((e) => e['fled'] == true)))
+        'eyeMemoryEscapes': {
+          'day': currentWorldCalendarDay,
+          'observers': escapedObservers.toList(),
+          'teams': observerTeams,
+          'opponents': memoryEnemies
+              .where((e) => escapedObservers.isNotEmpty || e['fled'] == true)
+              .toList(),
+        },
       'participants': participants.toList(),
       'participantLevels': participantLevels,
       'participantPowers': permanentPowers,
@@ -2816,6 +3010,12 @@ extension _OculumEncounterRewards on _OculumHomePageState {
             )
           : <dynamic>[],
     };
+    final changed = firstKillVersion != jsonEncode(group[_firstKillTrace]);
+    _finalizeFirstKill(
+      group, reward,
+      changed ? _firstKillDraft(group, tokens, participants, settlementId) : firstKillReview,
+      changed ? null : firstKillTicket,
+    );
     final rewards = (group['rewards'] as List? ?? []).whereType<Map>().toList()
       ..add(reward);
     group['rewards'] = rewards;
@@ -2833,7 +3033,11 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       if (discoveredDrops) combatKnowledgeRevision.value++;
       unawaited(sendPartyChestState());
     }
+    for (final token in masterInitiativeTokens) {
+      _doppelForToken(token);
+    }
     receiveEncounterRewards([reward]);
+    expireVentusCores();
     expireSummoningEmblems(id);
     expireGoblinRoyalGuards(id);
     expireMutantRatPups(id);
@@ -2855,12 +3059,38 @@ extension _OculumEncounterRewards on _OculumHomePageState {
       ..addAll(allies);
     for (final token in masterInitiativeTokens) {
       token['outsideFight'] = true;
+      // Fight round zero and Role round zero are different personal turns.
+      // Later actors receive their Role pool when initiative reaches them.
+      token['actionTurnRound'] = -1;
+      if (const {'acted', 'active', 'skipped'}.contains(token['status'])) {
+        token['status'] = 'ready';
+      }
     }
     group['combatEnded'] = true;
+    group.remove('eyeMemoryMergedFightIds');
     group['fightStarted'] = false;
     reindexMasterInitiativeTokens();
     masterInitiativeRound = 0;
-    masterInitiativeActiveIndex = 0;
+    final firstRole = masterInitiativeTokens.indexWhere(
+      masterInitiativeTokenCanAct,
+    );
+    masterInitiativeActiveIndex = max(0, firstRole);
+    if (firstRole >= 0) {
+      // Only the authority draws this pool, exactly once at settlement.
+      // Do not advance the world clock or grant unused combat bonuses here.
+      final actor = masterInitiativeTokens[firstRole];
+      if (actor['status'] == 'ready') actor['status'] = 'active';
+      actor.addAll({
+        'actionTurnRound': 0,
+        'kiExtraActions': 0,
+        'reactionPoolRound': 0,
+        'reactionUsedRound': 0,
+        'reactionFastTurnKey': '0',
+        'fastReactionPersonalTurnRound': 0,
+      });
+      refreshEscapeTurn(actor);
+      if (totalPowerTokenExhausted(actor)) clearExhaustedTokenReactions(actor);
+    }
     masterInitiativeManualOrder = false;
     masterInitiativeManualCounter = 0;
     group['mergedEncounterIds'] = <String>[];

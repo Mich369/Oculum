@@ -29,6 +29,7 @@ void main() {
     tester,
   ) async {
     final (state, probe) = await mountFight(tester);
+    state.masterInitiativeGroups.first['fightStarted'] = false;
     final source = monsterBookEntryById('orea_fioripasso')!;
     state.quickSheetNameController.text = '';
     state.quickSheetCountController.text = '1';

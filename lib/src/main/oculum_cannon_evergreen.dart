@@ -104,7 +104,9 @@ extension _OculumCannonEvergreen on _OculumHomePageState {
   bool granBreakShields(Map request) {
     if (request['granCannon'] != true) return false;
     if (scudoCritico() > 0) {
-      scudoCriticoController.text = '${scudoCritico() - 1}';
+      // Only a destroyed crystal can remove its linked protection.
+      if (_personalCriticalShields == 0) return false;
+      _changeCriticalShields(-1);
       aggiungiLog('[CANNONE] Distrutto uno Scudo critico, con priorità.');
       return true;
     } else {

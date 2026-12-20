@@ -704,7 +704,7 @@ extension _OculumLusierRuntime on _OculumHomePageState {
         artIntegrityEffectiveMaximum(art),
       );
     }
-    scudoCriticoController.text = '${scudoCritico() + 1}';
+    _changeCriticalShields(1);
   }
 
   bool isLusierDerision(Map request) => (request['effects'] as List? ?? [])

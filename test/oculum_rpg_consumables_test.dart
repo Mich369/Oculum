@@ -189,6 +189,29 @@ void main() {
     await closeFixture(tester, probe);
   });
 
+  testWidgets('renewed custom consumable removes its old zeroed stat bonus', (
+    tester,
+  ) async {
+    final (state, probe) = await fixtures.mountFight(tester);
+    state.masterInitiativeGroups.first['fightStarted'] = false;
+    state.currentHpController.text = '10';
+    state.oculumController.text = '0';
+    final item = oculumRpgConsumableFromOffer(definition('wing_asher_fragment'))
+      ..quantita = 2;
+    state.inventario.add(item);
+    await probe.useMerchantItem(item);
+    expect(probe.herbalBonus('resilienza'), 6);
+    expect(probe.herbalBonus('volonta'), 15);
+    final effects = (item.craftData['rpgConsumable'] as Map)['effects'] as Map;
+    (effects['stats'] as Map)['resilienza'] = 0;
+    await probe.useMerchantItem(item);
+    expect(probe.herbalBonus('resilienza'), 0);
+    expect(probe.herbalBonus('volonta'), 15);
+    expect(probe.herbalBonus('materia'), 8);
+    expect(item.quantita, 0);
+    await closeFixture(tester, probe);
+  });
+
   testWidgets(
     'a leaf heals only its selected part and preserves another injury',
     (tester) async {

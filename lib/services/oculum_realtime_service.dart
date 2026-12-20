@@ -9,6 +9,24 @@ import 'oculum_room_activity.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+const oculumVitaliumCueField = 'realtimeVitaliumV1';
+
+/// Keep transient presentation data outside the sheet even for older clients.
+/// Only the existing owner-to-staff channel can carry it.
+Map<String, dynamic> oculumPrivateSheetEnvelope(Map<String, dynamic> packet) {
+  final raw = packet['sheet'];
+  if (raw is! Map || !raw.containsKey(oculumVitaliumCueField)) return packet;
+  final sheet = Map<String, dynamic>.from(raw);
+  final cue = sheet.remove(oculumVitaliumCueField);
+  return {
+    ...packet,
+    'sheet': sheet,
+    if (const {'player', 'coMaster'}.contains(packet['senderRole']) &&
+        const {'master_coMaster', 'master'}.contains(packet['targetAudience']))
+      oculumVitaliumCueField: cue,
+  };
+}
+
 String oculumRealtimePublicHealthLabel(Object? value) {
   const labels = {'Ferito', 'Gravemente ferito', 'Morente', 'A terra', 'Morto'};
   return value is String && labels.contains(value) ? value : '';
@@ -918,6 +936,7 @@ class OculumRealtimeService {
     required double x,
     required double y,
     required double movementUsedMeters,
+    bool suppressFx = false,
   }) {
     return _send('vtt_token_patch', <String, dynamic>{
       'playerName': _displayName,
@@ -929,6 +948,7 @@ class OculumRealtimeService {
       'x': x,
       'y': y,
       'movementUsedMeters': movementUsedMeters,
+      if (suppressFx) 'suppressFx': true,
       'sentAt': _nowIso(),
     });
   }
@@ -1136,7 +1156,7 @@ class OculumRealtimeService {
     final generation = _generation;
     final operation = _sheetSendTail.then<bool>((_) async {
       if (!isConnected || generation != _generation) return false;
-      return _sendConfirmed('sheet_shared', payload);
+      return _sendConfirmed('sheet_shared', oculumPrivateSheetEnvelope(payload));
     });
     _sheetSendTail = operation.then<void>((_) {}, onError: (Object _) {});
     return operation;
@@ -1830,6 +1850,7 @@ class OculumRealtimeService {
       _applyVerifiedEvent(id, event, {
         ...Map<String, dynamic>.from(record['payload'] as Map),
         'serverSequence': record['sequence'],
+        'historicalFx': false,
       });
     } catch (_) {
       if (!isConnected || _generation != generation || _channel != channel) {
@@ -1864,6 +1885,7 @@ class OculumRealtimeService {
         final event = '${record['event']}';
         final payload = Map<String, dynamic>.from(record['payload'] as Map);
         payload['serverSequence'] = record['sequence'];
+        payload['historicalFx'] = true;
         if (event == 'initiative_shared') {
           payload['restoredSnapshot'] = true;
         }

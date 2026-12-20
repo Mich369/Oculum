@@ -38,6 +38,45 @@ void _expectAuthoredDurafurSource(MonsterBookEntry monster) {
   }
 }
 
+void _expectAuthoredFayrekSource(MonsterBookEntry monster) {
+  expect(monster.id, 'fayrek');
+  expect(monster.stats['level'], 1);
+  expect(monster.skillIds, ['fayrek_morso', 'fayrek_guardia']);
+  final art = CharacterArt.fromJson(oculumMonsterBookArt(monster).toJson());
+  expect(art.nome, 'Istinto cremisi');
+  expect(art.skills.map((skill) => skill.nome), [
+    'Morso cremisi',
+    'Guardia ferina',
+  ]);
+  for (var index = 0; index < art.skills.length; index++) {
+    final skill = art.skills[index];
+    final id = monster.skillIds[index];
+    expect(skill.livello, 1, reason: id);
+    expect(skill.unlockRequirementsPerLevel.every((r) => r.isEmpty), isTrue);
+    expect(skill.evo1, monsterBookSkillForms(id).first, reason: id);
+    expect(skill.evo1, startsWith('I/'), reason: id);
+    expect(skill.risorsaCostoPerLivello(1), 'oculum', reason: id);
+    expect(skill.oculumMinimoPerLivello(1), 1, reason: id);
+    expect(skill.oculumMassimoPerLivello(1), 1, reason: id);
+    expect(skill.tipoPerLivello(1), index == 0 ? 'Attacco' : 'Supporto');
+    for (var form = 2; form <= 5; form++) {
+      expect(skill.testoEvoluzione(form), '???', reason: '$id form $form');
+      expect(skill.effettiEvoluzione(form), isEmpty, reason: '$id form $form');
+    }
+    final effect = skill.effettiEvoluzione(1).single;
+    expect(effect.id, id);
+    expect(effect.type, index == 0 ? 'danno' : 'difesa');
+    expect(effect.valueExpression, index == 0 ? 'danni+2' : '2');
+    expect(effect.recipient, index == 0 ? 'bersaglio' : 'se_stesso');
+    expect(effect.mode, index == 0 ? 'immediato' : 'finche_attivo');
+    if (index == 0) {
+      expect(effect.elementType, 'Fisico');
+    } else {
+      expect(effect.duration, '1');
+    }
+  }
+}
+
 List<CharacterArt> _authoritativeBookArts(MonsterBookEntry monster) => [
   oculumMonsterBookArt(monster),
   if (oculumIsSoulFighter(monster.id))
@@ -67,6 +106,10 @@ void main() {
         if (monster.id.startsWith('hero_path_')) continue;
         if (monster.id == 'durafur') {
           _expectAuthoredDurafurSource(monster);
+          continue;
+        }
+        if (monster.id == 'fayrek') {
+          _expectAuthoredFayrekSource(monster);
           continue;
         }
         for (final sourceArt in _authoritativeBookArts(monster)) {
@@ -313,13 +356,17 @@ void main() {
       for (final monster in defaultMonsterBookEntries) {
         final sourceArts = _authoritativeBookArts(monster);
         final soulFighter = oculumIsSoulFighter(monster.id);
-        final rawStartsSelected = soulFighter || monster.id == 'durafur';
+        final rawStartsSelected =
+            soulFighter || monster.id == 'durafur' || monster.id == 'fayrek';
         var arts = sourceArts;
         if (rawStartsSelected) {
           final expectedNames = <String>[
             if (monster.id == 'durafur')
               'Furia del Pelo Ferrigno'
-            else ...[
+            else if (monster.id == 'fayrek') ...[
+              'Morso cremisi',
+              'Guardia ferina',
+            ] else ...[
               'Taglio dell’Ultimo Respiro',
               'Mano della Veglia',
               'Marchio dei Senza Nome',

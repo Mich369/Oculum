@@ -103,6 +103,7 @@ String oculumCatalogueProgressLabel(
 
 List<OculumCatalogueEntry> oculumAbilityCatalogueEntries({
   List<CharacterArt> arts = const [],
+  Iterable<String> dartElements = const [],
   String? elementFilter,
   bool includeAdditionalMonsterArts = false,
   bool includeMasterPassives = false,
@@ -150,10 +151,14 @@ List<OculumCatalogueEntry> oculumAbilityCatalogueEntries({
         oculumNormalizeElementId(monster.elementId) != elementFilter) {
       continue;
     }
+    // Build the Art once, as in the actual monster loadout. Natural forms
+    // copy their costs, cooldowns and effects. Each call owns fresh models.
+    final primary = oculumMonsterBookArt(monster);
     final natural = {
-      for (final skill in oculumMonsterBookSkills(monster)) skill.nome: skill,
+      for (final skill in _monsterBookSkills(monster, catalogueArt: primary))
+        skill.nome: skill,
     };
-    for (final (index, skill) in oculumMonsterBookArt(monster).skills.indexed) {
+    for (final (index, skill) in primary.skills.indexed) {
       entries.add((
         id: '${monster.id}:$index',
         label: '${skill.nome} · ${monster.nameIt}',
@@ -208,6 +213,20 @@ List<OculumCatalogueEntry> oculumAbilityCatalogueEntries({
     }
   }
 
+  // Keep the position-derived IDs of previously registered Art entries.
+  for (final element in oculumDartElements(dartElements)) {
+    if (elementFilter != null &&
+        oculumNormalizeElementId(elementFilter) != element) {
+      continue;
+    }
+    final dart = oculumElementalDart(element);
+    entries.add((
+      id: dart.id,
+      label: '${dart.nome} · Attacco',
+      art: oculumArtSkillFromCharacter(dart),
+      natural: dart,
+    ));
+  }
   entries.sort((a, b) {
     final level = oculumCatalogueRequiredLevel(
       a,
@@ -335,8 +354,8 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
   }
 
   Future<void> showMonsterBookMechanics(MonsterBookEntry monster) async {
-    await showDialog<void>(
-      context: context,
+    await _showSpeciesDialog(
+      permitted: () => haPermessiMaster,
       builder: (dialog) => AlertDialog(
         title: Text('${monster.nameIt} · abilità ed effetti'),
         content: SizedBox(
@@ -370,6 +389,7 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
         choices ??
         oculumAbilityCatalogueEntries(
           arts: arti,
+          dartElements: allDamageElementIds(),
           includeAdditionalMonsterArts: masterAssignment,
           includeMasterPassives: masterAssignment && destination == null,
         );
@@ -377,6 +397,38 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
     var query = '';
     var role = initialRole;
     var element = initialElement;
+    // Checking a row does not change its rank. Keep only the last result
+    // inside this dialog. Reopening always uses the current Book and sheet.
+    final elements = entries.map(oculumCatalogueElement).toSet().toList()
+      ..sort();
+    (String, OculumCombatAbilityRole?, String)? lastFilters;
+    List<OculumCatalogueEntry> matches = const [];
+    List<OculumCatalogueEntry> visibleEntries() {
+      final filters = (query, role, element);
+      if (filters == lastFilters) return matches;
+      final eligible = entries.where((entry) {
+        if (excludedNames.isNotEmpty &&
+            excludedNames.contains(oculumNormalizeText(entry.art.nome))) {
+          return false;
+        }
+        if (element.isNotEmpty && oculumCatalogueElement(entry) != element) {
+          return false;
+        }
+        return role == null ||
+            oculumCombatAbilityRoles(
+              entry.art.effettiEvoluzione(1),
+              explicitType: entry.art.tipoPerLivello(1),
+            ).contains(role);
+      });
+      matches = oculumRankMasterSkillChoices(
+        eligible,
+        query,
+        preferredElements: sheetElementsForNameSearch(query),
+      );
+      lastFilters = filters;
+      return matches;
+    }
+
     final five =
         destination != null &&
         oculumRecognizedArtKind(destination) == 'defiled';
@@ -384,26 +436,7 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (dialog, refresh) {
-          final eligible = entries
-              .where(
-                (e) => !excludedNames.contains(oculumNormalizeText(e.art.nome)),
-              )
-              .where(
-                (e) => element.isEmpty || oculumCatalogueElement(e) == element,
-              )
-              .where(
-                (e) =>
-                    role == null ||
-                    oculumCombatAbilityRoles(
-                      e.art.effettiEvoluzione(1),
-                      explicitType: e.art.tipoPerLivello(1),
-                    ).contains(role),
-              );
-          final visible = oculumRankMasterSkillChoices(
-            eligible,
-            query,
-            preferredElements: sheetElementsForNameSearch(query),
-          );
+          final visible = visibleEntries();
           return AlertDialog(
             title: Text(
               masterAssignment
@@ -450,12 +483,7 @@ extension _OculumAbilityCatalogue on _OculumHomePageState {
                         hint: const Text('Tutti gli elementi'),
                         value: element.isEmpty ? null : element,
                         items: [
-                          for (final e
-                              in (entries
-                                  .map(oculumCatalogueElement)
-                                  .toSet()
-                                  .toList()
-                                ..sort()))
+                          for (final e in elements)
                             DropdownMenuItem(
                               value: e,
                               child: Text(elementDisplayName(e)),

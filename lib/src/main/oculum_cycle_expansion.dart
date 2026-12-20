@@ -432,18 +432,13 @@ extension _OculumCycleExpansion on _OculumHomePageState {
       : 0;
 
   String mostEffectiveIncomingElement(List<String> elements, {int? tieIndex}) {
-    double multiplier(String element) =>
-        dannoSubitoPercentPerTipo.containsKey(element)
-        ? max(0, 1 + readIntValue(dannoSubitoPercentPerTipo[element]) / 100)
-        : damageRuleMultiplierForCommand(
-            incomingDamagePresets[element] ??
-                monsterBookEntryById(
-                  faunaCurrentMonsterId,
-                )?.incomingDamageResistancePresets[element] ??
-                'Normale',
-          );
-    final bestValue = elements.map(multiplier).reduce(max);
-    final best = elements.where((e) => multiplier(e) == bestValue).toList();
+    final catalogue = _catalogueIncomingDamagePresets;
+    final multipliers = {
+      for (final element in elements)
+        element: _adaptiveIncomingMultiplier(element, catalogue),
+    };
+    final bestValue = multipliers.values.reduce(max);
+    final best = elements.where((e) => multipliers[e] == bestValue).toList();
     return best[(tieIndex ?? Random.secure().nextInt(best.length)) %
         best.length];
   }

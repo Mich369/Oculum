@@ -1,5 +1,13 @@
 # Oculum — canone visivo confermato
 
+## Scelte delegate: reliquie e telefono — 30 novembre 2026
+
+L’utente delega le scelte con «alle reliquie pensaci tu» e «stessa cosa versione telefono». La [ricevuta delle selezioni](theme-art/approved-delegated-art-20261130.json) registra trenta reliquie e cinque scene telefono, con slot, SHA, manifest di origine e canone desktop preservato. Sono scelte operate su delega, distinte dai voti espressi in precedenza dall’utente.
+
+Le scene telefono adottano Marea abissale D, Benedict F, Ferro lunare B, Sogno F e Kingi D. Angelico telefono F del 24 novembre e tutte le superfici di Senka restano invariate. Nessuna regola di gioco, anatomia o migrazione di salvataggi è introdotta da queste selezioni.
+
+Le reliquie Kingi D e Reliquiario solare B conservano trasparenza reale, margini e silhouette leggibili a 32 e 48 px. La dichiarazione storica `alpha: source_exact` nei loro manifest non è confermata: le maschere alpha differiscono dagli originali. La nuova ricevuta lo specifica senza modificare i manifest storici o gli artwork.
+
 ## Lotto desktop 0605 e Postea — 28 novembre 2026
 
 Nove tavole desktop approvate nel [registro del lotto 0605](theme-art/approved-desktop-20261128-0605.json). Natura usa la C con le fate rimosse. Lenti allineate esce dal selettore e rimane disponibile alle schede che usano già il tema.
@@ -660,3 +668,8 @@ Deserto Divoratore, riferimenti aggiunti il 18 novembre: predominano distese e d
 **Scostubanditi Errati, correzione del18novembre.** Per Scostubandito errato e Scostubandito veterano dell’errato conserva identici aspetto, posa, inquadratura, scena ed equipaggiamento degli originali: cambia soltanto la resa a inchiostro. Questa correzione specifica prevale sulle nuove pose previste prima per queste due forme. I nomi restano invariati.
 
 Correzioni successive esplicite: il non Veterano ha espressione più arrabbiata; i cappelli sono sagomati per le orecchie, con aperture e bordi rinforzati. Per la base è scelta B «Passo oltre il parapetto», con il solo ritocco del cappello nella derivata B1. I due Errati conservano spada, bastone e protezioni viola originali; non ricevono fucili o cannoni. «Perfetto» conferma il risultato mostrato. Non è un'approvazione implicita di nuove composizioni per telefono o reliquia.
+
+
+## Gambio: revisione della resa C — 2 dicembre 2026
+
+Dopo il confronto O+A–F, la scelta iniziale E viene superata dalla correzione «hsmbio f», precisata con «gambio»: **F · Sintesi equilibrata** è la nuova resa della posa C, Capriola nella conca, fino al Grado I incluso. Restano H dal Grado II, I/J come varianti e la precedente C nello storico. Nessuna nuova regola, statistica o abilità. [Ricevuta esatta](theme-art/approved-gambio-rendering-20261202.json). Sorgente, pacchetti e prova online restano verifiche distinte.

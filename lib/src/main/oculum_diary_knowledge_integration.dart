@@ -10,28 +10,35 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
     return room.isEmpty ? 'test' : room.substring(0, min(64, room.length));
   }
 
-  String diaryKnowledgeSenderTag() => localOculumTags().isNotEmpty
-      ? localOculumTags().first
-      : sheetTagAt(schedaCorrente);
+  String diaryKnowledgeSenderTag() =>
+      ownedOculumTags().firstOrNull?.toUpperCase() ?? '';
 
   List<Map<String, String>> diaryKnowledgeRecipients() {
-    final own = localOculumTags().map((tag) => tag.toUpperCase()).toSet();
+    final own = {
+      for (final sheet in schedePersonaggio)
+        if (!readBoolValue(sheet['realtimeSharedSheet']))
+          normalizeOculumFriendTag('${sheet['sheetTag'] ?? ''}').toUpperCase(),
+    };
     final recipients = <String, String>{};
     for (final sheet in schedePersonaggio) {
       if (sheet['realtimeSharedSheet'] != true) continue;
       final tag =
           '${sheet['realtimeOwnerTag'] ?? sheet['realtimeSourceSheetTag'] ?? ''}'
               .trim();
-      if (tag.isNotEmpty && !own.contains(tag.toUpperCase())) {
-        recipients[tag] =
+      if (tag.isNotEmpty &&
+          !own.contains(tag.toUpperCase()) &&
+          !isOculumFriendBlocked(tag)) {
+        recipients[tag.toUpperCase()] =
             '${sheet['realtimeOwnerName'] ?? sheet['nome'] ?? tag}';
       }
     }
     for (final user in realtimeUsers) {
       if (user['role'] == 'master') continue;
       final tag = '${user['activeSheetTag'] ?? ''}'.trim();
-      if (tag.isNotEmpty && !own.contains(tag.toUpperCase())) {
-        recipients[tag] = '${user['playerName'] ?? tag}';
+      if (tag.isNotEmpty &&
+          !own.contains(tag.toUpperCase()) &&
+          !isOculumFriendBlocked(tag)) {
+        recipients[tag.toUpperCase()] = '${user['playerName'] ?? tag}';
       }
     }
     return [
@@ -40,33 +47,29 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
     ];
   }
 
-  String? diaryKnowledgeTrustedKey(String tag, {bool masterOnly = false}) {
-    for (final user in realtimeUsers) {
-      if (masterOnly && user['role'] != 'master') continue;
-      final tags = [
-        user['knowledgeSenderTag'],
-        user['activeSheetTag'],
-        if (user['localSheetTags'] is List) ...user['localSheetTags'] as List,
-      ];
-      if (!tags.any(
-        (candidate) => '$candidate'.toUpperCase() == tag.toUpperCase(),
-      )) {
-        continue;
-      }
-      final key = user['knowledgePublicKey'];
-      if (key is String && key.length <= 128) return key;
-    }
-    return null;
-  }
-
   Future<void> chooseDiaryKnowledgeRecipients(DiaryEntity entity) async {
-    if (!realtimeIsMasterRole && !modalitaMaster && !isMasterHost) return;
-    final members = diaryKnowledgeRecipients();
-    final selected = <String>{};
+    if (!_eyeMaster) return;
+    final sender = diaryKnowledgeSenderTag();
+    if (sender.isEmpty) return;
+    final scope = permissionScope;
+    final ledger = diaryRoleLedger;
+    final service = realtimeService;
+    final targets = _contentRecipients(
+      () => {
+        for (final member in diaryKnowledgeRecipients())
+          member['tag']!: (
+            index: -1,
+            title: member['name']!,
+            subtitle: member['tag']!,
+          ),
+      },
+      allowed: () => _eyeMaster && identical(ledger, diaryRoleLedger),
+    );
     var includeRole = true, includeName = false;
-    final approved = await showDialog<bool>(
+    final approved = await oculumShowDialogUntilClosed<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (context) => _RecipientDialog(
+        recipients: targets,
         builder: (context, refresh) => AlertDialog(
           title: Text('Condividi ${entity.name}'),
           content: SizedBox(
@@ -92,32 +95,13 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
                         refresh(() => includeName = value ?? false),
                     title: Text('Nome: ${entity.name}'),
                   ),
-                  if (members.isEmpty)
-                    const Text(
-                      'Nessun membro con un tag disponibile. Le correzioni locali funzionano comunque.',
-                    ),
-                  if (members.isNotEmpty)
-                    TextButton(
-                      onPressed: () => refresh(
-                        () => selected.addAll(
-                          members.map((member) => member['tag']!),
-                        ),
-                      ),
-                      child: const Text('Seleziona tutto il party'),
-                    ),
-                  for (final member in members)
-                    CheckboxListTile(
-                      value: selected.contains(member['tag']),
-                      onChanged: (value) => refresh(() {
-                        if (value == true) {
-                          selected.add(member['tag']!);
-                        } else {
-                          selected.remove(member['tag']);
-                        }
-                      }),
-                      title: Text(member['name']!),
-                      subtitle: Text(member['tag']!),
-                    ),
+                  _sheetTargetSelector(
+                    targets,
+                    refresh,
+                    heading: 'Destinatari',
+                    emptyMessage:
+                        'Nessun membro con un tag disponibile. Le correzioni locali funzionano comunque.',
+                  ),
                 ],
               ),
             ),
@@ -128,20 +112,35 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
               child: const Text('Mantieni solo per me'),
             ),
             FilledButton(
-              onPressed: selected.isEmpty || (!includeRole && !includeName)
+              key: const ValueKey('content-send'),
+              onPressed:
+                  targets.selected.isEmpty || (!includeRole && !includeName)
                   ? null
-                  : () => Navigator.pop(context, true),
+                  : () {
+                      if (targets.confirm(context, refresh)) {
+                        Navigator.pop(context, true);
+                      }
+                    },
               child: const Text('Condividi'),
             ),
           ],
         ),
       ),
     );
-    if (!mounted || approved != true) return;
+    if (!mounted ||
+        approved != true ||
+        !targets.verify() ||
+        sender != diaryKnowledgeSenderTag() ||
+        !_eyeMaster ||
+        scope != permissionScope ||
+        !identical(service, realtimeService) ||
+        !identical(ledger, diaryRoleLedger)) {
+      return;
+    }
     diaryKnowledgeSync.enqueue(
       room: diaryKnowledgeRoom(),
-      senderTag: diaryKnowledgeSenderTag(),
-      recipients: selected,
+      senderTag: sender,
+      recipients: targets.selected,
       entity: entity,
       originalName: diaryRoleLedger.originalNameOf(entity),
       role: includeRole ? entity.kind : null,
@@ -175,11 +174,17 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
     diaryKnowledgeSending = true;
     try {
       for (final command in [...diaryKnowledgeSync.outbox]) {
-        if (!mounted || realtimeService != service || !service!.isConnected) {
+        if (!mounted ||
+            realtimeService != service ||
+            !service!.isConnected ||
+            !_eyeMaster) {
           break;
         }
         if (command['room'] != service.normalizedRoomId) continue;
-        final key = diaryKnowledgeTrustedKey('${command['recipientTag']}');
+        final key = diaryVerifiedKey(
+          realtimeUsers,
+          '${command['recipientTag']}',
+        );
         if (key == null) continue;
         try {
           await service.sendDiaryKnowledge(
@@ -198,16 +203,30 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
     String event,
     Map<String, dynamic> envelope,
   ) async {
-    if (!mounted || envelope['room'] != diaryKnowledgeRoom()) return;
-    final recipient = '${envelope['recipientTag']}';
-    final own = localOculumTags().map((tag) => tag.toUpperCase()).toSet();
-    if (!own.contains(recipient.toUpperCase()) &&
-        recipient.toUpperCase() != diaryKnowledgeSenderTag().toUpperCase()) {
+    final service = realtimeService;
+    if (!mounted ||
+        service == null ||
+        !service.isConnected ||
+        envelope['room'] != diaryKnowledgeRoom()) {
       return;
     }
-    final key = diaryKnowledgeTrustedKey(
+    final recipient = '${envelope['recipientTag']}';
+    final own = ownedOculumTags().map((tag) => tag.toUpperCase()).toSet();
+    if (!own.contains(recipient.toUpperCase())) return;
+    final userId = envelope['authenticatedUserId'];
+    final sessionId = envelope['sessionId'];
+    if (userId is! String ||
+        userId.isEmpty ||
+        sessionId is! String ||
+        sessionId.isEmpty) {
+      return;
+    }
+    final key = diaryVerifiedKey(
+      realtimeUsers,
       '${envelope['senderTag']}',
       masterOnly: event == 'diary_knowledge',
+      userId: userId,
+      sessionId: sessionId,
     );
     if (key == null) return;
     final command = diaryKnowledgeSync.open(envelope, key);
@@ -230,7 +249,12 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
       return;
     }
     await forzaSalvataggioImmediato(soloLocale: true);
-    if (!mounted) return;
+    if (!mounted ||
+        service != realtimeService ||
+        !service.isConnected ||
+        envelope['room'] != diaryKnowledgeRoom()) {
+      return;
+    }
     if (openedEyeMemory != null) {
       final additions = DiaryMemoryBuilder().build(
         diaryKnowledgeSync.documentsFor(
@@ -263,10 +287,10 @@ extension _OculumDiaryKnowledgeIntegration on _OculumHomePageState {
       'id': command['id'],
       'kind': 'ack',
       'room': command['room'],
-      'senderTag': recipient,
+      'senderTag': recipient.toUpperCase(),
       'recipientTag': command['senderTag'],
     };
-    await realtimeService?.sendDiaryKnowledge(
+    await service.sendDiaryKnowledge(
       diaryKnowledgeSync.seal(ack, key),
       acknowledgement: true,
     );

@@ -9,6 +9,10 @@ const _turnSpendRetryScopeField = '_turnSpendRetryScope';
 const _turnSpendRetryTurnField = 'retryTurnKey';
 typedef _TurnSpendRetryScope = ({String context, String turnKey});
 
+// A newer board revision can have been published before the Master saw our
+// spend. Bind the paid minimum to the *private* token copy, never the wire.
+final _unconfirmedPaidUses = Expando<({Object turn, Map<String, int> used})>();
+
 extension _OculumOnlinePermissions on _OculumHomePageState {
   bool get onlineMasterApprovalRequired =>
       realtimeService?.isConnected == true ||
@@ -482,15 +486,139 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
     return true;
   }
 
+  // Check live state again at execution: a hit can land while a picker or
+  // a confirmation is open. Missing HP on older/redacted tokens is not zero.
+  bool _canIssueFightCommand(Map<String, dynamic> token, {bool allowOutside = false}) =>
+      !masterInitiativeTokenIsTemporary(token) &&
+      !masterInitiativeTokenIsDowned(token) &&
+      !masterInitiativeTokenIsDead(token) &&
+      token['status'] != 'expired' &&
+      readIntValue(token['currentHp'], fallback: 1) > 0 &&
+      (token['outsideFight'] == true ? allowOutside : token['status'] != 'fled');
+
+  bool _canUseFightCommands(String tag, {bool allowOutside = false}) {
+    if (!currentCombatIsActive()) return true;
+    final token = _writableOnlineCombatTokens().where((t) =>
+        !masterInitiativeTokenIsTemporary(t) && combatTokenMatchesSheet(t, tag)).firstOrNull;
+    if (token == null) return true;
+    return _canIssueFightCommand(token, allowOutside: allowOutside) &&
+        !(schedaCorrente >= 0 && schedaCorrente < schedePersonaggio.length &&
+            oculumSameSheetIdentity(sheetTagAt(schedaCorrente), tag) &&
+            schedaAttivaCaduta);
+  }
+
+  bool _availableFreeReaction(Map<String, dynamic> request, String tag) {
+    // Older local reactions have no envelope. A connected client must always
+    // match the current room, encounter and (when known) fight instances.
+    final offline = realtimeService?.isConnected != true;
+    return request['targetTag'] == tag &&
+        request['freeReaction'] == true &&
+        request['reactionUsed'] != true &&
+        (const {'resolved', 'counter_available'}.contains(request['status']) ||
+            (offline && request['status'] == null)) &&
+        (request['scope'] == permissionScope ||
+            (offline && request['scope'] == null)) &&
+        (request['encounterId'] == onlineCombatEncounterId ||
+            (offline && request['encounterId'] == null)) &&
+        _onlineCombatFightIsCurrent(request) &&
+        _canUseFightCommands(tag);
+  }
+
+  Object _paidTurnIdentity(_TurnSpendRetryScope scope) => (
+    scope,
+    _campaignTransitionToken,
+    realtimeService?.authenticatedUserId,
+    realtimeService?.authenticatedRole,
+  );
+
+  void _rememberPaidUse(
+    Map<String, dynamic> token,
+    _TurnSpendRetryScope scope,
+    String resource, {
+    required bool extraAction,
+  }) {
+    final field = switch (resource) {
+      'azione' => 'actionUsed',
+      'reazione' => 'reactionUsed',
+      'reazione_veloce' => 'reactionFastUsed',
+      _ => null,
+    };
+    if (field == null) return;
+    final turn = _paidTurnIdentity(scope);
+    final old = _unconfirmedPaidUses[token];
+    _unconfirmedPaidUses[token] = (
+      turn: turn,
+      used: {
+        if (old != null && old.turn == turn) ...old.used,
+        field: field == 'actionUsed' ? 1 : readIntValue(token[field]),
+        if (extraAction) 'kiExtraActions': readIntValue(token['kiExtraActions']),
+      },
+    );
+  }
+
+  void _preservePaidUses(Object? previous) {
+    if (previous is! List || _usesLocalMasterInitiative) return;
+    final tag = sheetTagAt(schedaCorrente);
+    final old = previous
+        .whereType<Map<String, dynamic>>()
+        .where(
+          (t) =>
+              _unconfirmedPaidUses[t] != null && combatTokenMatchesSheet(t, tag),
+        )
+        .singleOrNull;
+    if (old == null) return;
+    final paid = _unconfirmedPaidUses[old]!;
+    final scope = _turnSpendRetryScope(onlineCombatEncounterId);
+    if (scope == null || _paidTurnIdentity(scope) != paid.turn) return;
+    final next = _writableOnlineCombatTokens()
+        .where((t) => combatTokenMatchesSheet(t, tag))
+        .singleOrNull;
+    if (next == null ||
+        next['id'] != old['id'] ||
+        next['fightInstanceId'] != old['fightInstanceId'] ||
+        next['reactionPoolRound'] != old['reactionPoolRound']) {
+      return;
+    }
+    // Forget each floor once observed. Later Master grants remain authoritative.
+    final waiting = <String, int>{};
+    for (final entry in paid.used.entries) {
+      final key = entry.key;
+      if (key == 'actionUsed') {
+        if (readBoolValue(next[key])) continue;
+        next[key] = true;
+      } else if (key == 'kiExtraActions') {
+        // Unlike the usage counters, this one counts actions remaining.
+        if (readIntValue(next[key]) <= entry.value) continue;
+        next[key] = entry.value;
+      } else {
+        if (readIntValue(next[key]) >= entry.value) continue;
+        next[key] = entry.value;
+        if (key == 'reactionUsed') {
+          next['reactionUsedRound'] = old['reactionUsedRound'];
+        }
+      }
+      waiting[key] = entry.value;
+    }
+    if (waiting.isNotEmpty) {
+      _unconfirmedPaidUses[next] = (turn: paid.turn, used: waiting);
+    }
+  }
+
   Future<bool> requestUtilitySpend(
     String resource, {
     bool preferFreeReaction = true,
     bool grantFastRollBonus = true,
     OculumConditionInstance? elementalSphereIceRelease,
     bool deferMasterTurn = false,
+    // Commit local item effects in the same turn as a successful spend.
+    VoidCallback? onPaid,
   }) async {
     if (_blockTurnSpendWhileReconnecting()) return false;
     if (mutantRatPupActiveSheet) return false;
+    // A withdrawn fighter keeps personal utilities and the option to rejoin.
+    if (!_canUseFightCommands(sheetTagAt(schedaCorrente), allowOutside: true)) {
+      return false;
+    }
     if (stat20OculumChargeActive) {
       aggiungiLog(
         '[RICARICA DELL’OCULUM] Devi restare fermo fino al prossimo turno personale.',
@@ -532,14 +660,18 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
             const {'azione', 'reazione'}.contains(resource)
         ? onlineCombatRequests.entries
               .where(
-                (entry) =>
-                    entry.value['targetTag'] == tag &&
-                    entry.value['freeReaction'] == true &&
-                    entry.value['reactionUsed'] != true,
+                (entry) => _availableFreeReaction(entry.value, tag),
               )
               .firstOrNull
         : null;
     final selectedResource = freeReaction?.key ?? resource;
+    final extraAction =
+        onPaid != null &&
+        selectedResource == 'azione' &&
+        !_usesLocalMasterInitiative &&
+        _writableOnlineCombatTokens().any(
+          (t) => combatTokenMatchesSheet(t, tag) && readBoolValue(t['actionUsed']),
+        );
     if (!_consumeLocalCombatTurnResource(
       tag,
       selectedResource,
@@ -606,6 +738,20 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
       if (deferMasterTurn) advanceMasterInitiativeAfterAction(tag);
       return false;
     }
+    if (onPaid != null &&
+        !_usesLocalMasterInitiative &&
+        spentToken != null &&
+        retryScope != null &&
+        freeReaction == null &&
+        onlineCombatRequests[selectedResource]?['freeReaction'] != true) {
+      _rememberPaidUse(
+        spentToken,
+        retryScope,
+        actualResource,
+        extraAction: extraAction,
+      );
+    }
+    onPaid?.call();
     return true;
   }
 
@@ -676,10 +822,7 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
       return false;
     }
     final freeReaction = onlineCombatRequests[resource];
-    if (freeReaction != null &&
-        freeReaction['targetTag'] == tag &&
-        freeReaction['freeReaction'] == true &&
-        freeReaction['reactionUsed'] != true) {
+    if (freeReaction != null && _availableFreeReaction(freeReaction, tag)) {
       freeReaction['reactionUsed'] = true;
       final tokens = _writableOnlineCombatTokens();
       final index = tokens.indexWhere(
@@ -716,9 +859,7 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
     );
     if (index < 0) return false;
     final token = tokens[index];
-    if (const {'dead', 'expired'}.contains(token['status']) ||
-        token['status'] == 'fled' && token['outsideFight'] != true ||
-        masterInitiativeTokenIsTemporary(token)) {
+    if (!_canIssueFightCommand(token, allowOutside: true)) {
       return false;
     }
     final activeIndex = _usesLocalMasterInitiative
@@ -918,7 +1059,42 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
     return true;
   }
 
-  int consumePendingReactionRollBonus() {
+  void _pairFastDefenseReceipts(_TurnSpendRetryScope scope) {
+    // The bonus can arrive before the fast reaction on a reconnect. Always
+    // deliver the two original receipts in order on the roll and final reply.
+    for (final id in onlineCombatResolving) {
+      final defense = onlineCombatRequests[id];
+      if (defense == null ||
+          defense['defenseRetryApproved'] != true ||
+          !_pendingDefenseHere(defense)) {
+        continue;
+      }
+      final costs = defense['turnResourceSpends'];
+      if (costs is! List || costs.isEmpty) continue;
+      final cost = costs.first;
+      if (cost is! Map<String, dynamic> ||
+          cost['activityResource'] != 'reazione_veloce' ||
+          cost['sheetTag'] != defense['targetTag'] ||
+          cost[_turnSpendRetryTurnField] != scope.turnKey ||
+          !appliedOnlineCombatTurnResourceSpendIds.contains(cost['id'])) {
+        continue;
+      }
+      final bonus = pendingOnlineCombatTurnResourceSpends.removeLast();
+      bonus[_turnSpendRetryTurnField] = scope.turnKey;
+      defense['turnResourceSpends'] = [
+        ...costs,
+        {...bonus}..remove(_turnSpendRetryScopeField),
+      ];
+      // Existing dispatch de-duplicates the same spend if already queued.
+      pendingOnlineCombatTurnResourceSpends.insertAll(0, [
+        {...cost, _turnSpendRetryScopeField: scope},
+        bonus,
+      ]);
+      return;
+    }
+  }
+
+  int consumePendingReactionRollBonus({bool opposedAttack = false}) {
     final tag = sheetTagAt(schedaCorrente);
     if (tag.isEmpty) return 0;
     final tokens = _writableOnlineCombatTokens();
@@ -969,7 +1145,14 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
       if (pendingOnlineCombatTurnResourceSpends.length > 16) {
         pendingOnlineCombatTurnResourceSpends.removeAt(0);
       }
-      unawaited(flushPendingCombatTurnResources().catchError((Object _) {}));
+      // A proposed attack must not send its Action before the defense.
+      // Its final packet will carry both the Action and the roll bonus.
+      if (!opposedAttack) {
+        if (fastBonus > 0 && retryScope != null) {
+          _pairFastDefenseReceipts(retryScope);
+        }
+        unawaited(flushPendingCombatTurnResources().catchError((Object _) {}));
+      }
     }
     aggiungiLog(
       '[TURNISTICA] Bonus al tiro +$bonus${fastBonus > 0 ? ' · Reazione veloce +$fastBonus' : ''}${unusedBonus > 0 ? ' · reazioni inutilizzate +$unusedBonus' : ''}; consumato una volta.',
@@ -1048,7 +1231,16 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
     if (sendingIds.isEmpty) return const [];
     final spends = [for (final id in sendingIds) byId[id]!];
     payload['turnResourceSpends'] = [
-      for (final spend in spends) {...spend}..remove(_turnSpendRetryScopeField),
+      // The original standalone packet can arrive just as late as a retry.
+      // Keep the paid turn even if the board advanced before the first flush.
+      for (final spend in spends)
+        {
+          ...spend,
+          if (standaloneRetryScope != null)
+            if (spend[_turnSpendRetryScopeField]
+                case final _TurnSpendRetryScope origin)
+              _turnSpendRetryTurnField: origin.turnKey,
+        }..remove(_turnSpendRetryScopeField),
     ];
     pendingOnlineCombatTurnResourceSpends.removeWhere(
       (spend) =>
@@ -1217,7 +1409,15 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
       () => {
         ...payload,
         'id': requestId,
-        'status': event == 'combat_help' ? 'resolved' : 'pending',
+        // A reply or re-entry is a receipt, not another pending contest.
+        // Keeping it open would pause the next turn indefinitely.
+        'status':
+            event == 'combat_help' ||
+                event == 'combat_scout' &&
+                    payload['escapeEvent'] == true &&
+                    const {'answer', 'return'}.contains(payload['stage'])
+            ? 'resolved'
+            : 'pending',
       },
     );
     final seen = request[eventMarker] is List
@@ -1272,7 +1472,32 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
     return true;
   }
 
+  void _publishDefenseRetrySpend(Map<String, dynamic> request) {
+    // Called synchronously by requestUtilitySpend after recording this cost.
+    // Send it now and keep the same ID for the final reply and its retries.
+    final spend = pendingOnlineCombatTurnResourceSpends.lastOrNull;
+    final origin = spend?[_turnSpendRetryScopeField];
+    if (spend == null ||
+        origin is! _TurnSpendRetryScope ||
+        spend['sheetTag'] != request['targetTag'] ||
+        spend['encounterId'] != request['encounterId']) {
+      return;
+    }
+    spend[_turnSpendRetryTurnField] = origin.turnKey;
+    // Retain the source's interrupt while the contest is pending so that
+    // a third participant's timer stays paused. Only the target pays on reply.
+    final prior = request['turnResourceSpends'];
+    request['turnResourceSpends'] = [
+      {...spend}..remove(_turnSpendRetryScopeField),
+      if (prior is List)
+        for (final cost in prior.whereType<Map>().take(16))
+          if (cost['sheetTag'] == request['sourceTag']) cost,
+    ];
+    unawaited(flushPendingCombatTurnResources(retryOnly: true));
+  }
+
   Future<bool> spendCombatRollResource({
+    Map<String, dynamic>? defenseRetry,
     bool forceReaction = false,
     bool grantFastRollBonus = true,
   }) async {
@@ -1300,9 +1525,7 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
         .where(
           (entry) =>
               !totalPowerExhausted &&
-              entry.value['targetTag'] == sheetTagAt(schedaCorrente) &&
-              entry.value['freeReaction'] == true &&
-              entry.value['reactionUsed'] != true,
+              _availableFreeReaction(entry.value, sheetTagAt(schedaCorrente)),
         )
         .firstOrNull;
     final resource = freeReaction != null
@@ -1312,6 +1535,9 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
         : 'reazione';
     final allowed = await requestUtilitySpend(
       resource,
+      onPaid: defenseRetry == null
+          ? null
+          : () => _publishDefenseRetrySpend(defenseRetry),
       grantFastRollBonus: grantFastRollBonus,
     );
     if (!allowed) {
@@ -1437,7 +1663,8 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
           (t) => publicInitiativeSourceTag(t) == tag,
         );
         var allowed = false;
-        if (index >= 0) {
+        if (index >= 0 &&
+            _canIssueFightCommand(masterInitiativeTokens[index], allowOutside: true)) {
           final token = masterInitiativeTokens[index];
           switch (payload['resource']) {
             case 'azione':
@@ -1463,10 +1690,8 @@ extension _OculumOnlinePermissions on _OculumHomePageState {
               break;
             default:
               final reaction = onlineCombatRequests['${payload['resource']}'];
-              if (reaction?['targetTag'] == tag &&
-                  reaction?['freeReaction'] == true &&
-                  reaction?['reactionUsed'] != true) {
-                reaction!['reactionUsed'] = true;
+              if (reaction != null && _availableFreeReaction(reaction, tag)) {
+                reaction['reactionUsed'] = true;
                 allowed = true;
               }
           }

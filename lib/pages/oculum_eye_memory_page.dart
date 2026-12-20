@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../services/oculum_diary_memory.dart';
 import '../services/oculum_diary_roles.dart';
 import '../widgets/oculum_memory_eye.dart';
+import '../widgets/oculum_story_branches.dart';
+export 'oculum_memory_notes_page.dart';
 
 class OculumEyeMemoryPage extends StatefulWidget {
   const OculumEyeMemoryPage({
@@ -11,6 +13,7 @@ class OculumEyeMemoryPage extends StatefulWidget {
     required this.memory,
     required this.author,
     this.ownerTotalPower = 0,
+    this.english = false,
     this.onRoleChanged,
     this.onRoleChangedWithNote,
     this.roleHistory,
@@ -18,7 +21,10 @@ class OculumEyeMemoryPage extends StatefulWidget {
     this.onShareKnowledge,
     this.nameHistory,
     this.knowledgeChanges,
+    this.onHighlights,
+    this.canView,
     this.eyeRole,
+    this.personalEye,
     this.onEyeChanged,
     this.statusOf,
     this.statusHistory,
@@ -27,6 +33,7 @@ class OculumEyeMemoryPage extends StatefulWidget {
   final DiaryMemory memory;
   final String author;
   final int ownerTotalPower;
+  final bool english;
   final String Function(DiaryEntity entity)? statusOf;
   final List<Map<String, dynamic>> Function(DiaryEntity entity)? statusHistory;
   final Future<void> Function(DiaryEntity entity, String status)?
@@ -39,7 +46,10 @@ class OculumEyeMemoryPage extends StatefulWidget {
   final Future<void> Function(DiaryEntity entity)? onShareKnowledge;
   final List<Map<String, dynamic>> Function(DiaryEntity entity)? nameHistory;
   final Listenable? knowledgeChanges;
+  final VoidCallback? onHighlights;
+  final bool Function()? canView;
   final String Function(DiaryEntity entity)? eyeRole;
+  final String? Function(DiaryEntity entity)? personalEye;
   final Future<void> Function(DiaryEntity entity, String? eyeRole)?
   onEyeChanged;
   @override
@@ -234,6 +244,46 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
     super.dispose();
   }
 
+  String tr(String it, String en) => widget.english ? en : it;
+
+  String _eyeRole(DiaryEntity entity) {
+    if (entity.id.startsWith('combat-dead:')) {
+      final events = widget.memory
+          .backlinks(entity.id)
+          .where(
+            (r) => r.to == entity.id && r.evidence.document.isFightReceipt,
+          );
+      if (events.any((r) => r.state == 'killed')) return 'dead';
+      if (events.any((r) => r.state == 'escaped' || r.state == 'we_escaped')) {
+        return 'fled';
+      }
+    }
+    return widget.eyeRole?.call(entity) ?? entity.kind;
+  }
+
+  void _openBranches({String? focus}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (route) => OculumStoryBranches(
+          memory: widget.memory,
+          english: widget.english,
+          power: widget.ownerTotalPower,
+          initialFocus: focus,
+          eyeRole: _eyeRole,
+          onOpen: showSource,
+          onSelect: (id) {
+            Navigator.of(route).pop();
+            setState(() {
+              selected = id;
+              timelineLimit = 60;
+              page = 0;
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   void showSource(DiaryEvidence evidence) {
     showDialog<void>(
       context: context,
@@ -248,7 +298,17 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Giorno ${evidence.document.day} · Frase originale',
+                  [
+                    if (evidence.document.day > 0)
+                      tr(
+                        'Giorno ${evidence.document.day}',
+                        'Day ${evidence.document.day}',
+                      ),
+                    if (evidence.document.isRecorded)
+                      tr('Esito registrato', 'Recorded outcome')
+                    else
+                      tr('Frase originale', 'Original text'),
+                  ].join(' · '),
                   style: const TextStyle(color: gold),
                 ),
                 const SizedBox(height: 12),
@@ -282,7 +342,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Chiudi'),
+            child: Text(tr('Chiudi', 'Close')),
           ),
         ],
       ),
@@ -291,6 +351,19 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.canView?.call() == false) {
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('MAPPA DEGLI OCCHI', 'EYE MAP'))),
+        body: Center(
+          child: Text(
+            tr(
+              'Riapri la mappa dalla scheda attiva.',
+              'Reopen the map from the active sheet.',
+            ),
+          ),
+        ),
+      );
+    }
     final memory = widget.memory;
     final powerSize = min(
       22.0,
@@ -329,7 +402,12 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
         .toSet()
         .where((id) => id != selected)
         .toList();
-    final pageSize = MediaQuery.sizeOf(context).width < 600 ? 6 : 10;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final pageSize = narrow
+        ? 4
+        : MediaQuery.sizeOf(context).width < 1000
+        ? 6
+        : 10;
     final maxPage = max(0, (neighbors.length - 1) ~/ pageSize);
     final currentPage = min(page, maxPage);
     final shown = neighbors
@@ -337,40 +415,72 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
         .take(pageSize)
         .toList();
     final center = memory.entities[selected];
-    final chronology = [...related]
-      ..sort(
-        (a, b) => a.evidence.document.day.compareTo(b.evidence.document.day),
-      );
+    final ordered = related.indexed.toList()
+      ..sort((a, b) {
+        final day = a.$2.evidence.document.compareDay(b.$2.evidence.document);
+        return day == 0 ? a.$1.compareTo(b.$1) : day;
+      });
+    final chronology = ordered.map((entry) => entry.$2).toList();
     return Scaffold(
       backgroundColor: const Color(0xff090910),
       appBar: AppBar(
-        title: const Text('MAPPA DEGLI OCCHI'),
+        title: Text(tr('MAPPA DEGLI OCCHI', 'EYE MAP')),
         backgroundColor: const Color(0xff17121e),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Le parole restano. Gli Occhi ricordano.',
-            style: TextStyle(color: gold, fontSize: 22),
+          Text(
+            tr(
+              'Le parole restano. Gli Occhi ricordano.',
+              'Words endure. The Eyes remember.',
+            ),
+            style: const TextStyle(color: gold, fontSize: 22),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Scegli il centro della costellazione. Ogni legame apre la frase che lo ha generato. Le risonanze indicano nomi condivisi fra diari, senza confermare i racconti.',
+          Wrap(
+            spacing: 8,
+            children: [
+              if (widget.onHighlights != null)
+                FilledButton.icon(
+                  onPressed: widget.onHighlights,
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  label: Text(tr('Occhi dei Ricordi', 'Eyes of Memory')),
+                ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('eye-story-all'),
+                onPressed: () => _openBranches(),
+                icon: const Icon(Icons.account_tree_outlined),
+                label: Text(tr('Diramazioni della trama', 'Story branches')),
+              ),
+              if (center != null)
+                TextButton.icon(
+                  onPressed: () => _openBranches(focus: center.id),
+                  icon: const Icon(Icons.route_outlined),
+                  label: Text(tr('Segui questo ramo', 'Follow this branch')),
+                ),
+            ],
+          ),
+          Text(
+            tr(
+              'Gli occhi rossi ricordano una fuga. Il colpo finale confermato lascia un occhio morto. Apri un legame per leggere la fonte.',
+              'Red eyes mark an escape. A confirmed final blow leaves a dead eye. Open a link to read its source.',
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
-            decoration: const InputDecoration(
-              labelText: 'Cerca una memoria',
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              labelText: tr('Cerca una memoria', 'Search memories'),
+              prefixIcon: const Icon(Icons.search),
             ),
             onChanged: (value) => setState(() {
               query = value;
             }),
           ),
           const SizedBox(height: 8),
-          if (pageSize == 6)
+          if (narrow)
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: kind,
               decoration: const InputDecoration(
                 labelText: 'Archivio delle memorie',
@@ -420,10 +530,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                         _nodeMenu(e, details.globalPosition),
                     onLongPress: () => _changeState(e),
                     child: ActionChip(
-                      avatar: OculumMemoryEye(
-                        role: widget.eyeRole?.call(e) ?? e.kind,
-                        size: 24,
-                      ),
+                      avatar: OculumMemoryEye(role: _eyeRole(e), size: 24),
                       label: Text(e.name),
                       onPressed: () => setState(() {
                         selected = e.id;
@@ -473,6 +580,13 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                   '${center.name} · ${diaryEditableRoles[center.kind] ?? kinds[center.kind] ?? center.kind}',
                   style: const TextStyle(color: gold),
                 ),
+                if (center.id.startsWith('combat-dead:'))
+                  if (widget.personalEye?.call(center) case final personal?)
+                    Chip(
+                      key: const ValueKey('memory-personal-eye'),
+                      avatar: OculumMemoryEye(role: personal),
+                      label: Text(tr('Occhio personale', 'Personal eye')),
+                    ),
                 if (widget.onEyeChanged != null &&
                     center.kind != 'campaign' &&
                     center.kind != 'diary')
@@ -704,17 +818,25 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                 ],
               ),
             SizedBox(
-              height: 500,
+              height: 620,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = max(320.0, constraints.maxWidth);
-                  final origin = Offset(width / 2, 250);
+                  final width = constraints.maxWidth;
+                  final origin = Offset(width / 2, 285);
+                  final columns = (shown.length + 1) ~/ 2;
+                  double nodeWidth(String id) => min(
+                    id == center.id ? width : width / max(1, columns) - 6,
+                    116 + powerSize + min(60.0, memory.importance(id) * 4),
+                  );
                   final positions = <String, Offset>{center.id: origin};
                   for (int i = 0; i < shown.length; i++) {
-                    final angle = 2 * pi * i / max(1, shown.length) - pi / 2;
-                    positions[shown[i]] =
-                        origin +
-                        Offset(cos(angle) * (width / 2 - 65), sin(angle) * 190);
+                    final upper = i < columns;
+                    final count = upper ? columns : shown.length - columns;
+                    final col = upper ? i : i - columns;
+                    positions[shown[i]] = Offset(
+                      width * (col + .5) / count,
+                      upper ? 70 : 505,
+                    );
                   }
                   return InteractiveViewer(
                     minScale: .5,
@@ -722,7 +844,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                     constrained: false,
                     child: SizedBox(
                       width: width,
-                      height: 500,
+                      height: 620,
                       child: Stack(
                         children: [
                           Positioned.fill(
@@ -737,9 +859,10 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                                           (r) => r.from == id || r.to == id,
                                         )
                                         .map(
-                                          (r) =>
-                                              diaryStateLabels[r.state] ??
-                                              r.state,
+                                          (r) => diaryStateLabel(
+                                            r.state,
+                                            english: widget.english,
+                                          ),
                                         )
                                         .toSet()
                                         .take(2)
@@ -753,23 +876,13 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                           ),
                           for (final entry in positions.entries)
                             Positioned(
-                              left:
-                                  entry.value.dx -
-                                  (58 +
-                                      powerSize / 2 +
-                                      min(
-                                        30.0,
-                                        memory.importance(entry.key) * 2,
-                                      )),
+                              left: entry.value.dx - nodeWidth(entry.key) / 2,
                               top:
                                   entry.value.dy -
                                   (entry.key == selected ? 42 : 32) -
                                   min(15.0, memory.importance(entry.key)) -
                                   powerSize / 2,
-                              width:
-                                  116 +
-                                  powerSize +
-                                  min(60.0, memory.importance(entry.key) * 4),
+                              width: nodeWidth(entry.key),
                               child: Semantics(
                                 button: true,
                                 label: memory.entities[entry.key]!.name,
@@ -788,11 +901,9 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                                   child: Column(
                                     children: [
                                       OculumMemoryEye(
-                                        role:
-                                            widget.eyeRole?.call(
-                                              memory.entities[entry.key]!,
-                                            ) ??
-                                            memory.entities[entry.key]!.kind,
+                                        role: _eyeRole(
+                                          memory.entities[entry.key]!,
+                                        ),
                                         size:
                                             (entry.key == selected
                                                 ? 84.0
@@ -810,6 +921,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: gold,
+                                          backgroundColor: Color(0xff090910),
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -851,7 +963,7 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                 ],
               ),
             Text(
-              '${center.name} · Cronologia e collegamenti',
+              '${center.name} · ${tr('Cronologia e collegamenti', 'Timeline and links')}',
               style: const TextStyle(color: gold, fontSize: 20),
             ),
             if (memory.diariesFor(center.id).length > 1)
@@ -865,10 +977,14 @@ class _OculumEyeMemoryPageState extends State<OculumEyeMemoryPage> {
                   ),
                   leading: const Icon(Icons.link, color: gold),
                   title: Text(
-                    '${memory.entities[r.from]!.name} → ${diaryStateLabels[r.state] ?? r.state} → ${memory.entities[r.to]!.name}',
+                    '${memory.entities[r.from]!.name} · ${diaryStateLabel(r.state, english: widget.english)} · ${memory.entities[r.to]!.name}',
                   ),
                   subtitle: Text(
-                    'Giorno ${r.evidence.document.day} · ${r.evidence.document.diary}\n${r.evidence.quote}',
+                    [
+                      if (r.evidence.document.day > 0)
+                        '${tr('Giorno', 'Day')} ${r.evidence.document.day}',
+                      '${r.evidence.document.diary}\n${r.evidence.quote}',
+                    ].join(' · '),
                   ),
                   onTap: () => showSource(r.evidence),
                 ),
@@ -906,28 +1022,40 @@ class _ConstellationPainter extends CustomPainter {
     final paint = Paint()
       ..color = const Color(0xff796448)
       ..strokeWidth = 1;
-    for (final point in positions.values) {
-      canvas.drawLine(origin, point, paint);
-    }
+    // At the midpoint the rays converge, even when the nodes fit. Keep each
+    // caption in its own node's column and join the two segments there.
+    final upper = positions.values.where((p) => p.dy < origin.dy).length;
+    final lower = positions.values.where((p) => p.dy > origin.dy).length;
     for (final entry in labels.entries) {
       final point = positions[entry.key];
       if (point == null) continue;
-      final text = TextPainter(
-        text: TextSpan(
-          text: entry.value,
-          style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 10,
-            color: Color(0xffc3a46b),
-            backgroundColor: Color(0xdd090910),
-          ),
-        ),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-        maxLines: 2,
-      )..layout(maxWidth: 110);
-      final middle = Offset.lerp(origin, point, .55)!;
+      final above = point.dy < origin.dy;
+      final count = above ? upper : lower;
+      final middle = Offset(point.dx, above ? origin.dy - 95 : origin.dy + 138);
+      canvas.drawLine(origin, middle, paint);
+      canvas.drawLine(middle, point, paint);
+      final text =
+          TextPainter(
+            text: TextSpan(
+              text: entry.value,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: 10,
+                color: Color(0xffc3a46b),
+                backgroundColor: Color(0xdd090910),
+              ),
+            ),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            maxLines: 2,
+            ellipsis: '…',
+          )..layout(
+            maxWidth: (size.width / max(1, count) - 8)
+                .clamp(1.0, 110.0)
+                .toDouble(),
+          );
       text.paint(canvas, middle - Offset(text.width / 2, text.height / 2));
+      text.dispose();
     }
     final ring = Paint()
       ..color = const Color(0x335f397a)

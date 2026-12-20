@@ -1,5 +1,15 @@
 part of '../../main.dart';
 
+final _rawVitaliumMaterialCost = oculumNormalizeArtSkillCostResource(
+  'material:$_rawVitalium',
+);
+final _rawVitaliumItemCost = oculumNormalizeArtSkillCostResource(
+  'item:$_rawVitalium',
+);
+
+int _rawVitaliumStockGrams(Iterable<InventoryItem> stock) =>
+    stock.fold<int>(0, (n, item) => n + oculumAvailableRawVitaliumGrams(item));
+
 int oculumSpendableResilienceForSkill({
   required int currentResilience,
   required int maximumHp,
@@ -2402,16 +2412,23 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     if (deltaRes != 0) rimarginaHpDaAumentoResilienza(deltaRes);
   }
 
-  bool ensureTitleSlotAvailable(OculumTitle title) {
-    if (title.equipaggiato || trattiRazziali.contains(title)) return true;
+  String? availableTitleSlot(OculumTitle title) {
+    if (title.equipaggiato || trattiRazziali.contains(title)) {
+      return title.equippedSlotPool;
+    }
     final preferred = normalizeTitleCategory(title.tipo);
-    final selected = oculumChooseTitleSlot(
+    return oculumChooseTitleSlot(
       preferredPool: preferred,
       preferredUsed: titleSlotsUsed(preferred, including: title),
       preferredCapacity: titleSlotCapacity(preferred),
       standardUsed: titleSlotsUsed('Standard', including: title),
       standardCapacity: titleSlotCapacity('Standard') ?? 0,
     );
+  }
+
+  bool ensureTitleSlotAvailable(OculumTitle title) {
+    if (title.equipaggiato || trattiRazziali.contains(title)) return true;
+    final selected = availableTitleSlot(title);
     if (selected != null) {
       title.equippedSlotPool = selected;
       return true;
@@ -3990,6 +4007,32 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     final normalized = oculumNormalizeArtSkillCostResource(resource);
     if (normalized == 'ki_mortale') return mortalKiLocked ? 0 : mortalKi;
     if (normalized == 'oculum' && mortalKiLocked) return 0;
+    if (normalized.contains('+')) {
+      final parts = normalized.split('+');
+      var upper = parts.map(artSkillCostResourceAvailable).reduce(min);
+      if (!parts.contains(_rawVitaliumItemCost) ||
+          !parts.contains(_rawVitaliumMaterialCost)) {
+        return upper;
+      }
+      // A unit and a gram can refer to the same pack. Find the largest
+      // payable amount after reserving the units in the same order as spend.
+      var lower = 0;
+      while (lower < upper) {
+        final count = lower + (upper - lower + 1) ~/ 2;
+        if (_remainingVitaliumGramsAfterUnits(count) >= count) {
+          lower = count;
+        } else {
+          upper = count - 1;
+        }
+      }
+      return lower;
+    }
+    if (normalized == _rawVitaliumMaterialCost) {
+      return _rawVitaliumStockGrams(_vitaliumStock(false));
+    }
+    if (normalized == _rawVitaliumItemCost) {
+      return _vitaliumStock(false).fold<int>(0, (n, item) => n + item.quantita);
+    }
     if (normalized.startsWith('item:')) {
       final name = normalized.substring(5);
       return inventario
@@ -3998,12 +4041,6 @@ extension _OculumHomeCalculations on _OculumHomePageState {
                 oculumNormalizeText(item.nome).replaceAll(' ', '') == name,
           )
           .fold(0, (total, item) => total + max(0, item.quantita));
-    }
-    if (normalized.contains('+')) {
-      return normalized
-          .split('+')
-          .map(artSkillCostResourceAvailable)
-          .fold<int>(1 << 30, min);
     }
     if (normalized.startsWith('material:')) {
       final material = normalized.substring('material:'.length);
@@ -4063,11 +4100,33 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     }
     // RES changes the HP maximum, so every mixed payment uses the same order
     // as the projection below instead of depending on editor insertion order.
+    // Explicit item costs still count units. Reserve them before taking grams
+    // from the same supply, so a partial payment cannot create another unit.
+    final mixedVitalium =
+        result.containsKey(_rawVitaliumItemCost) &&
+        result.containsKey(_rawVitaliumMaterialCost);
     return {
       if (result.containsKey('resilienza')) 'resilienza': result['resilienza']!,
+      if (mixedVitalium) _rawVitaliumItemCost: result[_rawVitaliumItemCost]!,
       for (final entry in result.entries)
-        if (entry.key != 'resilienza') entry.key: entry.value,
+        if (entry.key != 'resilienza' &&
+            (!mixedVitalium || entry.key != _rawVitaliumItemCost))
+          entry.key: entry.value,
     };
+  }
+
+  int _remainingVitaliumGramsAfterUnits(int units) {
+    var grams = 0;
+    for (final lot in _vitaliumStock(false).toList().reversed) {
+      final reserved = min(units, lot.quantita);
+      units -= reserved;
+      if (reserved == lot.quantita) continue;
+      final rest = reserved == 0
+          ? lot
+          : (InventoryItem.fromJson(lot.toJson())..quantita -= reserved);
+      grams += oculumAvailableRawVitaliumGrams(rest);
+    }
+    return grams;
   }
 
   bool canPayArtSkillPayments(Map<String, int> payments) {
@@ -4075,6 +4134,13 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     if (!costs.entries.every(
       (entry) => artSkillCostResourceAvailable(entry.key) >= entry.value,
     )) {
+      return false;
+    }
+    final units = costs[_rawVitaliumItemCost] ?? 0;
+    final grams = costs[_rawVitaliumMaterialCost] ?? 0;
+    if (units > 0 &&
+        grams > 0 &&
+        _remainingVitaliumGramsAfterUnits(units) < grams) {
       return false;
     }
     // RES can lower the HP maximum before a separate HP cost is paid. Project
@@ -4118,10 +4184,25 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     final normalized = oculumNormalizeArtSkillCostResource(resource);
     if (normalized == 'ki_mortale') return spendMortalKi(amount);
     if (amount <= 0 || normalized == 'nessuna') return 0;
+    if (normalized.contains('+')) {
+      return spendArtSkillPayments({normalized: amount}) ? amount : 0;
+    }
+    if (normalized == _rawVitaliumMaterialCost) {
+      final stock = _vitaliumStock(false).toList().reversed.toList();
+      if (_rawVitaliumStockGrams(stock) < amount) return 0;
+      oculumSpendRawVitaliumGrams(inventario, stock, amount);
+      return amount;
+    }
     if (normalized.startsWith('item:')) {
       if (artSkillCostResourceAvailable(normalized) < amount) return 0;
       var remaining = amount;
-      for (final item in inventario.toList().reversed) {
+      final stock = normalized == _rawVitaliumItemCost
+          ? _vitaliumStock(false).toList()
+          : inventario.toList();
+      if (normalized == _rawVitaliumItemCost) {
+        _deduplicateVitaliumLots(inventario, stock);
+      }
+      for (final item in stock.reversed) {
         if (remaining <= 0) break;
         if (oculumNormalizeText(item.nome).replaceAll(' ', '') !=
             normalized.substring(5)) {
@@ -4142,9 +4223,6 @@ extension _OculumHomeCalculations on _OculumHomePageState {
       if (available < amount) return 0;
       controller.text = '${available - amount}';
       return amount;
-    }
-    if (normalized.contains('+')) {
-      return spendArtSkillPayments({normalized: amount}) ? amount : 0;
     }
     if (normalized.startsWith('material:')) {
       if (artSkillCostResourceAvailable(normalized) < amount) return 0;
@@ -4569,6 +4647,7 @@ extension _OculumHomeCalculations on _OculumHomePageState {
   }
 
   int maxHp({int posteaResilienceSpentForProjection = 0}) =>
+      oculumDoppelgangerMaximum(planarState) ??
       _maxHpWithoutPosteaTransform(posteaResilienceSpentForProjection) +
       posteaTransformBuffer('hp');
 
@@ -4656,6 +4735,17 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     hpTempBonusConsumati = positiveBonus;
   }
 
+  int _standardMonsterShield(String type, int level, int grade) {
+    final kind = cleanUiText(type).trim().toLowerCase();
+    if (!kind.contains('mostro')) return 0;
+    final factor = kind.contains('boss')
+        ? 9
+        : kind.contains('mini')
+        ? 6
+        : 3;
+    return max(1, level) * factor + max(0, grade) * 6;
+  }
+
   int scudoAutomaticoTipoScheda() {
     if (isLunarOrderCreature) return lunarNormalShield;
     if (faunaPassive('minor_construct_shield') != null) {
@@ -4663,16 +4753,11 @@ extension _OculumHomeCalculations on _OculumHomePageState {
           max(0, leggiNumero(livelloController)) *
               referenceRule('naturalShieldPerLevel', 30);
     }
-    final tipo = cleanUiText(tipoSchedaController.text).trim().toLowerCase();
-    if (!tipo.contains('mostro')) return 0;
-    final livello = max(1, leggiNumero(livelloController));
-    final grado = max(0, leggiNumero(gradoController));
-    final factor = tipo.contains('boss')
-        ? 9
-        : tipo.contains('mini')
-        ? 6
-        : 3;
-    return livello * factor + grado * 6;
+    return _standardMonsterShield(
+      tipoSchedaController.text,
+      leggiNumero(livelloController),
+      leggiNumero(gradoController),
+    );
   }
 
   List<HiddenEyeStat> defaultHiddenEyeStats() {
@@ -5268,8 +5353,11 @@ extension _OculumHomeCalculations on _OculumHomePageState {
     return t('Nemico Giurato', 'Sworn Enemy');
   }
 
+  int get _normalShieldBonus =>
+      runtimeQuickBonus('scudo') + scudoAutomaticoTipoScheda();
+
   int scudo() {
-    final bonus = runtimeQuickBonus('scudo') + scudoAutomaticoTipoScheda();
+    final bonus = _normalShieldBonus;
     final spent = scudoBonusConsumati.clamp(0, max(0, bonus)).toInt();
     return max(0, leggiNumero(scudoController) + bonus - spent) +
         posteaTransformShieldRemaining +
@@ -5337,10 +5425,7 @@ extension _OculumHomeCalculations on _OculumHomePageState {
       );
     }
     final manual = max(0, leggiNumero(scudoController));
-    final bonus = max(
-      0,
-      runtimeQuickBonus('scudo') + scudoAutomaticoTipoScheda(),
-    );
+    final bonus = max(0, _normalShieldBonus);
 
     if (target >= manual) {
       scudoBonusConsumati = (manual + bonus - target).clamp(0, bonus).toInt();
@@ -5358,11 +5443,6 @@ extension _OculumHomeCalculations on _OculumHomePageState {
         oculumRhinoStoneguardMonsterIds.contains(faunaCurrentMonsterId)) {
       publishReferenceCreatureAnatomyState();
     }
-  }
-
-  int scudoCritico() {
-    return max(0, leggiNumero(scudoCriticoController)) +
-        lunarLinkedCriticalShields;
   }
 
   int scudoOculumBonusMassimo() {

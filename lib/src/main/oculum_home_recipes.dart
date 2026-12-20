@@ -153,12 +153,19 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         .trim()
         .replaceAll(',', '.');
     final parsed = double.tryParse(normalized);
-    if (parsed == null || parsed < 0 || (!allowZero && parsed == 0)) {
+    if (parsed == null ||
+        !parsed.isFinite ||
+        parsed < 0 ||
+        (!allowZero && parsed == 0)) {
       return null;
     }
     final grams = isGrams ? parsed : parsed * 1000;
-    if ((grams - grams.round()).abs() > 0.001) return null;
-    return grams.round();
+    if (!grams.isFinite) return null;
+    final rounded = grams.round();
+    if ((grams - rounded).abs() > 0.001 || (!allowZero && rounded == 0)) {
+      return null;
+    }
+    return rounded;
   }
 
   Future<double?> _chiediKg({
@@ -644,14 +651,37 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     );
   }
 
+  bool _rejectRepeatedForge(InventoryItem target, OculumRecipe recipe) {
+    if (!_forgeAlreadyApplied(target, recipe)) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t(
+            'Questa forgiatura è già applicata all’oggetto.',
+            'This item already has this forge upgrade.',
+          ),
+        ),
+      ),
+    );
+    return true;
+  }
+
   Future<void> _applyPersonalForge(OculumRecipe recipe) async {
-    if (!recipeKnown(recipe)) return;
+    if (!mounted || !recipeKnown(recipe)) return;
+    final origin = currentSheetScrollId();
+    final scope = permissionScope;
+    final transition = _campaignTransitionToken;
+    bool current() =>
+        currentSheetScrollId() == origin &&
+        permissionScope == scope &&
+        identical(transition, _campaignTransitionToken) &&
+        recipeKnown(recipe);
     final candidates = inventario
         .where((item) {
           return oculumCraftWearable(item);
         })
         .toList(growable: false);
-    if (candidates.isEmpty || !mounted) {
+    if (candidates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -674,7 +704,13 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         ],
       ),
     );
-    if (selected == null || !mounted) return;
+    if (!mounted ||
+        selected == null ||
+        !current() ||
+        !inventario.contains(selected) ||
+        _rejectRepeatedForge(selected, recipe)) {
+      return;
+    }
     if (recipe.ingredients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -711,7 +747,25 @@ extension _OculumHomeRecipes on _OculumHomePageState {
       return;
     }
     final check = await _resolveRecipeCheck(recipe, 1);
-    if (check == null || !mounted) return;
+    if (!mounted || check == null || !current()) return;
+    if (_rejectRepeatedForge(selected, recipe)) return;
+    if (!inventario.contains(selected) ||
+        selected.quantita <= 0 ||
+        !oculumCraftWearable(selected) ||
+        _missingRecipeIngredients(recipe).isNotEmpty ||
+        leggiNumero(currentOculumController) < max(0, recipe.oculumCost)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Oggetto, materiali o Oculum cambiati durante il tiro. Riprova.',
+              'Item, materials or Oculum changed during the roll. Try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     final succeeded = oculumCraftingCheckSucceeds(
       naturalRoll: check.natural,
       total: check.total,
@@ -719,7 +773,14 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     );
     if (!succeeded) {
       setState(() {
+        _payRecipeVitalium(
+          inventario,
+          recipe,
+          canUseVitalium: canEquipInventoryItem,
+          success: false,
+        );
         for (final ingredient in recipe.ingredients) {
+          if (_rawVitaliumName(ingredient.name)) continue;
           _consumeRecipeMaterial(
             ingredient.name,
             oculumCraftingFailureLossGrams(_recipeGrams(ingredient.grams)),
@@ -749,6 +810,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         selected,
         recipe,
         currentOculum: leggiNumero(currentOculumController),
+        canUseVitalium: canEquipInventoryItem,
         bonusRoll: Random.secure().nextInt(100),
         luck: rawCraftLuck,
         rebirthed: rebirthato,
@@ -792,7 +854,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
   }
 
   Map<String, int> _availableRecipeMaterialGrams() =>
-      oculumRecipeInventoryGrams(inventario);
+      oculumRecipeInventoryGrams(inventario, canUseVitalium: canEquipInventoryItem);
 
   List<OculumRecipeIngredient> _recipeRequirements(
     OculumRecipe recipe, {
@@ -848,7 +910,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
       index--
     ) {
       final item = inventario[index];
-      if (_recipeMaterialKey(item.nome) != key) continue;
+      if (_rawVitaliumLot(item) || _recipeMaterialKey(item.nome) != key) continue;
       final isGerin = item.nome.trim().toLowerCase() == 'gerin';
       final itemGrams = (item.peso * 1000 * max(0, item.quantita)).round();
       final consumed = min(itemGrams, remaining);
@@ -891,10 +953,21 @@ extension _OculumHomeRecipes on _OculumHomePageState {
           hiddenEyeStats.firstWhere((candidate) => candidate.id == 'materia'),
     );
     var inputGrade = oculumCraftingGradeForRecipe(recipe);
+    final grams = _recipeVitaliumGrams(recipe) * quantity;
+    List<_VitaliumCraftLot> payment() => _craftVitaliumPlan(
+      inventario,
+      grams,
+      canUseVitalium: canEquipInventoryItem,
+    );
+    final selected = payment();
+    for (final lot in selected) {
+      inputGrade = max(inputGrade, lot.grade);
+    }
     for (final ingredient in recipe.ingredients) {
+      if (_rawVitaliumName(ingredient.name)) continue;
       final key = _recipeMaterialKey(ingredient.name);
       for (final item in inventario) {
-        if (_recipeMaterialKey(item.nome) == key) {
+        if (!_rawVitaliumLot(item) && _recipeMaterialKey(item.nome) == key) {
           inputGrade = max(
             inputGrade,
             max(item.gradoOggetto, item.gradoRichiesto),
@@ -918,6 +991,19 @@ extension _OculumHomeRecipes on _OculumHomePageState {
       },
     );
     if (!mounted || naturalRoll <= 0) return null;
+    if (grams > 0 && !listEquals(selected, payment())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'I lotti di Vitalium sono cambiati durante il tiro. Riprova.',
+              'The Vitalium lots changed during the roll. Try again.',
+            ),
+          ),
+        ),
+      );
+      return null;
+    }
     return (
       natural: naturalRoll,
       total: total,
@@ -928,6 +1014,8 @@ extension _OculumHomeRecipes on _OculumHomePageState {
 
   Future<void> _craftRecipe(OculumRecipe recipe, {int quantity = 1}) async {
     if (!recipeKnown(recipe)) return;
+    final origin = currentSheetScrollId();
+    final scope = permissionScope;
     final safeQuantity = max(1, quantity);
     final missing = _missingRecipeIngredients(recipe, quantity: safeQuantity);
     final oculumRequired = max(0, recipe.oculumCost) * safeQuantity;
@@ -988,8 +1076,27 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     }
 
     final check = await _resolveRecipeCheck(recipe, safeQuantity);
-    if (check == null) return;
-    if (!recipeKnown(recipe)) return;
+    if (check == null ||
+        !mounted ||
+        currentSheetScrollId() != origin ||
+        permissionScope != scope ||
+        !recipeKnown(recipe)) {
+      return;
+    }
+    if (_missingRecipeIngredients(recipe, quantity: safeQuantity).isNotEmpty ||
+        leggiNumero(currentOculumController) < oculumRequired) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Materiali o Oculum cambiati durante il tiro. Riapri l’anteprima e riprova.',
+              'Materials or Oculum changed during the roll. Reopen the preview and try again.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     final succeeded = oculumCraftingCheckSucceeds(
       naturalRoll: check.natural,
       total: check.total,
@@ -997,7 +1104,15 @@ extension _OculumHomeRecipes on _OculumHomePageState {
     );
 
     setState(() {
+      final payment = _payRecipeVitalium(
+        inventario,
+        recipe,
+        canUseVitalium: canEquipInventoryItem,
+        quantity: safeQuantity,
+        success: succeeded,
+      );
       for (final ingredient in recipe.ingredients) {
+        if (_rawVitaliumName(ingredient.name)) continue;
         _consumeRecipeMaterial(
           ingredient.name,
           succeeded
@@ -1055,6 +1170,7 @@ extension _OculumHomeRecipes on _OculumHomePageState {
         if (oculumCraftWearable(crafted)) {
           for (var copy = 0; copy < safeQuantity; copy++) {
             final item = InventoryItem.fromJson(crafted.toJson())..quantita = 1;
+            _recordRecipeVitalium(item, payment, copy: copy);
             final rolled = Random.secure().nextInt(100);
             final bonus = oculumCompleteEquipmentCraft(
               item,
@@ -1581,6 +1697,10 @@ extension _OculumHomeRecipes on _OculumHomePageState {
 
   Widget _recipeCard(OculumRecipe recipe, {required bool isMaster}) {
     final gatherableMaterialKg = formatoPesoMateriali(presaMaterialiGrammi);
+    final vitalium = recipe.recipeKind == 'forge' ? _recipeVitaliumGrams(recipe) : 0;
+    final availableVitalium = vitalium > 0
+        ? _availableRecipeMaterialGrams()[_recipeMaterialKey(_rawVitalium)] ?? 0
+        : 0;
     final missingMaterials = recipe.recipeKind == 'forge'
         ? const <OculumRecipeIngredient>[]
         : _missingRecipeIngredients(recipe);
@@ -1674,6 +1794,13 @@ extension _OculumHomeRecipes on _OculumHomePageState {
               const SizedBox(height: 12),
               if (recipe.recipeKind == 'forge') ...[
                 _recipeSectionTitle('Forge'),
+                if (vitalium > 0)
+                  Text(
+                    t(
+                      'Vitalium Grezzo · $vitalium g richiesti · $availableVitalium g disponibili',
+                      'Raw Vitalium · $vitalium g required · $availableVitalium g available',
+                    ),
+                  ),
                 const SizedBox(height: 6),
                 Text(
                   '${t('Peso', 'Weight')}: ${recipe.forgeWeightMinKg.isEmpty ? '?' : recipe.forgeWeightMinKg}–${recipe.forgeWeightMaxKg.isEmpty ? '?' : recipe.forgeWeightMaxKg} kg · ${t('Presa', 'Capacity')}: $gatherableMaterialKg',

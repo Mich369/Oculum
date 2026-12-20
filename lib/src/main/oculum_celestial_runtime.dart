@@ -23,9 +23,7 @@ int oculumCloudOpenDamage(
         .toInt();
 
 extension _OculumCelestialRuntime on _OculumHomePageState {
-  bool get isLunarOrderCreature =>
-      faunaCurrentMonsterId == 'mostro_lunare' ||
-      faunaCurrentMonsterId == 'mostro_lunare_demoniaco';
+  bool get isLunarOrderCreature => _isLunarOrderId(faunaCurrentMonsterId);
   Map<String, dynamic> get lunarCrystalState {
     final state = planarState;
     if (state['lunarCrystals'] is! Map) {
@@ -50,9 +48,9 @@ extension _OculumCelestialRuntime on _OculumHomePageState {
   bool get lunarRearEyeIntact =>
       isLunarOrderCreature &&
       readIntValue(lunarCrystalState['lunar_crystal_rear']) > 0;
-  int get lunarLinkedCriticalShields =>
-      intactLunarCrystalIds.length *
-      referenceRule('criticalShieldsPerCrystal', 1);
+  int get lunarLinkedCriticalShields => isLunarOrderCreature
+      ? _linkedCriticalShieldsForSheet(schedePersonaggio[schedaCorrente])
+      : 0;
   int get lunarNormalShield =>
       intactLunarCrystalIds.length *
       referenceRule('normalShieldPerCrystal', 100);
@@ -119,6 +117,8 @@ extension _OculumCelestialRuntime on _OculumHomePageState {
       return true;
     }
     if (!faunaReceipt('lunar-crystal:${request['id']}')) return true;
+    // Discard any legacy overflow before breaking a link frees a slot.
+    _changeCriticalShields(0);
     final state = lunarCrystalState;
     state[primary] = critical || doubleCritical
         ? 0

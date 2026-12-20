@@ -2809,6 +2809,7 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           levelMilestoneReservePanel(),
+          _firstKillOwnerPanel(),
           const SizedBox(height: 12),
           Text(
             expName,
@@ -2925,7 +2926,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
           SwitchListTile(
             key: const ValueKey('sheet_rebirth_toggle'),
             value: rebirthato,
-            activeThumbColor: tertiaryColor,
             title: Text(
               'Rebirth',
               style: TextStyle(
@@ -3032,7 +3032,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: puoEssereOsservato,
-              activeThumbColor: tertiaryColor,
               title: Text(
                 t('Puo essere osservato', 'Can be observed'),
                 style: TextStyle(
@@ -3601,11 +3600,9 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
   void modificaScudoCriticoRapido(int delta) {
     if (delta == 0) return;
     setState(() {
-      final before = scudoCritico();
-      final next = max(0, before + delta);
-      scudoCriticoController.text = next.toString();
+      final change = _changeCriticalShields(delta);
       risultato =
-          '${t('Scudo Critico', 'Critical Shield')}: ${next - before >= 0 ? '+' : ''}${next - before} ($next).';
+          '${t('Scudo Critico', 'Critical Shield')} ${change >= 0 ? '+' : ''}$change (${scudoCritico()}/$oculumMaxCriticalShields).';
       aggiungiLog(risultato);
     });
     recordCurrentVitalsProgress();
@@ -6461,11 +6458,11 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
               const SizedBox(width: 8),
               Expanded(
                 child: campoTesto(
-                  label: t('Scudo Critico', 'Critical Shield'),
+                  label: _criticalShieldFieldLabel,
                   controller: scudoCriticoController,
                   helper: t(
-                    'Dimezza i danni finché resta attivo.',
-                    'Halves damage while active.',
+                    'Massimo $oculumMaxCriticalShields in totale. Dimezza i danni.',
+                    'Up to $oculumMaxCriticalShields in total. Halves damage.',
                   ),
                 ),
               ),
@@ -6867,7 +6864,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
           const SizedBox(height: 10),
           SwitchListTile(
             value: usaBarraVita,
-            activeThumbColor: tertiaryColor,
             title: Text(t('Mostra barra vita', 'Show HP bar')),
             subtitle: Text(
               usaBarraVita
@@ -8440,7 +8436,6 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
             dense: dense,
             contentPadding: EdgeInsets.zero,
             value: rebirthato,
-            activeThumbColor: tertiaryColor,
             title: const Text('Rebirth'),
             subtitle: dense
                 ? null
@@ -9234,7 +9229,7 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
               ],
               quickStatTile(
                 label: t('Scudo Crit.', 'Crit. Shield'),
-                value: '${scudoCritico()}',
+                value: '${scudoCritico()}/$oculumMaxCriticalShields',
                 icon: Icons.shield_moon,
                 color: Colors.white,
                 onTap: () => vaiAllaFunzione(page: 0, anchorId: 'sheet_hp'),
@@ -9242,8 +9237,12 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
                   t('Scudo Critico', 'Critical Shield'),
                   scudoCritico(),
                 ),
-                onDecrease: () => modificaScudoCriticoRapido(-1),
-                onIncrease: () => modificaScudoCriticoRapido(1),
+                onDecrease: _personalCriticalShields > 0
+                    ? () => modificaScudoCriticoRapido(-1)
+                    : null,
+                onIncrease: scudoCritico() < oculumMaxCriticalShields
+                    ? () => modificaScudoCriticoRapido(1)
+                    : null,
               ),
               quickStatTile(
                 label: 'Karma',

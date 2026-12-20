@@ -225,8 +225,13 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           ? true
           : oculumAdvanceStructuredEffectFrequency(effect, unit);
       if (frequency > 0) changed = true;
-      if (due) {
-        final value = readIntValue(effect['value']);
+      final value = readIntValue(effect['value']);
+      // The timer keeps advancing during the core phase, without saving
+      // damage up for the first turn after Ventus becomes tangible again.
+      final blocked =
+          (effect['type'] == 'rimuovi_vita' || value < 0) &&
+          _ventusBodyProtectedNow;
+      if (due && !blocked) {
         switch ('${effect['type'] ?? ''}') {
           case 'rimuovi_vita':
             final before = hpCorrenti();
@@ -379,6 +384,25 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
     return null;
   }
 
+  bool _attackMeetsStateThreshold(Map<String, dynamic>? request, int minimum) {
+    // Only the resolved attack carries the attacker's die. Local assignments
+    // and support packets are not attacks, even if a roll was supplied.
+    if (request == null ||
+        request['kind'] == 'help' ||
+        request['status'] != 'resolved' ||
+        request['damageReceipt'] is! Map ||
+        !identical(onlineCombatRequests[request['id']], request) ||
+        oculumAttackRollFaces(request) != 20 ||
+        '${request['dieFaces'] ?? 20}' != '20') {
+      return false;
+    }
+    final natural = int.tryParse('${request['natural']}');
+    return minimum >= 1 &&
+        natural != null &&
+        natural >= minimum &&
+        natural <= 20;
+  }
+
   List<String> applyStructuredEffectsOnActivation(
     Iterable<OculumStructuredEffect> effects, {
     required String source,
@@ -493,6 +517,13 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
       if (effect.requiresHpDamage &&
           effect.recipient == 'se_stesso' &&
           resolvedHpDamage <= 0) {
+        continue;
+      }
+      final minimumNatural = effect.minimumNaturalD20;
+      if (effect.type == 'stato' &&
+          effect.recipient == 'se_stesso' &&
+          minimumNatural != null &&
+          !_attackMeetsStateThreshold(rewardRequest, minimumNatural)) {
         continue;
       }
       try {
@@ -708,6 +739,16 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           messages.add(
             '${oculumStructuredEffectDescription(effect, subtraits: hiddenEyeStats)} = $value · ${effectiveRecipient == 'alleato' ? 'pronto per il destinatario del supporto, senza attacco' : 'pronto sul bersaglio del prossimo attacco, dopo la difesa'}.',
           );
+          continue;
+        }
+        if ((negative ||
+                value < 0 ||
+                effect.type == 'stato' && target == 'sotto_stress' ||
+                effect.type == 'consumo_risorsa' &&
+                    (rewardRequest != null ||
+                        oculumNormalizeEffectResource(effect.resource) ==
+                            'vita')) &&
+            _ventusBodyProtectedNow) {
           continue;
         }
         if (effect.type == 'danno' &&
@@ -1183,6 +1224,12 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
       }
     }
 
+    if (schedaCorrente >= 0 &&
+        schedaCorrente < schedePersonaggio.length &&
+        isVentusCoreToken(schedePersonaggio[schedaCorrente]) &&
+        hpCorrenti() != resolvedVariables['hp_current']) {
+      sendRealtimeHpChanged();
+    }
     if (messages.isNotEmpty) {
       invalidateDerivedDataCaches(notifyHiddenEyeCards: false);
       scheduleHiddenEyeDerivedCardsRefresh();

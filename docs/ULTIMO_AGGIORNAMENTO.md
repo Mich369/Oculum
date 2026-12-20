@@ -1,9 +1,9 @@
-# Stabilità di salvataggi, Fight e aggiornamenti — 28 novembre 2026
+# Oculum 0.9.99.3 · Candidata locale
 
-- Recupero dei salvataggi dopo un’interruzione e copie cloud in attesa conservate per account.
-- Elenco completo delle copie delle campagne in **Altri dispositivi** e conferma email legata all’ospite che l’ha avviata.
-- Riconnessione al Fight con ripristino dei premi e mantenimento degli stati dello scontro in corso.
-- Ripresa del download Android con indirizzo rinnovato, protezione dei file locali in Windows e cache web dei trasferimenti simultanei.
-- Dieci sfondi desktop Expressive Ink confermati e aggiunti ai temi esistenti.
+## Pedine e aggiornamenti — 15 dicembre 2026
 
-[Log cumulativo](REGISTRO_AGGIORNAMENTI.md)
+- Su mappa e turni il ritratto riempie il centro dell’esagono. La cornice segue la squadra. Se un nemico non ha un ritratto, vedi la sua forma nel tema quando disponibile.
+- Nella Fight condivisa, quando il Master rivela un nemico vedi la variante scelta. Un soprannome personale non svela la creatura. La mappa usa il colore della squadra anche se riceve solo il codice pubblico del partecipante.
+- Con **Mezzo muro** disegni una linea azzurra tratteggiata. Ferma il passaggio a terra e lascia liberi visuale e tiri. Con il tasto destro o una pressione prolungata puoi alzare, abbassare o rimuovere il muro.
+- In **Modifica token** ogni pressione rapida di +1 mm o −1 mm conta. Cambiare il diametro conserva anche il movimento con i decimali e quello ereditato dalla scheda. Se inserisci un numero non valido per elevazione, visione, aura o rotazione, resta il valore precedente.
+- Il controllo aggiornamenti riconosce le nuove versioni senza Windows Test. Il menu web e l’app usano la stessa versione e sospendono i download se manca un pacchetto principale o se ne trovano due per la stessa piattaforma.

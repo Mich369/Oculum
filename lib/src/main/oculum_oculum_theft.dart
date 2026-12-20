@@ -220,6 +220,8 @@ extension _OculumOculumTheft on _OculumHomePageState {
       final plan = await showDialog<OculumAttackPlan>(
         context: context,
         builder: (_) => OculumAttackPlanner(
+          mapDistances: (tags) => _mapAttackDistances(actor, tags),
+          mapRevision: vttCanvasRevision,
           targets: {
             for (final entry in targets.entries)
               entry.key: faunaTargetName(entry.value),
@@ -246,7 +248,8 @@ extension _OculumOculumTheft on _OculumHomePageState {
           current() &&
           selected.length >= config.minimum &&
           selected.length <= config.maximum &&
-          _oculumTheftTargets(actor).keys.toSet().containsAll(selected);
+          _oculumTheftTargets(actor).keys.toSet().containsAll(selected) &&
+          _mapRangeStillValid(actor, selected, plan.mapRange);
       if (!canCommit() ||
           !await requestUtilitySpend('azione', preferFreeReaction: false) ||
           !canCommit()) {

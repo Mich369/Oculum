@@ -254,6 +254,10 @@ extension _OculumGoblinKing on _OculumHomePageState {
       try {
         await applicaDannoSubito(
           dannoEsplicito: damage,
+          combatFightContext: request,
+          damageIsCurrent: () =>
+              sheetTagAt(schedaCorrente) == guard &&
+              _onlineCombatFightIsCurrent(request),
           critico: critical,
           doubleCritical: doubleCritical,
           enemyLevel: readIntValue(request['level']),
@@ -289,6 +293,7 @@ extension _OculumGoblinKing on _OculumHomePageState {
     }
     if (!mounted ||
         sheetTagAt(schedaCorrente) != king ||
+        !_onlineCombatFightIsCurrent(request) ||
         request['encounterId'] != onlineCombatEncounterId) {
       return true;
     }
@@ -318,6 +323,7 @@ extension _OculumGoblinKing on _OculumHomePageState {
     await salvaDatiSoloLocale();
     if (!mounted ||
         sheetTagAt(schedaCorrente) != king ||
+        !_onlineCombatFightIsCurrent(request) ||
         request['encounterId'] != onlineCombatEncounterId) {
       return true;
     }
@@ -327,6 +333,7 @@ extension _OculumGoblinKing on _OculumHomePageState {
         permissionEnvelope(reply),
       );
     }
+    if (!mounted || !_onlineCombatFightIsCurrent(request)) return true;
     advanceMaskedVolley(request, defenseNatural, defense);
     if (mounted) setState(() {});
     return true;

@@ -5,7 +5,7 @@ import 'oculum_theme_availability.dart';
 import 'oculum_theme_presentation.dart';
 import 'oculum_element_theme_registry.dart';
 import 'oculum_monster_theme.dart';
-import '../pages/oculum_dungeon/monster_book.dart';
+import '../catalog/monsters/monster_book.dart';
 
 bool oculumCanSelectRelic(
   String artPackId, {

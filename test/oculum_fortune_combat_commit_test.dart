@@ -215,14 +215,22 @@ void main() {
         state.scudoController.text = '0';
         state.scudoOculumController.text = '0';
         state.schivataOculumRiduzionePronta = 0;
+        // At level zero Luck comes from Karma and the spendable reserve.
+        // It ignores stat.valore, so _mount's three points could still trigger
+        // a random dodge or a 1d4 reduction in this team-resistance test.
+        state.fortuna = 0;
+        state.karmaController.text = '0';
         for (final dynamic stat in state.hiddenEyeStats) {
-          if (const {'fortuna', 'riflessi', 'resistenza'}.contains(stat.id)) {
+          if (const {'riflessi', 'resistenza'}.contains(stat.id)) {
             // The damage path restores default subtrait unlocks. Keep their
             // derived totals below zero to isolate the team resistance.
             stat.valore = -1000;
           }
         }
         p.invalidateDerivedCaches();
+        expect(p.subtraitValue('fortuna'), 0);
+        expect(p.subtraitValue('resistenza'), lessThanOrEqualTo(0));
+        expect(p.subtraitValue('riflessi'), lessThanOrEqualTo(0));
         final tokens =
             state.realtimeVisibleInitiativeSnapshot['tokens'] as List;
         (tokens.single as Map)['fightTeamId'] = 'yellow';
@@ -438,6 +446,152 @@ void main() {
     await closeFixture(tester, p);
   });
 
+  for (final stale in ['none', 'fight', 'sheet', 'outside']) {
+    testWidgets('Manifestazione con bonus +3 attende la difesa ($stale)', (
+      tester,
+    ) async {
+      final (state, p, transport) = await _mount(tester);
+      final snapshot = state.realtimeVisibleInitiativeSnapshot as Map;
+      final owner = (snapshot['tokens'] as List).single as Map;
+      owner.addAll(<String, dynamic>{
+        'side': 'party',
+        'pendingReactionRollBonus': 3,
+        'fightInstanceId': 'same',
+      });
+      snapshot['fightStarted'] = true;
+      snapshot['round'] = 6;
+      snapshot['fightInstanceId'] = 'same';
+      const target = 'MOSCERINO';
+      (snapshot['tokens'] as List).add(<String, dynamic>{
+        'id': target,
+        'sheetTag': target,
+        'side': 'enemy',
+        'name': 'Moscerino',
+        'status': 'ready',
+        'currentHp': 1,
+        'maxHp': 48,
+        'fightInstanceId': 'same',
+      });
+      state.realtimeUsers = <Map<String, dynamic>>[
+        {
+          'sessionId': 'master-session',
+          'activeSheetTag': target,
+          'role': 'master',
+          'opposedRollReview': true,
+        },
+      ];
+      state.updateOculumHomeUi(() {
+        state.datiCaricati = true;
+        state.proponiFortunaDopoTiro = false;
+        state.ispirazioniController.text = '0';
+        state.superIspirazioniController.text = '0';
+        state.ispirazioniOculumController.text = '0';
+        state.fortuna = 0;
+        state.fatePactUsed = true;
+      });
+      final manifestation = (state.hiddenEyeStats as List)
+          .whereType<HiddenEyeStat>()
+          .singleWhere((s) => s.id == 'manifestazione_potere');
+      manifestation.valore += 9 - p.subtraitValue(manifestation.id);
+      p.invalidateDerivedCaches();
+      p.setSheetRollRandom(natural: _FixedOpposedDie(18));
+      await tester.pump();
+      unawaited(p.planAttack());
+      await _waitFor(tester, find.byType(OculumAttackPlanner));
+      final option = find.descendant(
+        of: find.byType(OculumAttackPlanner),
+        matching: find.textContaining('Manifestazione del Potere'),
+      );
+      await tester.ensureVisible(option.first);
+      await tester.tap(option.first);
+      await tester.pump();
+      await tester.tap(find.text('Dichiara e tira'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final proposal = transport.sent
+          .singleWhere((e) => e.$2['opposedRollReviewStage'] == 'proposal')
+          .$2;
+      expect(proposal['choice'], 'manifestazione_potere');
+      expect(proposal['attack'], 31);
+      final early = transport.sent
+          .where(
+            (e) => e.$1 == 'combat_help' && e.$2['helpMode'] == 'turn_resource',
+          )
+          .expand((e) => (e.$2['turnResourceSpends'] as List).whereType<Map>());
+      // Mirror the Master's automatic turn transition if the action leaked.
+      if (early.any((r) => r['resource'] == 'azione')) {
+        snapshot['activeIndex'] = 1;
+      }
+      if (stale == 'fight') {
+        snapshot['fightInstanceId'] = 'other';
+        (snapshot['tokens'] as List).last['fightInstanceId'] = 'other';
+      }
+      if (stale == 'sheet' || stale == 'outside') {
+        final next = Map<String, dynamic>.from(p.snapshot())
+          ..['id'] = 'SecondOcu:3690PWR2'
+          ..['sheetTag'] = 'SecondOcu:3690PWR2'
+          ..['nome'] = 'Secondo';
+        state.schedePersonaggio.add(next);
+        if (stale == 'sheet') {
+          (snapshot['tokens'] as List).add(<String, dynamic>{
+            'id': next['sheetTag'],
+            'sheetTag': next['sheetTag'],
+            'name': 'Secondo',
+            'side': 'party',
+            'status': 'ready',
+            'fightInstanceId': 'same',
+          });
+          state.realtimeEncounterSnapshots = <Map<String, dynamic>>[
+            Map<String, dynamic>.from(snapshot),
+          ];
+        }
+        state.datiCaricati = false;
+        await p.switchOwnedSheet(1);
+        final revoked = transport.sent
+            .singleWhere((e) => e.$2['opposedRollReviewStage'] == 'cancel')
+            .$2;
+        expect(revoked['id'], proposal['id']);
+        expect(revoked['senderTag'], proposal['sourceTag']);
+        expect(revoked['encounterId'], proposal['encounterId']);
+        expect(p.ownerTag(), isNot(proposal['sourceTag']));
+      }
+      p.receiveCombat('combat_scout', {
+        ...proposal,
+        'senderTag': target,
+        'senderRole': 'master',
+        'sessionId': 'master-session',
+        'opposedRollReviewStage': 'defense',
+        'defense': 20,
+        'attackAdjustment': 0,
+        'comparison': 'roll',
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final attacks = transport.sent.where((e) => e.$1 == 'combat_attack');
+      final revoked = transport.sent.where(
+        (e) => e.$2['opposedRollReviewStage'] == 'cancel',
+      );
+      expect(attacks, hasLength(stale == 'none' ? 1 : 0));
+      expect(revoked, hasLength(stale == 'none' ? 0 : 1));
+      expect(early, isEmpty);
+      expect(state.pendingOnlineCombatTurnResourceSpends, isEmpty);
+      if (stale == 'none') {
+        final finalHit = attacks.single.$2;
+        expect(finalHit['id'], proposal['id']);
+        expect(finalHit['attack'], proposal['attack']);
+        expect(finalHit['opposedRollFinal'], true);
+        final paid = (finalHit['turnResourceSpends'] as List).whereType<Map>();
+        expect(
+          paid.map((cost) => cost['resource']),
+          orderedEquals(['azione', 'reaction_roll_bonus']),
+        );
+        expect(paid.last['amount'], 3);
+        expect(owner['reactionUsed'], 0);
+      }
+      await closeFixture(tester, p);
+    });
+  }
+
   for (final turnChanges in [false, true]) {
     testWidgets(
       turnChanges
@@ -449,6 +603,8 @@ void main() {
         final owner =
             Map<String, dynamic>.from((snapshot['tokens'] as List).single)
               ..['side'] = 'party'
+              ..['pendingReactionRollBonus'] = 3
+              ..['pendingFastReactionRollBonus'] = 2
               ..['fightInstanceId'] = 'source-instance';
         final defenders = ['TARGET-A', 'TARGET-B'];
         snapshot['tokens'] = <Map<String, dynamic>>[
@@ -517,6 +673,15 @@ void main() {
             .where((e) => e.$1 == 'combat_attack')
             .map((e) => e.$2);
         expect(proposals.keys, unorderedEquals(defenders));
+        expect(
+          transport.sent.where((e) => e.$2['turnResourceSpends'] != null),
+          isEmpty,
+        );
+        await p.flushTurnResourceSpends();
+        expect(
+          transport.sent.where((e) => e.$2['turnResourceSpends'] != null),
+          isEmpty,
+        );
         expect(attacks(), isEmpty);
         final review = find.byKey(const ValueKey('sheet_roll_review'));
 
@@ -554,6 +719,11 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           expect(attacks(), isEmpty);
           expect(state.ispirazioniController.text, '1');
+          expect(state.pendingOnlineCombatTurnResourceSpends, isEmpty);
+          expect(
+            transport.sent.where((e) => e.$2['turnResourceSpends'] != null),
+            isEmpty,
+          );
           expect(
             transport.sent.where(
               (e) => e.$2['opposedRollReviewStage'] == 'cancel',
@@ -576,6 +746,18 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
 
         expect(attacks(), hasLength(2));
+        final paid = attacks().expand(
+          (a) => (a['turnResourceSpends'] as List? ?? []).whereType<Map>(),
+        );
+        expect(
+          paid.map((v) => v['resource']),
+          unorderedEquals([
+            'azione',
+            'reaction_roll_bonus',
+            'fast_reaction_roll_bonus',
+          ]),
+        );
+        expect(state.pendingOnlineCombatTurnResourceSpends, isEmpty);
         expect(
           attacks().map((packet) => packet['targetTag']),
           unorderedEquals(defenders),

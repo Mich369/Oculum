@@ -337,8 +337,7 @@ extension _OculumPartyQuests on _OculumHomePageState {
         ispirazioniOculumController.text =
             '${leggiNumero(ispirazioniOculumController) + readIntValue(bonus['ispirazioniOculum'])}';
         schivateOculumBonus += readIntValue(bonus['schivateOculumBonus']);
-        scudoCriticoController.text =
-            '${leggiNumero(scudoCriticoController) + readIntValue(bonus['scudoCritico'])}';
+        _changeCriticalShields(readIntValue(bonus['scudoCritico']));
         salvaSchedaCorrenteInMemoria();
       } finally {
         if (index != original) {

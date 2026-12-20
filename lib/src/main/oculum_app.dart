@@ -245,19 +245,48 @@ class OculumThemeScope extends StatelessWidget {
 
 final ValueNotifier<bool> oculumGraphicsEnabled = ValueNotifier(false);
 
-Future<void> loadOculumGraphicsPreference() async {
-  await loadOculumThemePresentation();
-  await oculumCombatTheme.loadPreference();
-  final prefs = await SharedPreferences.getInstance();
-  oculumGraphicsEnabled.value =
-      prefs.getBool('oculum.graphicsEnabled') ?? false;
+// Both start conservatively until the device preference has been read.
+// Missing = Fight only, true = sheet and Fight, false = neither.
+final ValueNotifier<bool> oculumFightGraphicsEnabled = ValueNotifier(false);
+const _graphicsPreferenceKey = 'oculum.graphicsEnabled';
+int _graphicsPreferenceRevision = 0;
+
+void _applyOculumGraphicsPreference(bool? choice) {
+  oculumGraphicsEnabled.value = choice ?? false;
+  oculumFightGraphicsEnabled.value = choice ?? true;
 }
 
-Future<void> setOculumGraphicsPreference(bool enabled) async {
-  oculumGraphicsEnabled.value = enabled;
+Future<void> loadOculumGraphicsPreference() async {
+  final revision = _graphicsPreferenceRevision;
+  Object? saved;
+  try {
+    saved = (await SharedPreferences.getInstance()).get(_graphicsPreferenceKey);
+  } catch (_) {
+    // An unreadable preference may contain an explicit opt-out.
+    return;
+  }
+  // Startup can continue after a storage timeout. A late read must never
+  // undo a choice made in the meantime, or enable effects on malformed data.
+  if (revision == _graphicsPreferenceRevision) {
+    _applyOculumGraphicsPreference(saved == null ? null : saved == true);
+  }
+  await loadOculumThemePresentation();
+  await oculumCombatTheme.loadPreference();
+}
+
+Future<bool> setOculumGraphicsPreference(bool? enabled) async {
+  final revision = ++_graphicsPreferenceRevision;
+  _applyOculumGraphicsPreference(enabled);
   _configureOculumRuntimeCaches();
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool('oculum.graphicsEnabled', enabled);
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (revision != _graphicsPreferenceRevision) return true;
+    return enabled == null
+        ? await prefs.remove(_graphicsPreferenceKey)
+        : await prefs.setBool(_graphicsPreferenceKey, enabled);
+  } catch (_) {
+    return false;
+  }
 }
 
 class OculumApp extends StatelessWidget {
@@ -280,18 +309,22 @@ class OculumApp extends StatelessWidget {
             final compactPhone = media.size.shortestSide < 600;
             final tablet =
                 media.size.shortestSide >= 600 && media.size.width < 1100;
+            final baseScale = compactPhone
+                ? 0.84
+                : tablet
+                ? 0.92
+                : 0.95;
             return MediaQuery(
               data: media.copyWith(
-                disableAnimations: media.disableAnimations || !graphics,
-                textScaler: TextScaler.linear(
-                  compactPhone
-                      ? 0.84
-                      : tablet
-                      ? 0.92
-                      : 0.95,
-                ),
+                textScaler: kIsWeb
+                    ? OculumWebLayoutScope.textScalerOf(contentContext, baseScale)
+                    : TextScaler.linear(baseScale),
               ),
-              child: child ?? const SizedBox.shrink(),
+              child: eiva_probe.FightMotionScope(
+                sheetGraphics: graphics,
+                fightGraphics: oculumFightGraphicsEnabled,
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           }
 

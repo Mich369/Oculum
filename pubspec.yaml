@@ -2,13 +2,16 @@ name: oculum
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.0+5
+version: 0.9.99+4
 
 
 environment:
   sdk: ^3.11.5
 
 dependencies:
+  flame: 1.38.2
+  file_selector: ^1.1.0
+  audioplayers: ^6.8.1
   flutter:
     sdk: flutter
 
@@ -50,6 +53,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/fight/
+    - tools/oculum_calls/index.html
+    - tools/oculum_calls/style.css
+    - tools/oculum_calls/app.js
+    - tools/oculum_calls/media.js
     - assets/update/
     - assets/icon/oculum_eye.png
     - assets/oculum/obser.png
@@ -63,6 +71,7 @@ flutter:
     # BEGIN generated monster artwork assets
     - assets/oculum/home_art_webp/
     - assets/oculum/vtt_maps/
+    - assets/oculum/monster_fx/
     - assets/oculum/home_art/amber_shore.png
     - assets/oculum/home_art/canva_spirit_duelist.png
     - assets/oculum/home_art/cathedral_eye.png

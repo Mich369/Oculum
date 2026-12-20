@@ -2,6 +2,39 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../game/oculum_opposed_attack.dart';
 
+/// Critical controls must also be legible without hover, including in
+/// translucent themes and when the optional nine-slice art is unavailable.
+ButtonStyle oculumFightActionStyle({bool defend = false}) {
+  final accent = defend ? const Color(0xff84e4cf) : const Color(0xfff1cf84);
+  return FilledButton.styleFrom(
+    backgroundColor: accent,
+    foregroundColor: const Color(0xff061921),
+    iconColor: const Color(0xff061921),
+    disabledBackgroundColor: const Color(0xff25363e),
+    disabledForegroundColor: const Color(0xffa4b8bc),
+    disabledIconColor: const Color(0xffa4b8bc),
+    overlayColor: const Color(0xff071921),
+    minimumSize: const Size(44, 44),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    backgroundBuilder: (_, _, child) => child ?? const SizedBox.shrink(),
+  );
+}
+
+enum OculumMapRange {
+  close(4, 'Ravvicinata'),
+  medium(16, 'Media'),
+  long(40, 'Lunga'),
+  veryLong(60, 'Molto lunga');
+
+  const OculumMapRange(this.metres, this.label);
+  final int metres;
+  final String label;
+  bool reaches(double distance) => distance <= metres + 1e-9;
+
+  static OculumMapRange forDistance(double metres) =>
+      values.where((band) => band.reaches(metres)).firstOrNull ?? veryLong;
+}
+
 class OculumAttackChoice {
   const OculumAttackChoice(
     this.id,
@@ -29,7 +62,9 @@ class OculumAttackPlan {
     this.reason, {
     this.additionalTargetIds = const [],
     this.element = 'fisico',
+    this.mapRange,
   });
+  final OculumMapRange? mapRange;
   final String targetId, choiceId, reason;
   final List<String> additionalTargetIds;
   final String element;
@@ -83,7 +118,15 @@ class OculumAttackPlanner extends StatefulWidget {
     this.initialElement = 'fisico',
     this.availableForTarget,
     this.knowledgeRevision,
+    this.mapDistances,
+    this.mapRevision,
+    this.skillRange,
+    this.abilitySummary,
   });
+  final Map<String, double> Function(Set<String>)? mapDistances;
+  final Listenable? mapRevision;
+  final String? skillRange;
+  final String? abilitySummary;
   final Map<String, String> targets;
   final Map<String, Color> targetColors;
   final List<OculumAttackChoice> choices;
@@ -139,16 +182,71 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
         ..add(choice);
   final reason = TextEditingController();
   final extraTargets = <String>[];
+  OculumMapRange? chosenRange;
+
+  MapEntry<String, double>? get farthest {
+    final distances = widget.mapDistances?.call({target, ...extraTargets});
+    if (distances == null || distances.isEmpty) return null;
+    return distances.entries.reduce((a, b) => a.value >= b.value ? a : b);
+  }
+
+  OculumMapRange? bandFor(MapEntry<String, double>? far) =>
+      far == null || widget.skillRange != null
+      ? null
+      : chosenRange ?? OculumMapRange.forDistance(far.value);
+
+  bool get beyondRange {
+    final far = farthest;
+    return far != null && bandFor(far)?.reaches(far.value) == false;
+  }
+
+  Widget rangeControls(MapEntry<String, double> far) {
+    final band = bandFor(far);
+    final shortfall = far.value - (band?.metres ?? far.value);
+    final label = extraTargets.isEmpty ? 'Distanza' : widget.targets[far.key];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 8),
+        Text('$label · ${far.value.toStringAsFixed(1)} m'),
+        if (band != null)
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final option in OculumMapRange.values)
+                ChoiceChip(
+                  key: ValueKey('attack-range-${option.metres}'),
+                  label: Text('${option.label} · ${option.metres} m'),
+                  selected: band == option,
+                  onSelected: (_) => setState(() => chosenRange = option),
+                ),
+            ],
+          )
+        else
+          Text(widget.skillRange!),
+        if (shortfall > 1e-9)
+          Text(
+            'Fuori gittata · mancano ${((shortfall * 10 - 1e-8).ceil() / 10).toStringAsFixed(1)} m',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     widget.knowledgeRevision?.addListener(_knowledgeChanged);
+    widget.mapRevision?.addListener(_knowledgeChanged);
   }
 
   @override
   void didUpdateWidget(covariant OculumAttackPlanner oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.mapRevision != widget.mapRevision) {
+      oldWidget.mapRevision?.removeListener(_knowledgeChanged);
+      widget.mapRevision?.addListener(_knowledgeChanged);
+    }
     if (oldWidget.knowledgeRevision != widget.knowledgeRevision) {
       oldWidget.knowledgeRevision?.removeListener(_knowledgeChanged);
       widget.knowledgeRevision?.addListener(_knowledgeChanged);
@@ -241,6 +339,7 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
   @override
   void dispose() {
     widget.knowledgeRevision?.removeListener(_knowledgeChanged);
+    widget.mapRevision?.removeListener(_knowledgeChanged);
     reason.dispose();
     super.dispose();
   }
@@ -255,6 +354,11 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.abilitySummary != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(widget.abilitySummary!),
+              ),
             if (widget.elements.isNotEmpty)
               Align(
                 alignment: Alignment.centerLeft,
@@ -303,6 +407,7 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
                 }
               },
             ),
+            if (farthest case final far?) rangeControls(far),
             if (widget.maximumTargets > 1) ...[
               if (!widget.distinctTargets)
                 Row(
@@ -523,8 +628,10 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
         child: const Text('Annulla'),
       ),
       FilledButton(
+        style: oculumFightActionStyle(),
         onPressed:
             target.isEmpty ||
+                beyondRange ||
                 !widget.choices.any((c) => c.id == choice) ||
                 (widget.distinctTargets &&
                     1 + extraTargets.length < widget.minimumTargets)
@@ -537,6 +644,7 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
                   choice == 'vc' ? '' : reason.text.trim(),
                   additionalTargetIds: completedExtraTargets(),
                   element: element,
+                  mapRange: bandFor(farthest),
                 ),
               ),
         child: const Text('Dichiara e tira'),

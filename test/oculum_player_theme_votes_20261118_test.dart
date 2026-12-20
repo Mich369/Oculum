@@ -1,12 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
+import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 import 'package:oculum/widgets/oculum_approved_theme_art.dart';
 import 'package:oculum/widgets/oculum_custom_theme.dart';
 import 'package:oculum/widgets/oculum_goth_ornaments.dart';
+import 'package:oculum/widgets/oculum_monster_theme.dart';
 import 'package:oculum/widgets/oculum_narrative_background.dart';
 import 'package:oculum/widgets/oculum_theme_asset_packs.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
@@ -551,9 +554,54 @@ const _reliquaryPreviousAsset =
     'assets/oculum/theme_stories/webp/home_anime_reliquary.webp';
 
 void main() {
+  final laterChoices = [
+    for (final name in [
+      'approved-relics-20261129-0812',
+      'approved-relics-20261129-1617',
+      'approved-delegated-art-20261130',
+      'approved-phone-20261210',
+    ])
+      ...((jsonDecode(File('docs/theme-art/$name.json').readAsStringSync())
+              as Map<String, dynamic>)['choices']
+          as List),
+  ];
+  String latestRelic(String id) =>
+      laterChoices
+          .where((c) => c['catalogueId'] == id && c['surface'] == 'relic')
+          .map((c) => c['runtimeWebP'] as String)
+          .firstOrNull ??
+      'assets/themes/$id/overlays/relic.png';
+  String? latestPhone(String id) =>
+      laterChoices
+          .where((c) => c['catalogueId'] == id && c['surface'] == 'phone')
+          .map((c) => c['runtimeWebP'] as String)
+          .firstOrNull ??
+      (id == 'element_pack_angelico' ? _angelicoPhone : null);
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  final november29Choices =
+      (jsonDecode(
+                File(
+                  'docs/theme-art/approved-art-20261129-0101.json',
+                ).readAsStringSync(),
+              )['choices']
+              as List)
+          .cast<Map<String, dynamic>>();
+
+  final december10DesktopChoices =
+      (jsonDecode(
+                File(
+                  'docs/theme-art/approved-desktop-20261210-b.json',
+                ).readAsStringSync(),
+              )['choices']
+              as List)
+          .cast<Map<String, dynamic>>();
+
   test('The canon contains exactly the approved desktop IDs', () {
+    expect(december10DesktopChoices.map((choice) => choice['catalogueId']), [
+      'element_pack_caos',
+      'storm_cathedral',
+    ]);
     expect(
       oculumApprovedThemeStoryAssets.keys,
       unorderedEquals([
@@ -562,6 +610,10 @@ void main() {
         ..._lot0605Votes.map((vote) => vote.id),
         ..._lot2101Votes.map((vote) => vote.id),
         ..._lot1903Votes.map((vote) => vote.id),
+        ...november29Choices
+            .where((choice) => choice['surface'] == 'desktop')
+            .map((choice) => choice['catalogueId']),
+        ...december10DesktopChoices.map((choice) => choice['catalogueId']),
         'kingi_wrong_future',
         'element_pack_oculum',
       ]),
@@ -569,7 +621,33 @@ void main() {
     expect(oculumApprovedThemeStoryAsset('whispering_reliquary'), isNull);
     expect(oculumApprovedThemeStoryAsset('element_pack_laser'), isNull);
     expect(oculumApprovedThemeStoryAsset('senka_kamaria'), isNull);
+    for (final choice in december10DesktopChoices) {
+      final id = choice['catalogueId'] as String;
+      expect(choice['surface'], 'desktop', reason: id);
+      expect(choice['slot'], 'B', reason: id);
+      expect(
+        oculumApprovedThemeStoryAsset(id),
+        choice['runtimeWebP'],
+        reason: id,
+      );
+      expect(oculumThemeAssetPacks[id]!.storyScene, choice['runtimeWebP']);
+    }
   });
+
+  test(
+    'The 29 November theme scenes and relics load the voted files',
+    () async {
+      expect(november29Choices, hasLength(10));
+      for (final choice in november29Choices) {
+        final pack = oculumThemeAssetPacks[choice['catalogueId']]!;
+        final path = choice['surface'] == 'desktop'
+            ? pack.storyScene
+            : pack.relic;
+        expect(path, choice['runtimeWebP'], reason: pack.id);
+        await _expectDigest(path, choice['sha256'] as String);
+      }
+    },
+  );
 
   test('The 28 November choices load in their existing theme packs', () async {
     for (final vote in [
@@ -594,8 +672,8 @@ void main() {
     for (final vote in _lot2101Votes) {
       final pack = oculumThemeAssetPacks[vote.id]!;
       expect(pack.id, vote.id);
-      expect(pack.storySceneMobileAsset, isNull, reason: vote.id);
-      expect(pack.relic, 'assets/themes/${vote.id}/overlays/relic.png');
+      expect(pack.storySceneMobileAsset, latestPhone(vote.id), reason: vote.id);
+      expect(pack.relic, latestRelic(vote.id));
     }
   });
 
@@ -653,7 +731,7 @@ void main() {
         'assets/oculum/theme_stories/webp/kingi_wrong_future_canon_20261119_f_cd1a4468.webp';
     final pack = oculumThemeAssetPacks[id]!;
     expect(pack.storyScene, chosen);
-    expect(pack.relic, 'assets/themes/$id/overlays/relic.png');
+    expect(pack.relic, latestRelic(id));
     await _expectDigest(
       chosen,
       'cd1a44685152467a7f6d03a7f88741005b90211fd8e592f84f554c21243f53b1',
@@ -691,13 +769,13 @@ void main() {
         expect(pack, isNotNull, reason: vote.id);
         expect(pack!.id, vote.id);
         expect(pack.storyScene, _votedPath(vote), reason: vote.id);
-        // Angelico has a separate user vote for phone.
+        // Later independent phone/relic selections do not alter desktop votes.
         expect(
           pack.storySceneMobileAsset,
-          vote.id == 'element_pack_angelico' ? _angelicoPhone : null,
+          latestPhone(vote.id),
           reason: vote.id,
         );
-        expect(pack.relic, 'assets/themes/${vote.id}/overlays/relic.png');
+        expect(pack.relic, latestRelic(vote.id));
       }
     },
   );
@@ -745,10 +823,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pump();
     expect(scenePath(), _angelicoPhone);
-    expect(
-      pack.relic,
-      'assets/themes/element_pack_angelico/overlays/relic.png',
-    );
+    expect(pack.relic, latestRelic('element_pack_angelico'));
     expect(tester.takeException(), isNull);
   });
 
@@ -916,6 +991,149 @@ void main() {
       }
     },
   );
+
+  testWidgets('the active Gambio sheet changes artwork across grades', (
+    tester,
+  ) async {
+    final dynamic state = await fixtures.mountSheet(
+      tester,
+      const Size(1440, 1000),
+    );
+    final previous = oculumSheetRelicSelections.value;
+    addTearDown(() => oculumSheetRelicSelections.value = previous);
+    state.updateOculumHomeUi(() {
+      state.modalitaDesktop = true;
+      state.nuovoDesignOculum = 'cattedrale';
+      state.temiOldSchool = false;
+      state.paginaCorrente = 0;
+    });
+    await tester.pump();
+    final layer = find.byType(OculumNarrativeBackground);
+    final sheetId = tester.widget<OculumNarrativeBackground>(layer).sheetId;
+    final gambio = oculumCreatureRecognitionTheme(
+      monsterBookEntryById('orea_gambio')!,
+    );
+    oculumSheetRelicSelections.value = {sheetId: gambio.id};
+    final gradeOneArt = gambio.illustration!;
+    final gradeTwoArt = OculumMonsterTheme.desktopIllustrationForId(
+      'orea_gambio',
+      grade: 2,
+    )!;
+    final token = <String, dynamic>{
+      'side': 'enemy',
+      'name': 'Gambio',
+      'monsterBookId': 'orea_gambio',
+      'spriteAssetPath': gradeOneArt,
+    };
+    const customAsset = 'assets/oculum/custom-gambio.webp';
+    final probe = OculumPerformanceProbe(state);
+    probe.ensureEncounters();
+    state.masterInitiativePublished = true;
+    final List<Map<String, dynamic>> tokens = state.masterInitiativeTokens;
+    tokens
+      ..clear()
+      ..addAll([
+        {...token, 'id': 'gambio-grade-one', 'grade': 1},
+        {...token, 'id': 'gambio-grade-two', 'grade': 2},
+        {
+          ...token,
+          'id': 'gambio-legacy-one',
+          'grade': 1,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-legacy-two',
+          'grade': 2,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-legacy-public',
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp',
+        },
+        {...token, 'id': 'gambio-public-h', 'spriteAssetPath': gradeTwoArt},
+        {
+          ...token,
+          'id': 'gambio-indaco',
+          'grade': 2,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-gelso',
+          'grade': 1,
+          'spriteAssetPath':
+              'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+        },
+        {
+          ...token,
+          'id': 'gambio-custom',
+          'grade': 2,
+          'spriteAssetPath': customAsset,
+        },
+      ]);
+    final publicTokens = (probe.initiativeSnapshot()['tokens'] as List)
+        .cast<Map<String, dynamic>>();
+    final expectedSprites = <String, String>{
+      'gambio-grade-one': gradeOneArt,
+      'gambio-grade-two': gradeTwoArt,
+      'gambio-legacy-one': gradeOneArt,
+      'gambio-legacy-two': gradeTwoArt,
+      'gambio-legacy-public': gradeOneArt,
+      'gambio-public-h': gradeTwoArt,
+      'gambio-indaco':
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_i_86fc6b7e.webp',
+      'gambio-gelso':
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_j_3f4deb9d.webp',
+      'gambio-custom': customAsset,
+    };
+    expect(tokens, hasLength(expectedSprites.length));
+    expect(<String, String>{
+      for (final entry in tokens)
+        entry['id'] as String: entry['spriteAssetPath'] as String,
+    }, expectedSprites);
+    // Enemy artwork and Grade remain subject to encounter visibility.
+    expect(publicTokens, hasLength(9));
+    expect(
+      publicTokens.map((entry) => entry['spriteAssetPath']),
+      everyElement(''),
+    );
+    expect(publicTokens.every((entry) => !entry.containsKey('grade')), isTrue);
+    final TextEditingController grade = state.gradoController;
+    for (final (value, suffix) in [
+      ('1', 'c_render_f_a8598980.webp'),
+      ('2', 'h_12051427.webp'),
+      ('1', 'c_render_f_a8598980.webp'),
+    ]) {
+      grade.text = value;
+      await tester.pump();
+      expect(
+        tester.widget<OculumNarrativeBackground>(layer).monsterGrade,
+        int.parse(value),
+      );
+      final images = tester.widgetList<Image>(
+        find.descendant(of: layer, matching: find.byType(Image)),
+      );
+      final providers = images
+          .map((image) => image.image)
+          .map(
+            (provider) =>
+                provider is ResizeImage ? provider.imageProvider : provider,
+          );
+      expect(
+        providers.whereType<AssetImage>().map((provider) => provider.assetName),
+        anyElement(endsWith(suffix)),
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('Voted Home artwork remains selectable through the real menu', (
     tester,

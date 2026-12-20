@@ -393,18 +393,19 @@ extension _OculumAppUpdateUi on _OculumHomePageState {
           }
         }
         final versionIdentity = oculumVersionLogIdentity(oculumSourceCommit);
-        final prefs = await _prefs().timeout(const Duration(seconds: 3));
-        if (!mounted || !oculumShouldShowVersionLog(prefs, versionIdentity)) {
-          return;
-        }
-        final text = await rootBundle
-            .loadString(oculumCumulativeLogAsset)
-            .timeout(const Duration(seconds: 3));
         if (!mounted) return;
-        await oculumRememberVersionLog(prefs, versionIdentity);
-        if (!mounted) return;
-        await oculumShowVersionLogDialog(context, text, versionIdentity);
+        await oculumPresentVersionLog(
+          preferences: _prefs(),
+          version: versionIdentity,
+          load: () => rootBundle.loadString(oculumCumulativeLogAsset),
+          show: (text) => mounted
+              ? oculumShowVersionLogDialog(context, text, versionIdentity)
+              : null,
+        );
+      } on TimeoutException {
+        debugPrint('Oculum startup notice timed out.');
       } catch (_) {
+        debugPrint('Oculum startup notice unavailable.');
         // Offline local startup must remain usable even if preferences or an
         // optional notice asset cannot be read. Saves are never modified here.
       } finally {

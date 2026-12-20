@@ -151,6 +151,7 @@ extension _OculumAlchemyPets on _OculumHomePageState {
     sheet['skills'] = savedSkills;
     sheet['inMasterParty'] = true;
     sheet['alchemyPet'] = id;
+    sheet['alchemyPetOwnerTag'] = owner;
     if (meccanio) {
       sheet['monsterBookSourceId'] = 'meccanio';
       sheet['meccanioOwnerTag'] = owner;

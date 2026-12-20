@@ -45,7 +45,9 @@ const oculumAuthoredMaterials = <OculumAuthoredMaterial>[
     2,
     3,
     20,
-    'Attivo: ogni utilizzo a buon segno cura Oculum totale/3 Vita; con 3 kg cura Oculum/2. Trasforma l’energia degli impatti in Oculum Vitali.',
+    'Scorta unica in grammi. Uso diretto con 5 g e 1 Oculum per Vita più Medicina secondo il Grado. '
+    'In un oggetto con intarsio attivato il primo uso riuscito cura Oculum massimo/3 Vita, oppure Oculum massimo/2 da 3 kg. '
+    'Una sola cura anche contro più bersagli, senza cumulo.',
   ),
   OculumAuthoredMaterial(
     'ossa',

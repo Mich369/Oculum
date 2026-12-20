@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "run": "20261129-giro2-build",
+  "choices": [
+    {
+      "id": "fayrek",
+      "name": "Fayrek",
+      "surface": "desktop",
+      "slot": "A",
+      "role": "base",
+      "sha256": "d1ff4573f43e483d77e8ab78413eb2f9c33f24fc9fb695a0eda44c80bb1b4b01",
+      "pixelSha256": "ef4b17f9d8e528b886661075901134aaa762ab2ff8cdfba9e05a72bfe06bc057",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_fayrek_canon_20261129_a_d1ff4573.webp",
+      "decision": "A-pugno approvata dall’utente",
+      "designRevision": "lupoRossoTroncoGrezzoPugno",
+      "anatomyReference": "https://lemur.duke.edu/discover/meet-the-lemurs/aye-aye/"
+    },
+    {
+      "id": "ciclo_cinghiale_fango_variante_bipede",
+      "name": "Cinghiale del Fango Bipede",
+      "surface": "desktop",
+      "slot": "A",
+      "role": "base",
+      "sha256": "baa6a58b75f9951b96fbd0583d500cc4a328888e8c1cc6bd7fad4fc2b087e148",
+      "pixelSha256": "a7e4a57ad8b6c01a5bdbf1f8d2b7d301df4246d6519ea18ab4a0afbadeb7b52d",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "runtimeWebP": "assets/oculum/home_art_authored/theme_ciclo_cinghiale_fango_variante_bipede_canon_20261129_a_baa6a58b.webp",
+      "decision": "tavola indicata dall’utente con allegato",
+      "matchesAttachedPng": true
+    }
+  ]
+}

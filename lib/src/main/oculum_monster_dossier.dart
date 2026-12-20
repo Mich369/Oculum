@@ -692,13 +692,8 @@ extension _OculumMonsterDossier on _OculumHomePageState {
         'Resistenze e vulnerabilità',
         Icons.shield_outlined,
       ),
-      Text(
-        monster.incomingDamageResistancePresets.isEmpty
-            ? 'Nessuna resistenza anatomica particolare.'
-            : monster.incomingDamageResistancePresets.entries
-                  .map((e) => '${elementDisplayName(e.key)}: ${e.value}')
-                  .join('\n'),
-      ),
+      _speciesSummary(monster),
+      const SizedBox(height: 12),
       monsterReadingAbilities(monster),
     ],
   );

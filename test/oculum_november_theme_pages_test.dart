@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
+import 'package:oculum/widgets/oculum_focal_background.dart';
 import 'package:oculum/widgets/oculum_goth_ornaments.dart';
 import 'package:oculum/widgets/oculum_monster_book_page.dart';
 import 'package:oculum/widgets/oculum_monster_theme.dart';
@@ -34,7 +35,7 @@ const _complete = <String>[
   "obliterated_devil",
   "zombie_acido",
 ];
-const _desktopOnly = <String>[];
+const _desktopOnly = <String>['base_nuvole_02', 'base_nuvole_05'];
 
 void main() {
   for (final id in [..._complete, ..._desktopOnly]) {
@@ -89,6 +90,17 @@ void main() {
           );
           final image = tester.widget<Image>(find.byType(Image).first);
           expect(image.fit, BoxFit.cover);
+          if (theme.desktopSubjectFocus != null) {
+            final focal = tester.widget<OculumFocalBackground>(
+              find.byType(OculumFocalBackground),
+            );
+            expect(
+              focal.focus,
+              width < 900 && theme.illustrationMobile != null
+                  ? const Offset(.5, .5)
+                  : theme.desktopSubjectFocus,
+            );
+          }
           final provider = image.image is ResizeImage
               ? (image.image as ResizeImage).imageProvider
               : image.image;

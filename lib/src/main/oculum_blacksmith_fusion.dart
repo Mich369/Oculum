@@ -130,8 +130,12 @@ InventoryItem? oculumFuseEquipment(
   // Make the second equipment skill accessible through the regular item editor
   // even when the first piece had no stock ability of its own.
   if (combined.ability == null && combined.materialAbilities.isNotEmpty) {
-    combined.ability = combined.materialAbilities.first;
-    combined.materialAbilities = combined.materialAbilities.skip(1).toList();
+    final index = combined.materialAbilities.indexWhere(
+      (skill) => !skill.forme.any(oculumIsVitaliumInlay),
+    );
+    if (index >= 0) {
+      combined.ability = combined.materialAbilities.removeAt(index);
+    }
   }
   String appendText(String parent, String additional) => {
     parent.trim(),
@@ -193,6 +197,12 @@ InventoryItem? oculumFuseEquipment(
   combined.craftData = {
     ...donor.craftData,
     ...combined.craftData,
+    if (oculumVitaliumInlayGrams(donor) > 0 &&
+        combined.craftData['materialInlays'] is List)
+      'materialInlays': [
+        ...combined.craftData['materialInlays'] as List,
+        ...donor.craftData['materialInlays'] as List,
+      ],
     if (kind != OculumEquipmentFusionKind.weapon)
       'wearProtectionKind': kind.name,
     _wearUsesKey: wear,
@@ -206,6 +216,8 @@ InventoryItem? oculumFuseEquipment(
     'equipmentFusionReceipt': receipt,
     'equipmentFusionSources': [first.nome, second.nome],
   };
+  // A preparation belongs to its original piece, not its new fusion.
+  combined.craftData.remove(_vitaliumInlayCharge);
   _setEquipmentShieldBreakEffects(combined, breakEffects);
   first.quantita--;
   second.quantita--;

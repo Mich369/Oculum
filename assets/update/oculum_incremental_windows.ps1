@@ -11,7 +11,7 @@ function Assert-OculumIncrementalOrdinaryPath([string]$Path) {
 }
 
 function Get-OculumIncrementalChild([string]$Root, [string]$RelativePath) {
-  $path = [IO.Path]::GetFullPath([IO.Path]::Combine($Root, $RelativePath.Replace('/', '\')))
+  $path = [IO.Path]::GetFullPath([IO.Path]::Combine($Root, $RelativePath.Replace([char]'/', [IO.Path]::DirectorySeparatorChar)))
   $prefix = $Root.TrimEnd([char[]]'\/') + [IO.Path]::DirectorySeparatorChar
   if (!$path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Path is outside the incremental update root: $RelativePath"
@@ -25,10 +25,13 @@ function Assert-OculumIncrementalRuntimePath([string]$Path, [string]$Executable)
     throw "Invalid runtime file path: $Path"
   }
   foreach ($part in $Path.Split('/')) {
-    if (!$part -or $part -match '[ .]$|^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])(?:\.|$)') {
+    $device = $part.Split('.')[0].TrimEnd(' ')
+    if (!$part -or $part -match '[ .]$' -or
+        $device -match '^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])$') {
       throw "Invalid Windows runtime path: $Path"
     }
-    if ($part -match '^(?:profiles?(?:[-_.].*)?|saves?(?:[-_.].*)?|savegames?|salvataggi|userdata|user[-_]data|oculum_save_blobs.*|shared_preferences.*|oculum_progress_journal.*|oculum_backup.*|\.oculum[-_].*)$') {
+    if ($part -match '^oculum[-_]\d{17,20}(?:[-_.].*|$)' -or
+        $part -match '^(?:profiles?(?:[-_.].*)?|saves?(?:[-_.].*)?|savegames?|salvataggi|userdata|user[-_]data|oculum_save_blobs.*|shared_preferences.*|oculum_progress_journal.*|oculum_backup.*|\.oculum[-_].*)$') {
       throw "A local data path cannot be managed by the incremental update: $Path"
     }
   }
@@ -159,8 +162,8 @@ function Get-OculumIncrementalPlan {
     }
     Assert-OculumIncrementalOrdinaryPath $root
   }
-  if ($installed -ieq $work -or $work.StartsWith($installed + '\', [StringComparison]::OrdinalIgnoreCase) -or
-      $installed.StartsWith($work + '\', [StringComparison]::OrdinalIgnoreCase)) {
+  if ($installed -ieq $work -or $work.StartsWith($installed + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+      $installed.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'The install and incremental staging directories must be separate'
   }
   $target = Read-OculumIncrementalManifest $TargetManifestPath $TargetManifestSha256 $Edition
@@ -178,8 +181,8 @@ function Get-OculumIncrementalPlan {
     if ([IO.Path]::GetDirectoryName($objects) -ine [IO.Path]::GetDirectoryName($work) -or
         [IO.Path]::GetFileName($objects) -cnotmatch '^oculum-update-objects-[a-f0-9]{64}$' -or
         $objects -ieq $installed -or $objects -ieq $work -or
-        $objects.StartsWith($installed + '\', [StringComparison]::OrdinalIgnoreCase) -or
-        $installed.StartsWith($objects + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        $objects.StartsWith($installed + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+        $installed.StartsWith($objects + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
       throw 'Incremental cache must be a separate Oculum folder beside the working directory'
     }
     Assert-OculumIncrementalOrdinaryPath $objects
@@ -214,9 +217,18 @@ function Get-OculumIncrementalPlan {
   }
   if ($source) {
     foreach ($row in $source.Value.files) {
-      if (!$target.Files.ContainsKey($row.path) -and
-          (Test-OculumIncrementalFile (Get-OculumIncrementalChild $installed $row.path) $row)) {
-        $removed.Add($row)
+      # A managed member may have moved. Copy verified bytes into staging
+      # before any removal, without scanning the installation for candidates.
+      $obsolete = !$target.Files.ContainsKey($row.path)
+      $wanted = $downloads.ContainsKey($row.sha256) -and $downloads[$row.sha256].bytes -eq $row.bytes
+      if (!$obsolete -and !$wanted) { continue }
+      $local = Get-OculumIncrementalChild $installed $row.path
+      if (!(Test-OculumIncrementalFile $local $row)) { continue }
+      if ($obsolete) { $removed.Add($row) }
+      if ($wanted) {
+        $satisfied[$row.sha256] = $local
+        $downloadBytes -= $downloads[$row.sha256].compressedBytes
+        [void]$downloads.Remove($row.sha256)
       }
     }
   }
@@ -433,6 +445,36 @@ function Get-OculumIncrementalStageEntries([string]$Root) {
   }
 }
 
+# Only an in-memory result from this attempt may request cleanup. Do not
+# enumerate, follow, or recursively remove previous runs or unknown payloads.
+function Remove-OculumIncrementalScratch($Plan, [string]$RuntimeRoot, $Created) {
+  if (!$RuntimeRoot) { return }
+  try {
+    $root = [IO.Path]::GetFullPath($RuntimeRoot)
+    if ([IO.Path]::GetDirectoryName($root) -ine $Plan.WorkRoot -or
+        [IO.Path]::GetFileName($root) -cnotmatch '^incremental-runtime-[a-f0-9]{32}$') { return }
+    Assert-OculumIncrementalOrdinaryPath $root
+    $directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($relative in $Created) {
+      if (!$Plan.Target.Files.ContainsKey($relative)) { continue }
+      $path = Get-OculumIncrementalChild $root $relative
+      $record = $Plan.Target.Files[$relative]
+      if (Test-OculumIncrementalFile $path $record) {
+        [IO.File]::Delete($path)
+      }
+      for ($dir = [IO.Path]::GetDirectoryName($path); $dir -and $dir -ine $root; $dir = [IO.Path]::GetDirectoryName($dir)) {
+        [void]$directories.Add($dir)
+      }
+    }
+    foreach ($dir in @($directories | Sort-Object Length -Descending) + @($root)) {
+      try {
+        Assert-OculumIncrementalOrdinaryPath $dir
+        [IO.Directory]::Delete($dir, $false)
+      } catch { } # Preserve changed, open and unrelated entries.
+    }
+  } catch { Write-Warning 'Some temporary update files could not be removed.' }
+}
+
 function New-OculumIncrementalStage {
   [CmdletBinding()]
   param(
@@ -447,6 +489,9 @@ function New-OculumIncrementalStage {
   }
   foreach ($root in @($Plan.WorkRoot, $Plan.ObjectsRoot, $Plan.InstalledRoot)) { Assert-OculumIncrementalOrdinaryPath $root }
   $lock = $null
+  $runtime = $null
+  $ready = $false
+  $created = [Collections.Generic.List[string]]::new()
   if ($Plan.ChangedCount -gt 0) {
     [void][IO.Directory]::CreateDirectory($Plan.ObjectsRoot)
     $lockPath = Get-OculumIncrementalChild $Plan.ObjectsRoot 'incremental.lock'
@@ -480,8 +525,10 @@ function New-OculumIncrementalStage {
         $objects[$object.Sha256] = $object.Path
       }
     }
-    $runtime = Get-OculumIncrementalChild $Plan.WorkRoot ("incremental-runtime-" + [Guid]::NewGuid().ToString('N'))
-    [void][IO.Directory]::CreateDirectory($runtime)
+    $scratch = Get-OculumIncrementalChild $Plan.WorkRoot ("incremental-runtime-" + [Guid]::NewGuid().ToString('N'))
+    if ([IO.Directory]::Exists($scratch) -or [IO.File]::Exists($scratch)) { throw 'Occupied incremental staging path' }
+    [void][IO.Directory]::CreateDirectory($scratch)
+    $runtime = $scratch
     foreach ($relative in $Plan.ChangedPaths) {
       $file = $Plan.Target.Files[$relative]
       $copy = Get-OculumIncrementalChild $runtime $relative
@@ -489,6 +536,7 @@ function New-OculumIncrementalStage {
       Assert-OculumIncrementalOrdinaryPath $original
       [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($copy))
       [IO.File]::Copy($original, $copy)
+      $created.Add($relative)
     }
     $stage = [pscustomobject]@{
       IsNoOp = $false; RuntimeRoot = $runtime
@@ -496,8 +544,12 @@ function New-OculumIncrementalStage {
       DownloadCount = $downloadCount; DownloadBytes = $downloadBytes
     }
     Assert-OculumIncrementalStageReady $Plan $stage
+    $ready = $true
     return $stage
-  } finally { if ($lock) { $lock.Dispose() } }
+  } finally {
+    if ($lock) { $lock.Dispose() }
+    if (!$ready -and $runtime) { Remove-OculumIncrementalScratch $Plan $runtime $created }
+  }
 }
 
 function Assert-OculumIncrementalStageReady($Plan, $Stage, [string]$ExpectedStagingParent = $Plan.WorkRoot) {

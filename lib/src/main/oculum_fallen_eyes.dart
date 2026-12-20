@@ -1,5 +1,95 @@
 part of '../../main.dart';
 
+/// Search in scene coordinates so a zoom change cannot shift a summon.
+Offset? oculumFallenEyeMapPosition(
+  OculumVttScene scene,
+  Map<String, dynamic> owner,
+  Map<String, dynamic> summon,
+  List<Map<String, dynamic>> tokens,
+) {
+  final custom = scene.bundledMap == null ? scene.lastLocalBoardSize : null;
+  final width = custom?.width ?? OculumVttBundledMap.referenceWidth;
+  final height = custom?.height ??
+      (scene.bundledMap == null ? width : width / OculumVttBundledMap.aspectRatio);
+  Offset point(Map t) => Offset(
+    _oculumVttDouble(t['x'], .5).clamp(0, 1),
+    _oculumVttDouble(t['y'], .5).clamp(0, 1),
+  );
+  double radius(Map t) => scene.tokenDiameterForViewport(t, width) / 2;
+  final origin = point(owner);
+  final r = radius(summon);
+  if (r * 2 > min(width, height)) return null;
+  final cell = scene.gridCellSizeForViewport(width);
+  final step = max(r + radius(owner) + 2, cell);
+  final occupied = [for (final t in tokens) (point(t), radius(t))];
+  if (scene.snapToGrid && scene.gridType == 'hex') {
+    final center = oculumVttSnapPoint(
+      Offset(origin.dx * width, origin.dy * height),
+      gridType: 'hex',
+      cellSize: cell,
+    );
+    final spacing = sqrt(3) * cell / 2;
+    // Enumerate complete axial rings. Oversized tokens may need a wider ring.
+    final clearance = radius(owner) + r;
+    final offset = (center - Offset(origin.dx * width, origin.dy * height)).distance;
+    // At most spacing * ring from the snapped centre. Skip rings inside
+    // the owner and enumerate only the six edges, even for giant tokens.
+    final firstRing = max(1, ((clearance - offset) / spacing).ceil());
+    final maxRing = max(2, (clearance / spacing).ceil() + 1);
+    for (var ring = firstRing; ring <= maxRing; ring++) {
+      for (var row = -ring; row <= ring; row++) {
+        final start = max(-ring, -ring - row);
+        final stop = min(ring, ring - row);
+        final stride = row.abs() == ring ? 1 : stop - start;
+        for (var column = start; column <= stop; column += stride) {
+          final candidate = center + Offset(
+            spacing * (column + row / 2),
+            cell * .75 * row,
+          );
+          if (candidate.dx < r || candidate.dx > width - r ||
+              candidate.dy < r || candidate.dy > height - r) {
+            continue;
+          }
+          if (occupied.any((other) =>
+              (candidate - Offset(other.$1.dx * width, other.$1.dy * height))
+                  .distance < r + other.$2)) {
+            continue;
+          }
+          final next = Offset(candidate.dx / width, candidate.dy / height);
+          if (!oculumVttMovementBlocked(origin, next, scene.walls)) return next;
+        }
+      }
+    }
+    return null;
+  }
+  for (final ring in [1, 2]) {
+    for (final direction in [0, 4, 2, 6, 1, 3, 5, 7]) {
+      final angle = direction * pi / 4;
+      final next =
+          origin +
+          Offset(
+            ring * step * cos(angle) / width,
+            ring * step * sin(angle) / height,
+          );
+      if (next.dx < r / width ||
+          next.dx > 1 - r / width ||
+          next.dy < r / height ||
+          next.dy > 1 - r / height) {
+        continue;
+      }
+      if (occupied.any((other) {
+        final delta = next - other.$1;
+        return Offset(delta.dx * width, delta.dy * height).distance <
+            r + other.$2;
+      })) {
+        continue;
+      }
+      if (!oculumVttMovementBlocked(origin, next, scene.walls)) return next;
+    }
+  }
+  return null;
+}
+
 // Extension methods intentionally invoke the owning State's scoped rebuild.
 // ignore_for_file: invalid_use_of_protected_member
 
@@ -1322,7 +1412,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
     final mat = max(0, stats['materia'] ?? 3);
     final ocu = max(0, stats['oculum'] ?? 2);
     source.addAll({
-      'scudoCritico': '${monster.encounterRules['criticalShields'] ?? 0}',
+      'scudoCritico': '${_criticalCount(monster.encounterRules['criticalShields'])}',
       'schivateOculumBonus': readIntValue(
         monster.encounterRules['oculumDodges'],
       ),
@@ -1530,79 +1620,70 @@ extension _OculumFallenEyes on _OculumHomePageState {
     );
   }
 
-  Future<void> copyFallenEyeToAllOwnSheets(Map<String, dynamic> eye) async {
-    final targets = schedePersonaggio
-        .where(
-          (sheet) =>
-              !readBoolValue(sheet['realtimeSharedSheet']) &&
-              !readBoolValue(sheet['occhioCaduto']) &&
-              '${sheet['sheetTag'] ?? ''}'.trim().isNotEmpty,
-        )
-        .toList(growable: false);
-    if (targets.isEmpty) {
-      _fallenEyeMessage('Non ci sono schede personali a cui copiare l’Occhio.');
-      return;
-    }
-    final selectedTags = <String>{};
-    final chosen = await showDialog<bool>(
+  Future<bool> _chooseFallenEyeRecipients(
+    _ContentRecipients targets, {
+    required bool online,
+  }) async {
+    final chosen = await oculumShowDialogUntilClosed<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Copia Occhio Caduto'),
+      builder: (context) => _RecipientDialog(
+        recipients: targets,
+        builder: (context, update) => AlertDialog(
+          title: Text(online ? 'Invia Occhio Caduto' : 'Copia Occhio Caduto'),
           content: SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Scegli le altre schede che riceveranno una copia. Nessuna è selezionata inizialmente.',
-                ),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final target in targets)
-                        CheckboxListTile(
-                          value: selectedTags.contains('${target['sheetTag']}'),
-                          title: Text('${target['nome'] ?? 'Scheda'}'),
-                          onChanged: (value) => setDialogState(() {
-                            final tag = '${target['sheetTag']}';
-                            if (value == true) {
-                              selectedTags.add(tag);
-                            } else {
-                              selectedTags.remove(tag);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+            child: SingleChildScrollView(
+              child: _sheetTargetSelector(
+                targets,
+                update,
+                heading: online
+                    ? 'Chi può vedere una copia in sola lettura?'
+                    : 'Quali schede personali riceveranno una copia?',
+              ),
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () => Navigator.pop(context, false),
               child: const Text('Annulla'),
             ),
             FilledButton(
-              onPressed: selectedTags.isEmpty
+              key: const ValueKey('content-send'),
+              onPressed: targets.selected.isEmpty
                   ? null
-                  : () => Navigator.pop(dialogContext, true),
-              child: const Text('Copia selezionate'),
+                  : () {
+                      if (targets.confirm(context, update)) {
+                        Navigator.pop(context, true);
+                      }
+                    },
+              child: Text(online ? 'Invia copia' : 'Copia selezionate'),
             ),
           ],
         ),
       ),
     );
-    if (chosen != true || selectedTags.isEmpty) return;
+    return chosen == true && targets.verify();
+  }
+
+  bool _canShareFallenEye(Map<String, dynamic> eye) =>
+      occhiCaduti.contains(eye) &&
+      '${eye['ownerSheetId']}' ==
+          '${schedePersonaggio[schedaCorrente]['sheetTag']}';
+
+  Future<void> copyFallenEyeToAllOwnSheets(Map<String, dynamic> eye) async {
+    final targets = _sheetRecipients(
+      ownCharactersOnly: true,
+      allowed: () => _canShareFallenEye(eye),
+    );
+    if (targets.rows.isEmpty) {
+      _fallenEyeMessage('Non ci sono schede personali a cui copiare l’Occhio.');
+      return;
+    }
+    if (!await _chooseFallenEyeRecipients(targets, online: false)) return;
     final created = <Map<String, dynamic>>[];
     setState(() {
-      for (final target in targets.where(
-        (target) => selectedTags.contains('${target['sheetTag']}'),
-      )) {
+      for (final index in targets.indexes) {
+        final target = schedePersonaggio[index];
         final copy = _cloneJsonMap(eye);
         final id =
             'fallen_eye_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(999999)}';
@@ -1645,11 +1726,26 @@ extension _OculumFallenEyes on _OculumHomePageState {
       _fallenEyeMessage('Realtime non connesso: Occhio non inviato.');
       return false;
     }
-    final targets = realtimeFullSheetTargetTags();
-    if (targets.isEmpty) {
+    final choices = _contentRecipients(
+      () => {
+        for (final tag in realtimeFullSheetTargetTags())
+          if (!currentSheetAccessRevokedForTag(tag))
+            tag: (index: -1, title: tag, subtitle: ''),
+      },
+      allowed: () =>
+          service!.isConnected &&
+          _canShareFallenEye(eye) &&
+          !masterOnlyDraftSheetAt(schedaCorrente) &&
+          !readBoolValue(
+            schedePersonaggio[schedaCorrente]['realtimeSharedSheet'],
+          ),
+    );
+    if (choices.rows.isEmpty) {
       _fallenEyeMessage('Nessun amico o partecipante RealTime disponibile.');
       return false;
     }
+    if (!await _chooseFallenEyeRecipients(choices, online: true)) return false;
+    final targets = choices.selected.toList(growable: false);
     final ownerTag = normalizeOculumFriendTag('${eye['ownerSheetId'] ?? ''}');
     final eyeId = '${eye['id'] ?? ''}'.trim();
     final source = eye['sheetData'];
@@ -2121,6 +2217,56 @@ extension _OculumFallenEyes on _OculumHomePageState {
     salvaSchedaCorrenteInMemoria();
   }
 
+  void _placeFallenEyeToken(int owner, int summon, String eyeId) {
+    if (eyeId.isEmpty ||
+        vttShowingRemoteScene ||
+        (!canUseSharedSheetsForMasterInitiative() &&
+            !mapPlayersCanManageOwnToken) ||
+        localMapTokenIndexForSheet(summon) >= 0) {
+      return;
+    }
+    final index = localMapTokenIndexForSheet(owner);
+    if (index < 0) return;
+    final parent = localMapTokens[index];
+    final scene = activeVttScene;
+    final token = localMapTokenFromSheet(summon);
+    final position = oculumFallenEyeMapPosition(
+      scene,
+      parent,
+      token,
+      localMapTokens,
+    );
+    if (position == null) return;
+    token
+      ..['x'] = position.dx
+      ..['y'] = position.dy
+      ..['side'] = parent['side'] ?? sheetSideAt(owner)
+      ..['hidden'] = parent['hidden'] == true
+      ..['visible'] = parent['visible'] != false
+      ..['fallenEyeTokenId'] = eyeId;
+    for (final key in ['fightTeamId', 'fightTeamColorArgb', 'colorArgb']) {
+      if (parent.containsKey(key)) token[key] = parent[key];
+    }
+    localMapTokens.add(token);
+    markVttLegacyMapChanged();
+  }
+
+  void _removeFallenEyeToken(String id) {
+    if (id.isEmpty) return;
+    bool matches(Map token) => token['fallenEyeTokenId'] == id;
+    for (final scene in vttState.scenes) {
+      if (scene == activeVttScene || !scene.tokens.any(matches)) continue;
+      scene.tokens = scene.tokens.where((t) => !matches(t)).toList();
+      scene.touch();
+    }
+    if (!localMapTokens.any(matches)) return;
+    for (final token in localMapTokens.where(matches)) {
+      vttSelectedTokenIds.remove(localMapTokenStableId(token));
+    }
+    localMapTokens.removeWhere(matches);
+    markVttLegacyMapChanged();
+  }
+
   Future<void> activateFallenEye(Map<String, dynamic> eye) async {
     if (readBoolValue(eye['active'])) {
       if (repairMissingFallenEyeSheets() > 0) {
@@ -2226,6 +2372,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
           addSheetToMasterInitiative(summonedIndex, rollInitiative: true);
         }
       }
+      _placeFallenEyeToken(ownerIndex, summonedIndex, '${eye['id'] ?? ''}');
       aggiungiLog(
         'Occhio dei Caduti evocato: ${eye['name']}. Scheda disponibile nell’elenco: ${sheet['nome'] ?? eye['name']}.',
       );
@@ -2535,6 +2682,7 @@ extension _OculumFallenEyes on _OculumHomePageState {
     // stato persistente deve sempre passare a disevocato.
     setState(() {
       eye['active'] = false;
+      _removeFallenEyeToken(id);
       _releaseFallenEyeOwnerBonuses(eye);
       eye.remove('summonSlotPlacementBefore');
       eye['summonedSheetTag'] = '';
@@ -4021,9 +4169,9 @@ extension _OculumFallenEyes on _OculumHomePageState {
           ),
           ListTile(
             leading: const Icon(Icons.copy_all_outlined),
-            title: const Text('Copia in ogni mia scheda'),
+            title: const Text('Copia nelle mie schede'),
             subtitle: const Text(
-              'Crea una custodia separata per ogni tua scheda locale; gli Occhi restano indipendenti e disevocati.',
+              'Crea una custodia separata nelle schede che scegli. Gli Occhi restano indipendenti e disevocati.',
             ),
             onTap: () {
               Navigator.pop(context);

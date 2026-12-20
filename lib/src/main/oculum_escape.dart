@@ -71,6 +71,7 @@ extension _OculumEscape on _OculumHomePageState {
     setState(() {
       member['outsideFight'] = true;
       member['status'] = 'fled';
+      member.remove('eyeMemoryEscapeFightId');
       member['outsideFirstPending'] = true;
       member['outsideCritical'] = false;
       if (encounterId == selectedMasterInitiativeGroupId) {
@@ -495,6 +496,46 @@ extension _OculumEscape on _OculumHomePageState {
       record['passengerTag'] != null &&
       record['flightPassengerAuthorized'] != true;
 
+  // A repeated offer can mean the first notice never reached its owner.
+  // Reuse the current decision and visibility, never the incoming claims.
+  // In particular, do not replay costs, answers, hidden names or a draft.
+  void _repeatEscapeNotice(
+    Map<String, dynamic> record,
+    Map<String, dynamic> offer,
+  ) {
+    final service = realtimeService;
+    if (service == null ||
+        !service.isConnected ||
+        !escapeAuthority ||
+        offer['senderTag'] != record['sourceTag'] ||
+        readIntValue(record['noticeRevision']) < 1 ||
+        !_pendingEscape(record) ||
+        !escapeRequestIsCurrent(record)) {
+      return;
+    }
+    const identity = [
+      'id', 'encounterId', 'sourceTag', 'targetTag', 'fightInstanceId',
+      'passengerTag', 'passengerFightInstanceId', 'natural', 'total',
+      'movement', 'stealth', 'subtraitId', 'noticeDt',
+    ];
+    if (identity.any((k) => record[k] != offer[k])) return;
+    final packet = permissionEnvelope({
+      for (final k in identity) if (record.containsKey(k)) k: record[k],
+      for (final k in const [
+        'sourceSide', 'sourceTeam', 'noticeRevision', 'noticed',
+        'flightPassengerAuthorized', 'lastAggressor', 'lastEnemyHelpers',
+        'lastFriendlyHelpers', 'freeHelper',
+      ])
+        if (record.containsKey(k)) k: record[k],
+      'escapeEvent': true,
+      'escapePrepared': true,
+      'kind': 'escape',
+      'stage': 'notice',
+      'status': 'pending',
+    });
+    unawaited(service.sendCombatEvent('combat_scout', packet));
+  }
+
   void _publishEscapeNotice(Map<String, dynamic> record) {
     final revision = readIntValue(record['noticeRevision']) + 1;
     if (_escapeFlightUnverified(record)) {
@@ -627,6 +668,7 @@ extension _OculumEscape on _OculumHomePageState {
     alignCombatEncounterForRoll();
     if (!currentCombatIsActive() || outsideFight) return;
     final tag = sheetTagAt(schedaCorrente), origin = currentSheetScrollId();
+    if (!_canUseFightCommands(tag)) return;
     final scope = permissionScope, encounter = escapeEventEncounterId;
     if (passengerTag != null &&
         (!wingCarryEligibleForEscapeTag(tag) ||
@@ -726,14 +768,7 @@ extension _OculumEscape on _OculumHomePageState {
           .where((t) => combatTokenMatchesSheet(t, tag))
           .firstOrNull;
       if (token == null ||
-          token['outsideFight'] == true ||
-          const {
-            'dead',
-            'fled',
-            'expired',
-            'downed',
-          }.contains(token['status']) ||
-          masterInitiativeTokenIsTemporary(token) ||
+          !_canIssueFightCommand(token) ||
           token['encounterObject'] == true) {
         return;
       }
@@ -951,8 +986,7 @@ extension _OculumEscape on _OculumHomePageState {
     if (actor == null ||
         !escapeMasterControlsNpc(actor) ||
         !masterInitiativeTokenCanAct(actor) ||
-        actor['outsideFight'] == true ||
-        masterInitiativeTokenIsTemporary(actor) ||
+        !_canIssueFightCommand(actor) ||
         actor['encounterObject'] == true ||
         record == null ||
         record['kind'] != 'escape' ||
@@ -1208,6 +1242,13 @@ extension _OculumEscape on _OculumHomePageState {
   }
 
   Future<void> answerEscape(Map<String, dynamic> record, String kind) async {
+    // A new Master notice replaces the record, even when its ID is reused.
+    if (!identical(onlineCombatRequests[record['id']], record) ||
+        !_pendingEscape(record) ||
+        (realtimeService?.isConnected == true &&
+            !_canSeeEscape(record, sheetTagAt(schedaCorrente)))) {
+      return;
+    }
     if ((kind == 'block' || kind == 'attack') && !requireConfirmedSheetRoll()) {
       return;
     }
@@ -1216,7 +1257,8 @@ extension _OculumEscape on _OculumHomePageState {
     // the reply in that same fight, as the attack planner already does.
     alignCombatEncounterForRoll();
     final tag = sheetTagAt(schedaCorrente), source = '${record['sourceTag']}';
-    if (record['status'] != 'pending' ||
+    if (!_canUseFightCommands(tag) ||
+        record['status'] != 'pending' ||
         !escapeRequestIsCurrent(record) ||
         record['scope'] != permissionScope ||
         record['encounterId'] != onlineCombatEncounterId ||
@@ -1778,7 +1820,14 @@ extension _OculumEscape on _OculumHomePageState {
     if (stage == 'offer') {
       if (!escapeRequestIsCurrent(payload)) return;
       final id = '${payload['id']}';
-      if (onlineCombatRequests[id]?['escapePrepared'] == true) return;
+      final previous = onlineCombatRequests[id];
+      if (previous != null &&
+          (previous['escapePrepared'] == true ||
+              previous['stage'] == 'notice' ||
+              previous['kind'] == 'escape' && previous['status'] != 'pending')) {
+        _repeatEscapeNotice(previous, payload);
+        return;
+      }
       final record = <String, dynamic>{
         ...?onlineCombatRequests[id],
         ...payload,
@@ -1809,6 +1858,8 @@ extension _OculumEscape on _OculumHomePageState {
       }
       onlineCombatRequests[id] = <String, dynamic>{
         ...payload,
+        if (!payload.containsKey('answers') && previous?['answers'] is Map)
+          'answers': previous!['answers'],
         'kind': 'escape',
         'status': 'pending',
       };
@@ -1954,6 +2005,7 @@ extension _OculumEscape on _OculumHomePageState {
       final token = escapeToken(source);
       if (token == null || token['outsideFight'] != true) return;
       token['outsideFight'] = false;
+      token.remove('eyeMemoryEscapeFightId');
       token['status'] = 'ready';
       token.remove('outsideNormal');
       token.remove('outsideFast');
@@ -1970,7 +2022,10 @@ extension _OculumEscape on _OculumHomePageState {
         '[RIENTRO] ${token['name']}: ${payload['mode'] == 'riflessi' ? 'visibile; una Reazione veloce ora e al prossimo turno' : 'Velo ${payload['veil']}: +3 al tiro e +${payload['veil']} Danni contro chi non ti percepisce'}.',
       );
     }
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+      _eivaRevision.value++;
+    }
     programmaSalvataggio();
     if (escapeAuthority) {
       captureActiveMasterInitiativeGroup();
@@ -1984,6 +2039,7 @@ extension _OculumEscape on _OculumHomePageState {
     token.addAll({
       'outsideFight': true,
       'status': 'fled',
+      'eyeMemoryEscapeFightId': token['fightInstanceId'],
       'outsideFirstPending': true,
       'outsideCritical': critical,
     });
@@ -2049,7 +2105,7 @@ extension _OculumEscape on _OculumHomePageState {
     spacing: 8,
     runSpacing: 6,
     children: [
-      if (!outsideFight)
+      if (!outsideFight && _canUseFightCommands(sheetTagAt(schedaCorrente)))
         OutlinedButton.icon(
           onPressed: currentCombatIsActive()
               ? () => unawaited(attemptEscape())
@@ -2059,6 +2115,7 @@ extension _OculumEscape on _OculumHomePageState {
         ),
       if (currentCombatIsActive() &&
           !outsideFight &&
+          _canUseFightCommands(sheetTagAt(schedaCorrente)) &&
           wingCarryEligibleAt(schedaCorrente) &&
           escapeCombatTokens().any(
             (token) => _escapeCanCarryPassenger(
@@ -2085,19 +2142,46 @@ extension _OculumEscape on _OculumHomePageState {
     ],
   );
 
-  Widget escapeRequestsPanel() {
+  Widget escapeRequestsPanel({bool fight = false}) {
+    if (fight || realtimeService?.isConnected != true) {
+      return _escapeRequestsBody(fight);
+    }
+    // A sheet's Support dialog lives on a separate route. Refresh it on a
+    // new notice too, including when a previously visible reply is revoked.
+    final scope = _escapePanelScope();
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _eivaRevision,
+        activeSheetSummaryRevision,
+        OculumAuthService.instance.stateNotifier,
+      ]),
+      builder: (_, _) => mounted &&
+              realtimeService?.isConnected == true &&
+              scope == _escapePanelScope()
+          ? _escapeRequestsBody(false)
+          : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _escapeRequestsBody(bool fight) {
+    final tag = sheetTagAt(schedaCorrente);
+    // All online surfaces follow the same Master notice, including Support.
+    // The offline sheet retains the original presentation and local records.
+    final public = fight || realtimeService?.isConnected == true;
     final records = onlineCombatRequests.values
-        .where(
-          (r) =>
-              r['kind'] == 'escape' &&
-              r['status'] == 'pending' &&
-              escapeRequestIsCurrent(r) &&
-              r['scope'] == permissionScope &&
-              r['encounterId'] == onlineCombatEncounterId,
-        )
+        .where((r) => _pendingEscape(r) && (!public || _canSeeEscape(r, tag)))
         .toList();
     if (records.isEmpty) return const SizedBox.shrink();
-    final tag = sheetTagAt(schedaCorrente);
+    final scope = _escapePanelScope();
+    final team = public
+        ? combatParticipantTeamId(_escapeParticipant(tag) ?? const {})
+        : escapeCombatTeam(tag);
+
+    void reply(Map<String, dynamic> record, String kind) {
+      if (!mounted || scope != _escapePanelScope()) return;
+      unawaited(answerEscape(record, kind));
+    }
+
     return Column(
       children: [
         for (final record in records)
@@ -2105,6 +2189,16 @@ extension _OculumEscape on _OculumHomePageState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (public) ...[
+                  _escapeHeading(record),
+                  const SizedBox(height: 8),
+                  if (record['sourceTag'] == tag && readIntValue(record['noticeRevision']) == 0)
+                    Text(t('In attesa della verifica del Master', 'Waiting for the Master'))
+                  else if (!_escapeFlightUnverified(record))
+                    Text(record['sourceTag'] == tag
+                        ? t('Il Master conclude dopo le risposte.', 'The Master resolves the attempt after the replies.')
+                        : t('A parità vince il Movimento più alto. Se è pari, la fuga riesce.', 'On a tie, higher Movement wins. If still tied, the escape succeeds.')),
+                ] else ...[
                 Text(
                   'Fuga · ${record['sourceName']} · ${record['total']}',
                   style: const TextStyle(fontWeight: FontWeight.bold),
@@ -2112,7 +2206,9 @@ extension _OculumEscape on _OculumHomePageState {
                 Text(
                   'Parità: vince chi ha più Movimento; a Movimento pari riesce la Fuga.',
                 ),
-                if (_escapeFlightUnverified(record)) ...[
+                ],
+                if (_escapeFlightUnverified(record) &&
+                    (!public || escapeAuthority || readIntValue(record['noticeRevision']) > 0)) ...[
                   const Text(
                     'Fuga in volo sospesa. Il Master deve verificare il volo e il compagno. Riprovare non spende un’altra Azione o Reazione.',
                   ),
@@ -2129,14 +2225,15 @@ extension _OculumEscape on _OculumHomePageState {
                     ),
                 ],
                 if ((record['noticed'] as Map? ?? {})[tag] == true &&
-                    !(record['answers'] as Map? ?? {}).containsKey(tag))
+                    !(record['answers'] as Map? ?? {}).containsKey(tag) &&
+                    _canUseFightCommands(tag))
                   Wrap(
                     spacing: 6,
                     children: [
-                      if (escapeCombatTeam(tag) != escapeRecordTeam(record))
+                      if (team != escapeRecordTeam(record))
                         TextButton(
                           onPressed: () =>
-                              unawaited(answerEscape(record, 'block')),
+                              reply(record, 'block'),
                           child: Text(
                             record['lastAggressor'] == tag &&
                                     !totalPowerExhausted
@@ -2144,7 +2241,7 @@ extension _OculumEscape on _OculumHomePageState {
                                 : 'Blocca · Azione/Reazione',
                           ),
                         ),
-                      if (escapeCombatTeam(tag) != escapeRecordTeam(record) &&
+                      if (team != escapeRecordTeam(record) &&
                           record['lastAggressor'] == tag)
                         Tooltip(
                           message: totalPowerExhausted
@@ -2154,7 +2251,7 @@ extension _OculumEscape on _OculumHomePageState {
                             onPressed: totalPowerExhausted
                                 ? null
                                 : () =>
-                                      unawaited(answerEscape(record, 'attack')),
+                                      reply(record, 'attack'),
                             child: const Text(
                               'Colpisci · 1d16 · Reazione gratuita',
                             ),
@@ -2162,9 +2259,9 @@ extension _OculumEscape on _OculumHomePageState {
                         ),
                       TextButton(
                         onPressed: () =>
-                            unawaited(answerEscape(record, 'help')),
+                            reply(record, 'help'),
                         child: Text(
-                          (escapeCombatTeam(tag) == escapeRecordTeam(record)
+                          (team == escapeRecordTeam(record)
                                           ? record['freeHelper']
                                           : record['lastAggressor']) ==
                                       tag &&
@@ -2175,17 +2272,21 @@ extension _OculumEscape on _OculumHomePageState {
                       ),
                       TextButton(
                         onPressed: () =>
-                            unawaited(answerEscape(record, 'pass')),
+                            reply(record, 'pass'),
                         child: const Text('Passa'),
                       ),
                     ],
                   ),
                 for (final answer in (record['answers'] as Map? ?? {}).entries)
-                  Text(
-                    '${answer.key}: ${(answer.value as Map)['answer'] ?? (answer.value as Map)['kind']}',
-                  ),
+                  if (answer.value is Map)
+                    Text(
+                      public
+                          ? _escapeAnswer(answer.key, answer.value as Map)
+                          : '${answer.key}: ${(answer.value as Map)['answer'] ?? (answer.value as Map)['kind']}',
+                    ),
                 if (escapeAuthority)
                   TextButton(
+                    style: fight ? oculumFightActionStyle() : null,
                     onPressed: () => unawaited(concludeEscape(record)),
                     child: Text(
                       _escapeFlightUnverified(record)
@@ -2200,16 +2301,134 @@ extension _OculumEscape on _OculumHomePageState {
     );
   }
 
+  bool _escapeCombatant(Map<String, dynamic> token) =>
+      !masterInitiativeTokenIsTemporary(token) &&
+      token['encounterObject'] != true &&
+      combatParticipantTeamId(token) != 'neutral';
+
+  // A Master can mark a PG as hostile. Side alone says nothing about the
+  // sheet's type, and not every manual NPC has a Monster Book ID.
+  bool _fightIsPlayer(Map<String, dynamic> token) {
+    bool nonPlayer(Map row) {
+      final runtime = row['planarRuntime'];
+      return readBoolValue(row['npc']) ||
+          readBoolValue(row['isNpc']) ||
+          row['pawnId'] != null ||
+          '${row['canonicalNpc'] ?? ''}'.trim().isNotEmpty ||
+          runtime is Map &&
+              '${runtime['canonicalNpc'] ?? ''}'.trim().isNotEmpty ||
+          oculumEncounterEnemyIsSummon(row);
+    }
+
+    if (nonPlayer(token)) return false;
+    final id = '${token['sheetTag'] ?? token['sheetId'] ?? token['id'] ?? ''}';
+    final index = localSheetIndexForOculumTag(id);
+    if (index >= 0 && nonPlayer(schedePersonaggio[index])) return false;
+    var type = '${token['type'] ?? ''}'.trim().toLowerCase();
+    if (type.isEmpty) {
+      type = '${token['tipoScheda'] ?? ''}'.trim().toLowerCase();
+    }
+    if (type.isEmpty && index >= 0) {
+      type = tipoSchedaPersonaggio(index).trim().toLowerCase();
+    }
+    if (type.isEmpty) {
+      // Only the old party marker is a positive PG hint. A bare anonymous
+      // enemy or ally is not a player just because its book ID is missing.
+      return id.trim().isNotEmpty &&
+          (token['side'] == 'party' ||
+              token['masterSideBeforeEnemy'] == 'party');
+    }
+    return const {
+      'personaggio',
+      'pg',
+      'player',
+      'player character',
+    }.contains(type);
+  }
+
+  // Inspect the entire roster (including those who have left) to distinguish
+  // a duel from a mixed Fight where all the monsters have already fallen.
+  ({int teamsLeft, bool allEscaped})? _playerFight(
+    Iterable<Map<String, dynamic>> tokens,
+  ) {
+    final teams = <String>{};
+    final active = <String>{};
+    var living = 0;
+    var escaped = 0;
+    for (final token in tokens) {
+      if (!_escapeCombatant(token)) continue;
+      if (!_fightIsPlayer(token)) return null;
+      final team = combatParticipantTeamId(token);
+      teams.add(team);
+      if (masterInitiativeTokenIsDead(token) || token['status'] == 'expired') {
+        continue;
+      }
+      living++;
+      if (_escapedThisFight(token)) escaped++;
+      if (token['outsideFight'] != true &&
+          token['status'] != 'fled' &&
+          !masterInitiativeTokenIsDowned(token)) {
+        active.add(team);
+      }
+    }
+    if (teams.length < 2) return null;
+    return (teamsLeft: active.length, allEscaped: living > 0 && escaped == living);
+  }
+
+  bool _playerFightReviewDue(Map group, List<Map<String, dynamic>> tokens) =>
+      canUseFightCreator &&
+      group['fightStarted'] == true &&
+      group['combatEnded'] != true &&
+      tokens.any(
+        (token) =>
+            masterInitiativeTokenIsDowned(token) ||
+            masterInitiativeTokenIsDead(token) ||
+            token['status'] == 'fled' ||
+            token['outsideFight'] == true,
+      ) &&
+      _playerFight(tokens)?.teamsLeft == 1;
+
+  String _reviewFightLabel(String id) {
+    final group = masterParticipantGroup(id);
+    return group != null && _playerFightReviewDue(group, masterParticipantTokens(id))
+        ? t('Valuta esito e premi', 'Review outcome and rewards')
+        : t('Fine combattimento', 'End fight');
+  }
+
+  bool _escapePartyMember(Map<String, dynamic> token) {
+    if (!_escapeCombatant(token)) return false;
+    // Travel uses 'party'. Initiative and Fight Creator use 'ally' for
+    // player sheets as well as allied creatures, NPCs and summons.
+    if (token['side'] == 'party') return true;
+    if (token['side'] != 'ally' ||
+        token['npc'] == true ||
+        token['pawnId'] != null ||
+        oculumEncounterEnemyIsSummon(token)) {
+      return false;
+    }
+    var type = (token['type'] ?? '').toString().trim().toLowerCase();
+    if (type.isEmpty) {
+      final index = localSheetIndexForOculumTag(onlineCombatTokenTag(token));
+      if (index >= 0) type = tipoSchedaPersonaggio(index).trim().toLowerCase();
+    }
+    return const {
+      'personaggio',
+      'pg',
+      'player',
+      'player character',
+    }.contains(type);
+  }
+
+  // Role transfers also set 'fled', but only a real escape writes the marker.
+  bool _escapedThisFight(Map<String, dynamic> token) =>
+      token['outsideFight'] == true &&
+      token['status'] == 'fled' &&
+      token.containsKey('eyeMemoryEscapeFightId') &&
+      token['eyeMemoryEscapeFightId'] == token['fightInstanceId'];
+
   Map<String, int> escapeExperienceByParticipant() {
     final tokens = escapeCombatTokens();
-    final party = tokens
-        .where(
-          (t) =>
-              t['side'] == 'party' &&
-              t['encounterObject'] != true &&
-              !masterInitiativeTokenIsTemporary(t),
-        )
-        .toList();
+    final party = tokens.where(_escapePartyMember).toList();
     final damage = (escapeLedger['damage'] as Map? ?? {}).values
         .whereType<Map>();
     int hpLost(String tag) {
@@ -2280,20 +2499,19 @@ extension _OculumEscape on _OculumHomePageState {
 
   Future<void> finishIfEnemiesEscaped() async {
     if (!escapeUsesMasterTokens || !currentCombatIsActive()) return;
-    final enemies = masterInitiativeTokens
-        .where(
-          (token) =>
-              token['side'] == 'enemy' &&
-              !masterInitiativeTokenIsTemporary(token) &&
-              token['encounterObject'] != true,
-        )
-        .toList();
-    if (enemies.isEmpty ||
-        enemies.any(
-          (t) => !const {'dead', 'fled', 'expired'}.contains('${t['status']}'),
-        )) {
-      return;
-    }
+    if (_playerFight(masterInitiativeTokens) != null) return;
+    final fighters = masterInitiativeTokens.where(_escapeCombatant);
+    final enemies = fighters.where((token) => token['side'] == 'enemy');
+    bool present(Map<String, dynamic> token) =>
+        token['outsideFight'] != true &&
+        !const {'dead', 'fled', 'expired'}.contains(token['status']);
+    if (!enemies.any(_escapedThisFight) || enemies.any(present)) return;
+    // Assigning a team changes fightTeamId, not the original side.
+    final activeTeams = fighters
+        .where(present)
+        .map(combatParticipantTeamId)
+        .toSet();
+    if (activeTeams.length > 1) return;
     final group = masterInitiativeGroups
         .where((g) => '${g['id']}' == escapeEventEncounterId)
         .firstOrNull;
@@ -2304,20 +2522,16 @@ extension _OculumEscape on _OculumHomePageState {
 
   Future<void> finishIfPartyEscaped() async {
     if (!escapeAuthority || !currentCombatIsActive()) return;
-    final party = masterInitiativeTokens
-        .where(
-          (t) =>
-              t['side'] == 'party' &&
-              !masterInitiativeTokenIsTemporary(t) &&
-              t['encounterObject'] != true,
-        )
-        .toList();
-    if (party.isEmpty ||
-        party.any(
-          (t) => t['outsideFight'] != true && !masterInitiativeTokenIsDead(t),
-        )) {
-      return;
-    }
+    // An entire side fleeing is not the whole party leaving in a PG duel.
+    final duel = _playerFight(masterInitiativeTokens);
+    if (duel != null && !duel.allEscaped) return;
+    final livingParty = masterInitiativeTokens.where(
+      (token) =>
+          _escapePartyMember(token) &&
+          !masterInitiativeTokenIsDead(token) &&
+          token['status'] != 'expired',
+    );
+    if (livingParty.isEmpty || !livingParty.every(_escapedThisFight)) return;
     final group = masterInitiativeGroups
         .where((g) => g['id'] == escapeEventEncounterId)
         .firstOrNull;

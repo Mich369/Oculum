@@ -1,5 +1,88 @@
 part of '../../main.dart';
 
+// A Windows reader can briefly block replace/delete. Keep the same temporary
+// file and the existing fallback. Never unlink the primary to force a rename.
+Future<T> oculumRetrySaveFileLock<T>(
+  Future<T> Function() operation, {
+  bool? windows,
+}) async {
+  final retry = windows ?? (!kIsWeb && Platform.isWindows);
+  for (var attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } on FileSystemException catch (error) {
+      final code = error.osError?.errorCode;
+      if (!retry || attempt >= 4 || (code != 5 && code != 32 && code != 33)) {
+        rethrow;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+    }
+  }
+}
+
+/// Runtime lookups use one normalized key per element. Preserve the original
+/// spelling, type and aliases until that specific element is edited. Attach
+/// this metadata to the loaded map, never to a campaign or a network payload.
+class _SavedResistanceMap {
+  _SavedResistanceMap(this.raw, this.resolved, this.legacy);
+  final Map<String, dynamic> raw;
+  final Map<String, String> resolved;
+  final Object? legacy;
+  static final _sources = Expando<_SavedResistanceMap>();
+
+  static void load(
+    Map<String, String> target,
+    Object? input, {
+    String Function(String)? preset,
+    Object? legacy,
+  }) {
+    final raw = input is Map
+        ? Map<String, dynamic>.from(input)
+        : <String, dynamic>{};
+    target.clear();
+    for (final entry in raw.entries) {
+      if (entry.key.trim().isEmpty) continue;
+      final id = oculumNormalizeElementId(entry.key);
+      final text = '${entry.value}'.trim();
+      if (preset == null && text.isEmpty) continue;
+      // Same precedence as the Monster Book: exact ID, then first alias.
+      if (entry.key == id || !target.containsKey(id)) {
+        target[id] = preset?.call(text) ?? text;
+      }
+    }
+    _sources[target] =
+        mapEquals<String, dynamic>(raw, target) &&
+            (legacy == null || legacy is String)
+        ? null
+        : _SavedResistanceMap(raw, Map.of(target), legacy);
+  }
+
+  static Object legacyValue(Map<String, String> values, String current) {
+    final original = _sources[values]?.legacy;
+    return original != null && '$original' == current ? original : current;
+  }
+
+  static Map<String, dynamic> encode(Map<String, String> values) {
+    final source = _sources[values];
+    if (source == null) return Map<String, String>.of(values);
+    if (mapEquals(values, source.resolved)) return Map.of(source.raw);
+    final output = <String, dynamic>{};
+    for (final entry in source.raw.entries) {
+      final id = oculumNormalizeElementId(entry.key);
+      if (entry.key.trim().isEmpty || values[id] == source.resolved[id]) {
+        output[entry.key] = entry.value;
+      }
+    }
+    // A changed or deleted element must never revive an older saved alias.
+    for (final entry in values.entries) {
+      if (entry.value != source.resolved[entry.key]) {
+        output[entry.key] = entry.value;
+      }
+    }
+    return output;
+  }
+}
+
 const _oculumAnymareapGrantField = 'soulFighterEliteAnymareapGranted';
 
 Iterable<String> _oculumGeneratedMonsterIdentities(
@@ -390,6 +473,11 @@ Map<String, dynamic> _compareOculumSheetSnapshots(
   };
 }
 
+// An explicit local restore starts a new journal lineage, even when every
+// campaign ID, sheet tag and revision in the imported backup is unchanged.
+const _progressGenerationKey = 'progressJournalGeneration';
+const _emptyAfterDeletionKey = 'emptyAfterCampaignDeletion';
+
 @visibleForTesting
 Map<String, dynamic> oculumCloudSaveForAccount(
   Map<String, dynamic> savePayload,
@@ -407,8 +495,12 @@ Map<String, dynamic> oculumCloudSaveForAccount(
   };
   final filtered =
       savePayload.containsKey('privateMasterMarkets') ||
+          savePayload.containsKey(_progressGenerationKey) ||
+          savePayload.containsKey(_emptyAfterDeletionKey) ||
           ownJournal.length != marketJournal.length
       ? (Map<String, dynamic>.of(savePayload)
+          ..remove(_progressGenerationKey)
+          ..remove(_emptyAfterDeletionKey)
           ..remove('privateMasterMarkets')
           ..['personalMarketPending'] = ownJournal)
       : savePayload;
@@ -416,8 +508,11 @@ Map<String, dynamic> oculumCloudSaveForAccount(
 }
 
 extension _OculumHomePersistence on _OculumHomePageState {
-  static const String _progressJournalPreferenceKey =
-      'oculum_progress_journal_v1';
+  static String get _progressJournalPreferenceKey =>
+      oculumProfiledStorageKey('oculum_progress_journal_v1');
+  // If a recovery copy cannot be verified, keep the old journal intact.
+  // Normal full saves remain available.
+  static final _protectProgressJournal = Expando<bool>();
   static const List<String> _experienceProgressKeys = <String>[
     'exp',
     'livello',
@@ -426,11 +521,13 @@ extension _OculumHomePersistence on _OculumHomePageState {
     'expHundredRegenRemainder',
     'levelUpDaAssegnare',
     'monsterStatPoints',
+    'skillActivationSpentResources',
     'currentResilienza',
     'currentVolonta',
     'currentMateria',
     'currentHp',
     'hpTemp',
+    'hpTempBonusConsumati',
     'scudoOculum',
     'currentOculum',
     'normalCurrentOculum',
@@ -472,12 +569,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     oculumProgressProfileCount('journalDiskWrites');
     if (kIsWeb) {
       final prefs = await _prefs();
-      await prefs.setString(_progressJournalPreferenceKey, raw);
+      if (!await prefs.setString(_progressJournalPreferenceKey, raw)) {
+        throw StateError('Progress journal write not verified');
+      }
       return;
     }
     final file = await _progressJournalFile();
-    await file.parent.create(recursive: true);
-    await file.writeAsString(raw, flush: true);
+    if (!await _writeFileAtomically(file, raw)) {
+      throw const FileSystemException('Progress journal write not verified');
+    }
   }
 
   Future<void> _deleteProgressJournalRaw() async {
@@ -490,17 +590,67 @@ extension _OculumHomePersistence on _OculumHomePageState {
     if (await file.exists()) await file.delete();
   }
 
-  Map<String, dynamic> _progressJournalSheet(String tag) {
-    final existing = progressJournalSheets[tag];
-    if (existing is Map<String, dynamic>) return existing;
-    if (existing is Map) {
-      final normalized = Map<String, dynamic>.from(existing);
-      progressJournalSheets[tag] = normalized;
-      return normalized;
+  // Unresolved records never participate in a later automatic replay.
+  // Three local slots per profile, 1 MiB each. Preserve the journal itself
+  // if the slots are full or the platform refuses to save a copy.
+  Future<bool> _archiveUnresolvedProgress(String raw) async {
+    const limit = 1024 * 1024;
+    if (raw.length > limit || utf8.encode(raw).length > limit) return false;
+    for (var i = 1; i <= 3; i++) {
+      if (kIsWeb) {
+        final prefs = await _prefs();
+        final key = '${_progressJournalPreferenceKey}_unresolved_$i';
+        if (prefs.containsKey(key)) {
+          if (prefs.getString(key) == raw) return true;
+          continue;
+        }
+        return await prefs.setString(key, raw) && prefs.getString(key) == raw;
+      }
+      final current = await _progressJournalFile();
+      final copy = File('${current.path}.unresolved.$i');
+      if (await copy.exists()) {
+        if (await copy.length() <= limit && await copy.readAsString() == raw) {
+          return true;
+        }
+        continue;
+      }
+      await copy.create(exclusive: true);
+      await copy.writeAsString(raw, flush: true);
+      return await copy.readAsString() == raw;
     }
-    final created = <String, dynamic>{};
-    progressJournalSheets[tag] = created;
-    return created;
+    return false;
+  }
+
+  String _progressKey(String campaign, String tag) =>
+      jsonEncode([campaign, tag]);
+
+  Map<String, dynamic> _progressJournalSheet(String tag) {
+    final key = _progressKey(activeCampaignId, tag);
+    return progressJournalSheets.putIfAbsent(key, () {
+          // Old stores only receive their first campaign ID after replay.
+          return progressJournalSheets.remove(_progressKey('', tag)) ??
+              <String, dynamic>{};
+        })
+        as Map<String, dynamic>;
+  }
+
+  // All three patches hold absolute balances. A later write supersedes only
+  // the fields it actually contains, without applying a payment a second time.
+  void _recordProgressBalances(
+    String tag,
+    String kind,
+    Map<String, dynamic> values,
+  ) {
+    final patch = _progressJournalSheet(tag);
+    for (final other in const ['experience', 'vitals', 'currentOculum']) {
+      if (other == kind) continue;
+      final previous = patch[other];
+      if (previous is Map) {
+        patch[other] = Map<String, dynamic>.from(previous)
+          ..removeWhere((key, _) => values.containsKey(key));
+      }
+    }
+    patch[kind] = values;
   }
 
   void _scheduleProgressJournalWrite({bool immediate = false}) {
@@ -510,36 +660,50 @@ extension _OculumHomePersistence on _OculumHomePageState {
       immediate
           ? const Duration(milliseconds: 120)
           : const Duration(milliseconds: 320),
-      () {
-        progressJournalSaveTimer = null;
-        final payload = <String, dynamic>{
-          'version': 1,
-          'sheets': progressJournalSheets,
-        };
-        progressJournalWriteChain = progressJournalWriteChain
-            .catchError((Object _, StackTrace _) {})
-            .then((_) async {
-              var raw = '';
-              if (kIsWeb) {
-                raw = jsonEncode(payload);
-              } else {
-                try {
-                  raw = await compute(
-                    _encodeOculumJsonMapInWorker,
-                    payload,
-                    debugLabel: 'oculum-progress-journal-encode',
-                  );
-                } catch (error) {
-                  debugPrint(
-                    'Progress journal encode fallback on main isolate: $error',
-                  );
-                  raw = jsonEncode(payload);
-                }
-              }
-              await _writeProgressJournalRaw(raw);
-            });
-      },
+      _queueProgressJournalWrite,
     );
+  }
+
+  void _queueProgressJournalWrite() {
+    progressJournalSaveTimer?.cancel();
+    progressJournalSaveTimer = null;
+    if (_protectProgressJournal[this] == true || progressJournalSheets.isEmpty) {
+      return;
+    }
+    // Freeze only the small journal before awaiting a previous disk write.
+    final payload = <String, dynamic>{
+      'version': 2,
+      'saveRevision': salvataggioRevisione,
+      'generation': extraTopLevelSaveFields[_progressGenerationKey] ?? '',
+      'sheets': oculumCopyJsonTree(progressJournalSheets),
+    };
+    progressJournalWriteChain = progressJournalWriteChain
+        .catchError((Object _, StackTrace _) {})
+        .then((_) async {
+          var raw = '';
+          if (kIsWeb) {
+            raw = jsonEncode(payload);
+          } else {
+            try {
+              raw = await compute(
+                _encodeOculumJsonMapInWorker,
+                payload,
+                debugLabel: 'oculum-progress-journal-encode',
+              );
+            } catch (_) {
+              raw = jsonEncode(payload);
+            }
+          }
+          if (_protectProgressJournal[this] != true) {
+            await _writeProgressJournalRaw(raw);
+          }
+        })
+        .catchError((Object error, StackTrace _) {
+          // A failed journal write must never stop the normal full save.
+          debugPrint(
+            'Oculum progress journal write failed: ${error.runtimeType}',
+          );
+        });
   }
 
   void recordArtIntegrityProgress(
@@ -730,7 +894,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'currentVolonta': currentVolontaController.text,
       'currentMateria': currentMateriaController.text,
       'currentHp': currentHpController.text,
-      'hpTemp': hpTemp().toString(),
+      'hpTemp': hpTempController.text,
+      'hpTempBonusConsumati': hpTempBonusConsumati,
       'scudoOculum': scudoOculumController.text,
       'currentOculum': currentOculum().toString(),
       'normalCurrentOculum': normalCurrentOculum(),
@@ -751,7 +916,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final currentSheet = schedePersonaggio[schedaCorrente];
     currentSheet.addAll(values);
     final tag = sheetTagAt(schedaCorrente);
-    _progressJournalSheet(tag)['experience'] = values;
+    _recordProgressBalances(tag, 'experience', values);
     _scheduleProgressJournalWrite(immediate: immediate);
   }
 
@@ -779,7 +944,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     };
     schedePersonaggio[schedaCorrente].addAll(values);
     final tag = sheetTagAt(schedaCorrente);
-    _progressJournalSheet(tag)['currentOculum'] = values;
+    _recordProgressBalances(tag, 'currentOculum', values);
     _scheduleProgressJournalWrite(immediate: immediate);
   }
 
@@ -800,8 +965,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final values = <String, dynamic>{
       'currentHp': currentHpController.text,
       'hpTemp': hpTempController.text,
+      'hpTempBonusConsumati': hpTempBonusConsumati,
       'scudo': scudoController.text,
-      'scudoCritico': scudoCriticoController.text,
+      'scudoBonusConsumati': scudoBonusConsumati,
+      'derivedNormalShieldBonus': _normalShieldBonus,
+      'scudoCritico': '$_personalCriticalShields',
       'scudoOculum': scudoOculumController.text,
       'currentResilienza': currentResilienzaController.text,
       'currentVolonta': currentVolontaController.text,
@@ -817,7 +985,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       previousHp: previousHp,
       currentHp: readIntValue(values['currentHp']),
     );
-    _progressJournalSheet(sheetTagAt(schedaCorrente))['vitals'] = values;
+    _recordProgressBalances(sheetTagAt(schedaCorrente), 'vitals', values);
     _scheduleProgressJournalWrite(immediate: immediate);
   }
 
@@ -889,6 +1057,13 @@ extension _OculumHomePersistence on _OculumHomePageState {
       if (currentOculum.containsKey('currentOculum')) {
         sheet['currentOculum'] = '${currentOculum['currentOculum']}';
       }
+      for (final key in const [
+        'normalCurrentOculum',
+        'temporaryOculum',
+        'temporaryOculumRollsRemaining',
+      ]) {
+        if (currentOculum.containsKey(key)) sheet[key] = currentOculum[key];
+      }
       if (currentOculum.containsKey('raccoltaOculumSpesa')) {
         sheet['raccoltaOculumSpesa'] = readIntValue(
           currentOculum['raccoltaOculumSpesa'],
@@ -900,7 +1075,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       for (final key in const <String>[
         'currentHp',
         'hpTemp',
+        'hpTempBonusConsumati',
         'scudo',
+        'scudoBonusConsumati',
+        'derivedNormalShieldBonus',
         'scudoCritico',
         'scudoOculum',
         'currentResilienza',
@@ -913,6 +1091,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       ]) {
         if (vitals.containsKey(key)) sheet[key] = vitals[key];
       }
+      oculumClampSheetCriticalShields(sheet);
     }
     final sheetSkills = sheet['skills'];
     final skillForms = patch['skillForms'];
@@ -1058,51 +1237,153 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
   }
 
+  // Null marks a duplicate inside the same campaign. Do not silently pick
+  // a sheet when an old or edited store has ambiguous identifiers.
+  Map<String, Map?> _journalTargets(Object? sheets) {
+    final result = <String, Map?>{};
+    if (sheets is! List) return result;
+    for (final sheet in sheets.whereType<Map>()) {
+      final tag = '${sheet['sheetTag'] ?? sheet['id'] ?? ''}';
+      if (tag.isEmpty || tag == '---') continue;
+      result[tag] = result.containsKey(tag) ? null : sheet;
+    }
+    return result;
+  }
+
+  Map<String, dynamic> _replayProgress(
+    Map<String, dynamic> save,
+    Map patches, {
+    required bool legacy,
+  }) {
+    final campaigns = save['campaigns'];
+    final root = _journalTargets(
+      save['schedePersonaggio'] ?? (campaigns == null ? [save] : null),
+    );
+    final records = campaigns is List
+        ? campaigns.whereType<Map>()
+        : const <Map>[];
+    final owners = <String, Map<String, Map?>>{};
+    final active = '${save['activeCampaignId'] ?? ''}';
+    for (final campaign in records) {
+      final id = '${campaign['id'] ?? ''}';
+      for (final sheet in _journalTargets(
+        campaign['schedePersonaggio'],
+      ).entries) {
+        final index = owners[sheet.key] ??= {};
+        index[id] = index.containsKey(id) ? null : sheet.value;
+      }
+    }
+
+    final unresolved = Map<String, dynamic>.from(patches);
+    for (final entry in patches.entries) {
+      if (entry.value is! Map) continue;
+      String id = '', tag = entry.key as String;
+      if (!legacy) {
+        Object? pair;
+        try {
+          pair = jsonDecode(tag);
+        } on FormatException {
+          continue;
+        }
+        if (pair is! List ||
+            pair.length != 2 ||
+            pair[0] is! String ||
+            pair[1] is! String) {
+          continue;
+        }
+        id = pair[0] as String;
+        tag = pair[1] as String;
+      }
+      final matches = owners[tag];
+      final mirror = root[tag];
+      if (records.isEmpty) {
+        // Old multi-sheet saves have no campaign container or persistent ID.
+        if (mirror == null || (!legacy && active.isNotEmpty && active != id)) {
+          continue;
+        }
+        if (legacy) id = active;
+      } else {
+        if (matches == null) continue;
+        if (legacy) {
+          if (matches.length == 1) {
+            id = matches.keys.single;
+            if (mirror != null && active.isNotEmpty && active != id) continue;
+          } else if (active.isNotEmpty && mirror != null) {
+            id = active;
+          }
+        }
+        if (id.isEmpty || matches[id] == null) continue;
+      }
+      final patch = Map<String, dynamic>.from(entry.value as Map);
+      final destination = matches?[id];
+      if (destination != null) _applyProgressPatchToSheet(destination, patch);
+      if (mirror != null &&
+          (records.isEmpty ||
+              active == id ||
+              (active.isEmpty && records.length == 1))) {
+        _applyProgressPatchToSheet(mirror, patch);
+      }
+      progressJournalSheets[_progressKey(id, tag)] = patch;
+      unresolved.remove(entry.key);
+    }
+    return unresolved;
+  }
+
   Future<void> _applyProgressJournal(
     Map<String, dynamic> saveData, {
     required Future<String?> rawFuture,
   }) async {
-    final raw = await rawFuture;
-    if (raw == null || raw.trim().isEmpty) return;
+    progressJournalSheets.clear();
+    _protectProgressJournal[this] = true;
     try {
+      final raw = await rawFuture;
+      if (raw == null || raw.trim().isEmpty) {
+        _protectProgressJournal[this] = null;
+        return;
+      }
       final decoded = jsonDecode(raw);
-      if (decoded is! Map || readIntValue(decoded['version']) != 1) return;
-      final sheets = decoded['sheets'];
-      if (sheets is! Map) return;
-      progressJournalSheets
-        ..clear()
-        ..addAll(Map<String, dynamic>.from(sheets));
-
-      void applyToList(dynamic rawSheets) {
-        if (rawSheets is! List) return;
-        for (final sheet in rawSheets.whereType<Map>()) {
-          final tag = '${sheet['sheetTag'] ?? sheet['id'] ?? ''}';
-          final patch = progressJournalSheets[tag];
-          if (patch is Map) {
-            _applyProgressPatchToSheet(sheet, Map<String, dynamic>.from(patch));
-          }
-        }
+      if (decoded is! Map || decoded['sheets'] is! Map) return;
+      final version = readIntValue(decoded['version']);
+      if (version != 1 && version != 2) return;
+      final generation = saveData[_progressGenerationKey] ?? '';
+      final belongs = version == 1
+          ? generation == ''
+          : decoded['generation'] == generation &&
+                decoded['saveRevision'] ==
+                    readIntValue(saveData['saveRevision']);
+      final unresolved = belongs
+          ? _replayProgress(
+              saveData,
+              decoded['sheets'] as Map,
+              legacy: version == 1,
+            )
+          : decoded['sheets'] as Map;
+      if (unresolved.isNotEmpty &&
+          !await _archiveUnresolvedProgress(
+            belongs ? jsonEncode({...decoded, 'sheets': unresolved}) : raw,
+          )) {
+        return;
       }
-
-      applyToList(saveData['schedePersonaggio']);
-      final campaigns = saveData['campaigns'];
-      if (campaigns is List) {
-        for (final campaign in campaigns.whereType<Map>()) {
-          applyToList(campaign['schedePersonaggio']);
-        }
-      }
+      _protectProgressJournal[this] = null;
     } catch (error) {
       if (kDebugMode || kProfileMode) {
-        debugPrint('Oculum progress journal ignored: $error');
+        debugPrint('Oculum progress journal preserved: ${error.runtimeType}');
       }
     }
   }
 
   Future<void> _clearProgressJournalIfCurrent(int revision) async {
-    if (revision != progressJournalRevision) return;
+    if (revision != progressJournalRevision) {
+      // A newer edit arrived during the full save. Bind it to the verified
+      // checkpoint; otherwise the next startup would reject its old revision.
+      _queueProgressJournalWrite();
+      await progressJournalWriteChain;
+      return;
+    }
     progressJournalSaveTimer?.cancel();
     progressJournalSaveTimer = null;
     progressJournalSheets.clear();
+    if (_protectProgressJournal[this] == true) return;
     progressJournalWriteChain = progressJournalWriteChain
         .catchError((Object _, StackTrace _) {})
         .then((_) => _deleteProgressJournalRaw());
@@ -1162,6 +1443,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     ];
   }
 
+  void _fillEmptyArtOpenFields(CharacterArt art, CharacterArt baseArt) {
+    if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
+    if (art.openDescription.trim().isEmpty) {
+      art.openDescription = baseArt.openDescription;
+    }
+    if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
+    if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+  }
+
   void assicuraArtiBase() {
     final base = artiBase();
 
@@ -1193,13 +1483,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
       final index = arti.indexOf(art);
       if (index >= 0 && index < base.length && !oculumIsAnymareapArt(art)) {
-        final baseArt = base[index];
-        if (art.openName.trim().isEmpty) art.openName = baseArt.openName;
-        if (art.openDescription.trim().isEmpty) {
-          art.openDescription = baseArt.openDescription;
-        }
-        if (art.openBuff.trim().isEmpty) art.openBuff = baseArt.openBuff;
-        if (art.openSkill.trim().isEmpty) art.openSkill = baseArt.openSkill;
+        _fillEmptyArtOpenFields(art, base[index]);
       }
     }
   }
@@ -1541,7 +1825,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
       temporaryOculum: temporaryOculum,
       temporaryOculumRollsRemaining: temporaryOculumRollsRemaining,
       currentHp: hpCorrenti(),
-      temporaryHp: hpTemp(),
+      // The loader restores this manual pool and reapplies active bonuses.
+      // Saving the total would grant the same threshold HP on every switch.
+      temporaryHp: max(0, leggiNumero(hpTempController)),
       difficulty: campaignDifficulty,
     );
 
@@ -1603,14 +1889,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'hpTempBonusConsumati': hpTempBonusConsumati,
       'scudo': scudoController.text,
       'scudoBonusConsumati': scudoBonusConsumati,
-      'scudoCritico': scudoCriticoController.text,
+      'scudoCritico': '$_personalCriticalShields',
       'scudoOculum': scudoOculumController.text,
       'scudoOculumMax': scudoOculumMaxController.text,
       'attaccoRapido': attaccoRapidoController.text,
       'cmRapido': cmRapidoController.text,
       'vcRapido': vcRapidoController.text,
       'incomingDamageElement': incomingDamageElement,
-      'incomingDamagePresets': Map<String, String>.from(incomingDamagePresets),
+      'incomingDamagePresets': _SavedResistanceMap.encode(incomingDamagePresets),
       'assignableSubtraitPoints': assignableSubtraitPoints,
       'difesaRapida': difesaRapidaController.text,
       'reazioni': reazioniController.text,
@@ -1640,6 +1926,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
       ),
       'derivedMovimento': movimento(),
       'derivedUnwoundedMovimento': movimentoNonFerito(),
+      'derivedHpTempBonus': hpTemp() - vitals.temporaryHp,
+      'derivedNormalShieldBonus': _normalShieldBonus,
+      'derivedAdditionalShield': posteaTransformShieldRemaining +
+          volenterosiShieldRemaining +
+          stoneguardShieldRemaining,
       'derivedScudoOculum': scudoOculum(),
       'derivedScudoOculumMax': scudoOculumMax(),
       'derivedReazioni': reazioniTotali(),
@@ -1711,7 +2002,13 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'lastDamageSourceTag',
         'lastDamageTitleItemIds',
         'lastDamagePowerRecord',
+        'eyeMemoryNotes',
+        'alchemyPet',
+        'alchemyPetOwnerTag',
+        'meccanioOwnerTag',
         'eyeMemoryDeaths',
+        'eyeMemoryEscapes',
+        'eyeMemoryResurrections',
         'skullFormOriginal',
         'skullFormHitsRemaining',
         'skullFormName',
@@ -1992,11 +2289,13 @@ extension _OculumHomePersistence on _OculumHomePageState {
           .toList(),
       'fonteExpSelezionata': fonteExpSelezionata,
       'enemyGradeExp': enemyGradeExpController.text,
-      'dannoSubitoPercentuale': dannoSubitoPercentController.text,
-      if (dannoSubitoPercentPerTipo.isNotEmpty)
-        'dannoSubitoPercentualePerTipo': Map<String, String>.from(
-          dannoSubitoPercentPerTipo,
-        ),
+      'dannoSubitoPercentuale': _SavedResistanceMap.legacyValue(
+        dannoSubitoPercentPerTipo,
+        dannoSubitoPercentController.text,
+      ),
+      if (_SavedResistanceMap.encode(dannoSubitoPercentPerTipo)
+          case final percentages when percentages.isNotEmpty)
+        'dannoSubitoPercentualePerTipo': percentages,
       'elementColorOverrides': Map<String, int>.from(elementColorOverrides),
       'customDamageTypes': List<String>.from(customDamageTypes),
       'oculumStatFormulaColor': oculumStatFormulaColor.toARGB32(),
@@ -2194,7 +2493,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     hpTempBonusConsumati = readIntValue(json['hpTempBonusConsumati']);
     scudoController.text = '${json['scudo'] ?? '0'}';
     scudoBonusConsumati = readIntValue(json['scudoBonusConsumati']);
-    scudoCriticoController.text = '${json['scudoCritico'] ?? '0'}';
+    scudoCriticoController.text = '${_sheetPersonalCriticalShields(json)}';
     scudoOculumController.text = '${json['scudoOculum'] ?? '0'}';
     scudoOculumMaxController.text = '${json['scudoOculumMax'] ?? '0'}';
     attaccoRapidoController.text = '${json['attaccoRapido'] ?? '0'}';
@@ -2205,21 +2504,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
       0,
       readIntValue(json['assignableSubtraitPoints']),
     );
-    incomingDamagePresets
-      ..clear()
-      ..addAll(
-        (json['incomingDamagePresets'] is Map
-                ? Map<String, dynamic>.from(
-                    json['incomingDamagePresets'] as Map,
-                  )
-                : <String, dynamic>{})
-            .map(
-              (key, value) => MapEntry(
-                oculumNormalizeElementId(key),
-                canonicalDamageModifierName('$value'),
-              ),
-            ),
-      );
+    _SavedResistanceMap.load(
+      incomingDamagePresets,
+      json['incomingDamagePresets'],
+      preset: canonicalDamageModifierName,
+    );
     modificatoreDannoSelezionato = 'Normale';
     difesaRapidaController.text = '${json['difesaRapida'] ?? '0'}';
     reazioniController.text = '${json['reazioni'] ?? '1'}';
@@ -2235,6 +2524,30 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
     linguaInglese = readBoolValue(json['linguaInglese']);
     tutorialCompletato = readBoolValue(json['tutorialCompletato']);
+    // Restore only the Rito selectors. Existing characters keep their own
+    // stats, money, editable story and title until explicit confirmation.
+    final runtime = json['planarRuntime'];
+    final draft = runtime is Map ? runtime['creationDraft'] : null;
+    final savedOrigin = draft is Map ? draft['backgroundId'] : null;
+    final origin = runtime is Map ? runtime['creationOrigin'] : null;
+    restoreTutorialArt(draft is Map ? draft : null);
+    final fate = (draft is Map ? draft['fateId'] : null) ??
+        (origin is Map ? origin['fateId'] : null);
+    tutorialFateId = oculumStarterFateTitles.any((f) => f.id == fate)
+        ? '$fate' : 'avventura';
+    final race = (draft is Map ? draft['raceId'] : null) ??
+        (origin is Map ? origin['raceId'] : null);
+    tutorialRaceId = oculumStarterRaces.any((r) => r.id == race)
+        ? '$race'
+        : 'mhunan';
+    final savedDifficulty = draft is Map ? draft['difficultyId'] : null;
+    tutorialBackgroundId = sceltaTutorial(
+      oculumStarterBackgrounds,
+      '${savedOrigin ?? ''}',
+    ).id;
+    tutorialDifficultyId = oculumStarterBackgroundBonuses.containsKey(savedDifficulty)
+        ? '$savedDifficulty'
+        : 'normale';
     homeArtworkChoice =
         oculumHomeArtworkChoices.containsKey(json['homeArtworkChoice'])
         ? '${json['homeArtworkChoice']}'
@@ -2733,6 +3046,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
       json[_oculumAnymareapGrantField] = true;
     }
+    // L'import può completare i campi Open e gli slot vuoti del mostro.
+    // Aggiorna l'impronta solo se al caricamento coincideva con il Rito.
+    final generatedMonsterArt = _previousTutorialArt(
+      runtime is Map ? runtime['creationMonsterArt'] : null,
+    );
     assicuraArtiBase();
     if (tipoSchedaController.text.toLowerCase().contains('mostro')) {
       for (final art in arti) {
@@ -2750,6 +3068,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
     syncArtSkillLevelNotifiers();
     syncArtUnlockedNotifiers();
     normalizzaOpenAttiveSingole();
+    if (generatedMonsterArt != null && runtime is Map) {
+      runtime['creationMonsterArt'] = {
+        'starterArtIndex': arti.indexOf(generatedMonsterArt),
+        'starterArtSignature': oculumRealtimeSheetContentSignature(
+          generatedMonsterArt.toJson(),
+        ),
+      };
+    }
 
     final diarioRaw = json['diarioPagine'];
     diarioPagine
@@ -3088,20 +3414,11 @@ extension _OculumHomePersistence on _OculumHomePageState {
         '${json['enemyGradeExp'] ?? gradoController.text}';
     dannoSubitoPercentController.text =
         '${json['dannoSubitoPercentuale'] ?? ''}';
-    dannoSubitoPercentPerTipo
-      ..clear()
-      ..addAll(
-        (json['dannoSubitoPercentualePerTipo'] is Map
-                ? Map<String, dynamic>.from(
-                    json['dannoSubitoPercentualePerTipo'] as Map,
-                  )
-                : const <String, dynamic>{})
-            .map(
-              (type, value) =>
-                  MapEntry(oculumNormalizeElementId(type), '$value'.trim()),
-            )
-          ..removeWhere((type, value) => type.isEmpty || value.isEmpty),
-      );
+    _SavedResistanceMap.load(
+      dannoSubitoPercentPerTipo,
+      json['dannoSubitoPercentualePerTipo'],
+      legacy: json['dannoSubitoPercentuale'],
+    );
 
     final imageRaw = '${json['immaginePersonaggioBase64'] ?? ''}';
     portraitShowEyeBehind = readBoolValue(
@@ -3211,7 +3528,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       await tempFile.writeAsString(value, flush: true);
       if (await tempFile.readAsString() != value) return false;
       // Replace in the same directory so readers always have a primary file.
-      await tempFile.rename(file.path);
+      await oculumRetrySaveFileLock(() => tempFile.rename(file.path));
       replaced = true;
       return true;
     } on FileSystemException catch (error) {
@@ -3257,6 +3574,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   Future<String?> _readSaveBlobFileOnly(
     String key, {
     bool interruptedBackup = false,
+    bool reportFailure = false,
   }) async {
     if (kIsWeb) return null;
     try {
@@ -3266,6 +3584,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       final raw = await file.readAsString();
       return raw.isEmpty ? null : raw;
     } catch (error) {
+      if (reportFailure) rethrow;
       debugPrint('Fast file save read skipped for $key: $error');
       return null;
     }
@@ -3427,12 +3746,12 @@ extension _OculumHomePersistence on _OculumHomePageState {
       try {
         final file = await _saveBlobFileForKey(key);
         if (await file.exists()) {
-          await file.delete();
+          await oculumRetrySaveFileLock(() => file.delete());
           fileRemoved = true;
         }
         final backup = File('${file.path}.bak');
         if (await backup.exists()) {
-          await backup.delete();
+          await oculumRetrySaveFileLock(() => backup.delete());
           fileRemoved = true;
         }
       } catch (error) {
@@ -3453,6 +3772,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   }
 
   Set<String> get _knownTopLevelSaveKeys => const <String>{
+    _emptyAfterDeletionKey,
     'saveVersion',
     'saveRevision',
     'savedAt',
@@ -3461,6 +3781,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
     'schedePersonaggio',
     'activeCampaignId',
     'campaigns',
+    'monsterBookPartyDiscoveries',
+    'partyChestCampaigns',
     'oculumFriends',
     'oculumFriendRequests',
     'oculumSentFriendRequests',
@@ -3489,6 +3811,25 @@ extension _OculumHomePersistence on _OculumHomePageState {
       );
   }
 
+  void _restorePartyKnowledgeFromSave(Map<String, dynamic> data) {
+    for (final pair in [
+      (monsterBookPartyDiscoveries, 'monsterBookPartyDiscoveries'),
+      (partyChestCampaigns, 'partyChestCampaigns'),
+    ]) {
+      pair.$1.clear();
+      final raw = data[pair.$2];
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          if (entry.value is Map) {
+            // Preserve legacy/custom IDs and all saved fields verbatim.
+            pair.$1['${entry.key}'] =
+                oculumCopyJsonTree(entry.value) as Map<String, dynamic>;
+          }
+        }
+      }
+    }
+  }
+
   List<Map<String, dynamic>> _sheetsFromSaveData(Map<String, dynamic> data) {
     final sheets = <Map<String, dynamic>>[];
 
@@ -3501,6 +3842,18 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
     }
 
+    // Before multiScheda a save was the sheet itself. Match that shape,
+    // never stray fields retained at the root of a later campaign save.
+    if (!data.containsKey('campaigns') &&
+        !data.containsKey('schedePersonaggio') &&
+        data['multiScheda'] != true &&
+        data['oculumBackup'] != true &&
+        data['nome'] is String &&
+        (data['tipoScheda'] is String ||
+            data['sheetTag'] is String ||
+            (data.containsKey('resilienza') && data.containsKey('oculum')))) {
+      sheets.add(data);
+    }
     addSheets(data['schedePersonaggio']);
 
     final campaigns = data['campaigns'];
@@ -3580,7 +3933,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
     try {
       final decoded = await _decodeOculumJsonMap(raw);
-      final meaningful = _saveDataLooksMeaningful(decoded);
+      final meaningful =
+          _saveDataLooksMeaningful(decoded) || _isConfirmedEmptyStore(decoded);
       if (meaningful) ultimoRawSalvataggioConfermato = raw;
       return meaningful;
     } catch (_) {
@@ -3590,12 +3944,68 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
   }
 
+  // Master-only campaigns can have real progress before the first sheet.
+  // Empty slots, five default encounters, round 0/1 and day 1 are scaffolding.
+  bool _campaignHasSavedProgress(Map campaign) {
+    bool text(Object? value) => value is String && value.trim().isNotEmpty;
+    bool texts(Object? value) => value is List && value.any(text);
+    Iterable<Map> rows(Object? value) =>
+        value is List ? value.whereType<Map>() : const <Map>[];
+    bool records(Object? value) => rows(value).any((row) => row.isNotEmpty);
+
+    if (text(campaign['masterSessionNotes']) ||
+        text(campaign['mapNotes']) ||
+        rows(campaign['storySessionNotes']).any(
+          (note) =>
+              text(note['message'] ?? note['text']) || texts(note['images']),
+        ) ||
+        rows(campaign['sheetSidebarFolders']).any((f) => text(f['name'])) ||
+        records(campaign['masterInitiativeTokens']) ||
+        readIntValue(campaign['masterInitiativeRound']) > 1) {
+      return true;
+    }
+    for (final group in rows(campaign['masterInitiativeGroups'])) {
+      if (records(group['tokens']) ||
+          records(group['rewards']) ||
+          readIntValue(group['round']) > 1 ||
+          group['fightStarted'] == true ||
+          isMasterOnlyDraft(group)) {
+        return true;
+      }
+    }
+
+    final clock = campaign['worldClock'];
+    if (clock is! Map) return false;
+    final visits = clock['merchantVisits'];
+    return readIntValue(clock['seconds']) > 0 ||
+        readIntValue(clock['revision']) > 0 ||
+        readIntValue(clock['calendarOriginDay']) > 1 ||
+        readIntValue(clock['travelChecks']) > 0 ||
+        readIntValue(clock['travelRemainder']) > 0 ||
+        records(clock['events']) ||
+        records(clock['checks']) ||
+        records(clock['rests']) ||
+        records(clock['restGrants']) ||
+        texts(clock['receipts']) ||
+        (visits is Map && visits.isNotEmpty);
+  }
+
   bool _saveDataLooksMeaningful(Map<String, dynamic> data) {
     final sheets = _sheetsFromSaveData(data);
     if (sheets.any(_sheetLooksMeaningful)) return true;
 
     final campaigns = data['campaigns'];
-    if (campaigns is List && campaigns.length > 1) return true;
+    if (campaigns is List &&
+        (campaigns.length > 1 ||
+            campaigns.whereType<Map>().any(_campaignHasSavedProgress))) {
+      return true;
+    }
+    if ((campaigns == null || campaigns is List && campaigns.isEmpty) &&
+        data['multiScheda'] == true &&
+        data['schedePersonaggio'] is List &&
+        _campaignHasSavedProgress(data)) {
+      return true;
+    }
 
     for (final key in const <String>[
       'oculumFriends',
@@ -4164,7 +4574,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     required Stopwatch loadWatch,
   }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(() async {
+      postLoadMaintenance = () async {
         // Lascia completare il primo frame e le prime interazioni prima di
         // iniziare scansioni di backup, archivio diari e firme complete.
         await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -4217,14 +4627,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
           debugPrint('Oculum post-load maintenance skipped: $error');
           if (kDebugMode) debugPrint('$stackTrace');
         }
-      }());
+      }();
     });
   }
 
   Future<void> _archiveDiaryForSheetBeforeRemoval(int index) async {
     if (index < 0 || index >= schedePersonaggio.length) return;
 
-    final sheet = jsonDecode(jsonEncode(schedaJsonAt(index))) as Map;
+    final sheet = oculumCopyJsonTree(schedaJsonAt(index)) as Map;
     final safeSheet = Map<String, dynamic>.from(sheet);
     final pages = _diaryPagesFromSheet(safeSheet);
     if (pages.isEmpty || pages.every(_diaryPageLooksPlaceholder)) return;
@@ -4279,6 +4689,71 @@ extension _OculumHomePersistence on _OculumHomePageState {
     ultimaRotazioneBackupAt = now;
   }
 
+  // Only an explicit deletion may leave the last, already empty campaign
+  // as the whole store. Never infer that intent from a default sheet or log.
+  String? _onlyCampaignId(Map<String, dynamic> data) {
+    final id = data['activeCampaignId'];
+    final rows = data['campaigns'];
+    if (id is! String || id.isEmpty || rows is! List || rows.length != 1) {
+      return null;
+    }
+    final row = rows.single;
+    if (row is! Map || row['id'] != id) return null;
+    final sheets = row['schedePersonaggio'];
+    final root = data['schedePersonaggio'];
+    return sheets is List &&
+            sheets.isNotEmpty &&
+            root is List &&
+            root.length == sheets.length &&
+            root.every((sheet) => sheet is Map) &&
+            sheets.every((sheet) => sheet is Map)
+        ? id
+        : null;
+  }
+
+  bool _isConfirmedEmptyStore(Map<String, dynamic> data) =>
+      data[_emptyAfterDeletionKey] is String &&
+      data[_emptyAfterDeletionKey] == _onlyCampaignId(data);
+
+  Future<bool> _canKeepEmptyCampaign(
+    String? raw,
+    String id,
+    int sheetCount,
+    Set<String> removed,
+  ) async {
+    if (raw == null || raw.isEmpty || removed.contains(id)) return false;
+    try {
+      final previous = await _decodeOculumJsonMap(raw);
+      if (_isConfirmedEmptyStore(previous) &&
+          previous[_emptyAfterDeletionKey] == id) {
+        return (previous['schedePersonaggio'] as List).length == sheetCount &&
+            !_saveDataLooksMeaningful(previous);
+      }
+      final rows = previous['campaigns'];
+      if (removed.isEmpty || rows is! List || rows.length < 2) return false;
+      final survivors = rows.where(
+        (row) => row is! Map || !removed.contains(row['id']),
+      );
+      if (survivors.length != 1) return false;
+      final kept = survivors.single;
+      if (kept is! Map ||
+          kept['id'] != id ||
+          kept['schedePersonaggio'] is! List ||
+          (kept['schedePersonaggio'] as List).length != sheetCount) {
+        return false;
+      }
+      // The root mirrors the old active campaign. Disregard its sheets only
+      // when the user explicitly removed that campaign.
+      previous['campaigns'] = [kept];
+      if (removed.contains(previous['activeCampaignId'])) {
+        previous.remove('schedePersonaggio');
+      }
+      return !_saveDataLooksMeaningful(previous);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<String?> _firstMeaningfulBackupRaw(
     SharedPreferences prefs, {
     String? exclude,
@@ -4296,7 +4771,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
           : await _readSaveBlob(prefs, key);
       if (raw == null || raw.isEmpty || raw == exclude) continue;
       try {
-        if (_saveDataLooksMeaningful(await _decodeOculumJsonMap(raw))) {
+        final candidate = await _decodeOculumJsonMap(raw);
+        if (_saveDataLooksMeaningful(candidate) ||
+            _isConfirmedEmptyStore(candidate)) {
           return raw;
         }
       } catch (_) {
@@ -4311,6 +4788,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     SharedPreferences prefs,
     Map<String, dynamic> data, {
     bool Function()? stillAuthorized,
+    Set<String> removedCampaigns = const {},
   }) async {
     if (salvataggioBloccatoPerErrore) {
       debugPrint(
@@ -4319,7 +4797,27 @@ extension _OculumHomePersistence on _OculumHomePageState {
       return (saved: false, encoded: '', contentSignature: '');
     }
 
-    final dataLooksMeaningful = _saveDataLooksMeaningful(data);
+    // Never use a marker supplied by an import to authorize a write.
+    data.remove(_emptyAfterDeletionKey);
+    var dataLooksMeaningful = _saveDataLooksMeaningful(data);
+    Future<String?>? previousRead;
+    if (!dataLooksMeaningful) {
+      final id = _onlyCampaignId(data);
+      if (id != null) {
+        previousRead = _readSaveBlob(prefs, _OculumHomePageState.saveKey);
+        final allowed = await _canKeepEmptyCampaign(
+          await previousRead,
+          id,
+          (data['schedePersonaggio'] as List).length,
+          removedCampaigns,
+        );
+        dataLooksMeaningful = _saveDataLooksMeaningful(data);
+        if (!dataLooksMeaningful && allowed && id == _onlyCampaignId(data)) {
+          data[_emptyAfterDeletionKey] = id;
+          dataLooksMeaningful = true;
+        }
+      }
+    }
     final diarySignature = firmaDiarioSalvataggio(data);
     final dataRevision = readIntValue(
       data['saveRevision'],
@@ -4335,7 +4833,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
         contentSignature: contentSignature,
       );
     }
-    final previousRead = _readSaveBlob(prefs, _OculumHomePageState.saveKey);
+    previousRead ??= _readSaveBlob(prefs, _OculumHomePageState.saveKey);
     final previous = await previousRead;
 
     // Se esiste un salvataggio vero e la nuova scrittura sembra una scheda vuota,
@@ -4515,6 +5013,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'realtimeOwnerEditRoom',
         'realtimeOwnerEditFieldSequences',
         'claimedEncounterRewardIds',
+        'firstKillPending',
+        'firstKillRolls',
         'firstDefeatExperienceHistory',
         'runicOpenUsedEncounter',
         'experienceFamilyId',
@@ -4692,6 +5192,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'realtimeOwnerEditRoom',
       'realtimeOwnerEditFieldSequences',
       'claimedEncounterRewardIds',
+      'firstKillPending',
+      'firstKillRolls',
       'firstDefeatExperienceHistory',
       'runicOpenUsedEncounter',
       'experienceFamilyId',
@@ -4856,6 +5358,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'pawnDamageReceipts': pawnDamageReceipts,
       'pawnPendingDamage': pawnPendingDamage,
       'campaigns': campagneOculum,
+      'monsterBookPartyDiscoveries': oculumCopyJsonTree(
+        monsterBookPartyDiscoveries,
+      ),
+      'partyChestCampaigns': oculumCopyJsonTree(partyChestCampaigns),
       'oculumFriends': amiciOculum,
       'oculumFriendRequests': pendingOculumFriendRequests,
       'oculumSentFriendRequests': sentOculumFriendRequests,
@@ -4905,9 +5411,25 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final prefs = await _prefs();
     final revision = salvataggioRevisione + 1;
     final savePayload = datiSalvataggioJson(revision: revision);
-    final saveResult = await _scriviSalvataggioProtetto(prefs, savePayload);
+    final lookup = _localCampaigns;
+    final removed = Set<String>.of(lookup.removing);
+    // Capture only the identifiers belonging to this exact verified write.
+    // The active campaign can change while the file is being replaced.
+    final confirmed = [
+      for (final row in campagneOculum)
+        {
+          'id': row['id'],
+          _campaignDirectoryOwnerKey: row[_campaignDirectoryOwnerKey],
+        },
+    ];
+    final saveResult = await _scriviSalvataggioProtetto(
+      prefs,
+      savePayload,
+      removedCampaigns: removed,
+    );
     if (saveResult.saved) {
       await _clearProgressJournalIfCurrent(progressRevisionAtSnapshot);
+      await _rememberConfirmedCampaigns(prefs, lookup, confirmed, removed);
     }
     if (!saveResult.saved) return;
     // A staff edit must refresh the same public revision as an owner update.
@@ -5002,6 +5524,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       ..remove('oculumBackup')
       ..remove('versioneBackup')
       ..remove('backupCreatedAt');
+    imported[_progressGenerationKey] = generateCampaignId();
     imported['saveVersion'] = max(11, readIntValue(imported['saveVersion']));
     imported['saveRevision'] = salvataggioRevisione + 1;
     imported['savedAt'] = DateTime.now().toIso8601String();
@@ -5013,6 +5536,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
       stillAuthorized: stillAuthorized != null ? canRestore : null,
     );
     if (!written.saved) return false;
+    // Finish old-generation writes before reading the imported checkpoint.
+    if (progressJournalSaveTimer != null) _queueProgressJournalWrite();
+    await progressJournalWriteChain.catchError((Object _, StackTrace _) {});
     await caricaDati(allowBackupRecovery: true);
     return true;
   }
@@ -5065,7 +5591,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
     if (raw == null ||
         raw.isEmpty ||
         (primaryDecodedSuccessfully &&
-            !_saveDataLooksMeaningful(decodedPrimary!))) {
+            !_saveDataLooksMeaningful(decodedPrimary!) &&
+            !_isConfirmedEmptyStore(decodedPrimary))) {
       loadedPrefs ??= await prefsFuture;
       final recovery = await _firstMeaningfulBackupRaw(loadedPrefs);
       if (recovery != null) {
@@ -5082,28 +5609,19 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
 
     if (raw == null || raw.isEmpty) {
+      // Preserve an orphan journal before the first full save can clear it.
+      await _applyProgressJournal({}, rawFuture: progressJournalRawFuture);
       if (!mounted) return;
       setState(() {
+        _prepareCampaignTransition('', replaceStore: true);
         extraTopLevelSaveFields.clear();
-        restoreMonsterBookCustomization(const {});
-        schedePersonaggio
-          ..clear()
-          ..add(statoVuotoPersonaggio());
-        occhiCaduti.clear();
-
-        schedaCorrente = 0;
+        _restorePartyKnowledgeFromSave(const {});
         oculumUsernameController.clear();
         pendingOculumFriendRequests.clear();
         sentOculumFriendRequests.clear();
         blockedOculumFriends.clear();
-        caricaStatoDaJson(schedePersonaggio.first);
-        assicuraTagSchede();
-        activeCampaignId = generateCampaignId();
-        sessionMaterialsByMaster.clear();
-        campaignNameController.text = 'Campagna principale';
-        campagneOculum
-          ..clear()
-          ..add(currentCampaignSnapshot());
+        campagneOculum.clear();
+        _startEmptyCampaign(name: 'Campagna principale');
         salvataggioBloccatoPerErrore = false;
         ultimoErroreCaricamentoSalvataggio = '';
         salvataggioRevisione = 0;
@@ -5112,6 +5630,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
         ultimoSalvataggioFirma = '';
         datiCaricati = true;
       });
+      _startLocalSearch(fresh: true);
 
       return;
     }
@@ -5123,7 +5642,12 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
       if (!mounted) return;
       setState(() {
+        _prepareCampaignTransition('', replaceStore: true);
         _memorizzaCampiTopLevelSconosciuti(data);
+        // A pre-multiScheda save becomes a sheet. The local marker must stay
+        // in extraTopLevelSaveFields and never be copied into that sheet.
+        data.remove(_progressGenerationKey);
+        _restorePartyKnowledgeFromSave(data);
         masterBlindSpots.clear();
         if (data['masterBlindSpots'] is Map) {
           for (final entry in (data['masterBlindSpots'] as Map).entries) {
@@ -5163,9 +5687,9 @@ extension _OculumHomePersistence on _OculumHomePageState {
 
         if (data['campaigns'] is List) {
           campagneOculum.addAll(
-            ((data['campaigns'] ?? []) as List).whereType<Map>().map(
-              (x) => Map<String, dynamic>.from(x),
-            ),
+            (data['campaigns'] as List)
+                .whereType<Map>()
+                .map(_copyCampaignWithShieldLimit),
           );
           oculumUsernameController.text = '${data['oculumUsername'] ?? ''}';
           amiciOculum
@@ -5299,6 +5823,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
         ultimoSalvataggioContenutoFirma = '';
         datiCaricati = true;
       });
+      _startLocalSearch(fresh: false);
 
       ultimoRawSalvataggioConfermato = raw;
       scheduleOculiathDamageDrain();
@@ -5343,24 +5868,13 @@ extension _OculumHomePersistence on _OculumHomePageState {
       if (!mounted) return;
       setState(() {
         extraTopLevelSaveFields.clear();
-        restoreMonsterBookCustomization(const {});
-        schedePersonaggio
-          ..clear()
-          ..add(statoVuotoPersonaggio());
-
-        schedaCorrente = 0;
+        _restorePartyKnowledgeFromSave(const {});
         oculumUsernameController.clear();
         pendingOculumFriendRequests.clear();
         sentOculumFriendRequests.clear();
         blockedOculumFriends.clear();
-        caricaStatoDaJson(schedePersonaggio.first);
-        assicuraTagSchede();
-        activeCampaignId = generateCampaignId();
-        sessionMaterialsByMaster.clear();
-        campaignNameController.text = 'Campagna principale';
-        campagneOculum
-          ..clear()
-          ..add(currentCampaignSnapshot());
+        campagneOculum.clear();
+        _startEmptyCampaign(name: 'Campagna principale');
         salvataggioBloccatoPerErrore = true;
         salvataggioFallimentiConsecutivi++;
         ultimoErroreCaricamentoSalvataggio =
@@ -5373,41 +5887,44 @@ extension _OculumHomePersistence on _OculumHomePageState {
   }
 
   Future<void> cancellaSalvataggio() async {
+    // This is an archive operation, never permission to overwrite an unreadable save.
+    if (salvataggioBloccatoPerErrore || salvataggioInChiusura) return;
+    if (_hasCampaignRoom && !await _confirmCampaignExit()) return;
+    ensureCampaignsReady();
+    final original = activeCampaignId;
+    final generation = _campaignTransitionToken;
+    final account = OculumAuthService.instance.state.userId;
+    final service = realtimeService;
     salvaSchedaCorrenteInMemoria();
     saveActiveCampaignInMemory();
 
     final prefs = await _prefs();
-    await _creaBackupDelSalvataggioCorrente(prefs, force: true);
+    await _creaBackupDelSalvataggioCorrente(prefs, force: true, preserveAnyData: true);
 
-    if (!mounted) return;
+    if (!mounted ||
+        salvataggioBloccatoPerErrore ||
+        salvataggioInChiusura ||
+        original != activeCampaignId ||
+        !identical(generation, _campaignTransitionToken) ||
+        account != OculumAuthService.instance.state.userId ||
+        !identical(service, realtimeService)) {
+      return;
+    }
 
     setState(() {
-      final archived =
-          jsonDecode(jsonEncode(currentCampaignSnapshot()))
-              as Map<String, dynamic>;
-      archived['id'] = generateCampaignId();
+      // Preserve the ID, so the clock, chest, discoveries and sidebar links
+      // continue to belong to the same campaign. Only the new game gets a new ID.
+      salvaSchedaCorrenteInMemoria();
+      saveActiveCampaignInMemory();
+      final archived = campagneOculum.firstWhere((row) => row['id'] == original);
       archived['name'] =
           '${t('Archivio', 'Archive')} - ${activeCampaignName()} - ${DateTime.now().toLocal().toIso8601String().substring(0, 16)}';
       archived['archivedAt'] = DateTime.now().toIso8601String();
-      campagneOculum.add(archived);
-
-      restoreMonsterBookCustomization(const {});
-      schedePersonaggio
-        ..clear()
-        ..add(statoVuotoPersonaggio());
-      salvataggioBloccatoPerErrore = false;
-      ultimoErroreCaricamentoSalvataggio = '';
-
-      schedaCorrente = 0;
-      activeCampaignId = generateCampaignId();
-      sessionMaterialsByMaster.clear();
-      campaignNameController.text = 'Campagna principale';
-      caricaStatoDaJson(schedePersonaggio.first);
-      saveActiveCampaignInMemory();
+      _startEmptyCampaign(name: 'Campagna principale', master: modalitaMaster);
 
       risultato = t(
-        'Nessun salvataggio cancellato: la campagna precedente e stata archiviata e hai una nuova scheda vuota.',
-        'No save was deleted: the previous campaign was archived and you have a new empty sheet.',
+        'Campagna archiviata. Ora puoi iniziare con una scheda vuota.',
+        'Campaign archived. You can now start with a blank sheet.',
       );
 
       aggiungiLog(risultato);
@@ -5533,7 +6050,14 @@ extension _OculumHomePersistence on _OculumHomePageState {
       return statoCorrenteJson();
     }
 
-    return schedePersonaggio[index];
+    final sheet = schedePersonaggio[index];
+    if (sheet.containsKey('scudoCritico')) {
+      final count = _sheetPersonalCriticalShields(sheet);
+      if (sheet['scudoCritico'] != count && sheet['scudoCritico'] != '$count') {
+        return _copySheetWithShieldLimit(sheet);
+      }
+    }
+    return sheet;
   }
 
   bool assicuraTagSchede() {
@@ -5947,12 +6471,17 @@ extension _OculumHomePersistence on _OculumHomePageState {
     onlineCombatRequests.clear();
     final savedCombat = globali['onlineCombatRequests'];
     if (savedCombat is Map) {
-      for (final entry in savedCombat.entries.take(200)) {
-        if (entry.value is Map) {
-          onlineCombatRequests['${entry.key}'] = Map<String, dynamic>.from(
-            entry.value as Map,
-          );
+      // This is the in-memory session snapshot. As in combat event delivery,
+      // retire the oldest completed records first, never a pending attack.
+      var excess = savedCombat.length - 200;
+      for (final entry in savedCombat.entries) {
+        final request = entry.value;
+        if (request is! Map) continue;
+        if (excess > 0 && request['status'] != 'pending') {
+          excess--;
+          continue;
         }
+        onlineCombatRequests['${entry.key}'] = Map<String, dynamic>.from(request);
       }
     }
     final savedRequests = globali['onlinePermissionRequests'];
@@ -6323,8 +6852,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     final globali = catturaImpostazioniGlobali();
     final sourceName = nomeSchedaPersonaggio(index);
     final copy =
-        jsonDecode(jsonEncode(schedePersonaggio[index]))
-            as Map<String, dynamic>;
+        oculumCopyJsonTree(schedePersonaggio[index]) as Map<String, dynamic>;
 
     for (final key in const <String>[
       'id',
@@ -6345,6 +6873,8 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'realtimeOwnerEditRoom',
       'realtimeOwnerEditFieldSequences',
       'claimedEncounterRewardIds',
+      'firstKillPending',
+      'firstKillRolls',
       'firstDefeatExperienceHistory',
       'runicOpenUsedEncounter',
       'experienceFamilyId',
@@ -6383,7 +6913,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
     await salvaDati();
   }
 
-  Future<void> cambiaSchedaPersonaggio(int index) async {
+  Future<void> cambiaSchedaPersonaggio(
+    int index, {
+    Future<void> Function()? onActivated,
+  }) async {
     final piovraDamage = _piovraRemoteDamage[this];
     if (piovraDamage != null) await piovraDamage;
     if (!mounted) return;
@@ -6391,6 +6924,15 @@ extension _OculumHomePersistence on _OculumHomePageState {
     if (index == schedaCorrente) return;
     if (!requireConfirmedSheetRoll()) return;
 
+    _revokeOutgoingAttackReviews();
+    _syncControlledFightVitals();
+    // The next sheet cancels the shared timer. Flush the outgoing fighter
+    // first so rapid switches do not lose an unsent change to its pools.
+    if ((realtimeSheetShareDebounceTimer?.isActive ?? false) &&
+        _shareCurrentFightVitals) {
+      realtimeSheetShareDebounceTimer?.cancel();
+      unawaited(sendRealtimeSheetToStaffAt(schedaCorrente));
+    }
     salvaSchedaCorrenteInMemoria();
     final globali = catturaImpostazioniGlobali();
 
@@ -6429,7 +6971,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
     }
 
-    await salvaDati();
+    await Future.wait<void>([
+      salvaDati(),
+      if (onActivated != null) onActivated(),
+    ], eagerError: true);
   }
 
   Future<void> eliminaSchedaCorrente() async {
@@ -8130,6 +8675,18 @@ extension _OculumHomePersistence on _OculumHomePageState {
         matchedMonster = monsterById('${matchedMonster!.id}_empatico');
         if (matchedMonster != null) {
           nome = nextGeneratedSheetName(matchedMonster.nameIt);
+        }
+      }
+      if (matchedMonster?.id == oculumMudBoarCycleId) {
+        final form = oculumMudBoarVariantForRoll(
+          Random.secure().nextInt(100) + 1,
+        );
+        if (form != oculumMudBoarCycleId) {
+          final rare = monsterById(form);
+          if (rare != null) {
+            matchedMonster = rare;
+            nome = nextGeneratedSheetName(rare.nameIt);
+          }
         }
       }
       if (matchedMonster?.id == 'uomo_maschera') {

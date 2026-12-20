@@ -2,6 +2,24 @@
 
 Esportato dal manuale interno dell’app. Per le correzioni più recenti consultare prima [il registro delle regole confermate](OCULUM_REGOLE_CONFERMATE.md). Non modificare questa copia: aggiornare il sorgente e riesportare.
 
+## Ventus, Dardi elementali e nuove origini
+
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
+
+## Fayrek, boss iniziale del Regno Mezzano
+
+Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
+
+Il Tronco grezzo è un enorme pezzo di legno spezzato e ancora coperto di corteccia. Fayrek lo porta già equipaggiato. Pesa 16 kg e aggiunge +2 Danni fisici agli attacchi con l’arma. Lo puoi modificare o togliere dall’equipaggiamento nella Borsa.
+
+Morso cremisi infligge Danni +2 fisici a un bersaglio in mischia. Guardia ferina dà +2 Difesa per un turno. Ogni tecnica costa 1 Oculum. Puoi regolare valori, costi e durata negli editor della scheda.
+
 ## Varianti Expressive Ink e Oculum di Aberion
 
 Le forme scelte hanno la propria scheda, tecnica e tavola. Il Costrutto Minore difensivo ha +6 CM e +3 Resistenza ogni 12 livelli completi. Il Costrutto rapido ha più Materia, meno Vita e meno Movimento, con una tecnica che prepara una Reazione veloce. La Campana di Oculum combatte a raggi, la Larva velenosa applica Avvelenato e la Tartaruga Incantatrice usa l’acqua per proteggere e curare.
@@ -10,13 +28,15 @@ Chikar lascia 1d6+3 kg di carne pregiata per il riparto quando muore davvero nel
 
 Le forme di Ferrynox e Anfravyre hanno tecniche diverse secondo l’ambiente. Apri le tecniche e gli editor della scheda per cambiare i valori delle Skill, i costi, le durate e i recuperi secondo il tuo Fight.
 
+Il Cinghiale del Fango Bipede è una forma a fango rosso con due zoccoli e due braccia. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario e il Master può selezionarlo direttamente per un Fight.
+
 ## Passkey e cartelle delle campagne
 
 Puoi avviare Oculum, giocare e salvare in locale senza accedere. Se usi un account verificato e il dispositivo supporta le passkey, in Impostazioni apri Account Oculum e scegli Aggiungi una passkey. Per entrare successivamente usa Accedi con passkey. Il sistema presenta le opzioni disponibili, come impronta, volto oppure PIN. Annullare chiude il tentativo e conserva la sessione e i salvataggi.
 
 Un ospite online collega prima Google o conferma l’email sul profilo in uso. Così mantiene la stessa identità online e le schede associate. Poi può aggiungere una passkey.
 
-In Master, Sessione, Apri campagna, le campagne locali sono in alto. Sul dispositivo che contiene le campagne, usa **Collega campagne al tuo account** e scegli quali titoli rendere visibili allo stesso account. Puoi farlo anche a stanza chiusa. Su PC e telefono, **Altri dispositivi** mostra i nomi delle campagne collegate. Per importarne una, scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
+In Master, Sessione, Apri campagna, le campagne locali sono in alto. Sul dispositivo che contiene le campagne, usa Collega campagne al tuo account e scegli quali titoli rendere visibili allo stesso account. Puoi farlo anche a stanza chiusa. Su PC e telefono, Altri dispositivi mostra i nomi delle campagne collegate. Per importarne una, scegli esplicitamente una copia dal cloud. Le campagne condivise compaiono sotto il nome attuale del Master per chi ha ricevuto l’approvazione. La condivisione dal Master è esplicita e revocabile.
 
 ## Ricette dai mostri e fusione dal Fabbro
 
@@ -43,6 +63,14 @@ Nelle scene pronte tutte le celle sono inizialmente accessibili. Il Master può 
 Postea appartiene al Sole Errante. In questo futuro errante runico il Sole ha vinto definitivamente sulla Luna. A Postea si praticano veri giochi d’azzardo e il banco è tenuto da diavoli convertiti al Sole.
 
 ## Mappa degli Occhi · Colpo finale
+
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
+
+Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
 
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 
@@ -808,7 +836,7 @@ Quando risolvi un’azione, questi valori ti dicono cosa tirare e quale soglia s
 DT, CM, VC, Danno, Difesa, Iniziativa e tiri di statistica contano anche Livello + Grado ×6.
 
 Iniziativa: 1d20 + Materia / 5 + Livello + Grado ×6.
-Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa il 55% al livello 0, il 70% al livello 1, l’85% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
+Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa un terzo al livello 0, la metà al livello 1, il 75% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
 
 Una scheda chiusa usa la propria difficoltà per ricalcolare Accelerato. Nei vecchi salvataggi privi del campo vale Normale. Le condizioni che bloccano il Movimento valgono anche se il totale manca dal salvataggio, con le deroghe previste da Azzeramento.
 
@@ -1233,7 +1261,7 @@ Nel Centro partita trovi le azioni più frequenti:
 - Scudo: porta al campo Scudo.
 - VC: porta ai valori legati a Volontà e attacco.
 - CM: porta ai valori legati a Materia e soglia per colpirti.
-- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce dal 55% del valore ordinario al livello 0 al 100% dal livello 3.
+- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce da un terzo del valore ordinario al livello 0 al 100% dal livello 3.
 - Danno: apre la zona Danno/Cura.
 - Difesa: porta al bonus difesa o ai valori difensivi.
 - Tira VC e Tira CM: tirano subito senza cercare la statistica.
@@ -1775,6 +1803,8 @@ VANTAGGIO E SVANTAGGIO
 
 La scheda può applicare un modificatore globale ai tiri senza cambiare le statistiche base.
 Il comando Vantaggio è accanto a Schivate Oculum nella scheda. Il menu mostra il valore attivo e permette di tornare a Normale (0). La scelta viene salvata per scheda.
+Superiorità numerica. Nel medesimo round, se un compagno ha già attaccato il tuo stesso avversario, hai Vantaggio (+3) al tiro contro quel bersaglio. Solo per la difesa contro questo attacco il bersaglio ha Svantaggio (-3). Vale per entrambe le squadre, anche a distanza e senza mappa. Più colpi dello stesso personaggio non bastano. Il bonus non cresce col numero degli attaccanti e non si somma a un modificatore dello stesso segno già presente. Resta il più forte. Il conteggio riparte a ogni round.
+
 La scala va da Svantaggio Oculum (-12) a Vantaggio Oculum (+12), passando per svantaggi e vantaggi minori, normali, veri, super e ultra.
 Il valore scelto si somma ai tiri di statistica, VC, CM e Iniziativa. Serve per condizioni temporanee, terreno, posizione, aiuti narrativi o pressione della scena.
 
@@ -1897,6 +1927,8 @@ MAPPA E TOKEN
 Nella mappa non online puoi usare token derivati dalle schede o creati da immagini già generate.
 Il token può essere ridimensionato rapidamente con i pulsanti + e - direttamente sulla mappa.
 Con tasto destro o pressione lunga puoi gestire opzioni e turnistica.
+
+Con «Muri e porte» attivo, scegli «Mezzo muro» negli strumenti della mappa e trascina tra due punti. La linea azzurra tratteggiata blocca il passaggio a terra. Si può vedere e tirare oltre. Per cambiare l’altezza o rimuovere il segmento, usa il tasto destro o una pressione prolungata sul muro. Se anche il Master deve fermarsi davanti ai muri quando trascina una pedina, disattiva «Il Master ignora le collisioni» in «Moduli mappa».
 
 I token collegati alla turnistica riprendono le loro statistiche. A ogni nuovo turno il movimento disponibile viene resettato.
 Gli utenti possono muovere solo i propri token, salvo permessi del Master.
@@ -2709,7 +2741,9 @@ Chi vince il Fight sconfiggendo Necthrall ottiene la Passiva Legame di Necthrall
 
 ## Turnistica, Ispirazioni e azioni gratuite
 
-Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
+Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
+
+Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
 Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
 
@@ -2720,3 +2754,26 @@ La pagina acquistabile della Corruzione è disponibile nel Mercato Nero. Nella t
 ## Durata delle Skill d’attacco
 
 Una forma di Skill d’attacco equipaggiata si disattiva dopo l’uso se non riporta una durata. Un effetto preparato per il prossimo attacco vale per quell’attacco e si consuma al suo utilizzo. Una forma con durata esplicita segue la durata indicata. Le Skill passive continuano ad applicarsi e il recupero della forma avanza secondo le sue normali regole.
+
+## Rito di Creazione — 15 dicembre 2026
+
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.

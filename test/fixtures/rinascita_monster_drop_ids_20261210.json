@@ -1,0 +1,4318 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "c36f194a987157ecca62514a0f50a939a7499b4b",
+  "purpose": "Persistent IDs from pre-Rinascita catalog; additions are allowed, old monster/drop references must remain resolvable.",
+  "monsterDropIds": {
+    "aberrazione_metallica_angelica": [
+      "lamella_acciaio_angelico"
+    ],
+    "aberrazione_metallica_solare": [
+      "lamella_oro_solare"
+    ],
+    "aberrazione_oro_marmo_intermedia_angelica": [
+      "piuma_protettrice",
+      "sigillo_di_guardia"
+    ],
+    "aberrazione_oro_marmo_intermedia_solare": [
+      "sun_pin",
+      "black_gold_chip"
+    ],
+    "aberrazione_oro_marmo_maggiore_angelica": [
+      "piuma_protettrice",
+      "sigillo_di_guardia"
+    ],
+    "aberrazione_oro_marmo_maggiore_solare": [
+      "sun_pin",
+      "black_gold_chip"
+    ],
+    "aberrazione_oro_marmo_minore_angelica": [
+      "piuma_protettrice",
+      "sigillo_di_guardia"
+    ],
+    "aberrazione_oro_marmo_minore_solare": [
+      "sun_pin",
+      "black_gold_chip"
+    ],
+    "aberrazione_oro_marmo_superiore_angelica": [
+      "piuma_protettrice",
+      "sigillo_di_guardia"
+    ],
+    "aberrazione_oro_marmo_superiore_solare": [
+      "sun_pin",
+      "black_gold_chip"
+    ],
+    "acuagoblin_variante_curioso": [],
+    "acuagoblin_variante_predatore": [],
+    "acuagoblin_variante_territoriale": [],
+    "aculotide": [],
+    "adoratore_bestia": [
+      "sigillo_adoratore_bestia"
+    ],
+    "affogato_custode_della_chiusa": [
+      "scaglia_della_chiusa"
+    ],
+    "affogato_faldavela": [],
+    "affogato_faldavela_variante_fulmine": [],
+    "affogato_faldavela_variante_ghiaccio": [],
+    "affogato_granchio_delle_cappelle": [],
+    "affogato_granchio_delle_cappelle_variante_ghiaccio": [],
+    "affogato_granchio_delle_cappelle_variante_roccia": [],
+    "affogato_palmatore_dei_nastri": [],
+    "affogato_palmatore_dei_nastri_variante_natura": [],
+    "affogato_palmatore_dei_nastri_variante_veleno": [],
+    "affogato_pesce_scalpellino": [],
+    "affogato_pesce_scalpellino_variante_metallo": [],
+    "affogato_pesce_scalpellino_variante_terra": [],
+    "affogato_predone_delle_nasse": [],
+    "affogato_predone_delle_nasse_variante_buio": [],
+    "affogato_predone_delle_nasse_variante_veleno": [],
+    "affogato_razziatore_delle_fronde": [],
+    "affogato_razziatore_delle_fronde_variante_natura": [],
+    "affogato_razziatore_delle_fronde_variante_veleno": [],
+    "affogato_rospo_riccio_ocra": [],
+    "affogato_rospo_riccio_ocra_variante_acido": [],
+    "affogato_rospo_riccio_ocra_variante_roccia": [],
+    "affogato_sentinella_di_basalto": [],
+    "affogato_sentinella_di_basalto_variante_buio": [],
+    "affogato_sentinella_di_basalto_variante_fulmine": [],
+    "affogato_tessitore_della_corrente": [],
+    "affogato_tessitore_della_corrente_variante_buio": [],
+    "affogato_tessitore_della_corrente_variante_spirituale": [],
+    "affogato_vedetta_dei_canali": [
+      "fibra_di_canna_dei_canali"
+    ],
+    "affogato_vortice_delle_arcate": [],
+    "affogato_vortice_delle_arcate_variante_fulmine": [],
+    "affogato_vortice_delle_arcate_variante_spirituale": [],
+    "agla": [
+      "obser"
+    ],
+    "agla_variante_corazzata": [
+      "obser",
+      "frammento_variante_corazzata"
+    ],
+    "air_navigator": [
+      "frammento_air_navigator"
+    ],
+    "air_navigator_variante_rituale": [
+      "frammento_air_navigator",
+      "frammento_variante_rituale"
+    ],
+    "alato_carne": [
+      "membrana_alato_carne"
+    ],
+    "ammasso_carne_ossa_errante": [
+      "midollo_umido",
+      "scheggia_ossea_errante",
+      "carne_rammendata"
+    ],
+    "ammasso_carne_ossa_errante_variante_rituale": [
+      "midollo_umido",
+      "scheggia_ossea_errante",
+      "carne_rammendata",
+      "frammento_variante_rituale"
+    ],
+    "ammasso_pustoloso": [
+      "sacca_pustolosa"
+    ],
+    "anfravyre": [
+      "frammento_anfravyre"
+    ],
+    "anfravyre_variante_gallerie_indaco": [
+      "frammento_anfravyre_variante_gallerie_indaco"
+    ],
+    "anfravyre_variante_pietra_nera": [
+      "frammento_anfravyre_variante_pietra_nera"
+    ],
+    "angelo_fustigatore": [
+      "piuma_fustigatrice",
+      "frammento_scudo_critico"
+    ],
+    "angelo_fustigatore_variante_rituale": [
+      "piuma_fustigatrice",
+      "frammento_scudo_critico",
+      "frammento_variante_rituale"
+    ],
+    "angelo_palpebra_sporca": [
+      "dirty_feather"
+    ],
+    "angelo_palpebra_sporca_variante_veterana": [
+      "dirty_feather",
+      "frammento_variante_veterana"
+    ],
+    "angelo_protettore": [
+      "piuma_protettrice",
+      "sigillo_di_guardia"
+    ],
+    "angelo_protettore_variante_corazzata": [
+      "piuma_protettrice",
+      "sigillo_di_guardia",
+      "frammento_variante_corazzata"
+    ],
+    "araldo_bozzoli": [
+      "membrana_bozzolo"
+    ],
+    "araldo_raggio_angelico": [
+      "frammento_araldo_raggio_angelico"
+    ],
+    "araldo_raggio_angelico_variante_errante": [
+      "frammento_araldo_raggio_angelico",
+      "frammento_variante_errante"
+    ],
+    "arcangelo": [
+      "piuma_arcangelo"
+    ],
+    "arcangelo_variante_errante": [
+      "piuma_arcangelo",
+      "frammento_variante_errante"
+    ],
+    "arciere_del_gelo_cavo": [
+      "frammento_arciere_del_gelo_cavo"
+    ],
+    "armadillo_corazzato": [
+      "placche_di_armadillo"
+    ],
+    "armadillo_corazzato_variante_placche_scolpite": [
+      "placche_di_armadillo"
+    ],
+    "armadillo_corazzato_variante_scaglie_larghe": [
+      "placche_di_armadillo"
+    ],
+    "armadillo_cristallo": [
+      "quarzo_corazzato_di_armadillo"
+    ],
+    "armadillo_legno": [
+      "corteccia_flessibile_di_armadillo"
+    ],
+    "armadillo_sabbia": [
+      "placche_sabbiose_di_armadillo"
+    ],
+    "armaiolo_della_fila_lunga": [
+      "chiave_fonderia",
+      "guanto_d_arme_gigante",
+      "manuale_della_fila_lunga"
+    ],
+    "armaiolo_della_fila_lunga_variante_rituale": [
+      "chiave_fonderia",
+      "guanto_d_arme_gigante",
+      "manuale_della_fila_lunga",
+      "frammento_variante_rituale"
+    ],
+    "arpia_base": [
+      "piuma",
+      "piume_arpia"
+    ],
+    "arpia_base_variante_veterana": [
+      "piuma",
+      "piume_arpia",
+      "frammento_variante_veterana"
+    ],
+    "baby_forest_demon": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa"
+    ],
+    "baby_forest_demon_errato": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa"
+    ],
+    "baby_forest_demon_variante_rituale": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa",
+      "frammento_variante_rituale"
+    ],
+    "baby_rock_rhino": [
+      "roccia_500g",
+      "core_debole_rotto",
+      "pergamena_guardia_di_pietra_del_rinoceronte"
+    ],
+    "baby_rock_rhino_variante_intermedia": [
+      "roccia_500g",
+      "core_debole_rotto",
+      "pergamena_guardia_di_pietra_del_rinoceronte"
+    ],
+    "baby_rock_rhino_variante_veterana": [
+      "roccia_500g",
+      "core_debole_rotto",
+      "frammento_variante_veterana",
+      "pergamena_guardia_di_pietra_del_rinoceronte"
+    ],
+    "balena_dai_mille_occhi": [],
+    "bambola_vapium": [
+      "vapium_button"
+    ],
+    "bambola_vapium_variante_veterana": [
+      "vapium_button",
+      "frammento_variante_veterana"
+    ],
+    "bandito_base": [
+      "monete"
+    ],
+    "bandito_base_variante_veterana": [
+      "monete",
+      "frammento_variante_veterana"
+    ],
+    "base_affogato_01": [
+      "base_affogato_01_materiale"
+    ],
+    "base_affogato_02": [
+      "base_affogato_02_materiale"
+    ],
+    "base_affogato_03": [
+      "base_affogato_03_materiale"
+    ],
+    "base_affogato_04": [
+      "base_affogato_04_materiale"
+    ],
+    "base_affogato_05": [
+      "base_affogato_05_materiale"
+    ],
+    "base_affogato_06": [
+      "base_affogato_06_materiale"
+    ],
+    "base_affogato_07": [
+      "base_affogato_07_materiale"
+    ],
+    "base_affogato_08": [
+      "base_affogato_08_materiale"
+    ],
+    "base_affogato_09": [
+      "base_affogato_09_materiale"
+    ],
+    "base_affogato_10": [
+      "base_affogato_10_materiale"
+    ],
+    "base_caramella_01": [
+      "base_caramella_01_materiale"
+    ],
+    "base_caramella_02": [
+      "base_caramella_02_materiale"
+    ],
+    "base_caramella_03": [
+      "base_caramella_03_materiale"
+    ],
+    "base_caramella_04": [
+      "base_caramella_04_materiale"
+    ],
+    "base_caramella_05": [
+      "base_caramella_05_materiale"
+    ],
+    "base_caramella_06": [
+      "base_caramella_06_materiale"
+    ],
+    "base_caramella_07": [
+      "base_caramella_07_materiale"
+    ],
+    "base_caramella_08": [
+      "base_caramella_08_materiale"
+    ],
+    "base_caramella_09": [
+      "base_caramella_09_materiale"
+    ],
+    "base_caramella_10": [
+      "base_caramella_10_materiale"
+    ],
+    "base_foresta_01": [
+      "base_foresta_01_materiale"
+    ],
+    "base_foresta_02": [
+      "base_foresta_02_materiale"
+    ],
+    "base_foresta_03": [
+      "base_foresta_03_materiale"
+    ],
+    "base_foresta_04": [
+      "base_foresta_04_materiale"
+    ],
+    "base_foresta_05": [
+      "base_foresta_05_materiale"
+    ],
+    "base_foresta_06": [
+      "base_foresta_06_materiale"
+    ],
+    "base_foresta_07": [
+      "base_foresta_07_materiale"
+    ],
+    "base_foresta_08": [
+      "base_foresta_08_materiale"
+    ],
+    "base_foresta_09": [
+      "base_foresta_09_materiale"
+    ],
+    "base_foresta_10": [
+      "base_foresta_10_materiale"
+    ],
+    "base_ghiaccio_01": [
+      "base_ghiaccio_01_materiale"
+    ],
+    "base_ghiaccio_02": [
+      "base_ghiaccio_02_materiale"
+    ],
+    "base_ghiaccio_03": [
+      "base_ghiaccio_03_materiale"
+    ],
+    "base_ghiaccio_04": [
+      "base_ghiaccio_04_materiale"
+    ],
+    "base_ghiaccio_05": [
+      "base_ghiaccio_05_materiale"
+    ],
+    "base_ghiaccio_06": [
+      "base_ghiaccio_06_materiale"
+    ],
+    "base_ghiaccio_07": [
+      "base_ghiaccio_07_materiale"
+    ],
+    "base_ghiaccio_08": [
+      "base_ghiaccio_08_materiale"
+    ],
+    "base_ghiaccio_09": [
+      "base_ghiaccio_09_materiale"
+    ],
+    "base_ghiaccio_10": [
+      "base_ghiaccio_10_materiale"
+    ],
+    "base_mezzano_01": [
+      "base_mezzano_01_materiale"
+    ],
+    "base_mezzano_02": [
+      "base_mezzano_02_materiale"
+    ],
+    "base_mezzano_04": [
+      "base_mezzano_04_materiale"
+    ],
+    "base_mezzano_05": [
+      "base_mezzano_05_materiale"
+    ],
+    "base_mezzano_06": [
+      "base_mezzano_06_materiale"
+    ],
+    "base_mezzano_07": [
+      "base_mezzano_07_materiale"
+    ],
+    "base_mezzano_08": [
+      "base_mezzano_08_materiale"
+    ],
+    "base_mezzano_09": [
+      "base_mezzano_09_materiale"
+    ],
+    "base_nuvole_01": [
+      "base_nuvole_01_materiale"
+    ],
+    "base_nuvole_02": [
+      "base_nuvole_02_materiale"
+    ],
+    "base_nuvole_03": [
+      "base_nuvole_03_materiale"
+    ],
+    "base_nuvole_04": [
+      "base_nuvole_04_materiale"
+    ],
+    "base_nuvole_05": [
+      "base_nuvole_05_materiale"
+    ],
+    "base_nuvole_06": [
+      "base_nuvole_06_materiale"
+    ],
+    "base_nuvole_07": [
+      "base_nuvole_07_materiale"
+    ],
+    "base_nuvole_08": [
+      "base_nuvole_08_materiale"
+    ],
+    "base_nuvole_09": [
+      "base_nuvole_09_materiale"
+    ],
+    "base_postea_01": [
+      "base_postea_01_materiale"
+    ],
+    "base_postea_02": [
+      "base_postea_02_materiale"
+    ],
+    "base_postea_03": [
+      "base_postea_03_materiale"
+    ],
+    "base_postea_04": [
+      "base_postea_04_materiale"
+    ],
+    "base_postea_05": [
+      "base_postea_05_materiale"
+    ],
+    "base_postea_06": [
+      "base_postea_06_materiale"
+    ],
+    "base_postea_07": [
+      "base_postea_07_materiale"
+    ],
+    "base_postea_08": [
+      "base_postea_08_materiale"
+    ],
+    "base_postea_09": [
+      "base_postea_09_materiale"
+    ],
+    "base_postea_10": [
+      "base_postea_10_materiale"
+    ],
+    "base_sotterraneo_01": [
+      "base_sotterraneo_01_materiale"
+    ],
+    "base_sotterraneo_02": [
+      "base_sotterraneo_02_materiale"
+    ],
+    "base_sotterraneo_03": [
+      "base_sotterraneo_03_materiale"
+    ],
+    "base_sotterraneo_04": [
+      "base_sotterraneo_04_materiale"
+    ],
+    "base_sotterraneo_05": [
+      "base_sotterraneo_05_materiale"
+    ],
+    "base_sotterraneo_06": [
+      "base_sotterraneo_06_materiale"
+    ],
+    "base_sotterraneo_07": [
+      "base_sotterraneo_07_materiale"
+    ],
+    "base_sotterraneo_08": [
+      "base_sotterraneo_08_materiale"
+    ],
+    "base_sotterraneo_09": [
+      "base_sotterraneo_09_materiale"
+    ],
+    "base_sotterraneo_10": [
+      "base_sotterraneo_10_materiale"
+    ],
+    "basilisco_base": [
+      "occhio_basilisco"
+    ],
+    "basilisco_base_variante_veterana": [
+      "occhio_basilisco",
+      "frammento_variante_veterana"
+    ],
+    "bestia_invisibile_del_vantaggio": [
+      "invisible_hide"
+    ],
+    "bestia_invisibile_del_vantaggio_variante_errante": [
+      "invisible_hide",
+      "frammento_variante_errante"
+    ],
+    "black_dragon_shield": [
+      "placca_black_dragon_shield"
+    ],
+    "blade_skull": [
+      "frammento_blade_skull"
+    ],
+    "blade_skull_variante_rituale": [
+      "frammento_blade_skull",
+      "frammento_variante_rituale"
+    ],
+    "bramble": [
+      "fibra_rovo_bramble"
+    ],
+    "bringi": [
+      "frammento_bringi"
+    ],
+    "bringi_variante_veterana": [
+      "frammento_bringi",
+      "frammento_variante_veterana"
+    ],
+    "brumilio": [
+      "piuma_bruma_brumilio"
+    ],
+    "bunnys": [
+      "pelo_bunny"
+    ],
+    "bunnys_variante_veterana": [
+      "pelo_bunny",
+      "frammento_variante_veterana"
+    ],
+    "cacciatore_della_cresta_glaciale": [
+      "frammento_cacciatore_della_cresta_glaciale"
+    ],
+    "cane_di_cenere": [
+      "warm_ash_fang"
+    ],
+    "cane_di_cenere_variante_errante": [
+      "warm_ash_fang",
+      "frammento_variante_errante"
+    ],
+    "capitano_della_ruggine": [
+      "scaglia_ruggine",
+      "elsa_capitano",
+      "costola_corazzata"
+    ],
+    "capitano_della_ruggine_variante_errante": [
+      "scaglia_ruggine",
+      "elsa_capitano",
+      "costola_corazzata",
+      "frammento_variante_errante"
+    ],
+    "caprone_d_ossa": [],
+    "caprone_scheletrico_nero": [],
+    "carne_falciante": [
+      "tendine_falciante"
+    ],
+    "cavaliere_morto": [
+      "metallo_runico",
+      "nucleo_rotto_debole"
+    ],
+    "cavaliere_morto_variante_errante": [
+      "metallo_runico",
+      "nucleo_rotto_debole",
+      "frammento_variante_errante"
+    ],
+    "cavaliere_non_ritorno": [
+      "frammento_corazza_non_ritorno"
+    ],
+    "cervo_candela": [
+      "cera_caldo",
+      "corno_candela"
+    ],
+    "cervo_carne_aperta": [
+      "corno_cervo_carne"
+    ],
+    "ciclo_airone_guado_quieto": [
+      "piuma_del_guado_quieto"
+    ],
+    "ciclo_airone_guado_quieto_variante_colorato": [
+      "piuma_del_guado_quieto"
+    ],
+    "ciclo_airone_guado_quieto_variante_lunare": [
+      "piuma_del_guado_quieto"
+    ],
+    "ciclo_araldo_sei_albe": [
+      "placca_delle_sei_albe"
+    ],
+    "ciclo_cavaliere_filo_oro": [
+      "placca_del_cavaliere_giurato"
+    ],
+    "ciclo_cerbiatto_voti_lunari": [
+      "filo_dei_voti_lunari"
+    ],
+    "ciclo_cervo_radure_miti": [
+      "muschio_del_cervo_mite"
+    ],
+    "ciclo_cinghiale_fango": [
+      "argilla_compatta_del_cinghiale"
+    ],
+    "ciclo_cinghiale_fango_variante_bipede": [
+      "argilla_compatta_del_cinghiale"
+    ],
+    "ciclo_cinghiale_fango_variante_chikar": [
+      "argilla_compatta_del_cinghiale"
+    ],
+    "ciclo_custode_nastri_sospesi": [
+      "nastro_del_custode_sospeso"
+    ],
+    "ciclo_falena_delirio": [
+      "scaglie_della_falena_delirio"
+    ],
+    "ciclo_forest_demon_blu": [
+      "membrana_rosa_del_forest_blu"
+    ],
+    "ciclo_gigante_goblin": [
+      "fascia_del_gigante_goblin"
+    ],
+    "ciclo_golem_brina_profonda": [
+      "strato_della_brina_profonda"
+    ],
+    "ciclo_guardiano_dodici_rintocchi": [
+      "campanella_dei_dodici_rintocchi"
+    ],
+    "ciclo_gufo_stelle_alleate": [
+      "piuma_delle_stelle_alleate"
+    ],
+    "ciclo_la_follia": [
+      "scheggia_del_pensiero_materiale"
+    ],
+    "ciclo_larva_nome_vuoto": [
+      "scaglia_del_nome_vuoto"
+    ],
+    "ciclo_lepre_guscio_quieto": [
+      "scaglia_foglia_del_guscio_quieto"
+    ],
+    "ciclo_lupo_lunare": [
+      "ciuffo_argento_del_lupo_lunare"
+    ],
+    "ciclo_mantide_vampa": [
+      "nervatura_della_mantide_vampa"
+    ],
+    "ciclo_marmocchi_fato": [
+      "nastro_donato_dal_marmocchio"
+    ],
+    "ciclo_melma_null": [
+      "residuo_opaco_della_melma_null"
+    ],
+    "ciclo_orso_aculei": [
+      "aculeo_dellorso_ghiacciato"
+    ],
+    "ciclo_porcello_fango_grasso": [
+      "zolla_del_porcello_fangoso"
+    ],
+    "ciclo_riccio_pacifico": [
+      "seme_del_riccio_quieto"
+    ],
+    "ciclo_rospo_gronde_marce": [
+      "argilla_delle_gronde_marce"
+    ],
+    "ciclo_scarabeo_sigillo_ardente": [
+      "elitra_del_sigillo_ardente"
+    ],
+    "ciclo_scorpione_cisterne_secche": [
+      "placca_della_cisterna_secca"
+    ],
+    "ciclo_scrutatore_febbri": [
+      "membrana_dello_scrutatore_febbrile"
+    ],
+    "ciclo_solare_siccita": [
+      "piuma_secca_della_siccita"
+    ],
+    "ciclo_tartaruga_pioggia_chiara": [
+      "quarzo_della_pioggia_chiara"
+    ],
+    "ciclo_tartaruga_pioggia_chiara_variante_incantatrice": [
+      "quarzo_della_pioggia_chiara"
+    ],
+    "ciclo_tartaruga_pioggia_chiara_variante_solida": [
+      "quarzo_della_pioggia_chiara"
+    ],
+    "ciclo_uomo_cactus": [
+      "fibra_idrica_delluomo_cactus"
+    ],
+    "ciclo_uomo_cactus_variante_aberion": [
+      "fibra_idrica_delluomo_cactus"
+    ],
+    "ciclo_uomo_cactus_variante_aberion_blu": [
+      "fibra_idrica_delluomo_cactus"
+    ],
+    "ciclo_volpe_lanterne_spente": [
+      "nodo_della_volpe_lanterna"
+    ],
+    "ciclope_del_fato": [
+      "occhio_del_fato"
+    ],
+    "ciclope_del_tempo": [
+      "frammento_aureola_temporale"
+    ],
+    "ciclope_non_morto": [
+      "carne_marcia",
+      "ascia_ciclope",
+      "obser"
+    ],
+    "ciclope_non_morto_variante_corazzata": [
+      "carne_marcia",
+      "ascia_ciclope",
+      "obser",
+      "frammento_variante_corazzata"
+    ],
+    "cloud_beast": [
+      "frammento_cloud_beast"
+    ],
+    "cloud_beast_variante_corazzata": [
+      "frammento_cloud_beast",
+      "frammento_variante_corazzata"
+    ],
+    "coboldo_di_brina": [
+      "lancia_cobolda"
+    ],
+    "coboldo_di_brina_variante_corazzata": [
+      "lancia_cobolda",
+      "frammento_variante_corazzata"
+    ],
+    "coboldo_minatore": [
+      "scheggia_di_scavo"
+    ],
+    "coboldo_runico_postea": [
+      "runa_scheggiata_coboldo"
+    ],
+    "collezionista_di_elementi": [
+      "frammento_oro_marmo",
+      "nucleo_elementale_incrinato"
+    ],
+    "collezionista_di_elementi_variante_rituale": [
+      "frammento_oro_marmo",
+      "nucleo_elementale_incrinato",
+      "frammento_variante_rituale"
+    ],
+    "colosso_prismarite": [
+      "prismarite"
+    ],
+    "coniglio_plasma": [
+      "bobina_plasma_coniglio"
+    ],
+    "coniglio_prestigiatore": [
+      "fodera_cappello_incantato"
+    ],
+    "coro_facce_spezzate": [
+      "mask_shard",
+      "madness_pearl"
+    ],
+    "coro_facce_spezzate_variante_corazzata": [
+      "mask_shard",
+      "madness_pearl",
+      "frammento_variante_corazzata"
+    ],
+    "corrotti_di_sabbia": [],
+    "corvo_della_morte": [],
+    "corvo_della_morte_evoluto": [],
+    "costrutto_dei_tre_crani": [
+      "frammento_costrutto_dei_tre_crani"
+    ],
+    "costrutto_minore": [
+      "lamiera_costrutto_minore"
+    ],
+    "costrutto_minore_variante_rapido": [
+      "lamiera_costrutto_minore"
+    ],
+    "costrutto_minore_variante_trapezoidale": [
+      "lamiera_costrutto_minore"
+    ],
+    "costrutto_prismatico": [
+      "cuore_prismatico"
+    ],
+    "costrutto_rinsecchito": [
+      "nucleo_rotto_debole",
+      "rami_rinsecchiti",
+      "cuore_rami_rinsecchiti"
+    ],
+    "costrutto_rinsecchito_variante_corazzata": [
+      "nucleo_rotto_debole",
+      "rami_rinsecchiti",
+      "cuore_rami_rinsecchiti",
+      "frammento_variante_corazzata"
+    ],
+    "crostaceo_corazzato": [],
+    "crosty": [
+      "corazza_crosty"
+    ],
+    "cultist_of_purple_eyes": [
+      "purple_eye_shard",
+      "cultist_ribbon"
+    ],
+    "cultist_of_purple_eyes_variante_errante": [
+      "purple_eye_shard",
+      "cultist_ribbon",
+      "frammento_variante_errante"
+    ],
+    "cuore_lava": [
+      "lava_tear_core",
+      "metallo_runico",
+      "corno_forest_demon"
+    ],
+    "cuore_lava_variante_corazzata": [
+      "lava_tear_core",
+      "metallo_runico",
+      "corno_forest_demon",
+      "frammento_variante_corazzata"
+    ],
+    "custode_campana_cieca": [
+      "bronzo_senza_voce",
+      "cenere_del_guardiano"
+    ],
+    "custode_campana_cieca_variante_veterana": [
+      "bronzo_senza_voce",
+      "cenere_del_guardiano",
+      "frammento_variante_veterana"
+    ],
+    "cynervail": [],
+    "cynervail_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "dalatro": [
+      "fango_pulito"
+    ],
+    "dalatro_variante_veterana": [
+      "fango_pulito",
+      "frammento_variante_veterana"
+    ],
+    "deadly_sins": [
+      "catena_deadly_sins"
+    ],
+    "demone_glaciale_intermedio": [
+      "occhio_glaciale"
+    ],
+    "demone_glaciale_intermedio_variante_errante": [
+      "occhio_glaciale",
+      "frammento_variante_errante"
+    ],
+    "demone_glaciale_maggiore": [
+      "cuore_glaciale"
+    ],
+    "demone_glaciale_maggiore_variante_veterana": [
+      "cuore_glaciale",
+      "frammento_variante_veterana"
+    ],
+    "demone_glaciale_minore": [
+      "scheggia_glaciale"
+    ],
+    "demone_glaciale_minore_variante_rituale": [
+      "scheggia_glaciale",
+      "frammento_variante_rituale"
+    ],
+    "demone_intermedio": [
+      "zanna_demoniaca_intermedia",
+      "nucleo_sfera_pressione"
+    ],
+    "demone_maggiore": [
+      "cuore_demone_maggiore",
+      "corona_ossea_demoniaca"
+    ],
+    "demone_minore": [
+      "corno_demoniaco_minore",
+      "frammento_oculum_corrotto"
+    ],
+    "demone_minore_variante_corazzata": [
+      "corno_demoniaco_minore",
+      "frammento_oculum_corrotto",
+      "frammento_variante_corazzata"
+    ],
+    "demonietto_bruciante": [
+      "brace_infernale"
+    ],
+    "demonietto_bruciante_variante_errante": [
+      "brace_infernale",
+      "frammento_variante_errante"
+    ],
+    "demonietto_del_gelo": [
+      "cristallo_infernale"
+    ],
+    "demonietto_del_gelo_variante_rituale": [
+      "cristallo_infernale",
+      "frammento_variante_rituale"
+    ],
+    "distruttor_caramella": [],
+    "divoramitu": [
+      "pelle_serpente",
+      "carne_idrax"
+    ],
+    "divoramitu_elite": [
+      "pelle_serpente",
+      "carne_idrax"
+    ],
+    "dooca": [
+      "ingranaggi_scintillanti",
+      "coltello_dissacrante"
+    ],
+    "dooca_variante_rituale": [
+      "ingranaggi_scintillanti",
+      "coltello_dissacrante",
+      "frammento_variante_rituale"
+    ],
+    "drago_antico_base": [
+      "cuore_drago"
+    ],
+    "drago_antico_base_variante_errante": [
+      "cuore_drago",
+      "frammento_variante_errante"
+    ],
+    "drago_giovane_base": [
+      "scaglia"
+    ],
+    "drago_giovane_base_variante_veterana": [
+      "scaglia",
+      "frammento_variante_veterana"
+    ],
+    "duellante_senza_palpebre": [
+      "lama_lucida",
+      "pelle_oculare_secca",
+      "giubba_nera"
+    ],
+    "durafur": [],
+    "eiva_bocca_tonante": [],
+    "eiva_bocca_tonante_variante_fulmine": [],
+    "eiva_bocca_tonante_variante_roccia": [],
+    "eiva_chiocciola_condotte": [],
+    "eiva_chiocciola_condotte_variante_roccia": [],
+    "eiva_chiocciola_condotte_variante_veleno": [],
+    "eiva_pteroi_delle_fronde": [],
+    "eiva_pteroi_delle_fronde_variante_buio": [],
+    "eiva_pteroi_delle_fronde_variante_natura": [],
+    "eiva_razza_cisterne": [],
+    "eiva_razza_cisterne_variante_natura": [],
+    "eiva_razza_cisterne_variante_roccia": [],
+    "eiva_rondine_guglie": [],
+    "eiva_rondine_guglie_variante_acqua": [],
+    "eiva_rondine_guglie_variante_buio": [],
+    "eiva_serracapo_mosaici": [],
+    "eiva_serracapo_mosaici_variante_acqua": [],
+    "eiva_serracapo_mosaici_variante_fulmine": [],
+    "eiva_spugna_salmastra": [],
+    "eiva_spugna_salmastra_variante_acqua": [],
+    "eiva_spugna_salmastra_variante_spirituale": [],
+    "eiva_stella_fratture": [],
+    "eiva_stella_fratture_variante_fulmine": [],
+    "eiva_stella_fratture_variante_natura": [],
+    "eiva_tassello_cupole": [],
+    "eiva_tassello_cupole_variante_fulmine": [],
+    "eiva_tassello_cupole_variante_spirituale": [],
+    "elementale_acqua_minore": [
+      "water_core"
+    ],
+    "elementale_acqua_minore_variante_veterana": [
+      "water_core",
+      "frammento_variante_veterana"
+    ],
+    "elementale_aria_minore": [
+      "air_core"
+    ],
+    "elementale_aria_minore_variante_corazzata": [
+      "air_core",
+      "frammento_variante_corazzata"
+    ],
+    "elementale_fulmine_minore": [
+      "lightning_core"
+    ],
+    "elementale_fulmine_minore_variante_errante": [
+      "lightning_core",
+      "frammento_variante_errante"
+    ],
+    "elementale_fuoco_minore": [
+      "fire_core"
+    ],
+    "elementale_fuoco_minore_variante_errante": [
+      "fire_core",
+      "frammento_variante_errante"
+    ],
+    "elementale_gelo_minore": [
+      "ice_core"
+    ],
+    "elementale_gelo_minore_variante_veterana": [
+      "ice_core",
+      "frammento_variante_veterana"
+    ],
+    "elementale_maggiore_base": [
+      "nucleo_elementale"
+    ],
+    "elementale_maggiore_base_variante_errante": [
+      "nucleo_elementale",
+      "frammento_variante_errante"
+    ],
+    "elementale_ombra_minore": [
+      "shadow_core"
+    ],
+    "elementale_ombra_minore_variante_corazzata": [
+      "shadow_core",
+      "frammento_variante_corazzata"
+    ],
+    "elementale_sangue_minore": [
+      "blood_core"
+    ],
+    "elementale_sangue_minore_variante_veterana": [
+      "blood_core",
+      "frammento_variante_veterana"
+    ],
+    "elementale_suono_minore": [
+      "sound_core"
+    ],
+    "elementale_suono_minore_variante_errante": [
+      "sound_core",
+      "frammento_variante_errante"
+    ],
+    "elementale_terra_minore": [
+      "earth_core"
+    ],
+    "elementale_terra_minore_variante_rituale": [
+      "earth_core",
+      "frammento_variante_rituale"
+    ],
+    "errante_bambola_bagnata": [
+      "stoffa_bagnata",
+      "occhio_vetro_opaco"
+    ],
+    "errante_bambola_bagnata_variante_veterana": [
+      "stoffa_bagnata",
+      "occhio_vetro_opaco",
+      "frammento_variante_veterana"
+    ],
+    "errante_bocca_cucita": [
+      "filo_nero",
+      "dente_senza_radice"
+    ],
+    "errante_bocca_cucita_variante_errante": [
+      "filo_nero",
+      "dente_senza_radice",
+      "frammento_variante_errante"
+    ],
+    "errante_della_forza": [],
+    "errante_della_resistenza": [],
+    "errante_specchio": [
+      "vetro_di_volto",
+      "dito_lungo"
+    ],
+    "errante_specchio_variante_rituale": [
+      "vetro_di_volto",
+      "dito_lungo",
+      "frammento_variante_rituale"
+    ],
+    "famelico_oblio": [
+      "zanna_ricordo_vuoto"
+    ],
+    "fata_cacciatrice": [
+      "mezza_ala_fata"
+    ],
+    "fata_cacciatrice_variante_rituale": [
+      "mezza_ala_fata",
+      "frammento_variante_rituale"
+    ],
+    "fate_golem": [
+      "roccia_scadente_500g"
+    ],
+    "fate_golem_variante_veterana": [
+      "roccia_scadente_500g",
+      "frammento_variante_veterana"
+    ],
+    "fayrek": [],
+    "feralis": [
+      "ciocca_luminosa_feralis"
+    ],
+    "feralis_ancestrale": [
+      "placca_ancestrale_feralis"
+    ],
+    "ferrugryp": [],
+    "ferrynox": [
+      "frammento_ferrynox"
+    ],
+    "ferrynox_variante_dune_vetro": [
+      "frammento_ferrynox_variante_dune_vetro"
+    ],
+    "ferrynox_variante_foresta_scoria": [
+      "frammento_ferrynox_variante_foresta_scoria"
+    ],
+    "fetal_man": [
+      "corrupted_meat",
+      "impure_eye"
+    ],
+    "fetal_man_variante_veterana": [
+      "corrupted_meat",
+      "impure_eye",
+      "frammento_variante_veterana"
+    ],
+    "fire_shield": [
+      "frammento_fire_shield"
+    ],
+    "fire_shield_variante_rituale": [
+      "frammento_fire_shield",
+      "frammento_variante_rituale"
+    ],
+    "forest_demon": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa_dure",
+      "heavy_horn",
+      "corno_forest_demon",
+      "metallo_runico"
+    ],
+    "forest_demon_errato": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa_dure",
+      "heavy_horn",
+      "corno_forest_demon",
+      "metallo_runico"
+    ],
+    "forest_demon_variante_corazzata": [
+      "carne_forest_demon",
+      "scarti_carne",
+      "ossa_dure",
+      "heavy_horn",
+      "corno_forest_demon",
+      "metallo_runico",
+      "frammento_variante_corazzata"
+    ],
+    "forest_rune_golem": [
+      "runa_foresta",
+      "cuore_golem"
+    ],
+    "forest_rune_golem_variante_veterana": [
+      "runa_foresta",
+      "cuore_golem",
+      "frammento_variante_veterana"
+    ],
+    "frutibush": [],
+    "fugra_rana_viola": [
+      "sacca_velenosa"
+    ],
+    "fugra_rana_viola_variante_errante": [
+      "sacca_velenosa",
+      "frammento_variante_errante"
+    ],
+    "funghetto_cappuccio_rosso": [
+      "funghetto_cappuccio_rosso"
+    ],
+    "fuocherelli": [
+      "brace_spenta_fuocherelli"
+    ],
+    "fuoco_fatuo_affamato": [
+      "polvere_di_luce_fioca"
+    ],
+    "fuoco_fatuo_affamato_variante_errante": [
+      "polvere_di_luce_fioca",
+      "frammento_variante_errante"
+    ],
+    "gabli_caverne": [
+      "carne_gabli",
+      "uovo_gabli",
+      "oculum_temporaneo"
+    ],
+    "gabli_caverne_variante_rituale": [
+      "carne_gabli",
+      "uovo_gabli",
+      "oculum_temporaneo",
+      "frammento_variante_rituale"
+    ],
+    "gatto_ciotola": [
+      "ciotola_incrinata",
+      "baffo_ceramica"
+    ],
+    "gatto_ciotola_variante_corazzata": [
+      "ciotola_incrinata",
+      "baffo_ceramica",
+      "frammento_variante_corazzata"
+    ],
+    "geco_turbina_postea": [
+      "rotore_geco_turbina"
+    ],
+    "generated_normal_001": [
+      "generated_normal_001_fisico_shard",
+      "generated_normal_001_token_art"
+    ],
+    "generated_normal_001_variante_veterana": [
+      "generated_normal_001_fisico_shard",
+      "generated_normal_001_token_art",
+      "frammento_variante_veterana"
+    ],
+    "generated_normal_002": [
+      "generated_normal_002_cristallo_shard",
+      "generated_normal_002_token_art"
+    ],
+    "generated_normal_002_variante_errante": [
+      "generated_normal_002_cristallo_shard",
+      "generated_normal_002_token_art",
+      "frammento_variante_errante"
+    ],
+    "ghoul_errante": [
+      "unghia_di_ghoul",
+      "sangue_errante",
+      "frammento_chaos"
+    ],
+    "ghoul_errante_variante_veterana": [
+      "unghia_di_ghoul",
+      "sangue_errante",
+      "frammento_chaos",
+      "frammento_variante_veterana"
+    ],
+    "gigante_base": [
+      "osso_gigante"
+    ],
+    "gigante_base_variante_corazzata": [
+      "osso_gigante",
+      "frammento_variante_corazzata"
+    ],
+    "gigante_comune": [
+      "laccio_del_gigante_comune"
+    ],
+    "gigante_comune_variante_massiccia": [
+      "laccio_del_gigante_comune"
+    ],
+    "gigante_della_clava_polarnotte": [
+      "frammento_gigante_della_clava_polarnotte"
+    ],
+    "gigante_sabbia": [
+      "sabbia_compatta_bestia"
+    ],
+    "gigante_scheletro": [
+      "falange_runica_del_gigante_scheletro"
+    ],
+    "giullare_ossa_filo": [
+      "black_thread",
+      "jester_bone"
+    ],
+    "giullare_ossa_filo_variante_veterana": [
+      "black_thread",
+      "jester_bone",
+      "frammento_variante_veterana"
+    ],
+    "gnoll_base": [
+      "zanna"
+    ],
+    "gnoll_base_variante_rituale": [
+      "zanna",
+      "frammento_variante_rituale"
+    ],
+    "gnoll_delle_nevi": [
+      "falce_dente_di_brina"
+    ],
+    "gnoll_diabolico": [
+      "sigillo_diabolico_gnoll"
+    ],
+    "goblin_arciere": [
+      "arco_radice_goblin"
+    ],
+    "goblin_assassino": [
+      "stiletto_goblin"
+    ],
+    "goblin_base": [
+      "cianfrusaglia",
+      "zanne_goblin",
+      "pelle_mostro"
+    ],
+    "goblin_base_variante_corazzata": [
+      "cianfrusaglia",
+      "zanne_goblin",
+      "pelle_mostro",
+      "frammento_variante_corazzata"
+    ],
+    "goblin_incendiario": [
+      "ampolla_di_pece_goblin"
+    ],
+    "goblin_kamikaze": [],
+    "goblin_kamikaze_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "goblin_killer": [
+      "lama_goblin",
+      "moneta_sporca"
+    ],
+    "goblin_killer_variante_corazzata": [
+      "lama_goblin",
+      "moneta_sporca",
+      "frammento_variante_corazzata"
+    ],
+    "goblin_king": [
+      "zanne_goblin"
+    ],
+    "golem_carne": [
+      "pelle_mostro"
+    ],
+    "golem_di_pietra_base": [
+      "cuore_golem"
+    ],
+    "golem_di_pietra_base_variante_rituale": [
+      "cuore_golem",
+      "frammento_variante_rituale"
+    ],
+    "golem_lava": [
+      "lava_tear_core",
+      "metallo_runico"
+    ],
+    "golem_lava_variante_veterana": [
+      "lava_tear_core",
+      "metallo_runico",
+      "frammento_variante_veterana"
+    ],
+    "golem_runico": [
+      "metallo_runico"
+    ],
+    "golem_runico_variante_veterana": [
+      "metallo_runico",
+      "frammento_variante_veterana"
+    ],
+    "graga_rana_azzurra": [
+      "pelle_graga"
+    ],
+    "graga_rana_azzurra_variante_corazzata": [
+      "pelle_graga",
+      "frammento_variante_corazzata"
+    ],
+    "granscostumato": [
+      "ferro_cannone_granscostumato"
+    ],
+    "granscostumato_empatico": [
+      "ferro_cannone_granscostumato"
+    ],
+    "grifone_base": [
+      "piuma_grifone"
+    ],
+    "grifone_base_variante_errante": [
+      "piuma_grifone",
+      "frammento_variante_errante"
+    ],
+    "grisfi": [
+      "piuma_grisfi"
+    ],
+    "grisfi_variante_errante": [
+      "piuma_grisfi",
+      "frammento_variante_errante"
+    ],
+    "grofix": [
+      "grofix"
+    ],
+    "guardia_del_pozzo": [
+      "maschera_rame",
+      "punta_lancia_pozzo",
+      "corda_consunta"
+    ],
+    "guardia_del_pozzo_variante_rituale": [
+      "maschera_rame",
+      "punta_lancia_pozzo",
+      "corda_consunta",
+      "frammento_variante_rituale"
+    ],
+    "guardia_infernale_ik": [
+      "frammento_guardia_infernale_ik",
+      "equip_guardia_infernale_ik"
+    ],
+    "guardia_infernale_ik_elite": [
+      "frammento_guardia_infernale_ik_elite",
+      "equip_guardia_infernale_ik_elite"
+    ],
+    "guardia_lunare": [
+      "frammento_guardia_lunare",
+      "equip_guardia_lunare"
+    ],
+    "guardia_lunare_elite": [
+      "frammento_guardia_lunare_elite",
+      "equip_guardia_lunare_elite"
+    ],
+    "guardia_solare": [
+      "frammento_guardia_solare",
+      "equip_guardia_solare"
+    ],
+    "guardia_solare_elite": [
+      "frammento_guardia_solare_elite",
+      "equip_guardia_solare_elite"
+    ],
+    "guardian_devil_moon": [
+      "frammento_guardian_devil_moon",
+      "equip_guardian_devil_moon"
+    ],
+    "guardiano_lunare": [
+      "frammento_guardiano_lunare",
+      "equip_guardiano_lunare"
+    ],
+    "guardiano_solare": [
+      "frammento_guardiano_solare",
+      "equip_guardiano_solare"
+    ],
+    "guravo": [
+      "scaglia_granulosa_guravo"
+    ],
+    "habitat_affogato_anguilla_delle_campane_sommerse": [
+      "frammento_anguilla_delle_campane_sommerse"
+    ],
+    "habitat_affogato_anguilla_delle_campane_sommerse_variante_rituale": [
+      "frammento_anguilla_delle_campane_sommerse",
+      "frammento_variante_rituale"
+    ],
+    "habitat_affogato_cervo_delle_foreste_marine": [
+      "frammento_cervo_delle_foreste_marine"
+    ],
+    "habitat_affogato_cervo_delle_foreste_marine_variante_errante": [
+      "frammento_cervo_delle_foreste_marine",
+      "frammento_variante_errante"
+    ],
+    "habitat_affogato_custode_della_diga_di_perle": [
+      "frammento_custode_della_diga_di_perle"
+    ],
+    "habitat_affogato_custode_della_diga_di_perle_variante_corazzata": [
+      "frammento_custode_della_diga_di_perle",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_affogato_granchio_delle_anfore": [
+      "frammento_granchio_delle_anfore"
+    ],
+    "habitat_affogato_granchio_delle_anfore_variante_errante": [
+      "frammento_granchio_delle_anfore",
+      "frammento_variante_errante"
+    ],
+    "habitat_affogato_medusa_del_porto_nero": [
+      "frammento_medusa_del_porto_nero"
+    ],
+    "habitat_affogato_medusa_del_porto_nero_variante_veterana": [
+      "frammento_medusa_del_porto_nero",
+      "frammento_variante_veterana"
+    ],
+    "habitat_affogato_regina_degli_abissi_respirabili": [
+      "frammento_regina_degli_abissi_respirabili"
+    ],
+    "habitat_affogato_regina_degli_abissi_respirabili_variante_veterana": [
+      "frammento_regina_degli_abissi_respirabili",
+      "frammento_variante_veterana"
+    ],
+    "habitat_affogato_rospo_dei_coralli_cavi": [
+      "frammento_rospo_dei_coralli_cavi"
+    ],
+    "habitat_affogato_rospo_dei_coralli_cavi_variante_corazzata": [
+      "frammento_rospo_dei_coralli_cavi",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_affogato_segugio_delle_alghe_a_nastro": [
+      "frammento_segugio_delle_alghe_a_nastro"
+    ],
+    "habitat_affogato_segugio_delle_alghe_a_nastro_variante_errante": [
+      "frammento_segugio_delle_alghe_a_nastro",
+      "frammento_variante_errante"
+    ],
+    "habitat_angelico_araldo_della_scala_luminosa": [
+      "frammento_araldo_della_scala_luminosa"
+    ],
+    "habitat_angelico_araldo_della_scala_luminosa_variante_veterana": [
+      "frammento_araldo_della_scala_luminosa",
+      "frammento_variante_veterana"
+    ],
+    "habitat_angelico_ariete_delle_porte_celesti": [
+      "frammento_ariete_delle_porte_celesti"
+    ],
+    "habitat_angelico_ariete_delle_porte_celesti_variante_corazzata": [
+      "frammento_ariete_delle_porte_celesti",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_angelico_colomba_delle_lame_bianche": [
+      "frammento_colomba_delle_lame_bianche"
+    ],
+    "habitat_angelico_colomba_delle_lame_bianche_variante_rituale": [
+      "frammento_colomba_delle_lame_bianche",
+      "frammento_variante_rituale"
+    ],
+    "habitat_angelico_custode_del_coro_perduto": [
+      "frammento_custode_del_coro_perduto"
+    ],
+    "habitat_angelico_custode_del_coro_perduto_variante_errante": [
+      "frammento_custode_del_coro_perduto",
+      "frammento_variante_errante"
+    ],
+    "habitat_angelico_custode_delle_piume_cucite": [
+      "frammento_custode_delle_piume_cucite"
+    ],
+    "habitat_angelico_custode_delle_piume_cucite_variante_errante": [
+      "frammento_custode_delle_piume_cucite",
+      "frammento_variante_errante"
+    ],
+    "habitat_angelico_falena_del_canto_d_argento": [
+      "frammento_falena_del_canto_d_argento"
+    ],
+    "habitat_angelico_falena_del_canto_d_argento_variante_rituale": [
+      "frammento_falena_del_canto_d_argento",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_cervo_di_candy_cane": [
+      "frammento_cervo_di_candy_cane"
+    ],
+    "habitat_caramella_cervo_di_candy_cane_variante_errante": [
+      "frammento_cervo_di_candy_cane",
+      "frammento_variante_errante"
+    ],
+    "habitat_caramella_cinghiale_di_croccante": [
+      "frammento_cinghiale_di_croccante"
+    ],
+    "habitat_caramella_cinghiale_di_croccante_variante_rituale": [
+      "frammento_cinghiale_di_croccante",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_corvo_di_cacao": [
+      "frammento_corvo_di_cacao"
+    ],
+    "habitat_caramella_corvo_di_cacao_variante_errante": [
+      "frammento_corvo_di_cacao",
+      "frammento_variante_errante"
+    ],
+    "habitat_caramella_custode_della_fontana_fondente": [
+      "frammento_custode_della_fontana_fondente"
+    ],
+    "habitat_caramella_custode_della_fontana_fondente_variante_corazzata": [
+      "frammento_custode_della_fontana_fondente",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_drago_del_caramello_bruciato": [
+      "frammento_drago_del_caramello_bruciato"
+    ],
+    "habitat_caramella_drago_del_caramello_bruciato_variante_corazzata": [
+      "frammento_drago_del_caramello_bruciato",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_falena_di_zucchero_filato": [
+      "frammento_falena_di_zucchero_filato"
+    ],
+    "habitat_caramella_falena_di_zucchero_filato_variante_errante": [
+      "frammento_falena_di_zucchero_filato",
+      "frammento_variante_errante"
+    ],
+    "habitat_caramella_golem_di_biscotto": [
+      "frammento_golem_di_biscotto"
+    ],
+    "habitat_caramella_golem_di_biscotto_variante_veterana": [
+      "frammento_golem_di_biscotto",
+      "frammento_variante_veterana"
+    ],
+    "habitat_caramella_granchio_di_torrone": [
+      "frammento_granchio_di_torrone"
+    ],
+    "habitat_caramella_granchio_di_torrone_variante_errante": [
+      "frammento_granchio_di_torrone",
+      "frammento_variante_errante"
+    ],
+    "habitat_caramella_lumaca_di_glassa": [
+      "frammento_lumaca_di_glassa"
+    ],
+    "habitat_caramella_lumaca_di_glassa_variante_rituale": [
+      "frammento_lumaca_di_glassa",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_masticatore_di_cristalli_dolci": [
+      "frammento_masticatore_di_cristalli_dolci"
+    ],
+    "habitat_caramella_masticatore_di_cristalli_dolci_variante_corazzata": [
+      "frammento_masticatore_di_cristalli_dolci",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_medusa_di_confettura": [
+      "frammento_medusa_di_confettura"
+    ],
+    "habitat_caramella_medusa_di_confettura_variante_rituale": [
+      "frammento_medusa_di_confettura",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_ragno_di_caramello": [
+      "frammento_ragno_di_caramello"
+    ],
+    "habitat_caramella_ragno_di_caramello_variante_veterana": [
+      "frammento_ragno_di_caramello",
+      "frammento_variante_veterana"
+    ],
+    "habitat_caramella_regina_delle_fave_amare": [
+      "frammento_regina_delle_fave_amare"
+    ],
+    "habitat_caramella_regina_delle_fave_amare_variante_rituale": [
+      "frammento_regina_delle_fave_amare",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_riccio_di_praline": [
+      "frammento_riccio_di_praline"
+    ],
+    "habitat_caramella_riccio_di_praline_variante_errante": [
+      "frammento_riccio_di_praline",
+      "frammento_variante_errante"
+    ],
+    "habitat_caramella_rospo_di_crema": [
+      "frammento_rospo_di_crema"
+    ],
+    "habitat_caramella_rospo_di_crema_variante_veterana": [
+      "frammento_rospo_di_crema",
+      "frammento_variante_veterana"
+    ],
+    "habitat_caramella_serpente_di_liquirizia": [
+      "frammento_serpente_di_liquirizia"
+    ],
+    "habitat_caramella_serpente_di_liquirizia_variante_corazzata": [
+      "frammento_serpente_di_liquirizia",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_strega_del_forno_freddo": [
+      "frammento_strega_del_forno_freddo"
+    ],
+    "habitat_caramella_strega_del_forno_freddo_variante_corazzata": [
+      "frammento_strega_del_forno_freddo",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_topo_di_marzapane": [
+      "frammento_topo_di_marzapane"
+    ],
+    "habitat_caramella_topo_di_marzapane_variante_corazzata": [
+      "frammento_topo_di_marzapane",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_caramella_vespa_di_miele_scuro": [
+      "frammento_vespa_di_miele_scuro"
+    ],
+    "habitat_caramella_vespa_di_miele_scuro_variante_rituale": [
+      "frammento_vespa_di_miele_scuro",
+      "frammento_variante_rituale"
+    ],
+    "habitat_caramella_volpe_di_gelatina": [
+      "frammento_volpe_di_gelatina"
+    ],
+    "habitat_caramella_volpe_di_gelatina_variante_veterana": [
+      "frammento_volpe_di_gelatina",
+      "frammento_variante_veterana"
+    ],
+    "habitat_demoniaco_araldo_delle_cicatrici_ardenti": [
+      "frammento_araldo_delle_cicatrici_ardenti"
+    ],
+    "habitat_demoniaco_araldo_delle_cicatrici_ardenti_variante_rituale": [
+      "frammento_araldo_delle_cicatrici_ardenti",
+      "frammento_variante_rituale"
+    ],
+    "habitat_demoniaco_caprone_delle_fornaci": [
+      "frammento_caprone_delle_fornaci"
+    ],
+    "habitat_demoniaco_caprone_delle_fornaci_variante_errante": [
+      "frammento_caprone_delle_fornaci",
+      "frammento_variante_errante"
+    ],
+    "habitat_demoniaco_custode_dei_chiodi_roventi": [
+      "frammento_custode_dei_chiodi_roventi"
+    ],
+    "habitat_demoniaco_custode_dei_chiodi_roventi_variante_veterana": [
+      "frammento_custode_dei_chiodi_roventi",
+      "frammento_variante_veterana"
+    ],
+    "habitat_demoniaco_falena_delle_fiamme_nere": [
+      "frammento_falena_delle_fiamme_nere"
+    ],
+    "habitat_demoniaco_falena_delle_fiamme_nere_variante_corazzata": [
+      "frammento_falena_delle_fiamme_nere",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_demoniaco_regina_delle_gole_vulcaniche": [
+      "frammento_regina_delle_gole_vulcaniche"
+    ],
+    "habitat_demoniaco_regina_delle_gole_vulcaniche_variante_errante": [
+      "frammento_regina_delle_gole_vulcaniche",
+      "frammento_variante_errante"
+    ],
+    "habitat_demoniaco_scarabeo_della_lava_fredda": [
+      "frammento_scarabeo_della_lava_fredda"
+    ],
+    "habitat_demoniaco_scarabeo_della_lava_fredda_variante_veterana": [
+      "frammento_scarabeo_della_lava_fredda",
+      "frammento_variante_veterana"
+    ],
+    "habitat_demoniaco_segugio_delle_scorie_vive": [
+      "frammento_segugio_delle_scorie_vive"
+    ],
+    "habitat_demoniaco_segugio_delle_scorie_vive_variante_veterana": [
+      "frammento_segugio_delle_scorie_vive",
+      "frammento_variante_veterana"
+    ],
+    "habitat_demoniaco_serpente_della_cenere_mobile": [
+      "frammento_serpente_della_cenere_mobile"
+    ],
+    "habitat_demoniaco_serpente_della_cenere_mobile_variante_corazzata": [
+      "frammento_serpente_della_cenere_mobile",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_diabolico_araldo_delle_corone_fuse": [
+      "frammento_araldo_delle_corone_fuse"
+    ],
+    "habitat_diabolico_araldo_delle_corone_fuse_variante_errante": [
+      "frammento_araldo_delle_corone_fuse",
+      "frammento_variante_errante"
+    ],
+    "habitat_diabolico_caprone_della_fossa_di_vetro": [
+      "frammento_caprone_della_fossa_di_vetro"
+    ],
+    "habitat_diabolico_caprone_della_fossa_di_vetro_variante_errante": [
+      "frammento_caprone_della_fossa_di_vetro",
+      "frammento_variante_errante"
+    ],
+    "habitat_diabolico_custode_della_catena_diabolica": [
+      "frammento_custode_della_catena_diabolica"
+    ],
+    "habitat_diabolico_custode_della_catena_diabolica_variante_veterana": [
+      "frammento_custode_della_catena_diabolica",
+      "frammento_variante_veterana"
+    ],
+    "habitat_diabolico_falena_dei_sigilli_di_lava": [
+      "frammento_falena_dei_sigilli_di_lava"
+    ],
+    "habitat_diabolico_falena_dei_sigilli_di_lava_variante_errante": [
+      "frammento_falena_dei_sigilli_di_lava",
+      "frammento_variante_errante"
+    ],
+    "habitat_diabolico_re_dei_patti_consumati": [
+      "frammento_re_dei_patti_consumati"
+    ],
+    "habitat_diabolico_re_dei_patti_consumati_variante_errante": [
+      "frammento_re_dei_patti_consumati",
+      "frammento_variante_errante"
+    ],
+    "habitat_diabolico_scarabeo_dei_contratti_ardenti": [
+      "frammento_scarabeo_dei_contratti_ardenti"
+    ],
+    "habitat_diabolico_scarabeo_dei_contratti_ardenti_variante_veterana": [
+      "frammento_scarabeo_dei_contratti_ardenti",
+      "frammento_variante_veterana"
+    ],
+    "habitat_diabolico_segugio_del_patto_di_ferro": [
+      "frammento_segugio_del_patto_di_ferro"
+    ],
+    "habitat_diabolico_segugio_del_patto_di_ferro_variante_errante": [
+      "frammento_segugio_del_patto_di_ferro",
+      "frammento_variante_errante"
+    ],
+    "habitat_diabolico_serpente_del_marchio_sovrano": [
+      "frammento_serpente_del_marchio_sovrano"
+    ],
+    "habitat_diabolico_serpente_del_marchio_sovrano_variante_errante": [
+      "frammento_serpente_del_marchio_sovrano",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_antico_dei_venti_elementi": [
+      "frammento_antico_dei_venti_elementi"
+    ],
+    "habitat_foresta_elementale_antico_dei_venti_elementi_variante_errante": [
+      "frammento_antico_dei_venti_elementi",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_caprone_della_brace_empia": [
+      "frammento_caprone_della_brace_empia"
+    ],
+    "habitat_foresta_elementale_caprone_della_brace_empia_variante_rituale": [
+      "frammento_caprone_della_brace_empia",
+      "frammento_variante_rituale"
+    ],
+    "habitat_foresta_elementale_cervo_delle_sorgenti": [
+      "frammento_cervo_delle_sorgenti"
+    ],
+    "habitat_foresta_elementale_cervo_delle_sorgenti_variante_errante": [
+      "frammento_cervo_delle_sorgenti",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_colibri_del_temporale": [
+      "frammento_colibri_del_temporale"
+    ],
+    "habitat_foresta_elementale_colibri_del_temporale_variante_rituale": [
+      "frammento_colibri_del_temporale",
+      "frammento_variante_rituale"
+    ],
+    "habitat_foresta_elementale_falena_dei_vortici": [
+      "frammento_falena_dei_vortici"
+    ],
+    "habitat_foresta_elementale_falena_dei_vortici_variante_corazzata": [
+      "frammento_falena_dei_vortici",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_gufo_della_nebbia_viva": [
+      "frammento_gufo_della_nebbia_viva"
+    ],
+    "habitat_foresta_elementale_gufo_della_nebbia_viva_variante_corazzata": [
+      "frammento_gufo_della_nebbia_viva",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_leone_del_polline_solare": [
+      "frammento_leone_del_polline_solare"
+    ],
+    "habitat_foresta_elementale_leone_del_polline_solare_variante_errante": [
+      "frammento_leone_del_polline_solare",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_lepre_della_rugiada_lunare": [
+      "frammento_lepre_della_rugiada_lunare"
+    ],
+    "habitat_foresta_elementale_lepre_della_rugiada_lunare_variante_corazzata": [
+      "frammento_lepre_della_rugiada_lunare",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_lince_di_brina_verde": [
+      "frammento_lince_di_brina_verde"
+    ],
+    "habitat_foresta_elementale_lince_di_brina_verde_variante_corazzata": [
+      "frammento_lince_di_brina_verde",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_mantide_dell_aureola": [
+      "frammento_mantide_dell_aureola"
+    ],
+    "habitat_foresta_elementale_mantide_dell_aureola_variante_errante": [
+      "frammento_mantide_dell_aureola",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_pantera_del_sottobosco_oscuro": [
+      "frammento_pantera_del_sottobosco_oscuro"
+    ],
+    "habitat_foresta_elementale_pantera_del_sottobosco_oscuro_variante_corazzata": [
+      "frammento_pantera_del_sottobosco_oscuro",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_ragno_della_linfa_acida": [
+      "frammento_ragno_della_linfa_acida"
+    ],
+    "habitat_foresta_elementale_ragno_della_linfa_acida_variante_errante": [
+      "frammento_ragno_della_linfa_acida",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_regina_delle_corolle_vuote": [
+      "frammento_regina_delle_corolle_vuote"
+    ],
+    "habitat_foresta_elementale_regina_delle_corolle_vuote_variante_rituale": [
+      "frammento_regina_delle_corolle_vuote",
+      "frammento_variante_rituale"
+    ],
+    "habitat_foresta_elementale_rospo_delle_spore_sonore": [
+      "frammento_rospo_delle_spore_sonore"
+    ],
+    "habitat_foresta_elementale_rospo_delle_spore_sonore_variante_veterana": [
+      "frammento_rospo_delle_spore_sonore",
+      "frammento_variante_veterana"
+    ],
+    "habitat_foresta_elementale_salamandra_delle_felci_ardenti": [
+      "frammento_salamandra_delle_felci_ardenti"
+    ],
+    "habitat_foresta_elementale_salamandra_delle_felci_ardenti_variante_veterana": [
+      "frammento_salamandra_delle_felci_ardenti",
+      "frammento_variante_veterana"
+    ],
+    "habitat_foresta_elementale_scarabeo_del_prisma": [
+      "frammento_scarabeo_del_prisma"
+    ],
+    "habitat_foresta_elementale_scarabeo_del_prisma_variante_corazzata": [
+      "frammento_scarabeo_del_prisma",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_serpente_del_muschio_psichico": [
+      "frammento_serpente_del_muschio_psichico"
+    ],
+    "habitat_foresta_elementale_serpente_del_muschio_psichico_variante_errante": [
+      "frammento_serpente_del_muschio_psichico",
+      "frammento_variante_errante"
+    ],
+    "habitat_foresta_elementale_tartaruga_delle_radici": [
+      "frammento_tartaruga_delle_radici"
+    ],
+    "habitat_foresta_elementale_tartaruga_delle_radici_variante_corazzata": [
+      "frammento_tartaruga_delle_radici",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_foresta_elementale_vipera_di_quarzo": [
+      "frammento_vipera_di_quarzo"
+    ],
+    "habitat_foresta_elementale_vipera_di_quarzo_variante_rituale": [
+      "frammento_vipera_di_quarzo",
+      "frammento_variante_rituale"
+    ],
+    "habitat_ghiaccio_cervo_delle_corna_di_vetro": [
+      "frammento_cervo_delle_corna_di_vetro"
+    ],
+    "habitat_ghiaccio_cervo_delle_corna_di_vetro_variante_veterana": [
+      "frammento_cervo_delle_corna_di_vetro",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_cinghiale_delle_stalattiti": [
+      "frammento_cinghiale_delle_stalattiti"
+    ],
+    "habitat_ghiaccio_cinghiale_delle_stalattiti_variante_corazzata": [
+      "frammento_cinghiale_delle_stalattiti",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_ghiaccio_corvo_del_vento_bianco": [
+      "frammento_corvo_del_vento_bianco"
+    ],
+    "habitat_ghiaccio_corvo_del_vento_bianco_variante_corazzata": [
+      "frammento_corvo_del_vento_bianco",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_ghiaccio_custode_del_passo_sepolto": [
+      "frammento_custode_del_passo_sepolto"
+    ],
+    "habitat_ghiaccio_custode_del_passo_sepolto_variante_veterana": [
+      "frammento_custode_del_passo_sepolto",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_drago_della_notte_polare": [
+      "frammento_drago_della_notte_polare"
+    ],
+    "habitat_ghiaccio_drago_della_notte_polare_variante_veterana": [
+      "frammento_drago_della_notte_polare",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_falena_della_neve_nera": [
+      "frammento_falena_della_neve_nera"
+    ],
+    "habitat_ghiaccio_falena_della_neve_nera_variante_errante": [
+      "frammento_falena_della_neve_nera",
+      "frammento_variante_errante"
+    ],
+    "habitat_ghiaccio_golem_del_ghiacciaio_cavo": [
+      "frammento_golem_del_ghiacciaio_cavo"
+    ],
+    "habitat_ghiaccio_golem_del_ghiacciaio_cavo_variante_rituale": [
+      "frammento_golem_del_ghiacciaio_cavo",
+      "frammento_variante_rituale"
+    ],
+    "habitat_ghiaccio_granchio_del_lago_cieco": [
+      "frammento_granchio_del_lago_cieco"
+    ],
+    "habitat_ghiaccio_granchio_del_lago_cieco_variante_corazzata": [
+      "frammento_granchio_del_lago_cieco",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_ghiaccio_lepre_delle_crepe_azzurre": [
+      "frammento_lepre_delle_crepe_azzurre"
+    ],
+    "habitat_ghiaccio_lepre_delle_crepe_azzurre_variante_veterana": [
+      "frammento_lepre_delle_crepe_azzurre",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_lumaca_della_brina_cava": [
+      "frammento_lumaca_della_brina_cava"
+    ],
+    "habitat_ghiaccio_lumaca_della_brina_cava_variante_veterana": [
+      "frammento_lumaca_della_brina_cava",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_masticatore_del_sole_spento": [
+      "frammento_masticatore_del_sole_spento"
+    ],
+    "habitat_ghiaccio_masticatore_del_sole_spento_variante_errante": [
+      "frammento_masticatore_del_sole_spento",
+      "frammento_variante_errante"
+    ],
+    "habitat_ghiaccio_medusa_della_tormenta": [
+      "frammento_medusa_della_tormenta"
+    ],
+    "habitat_ghiaccio_medusa_della_tormenta_variante_veterana": [
+      "frammento_medusa_della_tormenta",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_ragno_del_cristallo_gelato": [
+      "frammento_ragno_del_cristallo_gelato"
+    ],
+    "habitat_ghiaccio_ragno_del_cristallo_gelato_variante_errante": [
+      "frammento_ragno_del_cristallo_gelato",
+      "frammento_variante_errante"
+    ],
+    "habitat_ghiaccio_regina_del_disgelo_nero": [
+      "frammento_regina_del_disgelo_nero"
+    ],
+    "habitat_ghiaccio_regina_del_disgelo_nero_variante_corazzata": [
+      "frammento_regina_del_disgelo_nero",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_ghiaccio_riccio_delle_schegge_pallide": [
+      "frammento_riccio_delle_schegge_pallide"
+    ],
+    "habitat_ghiaccio_riccio_delle_schegge_pallide_variante_veterana": [
+      "frammento_riccio_delle_schegge_pallide",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_rospo_della_fonte_gelida": [
+      "frammento_rospo_della_fonte_gelida"
+    ],
+    "habitat_ghiaccio_rospo_della_fonte_gelida_variante_rituale": [
+      "frammento_rospo_della_fonte_gelida",
+      "frammento_variante_rituale"
+    ],
+    "habitat_ghiaccio_serpente_del_permafrost": [
+      "frammento_serpente_del_permafrost"
+    ],
+    "habitat_ghiaccio_serpente_del_permafrost_variante_rituale": [
+      "frammento_serpente_del_permafrost",
+      "frammento_variante_rituale"
+    ],
+    "habitat_ghiaccio_tessitrice_delle_aurore": [
+      "frammento_tessitrice_delle_aurore"
+    ],
+    "habitat_ghiaccio_tessitrice_delle_aurore_variante_veterana": [
+      "frammento_tessitrice_delle_aurore",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_vespa_del_gelo_secco": [
+      "frammento_vespa_del_gelo_secco"
+    ],
+    "habitat_ghiaccio_vespa_del_gelo_secco_variante_veterana": [
+      "frammento_vespa_del_gelo_secco",
+      "frammento_variante_veterana"
+    ],
+    "habitat_ghiaccio_volpe_del_ghiaccio_fumante": [
+      "frammento_volpe_del_ghiaccio_fumante"
+    ],
+    "habitat_ghiaccio_volpe_del_ghiaccio_fumante_variante_corazzata": [
+      "frammento_volpe_del_ghiaccio_fumante",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_isole_airone_delle_correnti_inverse": [
+      "frammento_airone_delle_correnti_inverse"
+    ],
+    "habitat_isole_airone_delle_correnti_inverse_variante_rituale": [
+      "frammento_airone_delle_correnti_inverse",
+      "frammento_variante_rituale"
+    ],
+    "habitat_isole_falena_dei_cristalli_di_pioggia": [
+      "frammento_falena_dei_cristalli_di_pioggia"
+    ],
+    "habitat_isole_falena_dei_cristalli_di_pioggia_variante_errante": [
+      "frammento_falena_dei_cristalli_di_pioggia",
+      "frammento_variante_errante"
+    ],
+    "habitat_isole_granchio_delle_navi_aeree": [
+      "frammento_granchio_delle_navi_aeree"
+    ],
+    "habitat_isole_granchio_delle_navi_aeree_variante_corazzata": [
+      "frammento_granchio_delle_navi_aeree",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_isole_razza_del_cielo_basso": [
+      "frammento_razza_del_cielo_basso"
+    ],
+    "habitat_isole_razza_del_cielo_basso_variante_corazzata": [
+      "frammento_razza_del_cielo_basso",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_isole_regina_dei_nidi_tempestosi": [
+      "frammento_regina_dei_nidi_tempestosi"
+    ],
+    "habitat_isole_regina_dei_nidi_tempestosi_variante_corazzata": [
+      "frammento_regina_dei_nidi_tempestosi",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_isole_vipera_dei_parafulmini": [
+      "frammento_vipera_dei_parafulmini"
+    ],
+    "habitat_isole_vipera_dei_parafulmini_variante_rituale": [
+      "frammento_vipera_dei_parafulmini",
+      "frammento_variante_rituale"
+    ],
+    "habitat_mezzano_bandito_della_maschera_di_corteccia": [
+      "frammento_bandito_della_maschera_di_corteccia"
+    ],
+    "habitat_mezzano_bandito_della_maschera_di_corteccia_variante_errante": [
+      "frammento_bandito_della_maschera_di_corteccia",
+      "frammento_variante_errante"
+    ],
+    "habitat_mezzano_corvo_delle_monete_false": [
+      "frammento_corvo_delle_monete_false"
+    ],
+    "habitat_mezzano_corvo_delle_monete_false_variante_rituale": [
+      "frammento_corvo_delle_monete_false",
+      "frammento_variante_rituale"
+    ],
+    "habitat_mezzano_custode_del_ponte_muschioso": [
+      "frammento_custode_del_ponte_muschioso"
+    ],
+    "habitat_mezzano_custode_del_ponte_muschioso_variante_errante": [
+      "frammento_custode_del_ponte_muschioso",
+      "frammento_variante_errante"
+    ],
+    "habitat_mezzano_ragno_delle_cisterne": [
+      "frammento_ragno_delle_cisterne"
+    ],
+    "habitat_mezzano_ragno_delle_cisterne_variante_veterana": [
+      "frammento_ragno_delle_cisterne",
+      "frammento_variante_veterana"
+    ],
+    "habitat_mezzano_rospo_del_mulino_sommerso": [
+      "frammento_rospo_del_mulino_sommerso"
+    ],
+    "habitat_mezzano_rospo_del_mulino_sommerso_variante_corazzata": [
+      "frammento_rospo_del_mulino_sommerso",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_mezzano_segugio_dei_rovi_cavi": [
+      "frammento_segugio_dei_rovi_cavi"
+    ],
+    "habitat_mezzano_segugio_dei_rovi_cavi_variante_errante": [
+      "frammento_segugio_dei_rovi_cavi",
+      "frammento_variante_errante"
+    ],
+    "habitat_mezzano_signore_della_foresta_cava": [
+      "frammento_signore_della_foresta_cava"
+    ],
+    "habitat_mezzano_signore_della_foresta_cava_variante_errante": [
+      "frammento_signore_della_foresta_cava",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_araldo_delle_tombe_aperte": [
+      "frammento_araldo_delle_tombe_aperte"
+    ],
+    "habitat_morti_bambola_di_ceneri": [
+      "frammento_bambola_di_ceneri"
+    ],
+    "habitat_morti_bambola_di_ceneri_variante_corazzata": [
+      "frammento_bambola_di_ceneri",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_becchino_dalle_mani_lunghe": [
+      "frammento_becchino_dalle_mani_lunghe"
+    ],
+    "habitat_morti_becchino_dalle_mani_lunghe_variante_errante": [
+      "frammento_becchino_dalle_mani_lunghe",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_campanaro_delle_anime_ferme": [
+      "frammento_campanaro_delle_anime_ferme"
+    ],
+    "habitat_morti_campanaro_delle_anime_ferme_variante_errante": [
+      "frammento_campanaro_delle_anime_ferme",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_cavaliere_senza_epitaffio": [
+      "frammento_cavaliere_senza_epitaffio"
+    ],
+    "habitat_morti_cavaliere_senza_epitaffio_variante_errante": [
+      "frammento_cavaliere_senza_epitaffio",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_cervo_del_corteo_funebre": [
+      "frammento_cervo_del_corteo_funebre"
+    ],
+    "habitat_morti_cervo_del_corteo_funebre_variante_rituale": [
+      "frammento_cervo_del_corteo_funebre",
+      "frammento_variante_rituale"
+    ],
+    "habitat_morti_corvo_delle_lapidi": [
+      "frammento_corvo_delle_lapidi"
+    ],
+    "habitat_morti_corvo_delle_lapidi_variante_rituale": [
+      "frammento_corvo_delle_lapidi",
+      "frammento_variante_rituale"
+    ],
+    "habitat_morti_falena_del_sudario": [
+      "frammento_falena_del_sudario"
+    ],
+    "habitat_morti_falena_del_sudario_variante_veterana": [
+      "frammento_falena_del_sudario",
+      "frammento_variante_veterana"
+    ],
+    "habitat_morti_lumaca_del_marmo_spento": [
+      "frammento_lumaca_del_marmo_spento"
+    ],
+    "habitat_morti_lumaca_del_marmo_spento_variante_errante": [
+      "frammento_lumaca_del_marmo_spento",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_ragno_di_falangi": [
+      "frammento_ragno_di_falangi"
+    ],
+    "habitat_morti_ragno_di_falangi_variante_rituale": [
+      "frammento_ragno_di_falangi",
+      "frammento_variante_rituale"
+    ],
+    "habitat_morti_re_del_corteo_senza_fine": [
+      "frammento_re_del_corteo_senza_fine"
+    ],
+    "habitat_morti_re_del_corteo_senza_fine_variante_corazzata": [
+      "frammento_re_del_corteo_senza_fine",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_regina_delle_cripte_sommerse": [
+      "frammento_regina_delle_cripte_sommerse"
+    ],
+    "habitat_morti_regina_delle_cripte_sommerse_variante_corazzata": [
+      "frammento_regina_delle_cripte_sommerse",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_rospo_della_palude_sepolcrale": [
+      "frammento_rospo_della_palude_sepolcrale"
+    ],
+    "habitat_morti_rospo_della_palude_sepolcrale_variante_corazzata": [
+      "frammento_rospo_della_palude_sepolcrale",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_scheletro_del_traghettatore": [
+      "frammento_scheletro_del_traghettatore"
+    ],
+    "habitat_morti_scheletro_del_traghettatore_variante_errante": [
+      "frammento_scheletro_del_traghettatore",
+      "frammento_variante_errante"
+    ],
+    "habitat_morti_segugio_del_camposanto": [
+      "frammento_segugio_del_camposanto"
+    ],
+    "habitat_morti_segugio_del_camposanto_variante_corazzata": [
+      "frammento_segugio_del_camposanto",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_serpente_delle_vertebre": [
+      "frammento_serpente_delle_vertebre"
+    ],
+    "habitat_morti_serpente_delle_vertebre_variante_veterana": [
+      "frammento_serpente_delle_vertebre",
+      "frammento_variante_veterana"
+    ],
+    "habitat_morti_topo_delle_urne": [
+      "frammento_topo_delle_urne"
+    ],
+    "habitat_morti_topo_delle_urne_variante_rituale": [
+      "frammento_topo_delle_urne",
+      "frammento_variante_rituale"
+    ],
+    "habitat_morti_vedova_delle_ossa_cucite": [
+      "frammento_vedova_delle_ossa_cucite"
+    ],
+    "habitat_morti_vedova_delle_ossa_cucite_variante_corazzata": [
+      "frammento_vedova_delle_ossa_cucite",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_morti_vespa_delle_candele": [
+      "frammento_vespa_delle_candele"
+    ],
+    "habitat_morti_vespa_delle_candele_variante_corazzata": [
+      "frammento_vespa_delle_candele",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_cervo_del_vento_minerale": [
+      "frammento_cervo_del_vento_minerale"
+    ],
+    "habitat_nuvole_rocciose_cervo_del_vento_minerale_variante_errante": [
+      "frammento_cervo_del_vento_minerale",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_cinghiale_delle_creste_volanti": [
+      "frammento_cinghiale_delle_creste_volanti"
+    ],
+    "habitat_nuvole_rocciose_cinghiale_delle_creste_volanti_variante_errante": [
+      "frammento_cinghiale_delle_creste_volanti",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_corvo_del_magnete_celeste": [
+      "frammento_corvo_del_magnete_celeste"
+    ],
+    "habitat_nuvole_rocciose_corvo_del_magnete_celeste_variante_veterana": [
+      "frammento_corvo_del_magnete_celeste",
+      "frammento_variante_veterana"
+    ],
+    "habitat_nuvole_rocciose_falena_del_tuono_sordo": [
+      "frammento_falena_del_tuono_sordo"
+    ],
+    "habitat_nuvole_rocciose_falena_del_tuono_sordo_variante_veterana": [
+      "frammento_falena_del_tuono_sordo",
+      "frammento_variante_veterana"
+    ],
+    "habitat_nuvole_rocciose_golem_delle_ghiaie_orbitanti": [
+      "frammento_golem_delle_ghiaie_orbitanti"
+    ],
+    "habitat_nuvole_rocciose_golem_delle_ghiaie_orbitanti_variante_errante": [
+      "frammento_golem_delle_ghiaie_orbitanti",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_granchio_della_grandine": [
+      "frammento_granchio_della_grandine"
+    ],
+    "habitat_nuvole_rocciose_granchio_della_grandine_variante_corazzata": [
+      "frammento_granchio_della_grandine",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_leviatano_della_tempesta_pietrificata": [
+      "frammento_leviatano_della_tempesta_pietrificata"
+    ],
+    "habitat_nuvole_rocciose_leviatano_della_tempesta_pietrificata_variante_errante": [
+      "frammento_leviatano_della_tempesta_pietrificata",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_lumaca_della_nube_pesante": [
+      "frammento_lumaca_della_nube_pesante"
+    ],
+    "habitat_nuvole_rocciose_lumaca_della_nube_pesante_variante_rituale": [
+      "frammento_lumaca_della_nube_pesante",
+      "frammento_variante_rituale"
+    ],
+    "habitat_nuvole_rocciose_masticatore_degli_archi_celesti": [
+      "frammento_masticatore_degli_archi_celesti"
+    ],
+    "habitat_nuvole_rocciose_masticatore_degli_archi_celesti_variante_errante": [
+      "frammento_masticatore_degli_archi_celesti",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_medusa_dei_fulmini_lenti": [
+      "frammento_medusa_dei_fulmini_lenti"
+    ],
+    "habitat_nuvole_rocciose_medusa_dei_fulmini_lenti_variante_errante": [
+      "frammento_medusa_dei_fulmini_lenti",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_ragno_dei_ponti_di_vapore": [
+      "frammento_ragno_dei_ponti_di_vapore"
+    ],
+    "habitat_nuvole_rocciose_ragno_dei_ponti_di_vapore_variante_veterana": [
+      "frammento_ragno_dei_ponti_di_vapore",
+      "frammento_variante_veterana"
+    ],
+    "habitat_nuvole_rocciose_regina_delle_isole_spezzate": [
+      "frammento_regina_delle_isole_spezzate"
+    ],
+    "habitat_nuvole_rocciose_regina_delle_isole_spezzate_variante_corazzata": [
+      "frammento_regina_delle_isole_spezzate",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_riccio_delle_saette_corte": [
+      "frammento_riccio_delle_saette_corte"
+    ],
+    "habitat_nuvole_rocciose_riccio_delle_saette_corte_variante_corazzata": [
+      "frammento_riccio_delle_saette_corte",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_rospo_della_pioggia_obliqua": [
+      "frammento_rospo_della_pioggia_obliqua"
+    ],
+    "habitat_nuvole_rocciose_rospo_della_pioggia_obliqua_variante_corazzata": [
+      "frammento_rospo_della_pioggia_obliqua",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_serpente_del_cumulonembo": [
+      "frammento_serpente_del_cumulonembo"
+    ],
+    "habitat_nuvole_rocciose_serpente_del_cumulonembo_variante_corazzata": [
+      "frammento_serpente_del_cumulonembo",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_tessitrice_delle_correnti": [
+      "frammento_tessitrice_delle_correnti"
+    ],
+    "habitat_nuvole_rocciose_tessitrice_delle_correnti_variante_veterana": [
+      "frammento_tessitrice_delle_correnti",
+      "frammento_variante_veterana"
+    ],
+    "habitat_nuvole_rocciose_topo_dei_ciottoli_sospesi": [
+      "frammento_topo_dei_ciottoli_sospesi"
+    ],
+    "habitat_nuvole_rocciose_topo_dei_ciottoli_sospesi_variante_errante": [
+      "frammento_topo_dei_ciottoli_sospesi",
+      "frammento_variante_errante"
+    ],
+    "habitat_nuvole_rocciose_vespa_dei_cristalli_sonori": [
+      "frammento_vespa_dei_cristalli_sonori"
+    ],
+    "habitat_nuvole_rocciose_vespa_dei_cristalli_sonori_variante_corazzata": [
+      "frammento_vespa_dei_cristalli_sonori",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_nuvole_rocciose_volpe_della_pietra_leggera": [
+      "frammento_volpe_della_pietra_leggera"
+    ],
+    "habitat_nuvole_rocciose_volpe_della_pietra_leggera_variante_veterana": [
+      "frammento_volpe_della_pietra_leggera",
+      "frammento_variante_veterana"
+    ],
+    "habitat_oblio_araldo_del_silenzio_assoluto": [
+      "frammento_araldo_del_silenzio_assoluto"
+    ],
+    "habitat_oblio_araldo_del_silenzio_assoluto_variante_errante": [
+      "frammento_araldo_del_silenzio_assoluto",
+      "frammento_variante_errante"
+    ],
+    "habitat_oblio_custode_del_pozzo_muto": [
+      "frammento_custode_del_pozzo_muto"
+    ],
+    "habitat_oblio_custode_del_pozzo_muto_variante_errante": [
+      "frammento_custode_del_pozzo_muto",
+      "frammento_variante_errante"
+    ],
+    "habitat_oblio_divoratore_degli_ultimi_nomi": [
+      "frammento_divoratore_degli_ultimi_nomi"
+    ],
+    "habitat_oblio_divoratore_degli_ultimi_nomi_variante_errante": [
+      "frammento_divoratore_degli_ultimi_nomi",
+      "frammento_variante_errante"
+    ],
+    "habitat_oblio_falena_delle_pagine_vuote": [
+      "frammento_falena_delle_pagine_vuote"
+    ],
+    "habitat_oblio_falena_delle_pagine_vuote_variante_corazzata": [
+      "frammento_falena_delle_pagine_vuote",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_oblio_maschera_della_memoria_spenta": [
+      "frammento_maschera_della_memoria_spenta"
+    ],
+    "habitat_oblio_maschera_della_memoria_spenta_variante_errante": [
+      "frammento_maschera_della_memoria_spenta",
+      "frammento_variante_errante"
+    ],
+    "habitat_oblio_ragno_delle_ombre_cancellate": [
+      "frammento_ragno_delle_ombre_cancellate"
+    ],
+    "habitat_oblio_ragno_delle_ombre_cancellate_variante_veterana": [
+      "frammento_ragno_delle_ombre_cancellate",
+      "frammento_variante_veterana"
+    ],
+    "habitat_oblio_segugio_senza_ricordo": [
+      "frammento_segugio_senza_ricordo"
+    ],
+    "habitat_oblio_segugio_senza_ricordo_variante_errante": [
+      "frammento_segugio_senza_ricordo",
+      "frammento_variante_errante"
+    ],
+    "habitat_oblio_serpente_dei_nomi_rubati": [
+      "frammento_serpente_dei_nomi_rubati"
+    ],
+    "habitat_oblio_serpente_dei_nomi_rubati_variante_veterana": [
+      "frammento_serpente_dei_nomi_rubati",
+      "frammento_variante_veterana"
+    ],
+    "habitat_postea_anguilla_del_trasformatore": [
+      "frammento_anguilla_del_trasformatore"
+    ],
+    "habitat_postea_anguilla_del_trasformatore_variante_errante": [
+      "frammento_anguilla_del_trasformatore",
+      "frammento_variante_errante"
+    ],
+    "habitat_postea_archivista_della_citt_errante": [
+      "frammento_archivista_della_citt_errante"
+    ],
+    "habitat_postea_archivista_della_citt_errante_variante_corazzata": [
+      "frammento_archivista_della_citt_errante",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_postea_automate_infermiere_guasto": [
+      "frammento_automate_infermiere_guasto"
+    ],
+    "habitat_postea_centauro_monorotaia": [
+      "frammento_centauro_monorotaia"
+    ],
+    "habitat_postea_centauro_monorotaia_variante_errante": [
+      "frammento_centauro_monorotaia",
+      "frammento_variante_errante"
+    ],
+    "habitat_postea_chimera_di_ricambi": [
+      "frammento_chimera_di_ricambi"
+    ],
+    "habitat_postea_chimera_di_ricambi_variante_rituale": [
+      "frammento_chimera_di_ricambi",
+      "frammento_variante_rituale"
+    ],
+    "habitat_postea_cinghiale_delle_discariche": [
+      "frammento_cinghiale_delle_discariche"
+    ],
+    "habitat_postea_cinghiale_delle_discariche_variante_rituale": [
+      "frammento_cinghiale_delle_discariche",
+      "frammento_variante_rituale"
+    ],
+    "habitat_postea_colosso_della_sirena": [
+      "frammento_colosso_della_sirena"
+    ],
+    "habitat_postea_colosso_della_sirena_variante_veterana": [
+      "frammento_colosso_della_sirena",
+      "frammento_variante_veterana"
+    ],
+    "habitat_postea_custode_dei_terminali": [
+      "frammento_custode_dei_terminali"
+    ],
+    "habitat_postea_custode_dei_terminali_variante_veterana": [
+      "frammento_custode_dei_terminali",
+      "frammento_variante_veterana"
+    ],
+    "habitat_postea_falena_al_neon_runico": [
+      "frammento_falena_al_neon_runico"
+    ],
+    "habitat_postea_falena_al_neon_runico_variante_errante": [
+      "frammento_falena_al_neon_runico",
+      "frammento_variante_errante"
+    ],
+    "habitat_postea_granchio_delle_rotaie": [
+      "frammento_granchio_delle_rotaie"
+    ],
+    "habitat_postea_granchio_delle_rotaie_variante_rituale": [
+      "frammento_granchio_delle_rotaie",
+      "frammento_variante_rituale"
+    ],
+    "habitat_postea_lumaca_a_dinamo": [
+      "frammento_lumaca_a_dinamo"
+    ],
+    "habitat_postea_lumaca_a_dinamo_variante_corazzata": [
+      "frammento_lumaca_a_dinamo",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_postea_mantide_a_pistoni": [
+      "frammento_mantide_a_pistoni"
+    ],
+    "habitat_postea_mantide_a_pistoni_variante_rituale": [
+      "frammento_mantide_a_pistoni",
+      "frammento_variante_rituale"
+    ],
+    "habitat_postea_millepiedi_delle_condotte": [
+      "frammento_millepiedi_delle_condotte"
+    ],
+    "habitat_postea_millepiedi_delle_condotte_variante_corazzata": [
+      "frammento_millepiedi_delle_condotte",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_postea_ragno_saldatore": [
+      "frammento_ragno_saldatore"
+    ],
+    "habitat_postea_ragno_saldatore_variante_errante": [
+      "frammento_ragno_saldatore",
+      "frammento_variante_errante"
+    ],
+    "habitat_postea_ratto_portabatterie": [
+      "frammento_ratto_portabatterie"
+    ],
+    "habitat_postea_ratto_portabatterie_variante_rituale": [
+      "frammento_ratto_portabatterie",
+      "frammento_variante_rituale"
+    ],
+    "habitat_postea_regina_delle_officine": [
+      "frammento_regina_delle_officine"
+    ],
+    "habitat_postea_regina_delle_officine_variante_errante": [
+      "frammento_regina_delle_officine",
+      "frammento_variante_errante"
+    ],
+    "habitat_postea_segugio_dei_circuiti_runici": [
+      "frammento_segugio_dei_circuiti_runici"
+    ],
+    "habitat_postea_segugio_dei_circuiti_runici_variante_veterana": [
+      "frammento_segugio_dei_circuiti_runici",
+      "frammento_variante_veterana"
+    ],
+    "habitat_postea_serpente_di_cavi": [
+      "frammento_serpente_di_cavi"
+    ],
+    "habitat_postea_serpente_di_cavi_variante_veterana": [
+      "frammento_serpente_di_cavi",
+      "frammento_variante_veterana"
+    ],
+    "habitat_postea_tessitore_di_ologrammi_runici": [
+      "frammento_tessitore_di_ologrammi_runici"
+    ],
+    "habitat_postea_tessitore_di_ologrammi_runici_variante_errante": [
+      "frammento_tessitore_di_ologrammi_runici",
+      "frammento_variante_errante"
+    ],
+    "habitat_sacro_aberrazione_del_coro_diviso": [
+      "frammento_aberrazione_del_coro_diviso"
+    ],
+    "habitat_sacro_aberrazione_del_coro_diviso_variante_errante": [
+      "frammento_aberrazione_del_coro_diviso",
+      "frammento_variante_errante"
+    ],
+    "habitat_sacro_araldo_del_sole_ferito": [
+      "frammento_araldo_del_sole_ferito"
+    ],
+    "habitat_sacro_araldo_del_sole_ferito_variante_errante": [
+      "frammento_araldo_del_sole_ferito",
+      "frammento_variante_errante"
+    ],
+    "habitat_sacro_custode_del_vetro_consacrato": [
+      "frammento_custode_del_vetro_consacrato"
+    ],
+    "habitat_sacro_custode_del_vetro_consacrato_variante_corazzata": [
+      "frammento_custode_del_vetro_consacrato",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_sacro_falena_dei_ceri_eterni": [
+      "frammento_falena_dei_ceri_eterni"
+    ],
+    "habitat_sacro_falena_dei_ceri_eterni_variante_veterana": [
+      "frammento_falena_dei_ceri_eterni",
+      "frammento_variante_veterana"
+    ],
+    "habitat_sacro_giudice_dalle_sette_aureole": [
+      "frammento_giudice_dalle_sette_aureole"
+    ],
+    "habitat_sacro_giudice_dalle_sette_aureole_variante_rituale": [
+      "frammento_giudice_dalle_sette_aureole",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sacro_scarabeo_dell_altare_solare": [
+      "frammento_scarabeo_dell_altare_solare"
+    ],
+    "habitat_sacro_scarabeo_dell_altare_solare_variante_errante": [
+      "frammento_scarabeo_dell_altare_solare",
+      "frammento_variante_errante"
+    ],
+    "habitat_sacro_segugio_delle_reliquie": [
+      "frammento_segugio_delle_reliquie"
+    ],
+    "habitat_sacro_segugio_delle_reliquie_variante_rituale": [
+      "frammento_segugio_delle_reliquie",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sacro_serpente_del_sigillo_santo": [
+      "frammento_serpente_del_sigillo_santo"
+    ],
+    "habitat_sacro_serpente_del_sigillo_santo_variante_veterana": [
+      "frammento_serpente_del_sigillo_santo",
+      "frammento_variante_veterana"
+    ],
+    "habitat_shadow_hell_araldo_della_fenditura_nera": [
+      "frammento_araldo_della_fenditura_nera"
+    ],
+    "habitat_shadow_hell_araldo_della_fenditura_nera_variante_veterana": [
+      "frammento_araldo_della_fenditura_nera",
+      "frammento_variante_veterana"
+    ],
+    "habitat_shadow_hell_caprone_della_memoria_bruciata": [
+      "frammento_caprone_della_memoria_bruciata"
+    ],
+    "habitat_shadow_hell_caprone_della_memoria_bruciata_variante_corazzata": [
+      "frammento_caprone_della_memoria_bruciata",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_shadow_hell_falena_dell_aureola_infetta": [
+      "frammento_falena_dell_aureola_infetta"
+    ],
+    "habitat_shadow_hell_falena_dell_aureola_infetta_variante_rituale": [
+      "frammento_falena_dell_aureola_infetta",
+      "frammento_variante_rituale"
+    ],
+    "habitat_shadow_hell_ragno_dei_sigilli_corrotti": [
+      "frammento_ragno_dei_sigilli_corrotti"
+    ],
+    "habitat_shadow_hell_ragno_dei_sigilli_corrotti_variante_rituale": [
+      "frammento_ragno_dei_sigilli_corrotti",
+      "frammento_variante_rituale"
+    ],
+    "habitat_shadow_hell_regina_dello_specchio_dell_oblio": [
+      "frammento_regina_dello_specchio_dell_oblio"
+    ],
+    "habitat_shadow_hell_regina_dello_specchio_dell_oblio_variante_veterana": [
+      "frammento_regina_dello_specchio_dell_oblio",
+      "frammento_variante_veterana"
+    ],
+    "habitat_shadow_hell_segugio_dal_riflesso_obliterato": [
+      "frammento_segugio_dal_riflesso_obliterato"
+    ],
+    "habitat_shadow_hell_segugio_dal_riflesso_obliterato_variante_rituale": [
+      "frammento_segugio_dal_riflesso_obliterato",
+      "frammento_variante_rituale"
+    ],
+    "habitat_shadow_hell_serpente_dell_ombra_diabolica": [
+      "frammento_serpente_dell_ombra_diabolica"
+    ],
+    "habitat_shadow_hell_serpente_dell_ombra_diabolica_variante_rituale": [
+      "frammento_serpente_dell_ombra_diabolica",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_centopiedi_della_selce": [
+      "frammento_centopiedi_della_selce"
+    ],
+    "habitat_sotterraneo_centopiedi_della_selce_variante_corazzata": [
+      "frammento_centopiedi_della_selce",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_sotterraneo_custode_del_pozzo_di_basalto": [
+      "frammento_custode_del_pozzo_di_basalto"
+    ],
+    "habitat_sotterraneo_custode_del_pozzo_di_basalto_variante_rituale": [
+      "frammento_custode_del_pozzo_di_basalto",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_maggiore_centopiedi_del_quarzo_profondo": [
+      "frammento_centopiedi_del_quarzo_profondo"
+    ],
+    "habitat_sotterraneo_maggiore_centopiedi_del_quarzo_profondo_variante_rituale": [
+      "frammento_centopiedi_del_quarzo_profondo",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_maggiore_custode_del_cuore_sotterraneo": [
+      "frammento_custode_del_cuore_sotterraneo"
+    ],
+    "habitat_sotterraneo_maggiore_custode_del_cuore_sotterraneo_variante_errante": [
+      "frammento_custode_del_cuore_sotterraneo",
+      "frammento_variante_errante"
+    ],
+    "habitat_sotterraneo_maggiore_pipistrello_del_buio_minerale": [
+      "frammento_pipistrello_del_buio_minerale"
+    ],
+    "habitat_sotterraneo_maggiore_pipistrello_del_buio_minerale_variante_errante": [
+      "frammento_pipistrello_del_buio_minerale",
+      "frammento_variante_errante"
+    ],
+    "habitat_sotterraneo_maggiore_ragno_delle_geodi_vive": [
+      "frammento_ragno_delle_geodi_vive"
+    ],
+    "habitat_sotterraneo_maggiore_ragno_delle_geodi_vive_variante_veterana": [
+      "frammento_ragno_delle_geodi_vive",
+      "frammento_variante_veterana"
+    ],
+    "habitat_sotterraneo_maggiore_regina_delle_montagne_rovesciate": [
+      "frammento_regina_delle_montagne_rovesciate"
+    ],
+    "habitat_sotterraneo_maggiore_regina_delle_montagne_rovesciate_variante_rituale": [
+      "frammento_regina_delle_montagne_rovesciate",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_maggiore_rospo_del_ferro_lunare": [
+      "frammento_rospo_del_ferro_lunare"
+    ],
+    "habitat_sotterraneo_maggiore_rospo_del_ferro_lunare_variante_corazzata": [
+      "frammento_rospo_del_ferro_lunare",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_sotterraneo_maggiore_serpente_delle_faglie_antiche": [
+      "frammento_serpente_delle_faglie_antiche"
+    ],
+    "habitat_sotterraneo_maggiore_serpente_delle_faglie_antiche_variante_errante": [
+      "frammento_serpente_delle_faglie_antiche",
+      "frammento_variante_errante"
+    ],
+    "habitat_sotterraneo_maggiore_talpa_del_diamante_nero": [
+      "frammento_talpa_del_diamante_nero"
+    ],
+    "habitat_sotterraneo_maggiore_talpa_del_diamante_nero_variante_rituale": [
+      "frammento_talpa_del_diamante_nero",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_pipistrello_delle_radici_nude": [
+      "frammento_pipistrello_delle_radici_nude"
+    ],
+    "habitat_sotterraneo_pipistrello_delle_radici_nude_variante_veterana": [
+      "frammento_pipistrello_delle_radici_nude",
+      "frammento_variante_veterana"
+    ],
+    "habitat_sotterraneo_ragno_dei_funghi_di_vetro": [
+      "frammento_ragno_dei_funghi_di_vetro"
+    ],
+    "habitat_sotterraneo_ragno_dei_funghi_di_vetro_variante_errante": [
+      "frammento_ragno_dei_funghi_di_vetro",
+      "frammento_variante_errante"
+    ],
+    "habitat_sotterraneo_regina_delle_miniere_mute": [
+      "frammento_regina_delle_miniere_mute"
+    ],
+    "habitat_sotterraneo_regina_delle_miniere_mute_variante_rituale": [
+      "frammento_regina_delle_miniere_mute",
+      "frammento_variante_rituale"
+    ],
+    "habitat_sotterraneo_rospo_delle_vene_ferrose": [
+      "frammento_rospo_delle_vene_ferrose"
+    ],
+    "habitat_sotterraneo_rospo_delle_vene_ferrose_variante_veterana": [
+      "frammento_rospo_delle_vene_ferrose",
+      "frammento_variante_veterana"
+    ],
+    "habitat_sotterraneo_salamandra_della_ghiaia": [
+      "frammento_salamandra_della_ghiaia"
+    ],
+    "habitat_sotterraneo_salamandra_della_ghiaia_variante_errante": [
+      "frammento_salamandra_della_ghiaia",
+      "frammento_variante_errante"
+    ],
+    "habitat_sotterraneo_talpa_dei_cristalli_ciechi": [
+      "frammento_talpa_dei_cristalli_ciechi"
+    ],
+    "habitat_sotterraneo_talpa_dei_cristalli_ciechi_variante_rituale": [
+      "frammento_talpa_dei_cristalli_ciechi",
+      "frammento_variante_rituale"
+    ],
+    "habitat_vero_inferno_araldo_della_cenere_eterna": [
+      "frammento_araldo_della_cenere_eterna"
+    ],
+    "habitat_vero_inferno_araldo_della_cenere_eterna_variante_rituale": [
+      "frammento_araldo_della_cenere_eterna",
+      "frammento_variante_rituale"
+    ],
+    "habitat_vero_inferno_caprone_dei_troni_bruciati": [
+      "frammento_caprone_dei_troni_bruciati"
+    ],
+    "habitat_vero_inferno_caprone_dei_troni_bruciati_variante_corazzata": [
+      "frammento_caprone_dei_troni_bruciati",
+      "frammento_variante_corazzata"
+    ],
+    "habitat_vero_inferno_custode_del_cancello_senza_ritorno_variante_rituale": [
+      "frammento_custode_del_cancello_senza_ritorno",
+      "frammento_variante_rituale"
+    ],
+    "habitat_vero_inferno_falena_dell_ultimo_giudizio": [
+      "frammento_falena_dell_ultimo_giudizio"
+    ],
+    "habitat_vero_inferno_falena_dell_ultimo_giudizio_variante_rituale": [
+      "frammento_falena_dell_ultimo_giudizio",
+      "frammento_variante_rituale"
+    ],
+    "habitat_vero_inferno_scarabeo_del_sole_caduto": [
+      "frammento_scarabeo_del_sole_caduto"
+    ],
+    "habitat_vero_inferno_scarabeo_del_sole_caduto_variante_errante": [
+      "frammento_scarabeo_del_sole_caduto",
+      "frammento_variante_errante"
+    ],
+    "habitat_vero_inferno_segugio_delle_nove_fornaci": [
+      "frammento_segugio_delle_nove_fornaci"
+    ],
+    "habitat_vero_inferno_segugio_delle_nove_fornaci_variante_veterana": [
+      "frammento_segugio_delle_nove_fornaci",
+      "frammento_variante_veterana"
+    ],
+    "habitat_vero_inferno_serpente_del_fiume_delle_corone": [
+      "frammento_serpente_del_fiume_delle_corone"
+    ],
+    "habitat_vero_inferno_serpente_del_fiume_delle_corone_variante_errante": [
+      "frammento_serpente_del_fiume_delle_corone",
+      "frammento_variante_errante"
+    ],
+    "habitat_vero_inferno_sovrano_della_fiamma_originaria": [
+      "frammento_sovrano_della_fiamma_originaria"
+    ],
+    "habitat_vero_inferno_sovrano_della_fiamma_originaria_variante_rituale": [
+      "frammento_sovrano_della_fiamma_originaria",
+      "frammento_variante_rituale"
+    ],
+    "headless_man": [
+      "ancient_blood",
+      "neck_seal"
+    ],
+    "headless_man_variante_errante": [
+      "ancient_blood",
+      "neck_seal",
+      "frammento_variante_errante"
+    ],
+    "hero_path_alce": [
+      "corna_alce_cieco"
+    ],
+    "hero_path_brace": [],
+    "hero_path_brace_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "hero_path_capo_cervelli": [],
+    "hero_path_capo_cervelli_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "hero_path_carne": [],
+    "hero_path_carne_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "hero_path_cervello": [],
+    "hero_path_cervello_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "hero_path_diverso_ascia": [],
+    "hero_path_diverso_ascia_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "hero_path_diverso_assalto": [],
+    "hero_path_diverso_assalto_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "hero_path_diverso_lancia": [],
+    "hero_path_diverso_lancia_variante_errante": [
+      "frammento_variante_errante"
+    ],
+    "hero_path_diverso_tank_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "hero_path_eiva": [],
+    "hero_path_eiva_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "hero_path_guardia": [],
+    "hero_path_guardia_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "hero_path_lupo": [],
+    "hero_path_lupo_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "hero_path_ossa": [],
+    "hero_path_ossa_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "hero_path_rosso": [],
+    "hero_path_rosso_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "hobgoblin_base": [
+      "scudo"
+    ],
+    "hobgoblin_base_variante_rituale": [
+      "scudo",
+      "frammento_variante_rituale"
+    ],
+    "ice_shield": [
+      "frammento_ice_shield"
+    ],
+    "idra_base": [
+      "testa_idra"
+    ],
+    "idra_base_variante_rituale": [
+      "testa_idra",
+      "frammento_variante_rituale"
+    ],
+    "idrax": [
+      "pelle_serpente",
+      "carne_idrax"
+    ],
+    "idrax_glaciale": [
+      "pelle_serpente",
+      "carne_idrax"
+    ],
+    "idrax_variante_errante": [
+      "pelle_serpente",
+      "carne_idrax",
+      "frammento_variante_errante"
+    ],
+    "il_doppione": [
+      "lembo_del_doppione"
+    ],
+    "immortale": [
+      "midollo_immortale",
+      "filo_di_vita"
+    ],
+    "immortale_variante_rituale": [
+      "midollo_immortale",
+      "filo_di_vita",
+      "frammento_variante_rituale"
+    ],
+    "infant_nightmare_without_awakening": [
+      "infant_nightmare_without_awakening_dream_shard",
+      "infant_nightmare_without_awakening_token_art"
+    ],
+    "infant_nightmare_without_awakening_variante_corazzata": [
+      "infant_nightmare_without_awakening_dream_shard",
+      "infant_nightmare_without_awakening_token_art",
+      "frammento_variante_corazzata"
+    ],
+    "innesto_predatore": [
+      "fibra_innesto"
+    ],
+    "inspired_basilisco_delle_rovine": [
+      "occhio_basilisco"
+    ],
+    "inspired_basilisco_delle_rovine_variante_corazzata": [
+      "occhio_basilisco",
+      "frammento_variante_corazzata"
+    ],
+    "inspired_bruto_sorriso_cavo": [],
+    "inspired_bruto_sorriso_cavo_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "inspired_corvo_becco_orologio": [],
+    "inspired_corvo_becco_orologio_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "inspired_falena_sepolcro": [],
+    "inspired_falena_sepolcro_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "inspired_goblin_scacciamorte": [],
+    "inspired_goblin_scacciamorte_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "inspired_lupo_di_bruma": [
+      "artigli_lupo"
+    ],
+    "inspired_lupo_di_bruma_variante_veterana": [
+      "artigli_lupo",
+      "frammento_variante_veterana"
+    ],
+    "inspired_occhio_vapore": [],
+    "inspired_occhio_vapore_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "inspired_pipistrello_cavernicolo": [
+      "membrana_pipistrello"
+    ],
+    "inspired_pipistrello_cavernicolo_variante_errante": [
+      "membrana_pipistrello",
+      "frammento_variante_errante"
+    ],
+    "inspired_pipistrello_iride": [],
+    "inspired_pipistrello_iride_variante_errante": [
+      "frammento_variante_errante"
+    ],
+    "inspired_ranocchio_fango": [],
+    "inspired_ranocchio_fango_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "inspired_rospaccio_rosso": [],
+    "inspired_rospaccio_rosso_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "inspired_scarabeo_di_basalto": [
+      "carapace_scarabeo"
+    ],
+    "inspired_scarabeo_di_basalto_variante_rituale": [
+      "carapace_scarabeo",
+      "frammento_variante_rituale"
+    ],
+    "inspired_sentinella_spirale": [],
+    "inspired_sentinella_spirale_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "inspired_teschio_brina": [],
+    "inspired_teschio_brina_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "inspired_troll_delle_caverne": [
+      "denti_troll"
+    ],
+    "inspired_troll_delle_caverne_variante_rituale": [
+      "denti_troll",
+      "frammento_variante_rituale"
+    ],
+    "inspired_vespa_rovinata": [],
+    "inspired_vespa_rovinata_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "king_slime": [
+      "king_slime_crown"
+    ],
+    "king_slime_variante_rituale": [
+      "king_slime_crown",
+      "frammento_variante_rituale"
+    ],
+    "kitty_slime_errante": [
+      "kitty_slime_jelly",
+      "soft_crown_chip"
+    ],
+    "kitty_slime_errante_variante_rituale": [
+      "kitty_slime_jelly",
+      "soft_crown_chip",
+      "frammento_variante_rituale"
+    ],
+    "kobold_base": [
+      "filo"
+    ],
+    "kobold_base_variante_corazzata": [
+      "filo",
+      "frammento_variante_corazzata"
+    ],
+    "koboldo_delle_braci": [
+      "carbone_spento"
+    ],
+    "koboldo_delle_braci_variante_veterana": [
+      "carbone_spento",
+      "frammento_variante_veterana"
+    ],
+    "laer": [
+      "acciaio_laer"
+    ],
+    "lanterniere_osso": [
+      "bone_lantern_hook"
+    ],
+    "lanterniere_osso_variante_errante": [
+      "bone_lantern_hook",
+      "frammento_variante_errante"
+    ],
+    "larva_bianca": [],
+    "larva_bianca_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "larva_del_grimorio": [
+      "inchiostro_morto"
+    ],
+    "larva_del_grimorio_variante_corazzata": [
+      "inchiostro_morto",
+      "frammento_variante_corazzata"
+    ],
+    "larva_del_vespro": [
+      "membrana_del_vespro",
+      "artiglio_pallido"
+    ],
+    "larva_del_vespro_variante_errante": [
+      "membrana_del_vespro",
+      "artiglio_pallido",
+      "frammento_variante_errante"
+    ],
+    "larva_lava": [
+      "lava_tear_core"
+    ],
+    "larva_lava_variante_corazzata": [
+      "lava_tear_core",
+      "frammento_variante_corazzata"
+    ],
+    "lavastrello": [
+      "membrana_lavastrello"
+    ],
+    "leafly": [
+      "foglia_viva"
+    ],
+    "leafly_variante_corazzata": [
+      "foglia_viva",
+      "frammento_variante_corazzata"
+    ],
+    "legno_marcio": [
+      "scheggia_marcia",
+      "linfa_nera"
+    ],
+    "legno_marcio_variante_veterana": [
+      "scheggia_marcia",
+      "linfa_nera",
+      "frammento_variante_veterana"
+    ],
+    "lepre_scattobrina": [
+      "tendine_scattobrina"
+    ],
+    "lich_minore_base": [
+      "focus_lich"
+    ],
+    "lich_minore_base_variante_veterana": [
+      "focus_lich",
+      "frammento_variante_veterana"
+    ],
+    "lightning_skull": [
+      "frammento_lightning_skull"
+    ],
+    "lightning_skull_variante_rituale": [
+      "frammento_lightning_skull",
+      "frammento_variante_rituale"
+    ],
+    "lignobark": [],
+    "lumaca_assassina": [
+      "bava_reattiva",
+      "spina_di_guscio",
+      "frammento_ricordo_vitale"
+    ],
+    "lumaca_assassina_variante_errante": [
+      "bava_reattiva",
+      "spina_di_guscio",
+      "frammento_ricordo_vitale",
+      "frammento_variante_errante"
+    ],
+    "lumaca_pelosa_seta": [
+      "seta_luminosa"
+    ],
+    "lumaca_pelosa_seta_variante_rituale": [
+      "seta_luminosa",
+      "frammento_variante_rituale"
+    ],
+    "lumin_gommoso": [
+      "carne_lumin",
+      "scroll_sfere_gommose"
+    ],
+    "lumin_gommoso_variante_corazzata": [
+      "carne_lumin",
+      "scroll_sfere_gommose",
+      "frammento_variante_corazzata"
+    ],
+    "lupo_base": [
+      "pelliccia_lupo_comune"
+    ],
+    "lupo_delle_nevi": [
+      "zanna_brinata"
+    ],
+    "lupo_gigante_base": [
+      "pelliccia"
+    ],
+    "lupo_gigante_base_variante_errante": [
+      "pelliccia",
+      "frammento_variante_errante"
+    ],
+    "lupo_infernale_del_ghiaccio": [
+      "zanna_ghiacciata",
+      "scheggia_brace_lupo"
+    ],
+    "lupo_ombra_oblio": [
+      "filo_ululante_oblio"
+    ],
+    "lupo_runico_postea": [
+      "dente_circuito_lupo"
+    ],
+    "mago_zombie_contrasto": [
+      "rotting_grimoire_page"
+    ],
+    "mago_zombie_contrasto_variante_corazzata": [
+      "rotting_grimoire_page",
+      "frammento_variante_corazzata"
+    ],
+    "mammut_corazzato": [
+      "zanne_mammut",
+      "metallo_runico",
+      "carne_mammut"
+    ],
+    "mammut_corazzato_variante_corazzata": [
+      "zanne_mammut",
+      "metallo_runico",
+      "carne_mammut",
+      "frammento_variante_corazzata"
+    ],
+    "mammuth_in_decomposizione": [
+      "ossa_mammuth_putrido"
+    ],
+    "mammuth_in_decomposizione_variante_rituale": [
+      "ossa_mammuth_putrido",
+      "frammento_variante_rituale"
+    ],
+    "manichino_baghest": [
+      "guardia_occhio_manichino"
+    ],
+    "manichino_spada": [
+      "guardia_occhio_manichino"
+    ],
+    "mantide_sanguescatto": [
+      "lama_mantide_sanguescatto"
+    ],
+    "marionettista_boss": [],
+    "marshmallow": [
+      "zucchero_elastico"
+    ],
+    "marshmallow_incenerito": [
+      "crosta_zucchero_bruciato"
+    ],
+    "martire_mortale": [
+      "frammento_martire_mortale"
+    ],
+    "martire_mortale_variante_veterana": [
+      "frammento_martire_mortale",
+      "frammento_variante_veterana"
+    ],
+    "material": [],
+    "mavic": [
+      "artiglio_mavic",
+      "pietra_mavic"
+    ],
+    "mavic_variante_errante": [
+      "artiglio_mavic",
+      "pietra_mavic",
+      "frammento_variante_errante"
+    ],
+    "meccanio": [],
+    "meccanio_ammaccato": [],
+    "meccanio_ammaccato_variante_errante": [
+      "frammento_variante_errante"
+    ],
+    "meccanio_elite": [],
+    "meccanio_elite_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "meccanio_primordiale": [],
+    "meccanio_primordiale_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "meccanio_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "medusa_vetro": [
+      "filamento_medusa_vetro"
+    ],
+    "mezzo_demone_cosciente": [
+      "artiglio_mezzo_demone"
+    ],
+    "mezzo_demone_massiccio": [
+      "artiglio_mezzo_demone"
+    ],
+    "mimic_base": [
+      "dente_mimic"
+    ],
+    "mimic_base_variante_corazzata": [
+      "dente_mimic",
+      "frammento_variante_corazzata"
+    ],
+    "mini_fate_golem": [
+      "roccia_scadente_500g"
+    ],
+    "mini_fate_golem_variante_veterana": [
+      "roccia_scadente_500g",
+      "frammento_variante_veterana"
+    ],
+    "minotauro_base": [
+      "corno"
+    ],
+    "minotauro_base_variante_errante": [
+      "corno",
+      "frammento_variante_errante"
+    ],
+    "mirula": [
+      "membrana_branchiale_mirula"
+    ],
+    "mistificatore_runico_natura": [
+      "runa_natura",
+      "pelle_mistificatore"
+    ],
+    "mistificatore_runico_natura_variante_errante": [
+      "runa_natura",
+      "pelle_mistificatore",
+      "frammento_variante_errante"
+    ],
+    "monaco_bocca_cucita": [
+      "stitched_vow"
+    ],
+    "monaco_bocca_cucita_variante_errante": [
+      "stitched_vow",
+      "frammento_variante_errante"
+    ],
+    "mosca_campana": [],
+    "mosca_campana_variante_oculum_ametista": [],
+    "mosca_campana_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "mostricciattolo_con_un_dente": [
+      "dente_spuntato"
+    ],
+    "mostricciattolo_con_un_dente_variante_errante": [
+      "dente_spuntato",
+      "frammento_variante_errante"
+    ],
+    "mostricciattolo_del_tubo": [
+      "vite_ottusa"
+    ],
+    "mostricciattolo_del_tubo_variante_corazzata": [
+      "vite_ottusa",
+      "frammento_variante_corazzata"
+    ],
+    "mostricciattolo_di_carta": [
+      "carta_umida"
+    ],
+    "mostricciattolo_di_carta_variante_rituale": [
+      "carta_umida",
+      "frammento_variante_rituale"
+    ],
+    "mostricciattolo_di_lana": [
+      "gomitolo_bagnato"
+    ],
+    "mostricciattolo_di_lana_variante_veterana": [
+      "gomitolo_bagnato",
+      "frammento_variante_veterana"
+    ],
+    "mostricciattolo_di_sugo": [
+      "gelatina_acida"
+    ],
+    "mostricciattolo_di_sugo_variante_corazzata": [
+      "gelatina_acida",
+      "frammento_variante_corazzata"
+    ],
+    "mostro_lunare": [
+      "scheggia_cristallo_lunare",
+      "piastra_custode_lunare"
+    ],
+    "mostro_lunare_demoniaco": [
+      "scheggia_cristallo_lunare",
+      "piastra_custode_lunare"
+    ],
+    "mostro_sabbia": [
+      "sabbia_compatta_bestia"
+    ],
+    "mostro_solare": [
+      "scheggia_corno_solare",
+      "lamina_dorata_solare"
+    ],
+    "mother_slime": [
+      "slime_10kg",
+      "nucleo_slime_autoriparante"
+    ],
+    "mother_slime_variante_errante": [
+      "slime_10kg",
+      "nucleo_slime_autoriparante",
+      "frammento_variante_errante"
+    ],
+    "mutant_fungus": [
+      "funghi_mutanti"
+    ],
+    "mutant_fungus_variante_errante": [
+      "funghi_mutanti",
+      "frammento_variante_errante"
+    ],
+    "necromante_base": [
+      "focus_nero"
+    ],
+    "necromante_base_variante_rituale": [
+      "focus_nero",
+      "frammento_variante_rituale"
+    ],
+    "necromante_cenere": [
+      "cenere_fenice",
+      "cuore_demone_maggiore"
+    ],
+    "necromante_cenere_variante_corazzata": [
+      "cenere_fenice",
+      "cuore_demone_maggiore",
+      "frammento_variante_corazzata"
+    ],
+    "necromante_fame": [
+      "cuore_demone_maggiore",
+      "cenere_fenice"
+    ],
+    "necromante_fame_variante_errante": [
+      "cuore_demone_maggiore",
+      "cenere_fenice",
+      "frammento_variante_errante"
+    ],
+    "necromante_ossidiana": [
+      "metallo_runico",
+      "cristallo_infernale"
+    ],
+    "necromante_ossidiana_variante_rituale": [
+      "metallo_runico",
+      "cristallo_infernale",
+      "frammento_variante_rituale"
+    ],
+    "nocciolo_corazzato": [
+      "guscio_nocciolo"
+    ],
+    "notthing": [
+      "null_echo"
+    ],
+    "notthing_variante_veterana": [
+      "null_echo",
+      "frammento_variante_veterana"
+    ],
+    "null_fateless": [
+      "null_fateless_nullum_shard",
+      "null_fateless_token_art"
+    ],
+    "null_fateless_variante_corazzata": [
+      "null_fateless_nullum_shard",
+      "null_fateless_token_art",
+      "frammento_variante_corazzata"
+    ],
+    "nuvi": [
+      "piuma_nuvi"
+    ],
+    "nuvola_in_bottiglia": [
+      "vetro_ricevitore_nuvola"
+    ],
+    "obliterated_devil": [
+      "frammento_obliterated_devil"
+    ],
+    "obliterated_devil_variante_rituale": [
+      "frammento_obliterated_devil",
+      "frammento_variante_rituale"
+    ],
+    "obliterato_null": [
+      "null_memory_ash"
+    ],
+    "obliterato_null_variante_veterana": [
+      "null_memory_ash",
+      "frammento_variante_veterana"
+    ],
+    "oblyvuard": [],
+    "obra": [
+      "scudo_obra"
+    ],
+    "obra_variante_errante": [
+      "scudo_obra",
+      "frammento_variante_errante"
+    ],
+    "obser_sunshine": [
+      "frammento_occhio_solare"
+    ],
+    "observers_tear": [
+      "scheggia_occhio_viola"
+    ],
+    "occhio_caduto": [
+      "fallen_eye_lens"
+    ],
+    "occhio_caduto_variante_errante": [
+      "fallen_eye_lens",
+      "frammento_variante_errante"
+    ],
+    "occhio_millepiedi": [
+      "nervo_oculare",
+      "zampa_sottile",
+      "palpebra_dentata"
+    ],
+    "occhio_millepiedi_variante_rituale": [
+      "nervo_oculare",
+      "zampa_sottile",
+      "palpebra_dentata",
+      "frammento_variante_rituale"
+    ],
+    "occhio_quadrilama": [
+      "lama_ossea_oculare"
+    ],
+    "oculiath": [],
+    "oculiath_maggiore": [],
+    "oculiath_maggiore_variante_veterana": [
+      "frammento_variante_veterana"
+    ],
+    "oculiath_minore": [],
+    "oculiath_minore_variante_rituale": [
+      "frammento_variante_rituale"
+    ],
+    "oculiath_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "odor_ferroso_undead": [
+      "testa_bambino_morto",
+      "carne_putrida",
+      "amuleto_anti_putrido"
+    ],
+    "odor_ferroso_undead_variante_veterana": [
+      "testa_bambino_morto",
+      "carne_putrida",
+      "amuleto_anti_putrido",
+      "frammento_variante_veterana"
+    ],
+    "ogle": [
+      "occhi_illusivi"
+    ],
+    "ogle_variante_veterana": [
+      "occhi_illusivi",
+      "frammento_variante_veterana"
+    ],
+    "ogor": [
+      "frammento_ogor"
+    ],
+    "ogre_base": [
+      "mazza"
+    ],
+    "ogre_base_variante_veterana": [
+      "mazza",
+      "frammento_variante_veterana"
+    ],
+    "ombra_ignota": [
+      "frammento_spirale_nera"
+    ],
+    "opalus": [
+      "opal_scale",
+      "swamp_core"
+    ],
+    "opalus_variante_errante": [
+      "opal_scale",
+      "swamp_core",
+      "frammento_variante_errante"
+    ],
+    "orco_base": [
+      "ascia"
+    ],
+    "orco_base_variante_corazzata": [
+      "ascia",
+      "frammento_variante_corazzata"
+    ],
+    "orea_fioripasso": [
+      "bulbo_fioripasso"
+    ],
+    "orea_floscocorno": [
+      "fibra_floscocorno"
+    ],
+    "orea_gambio": [
+      "ciuffo_di_gambio"
+    ],
+    "orea_velocilento": [
+      "sfera_velocilento"
+    ],
+    "osservatore_bianco": [
+      "occhio_osservatore",
+      "osso_bianco"
+    ],
+    "osservatore_bianco_variante_errante": [
+      "occhio_osservatore",
+      "osso_bianco",
+      "frammento_variante_errante"
+    ],
+    "osycleiv": [],
+    "pack_leader_arpia_base": [
+      "piuma",
+      "piume_arpia"
+    ],
+    "pack_leader_goblin_base": [
+      "cianfrusaglia",
+      "zanne_goblin",
+      "pelle_mostro"
+    ],
+    "pack_leader_inspired_ranocchio_fango": [],
+    "pack_leader_papera_ranocchio": [
+      "piuma_bagnata",
+      "zampa_palmata"
+    ],
+    "pack_leader_weak_horror_affamato": [
+      "pelle_mostro",
+      "thornil"
+    ],
+    "pack_leader_weak_horror_mastino": [
+      "pelle_mostro",
+      "osserin"
+    ],
+    "paffer_axolotl": [
+      "guscio_paffer"
+    ],
+    "paffer_axolotl_variante_rituale": [
+      "guscio_paffer",
+      "frammento_variante_rituale"
+    ],
+    "papera_ranocchio": [
+      "piuma_bagnata",
+      "zampa_palmata"
+    ],
+    "papera_ranocchio_variante_rituale": [
+      "piuma_bagnata",
+      "zampa_palmata",
+      "frammento_variante_rituale"
+    ],
+    "parassita_larvale": [
+      "frammento_parassita_larvale"
+    ],
+    "parassita_larvale_variante_rituale": [
+      "frammento_parassita_larvale",
+      "frammento_variante_rituale"
+    ],
+    "patalpa_dolce": [
+      "patalpa_dolce_250g",
+      "pala_patalpa_dolce"
+    ],
+    "patalpa_dolce_variante_corazzata": [
+      "patalpa_dolce_250g",
+      "pala_patalpa_dolce",
+      "frammento_variante_corazzata"
+    ],
+    "pawn_guardiano": [
+      "nucleo_rotto_pawn"
+    ],
+    "pawn_guardiano_variante_veterana": [
+      "nucleo_rotto_pawn",
+      "frammento_variante_veterana"
+    ],
+    "pelle_sorridente": [
+      "smiling_skin_strip"
+    ],
+    "pelle_sorridente_variante_errante": [
+      "smiling_skin_strip",
+      "frammento_variante_errante"
+    ],
+    "pellegrino_senza_volto": [
+      "blank_pilgrim_mask"
+    ],
+    "pellegrino_senza_volto_variante_errante": [
+      "blank_pilgrim_mask",
+      "frammento_variante_errante"
+    ],
+    "pesce_alato_cromatico": [
+      "scaglia_cromatica"
+    ],
+    "pesce_alato_cromatico_variante_errante": [
+      "scaglia_cromatica",
+      "frammento_variante_errante"
+    ],
+    "pesce_ascia": [
+      "occhio_della_volonta"
+    ],
+    "pesce_ascia_variante_errante": [
+      "occhio_della_volonta",
+      "frammento_variante_errante"
+    ],
+    "pesce_killer": [
+      "pesce_500g",
+      "coltellino_veloce"
+    ],
+    "pesce_killer_variante_rituale": [
+      "pesce_500g",
+      "coltellino_veloce",
+      "frammento_variante_rituale"
+    ],
+    "pesce_mutato": [
+      "pesce_500g"
+    ],
+    "pesce_mutato_variante_corazzata": [
+      "pesce_500g",
+      "frammento_variante_corazzata"
+    ],
+    "pesce_scarpa": [
+      "laccio_bagnato"
+    ],
+    "pesce_scarpa_variante_corazzata": [
+      "laccio_bagnato",
+      "frammento_variante_corazzata"
+    ],
+    "pianta_divoratrice_vetro": [
+      "fibra_divoratrice_vetro"
+    ],
+    "pinepine": [
+      "scudo_pigna"
+    ],
+    "pinepine_variante_errante": [
+      "scudo_pigna",
+      "frammento_variante_errante"
+    ],
+    "piovra_succhiasangue": [],
+    "piovra_succhiasangue_variante_buio": [],
+    "piovra_succhiasangue_variante_spirituale": [],
+    "piranha_mortale": [
+      "frammento_piranha_mortale"
+    ],
+    "piranha_mortale_variante_rituale": [
+      "frammento_piranha_mortale",
+      "frammento_variante_rituale"
+    ],
+    "plomp_adulto": [
+      "plomp_shell",
+      "plomp_converter"
+    ],
+    "plomp_adulto_variante_errante": [
+      "plomp_shell",
+      "plomp_converter",
+      "frammento_variante_errante"
+    ],
+    "plomp_piccolo": [
+      "plomp_shell_low",
+      "low_plomp_converter"
+    ],
+    "plomp_piccolo_variante_errante": [
+      "plomp_shell_low",
+      "low_plomp_converter",
+      "frammento_variante_errante"
+    ],
+    "polletto": [
+      "piuma_polletto"
+    ],
+    "polletto_variante_veterana": [
+      "piuma_polletto",
+      "frammento_variante_veterana"
+    ],
+    "portatore_ematico": [
+      "filamento_ematico"
+    ],
+    "postea_scientist": [],
+    "postea_scientist_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "pozzanghera_draconica": [
+      "core_debole_rotto"
+    ],
+    "pozzanghera_draconica_variante_errante": [
+      "core_debole_rotto",
+      "frammento_variante_errante"
+    ],
+    "predatore_smeraldo": [
+      "smeraldo_memoria"
+    ],
+    "prince_slime": [
+      "slime_prince_crown"
+    ],
+    "prince_slime_variante_rituale": [
+      "slime_prince_crown",
+      "frammento_variante_rituale"
+    ],
+    "psycho_funginius": [
+      "funghi_allucinogeni",
+      "nettare_psycho"
+    ],
+    "psycho_funginius_variante_corazzata": [
+      "funghi_allucinogeni",
+      "nettare_psycho",
+      "frammento_variante_corazzata"
+    ],
+    "pupazzo_artigliato": [
+      "molla_pupazzo"
+    ],
+    "pupazzo_robotico_postea": [
+      "scarti_robotici_pupazzo"
+    ],
+    "quadribrachio_ambra": [
+      "ambra_palpitante"
+    ],
+    "raccoglitore_di_chiodi": [
+      "chiodi_piegati",
+      "martello_da_banco"
+    ],
+    "raccoglitore_di_chiodi_variante_corazzata": [
+      "chiodi_piegati",
+      "martello_da_banco",
+      "frammento_variante_corazzata"
+    ],
+    "ragno_gigante_base": [
+      "seta"
+    ],
+    "ragno_gigante_base_variante_veterana": [
+      "seta",
+      "frammento_variante_veterana"
+    ],
+    "ragno_putrido": [
+      "sacca_veleno_putrido",
+      "seta_marcescente"
+    ],
+    "ragno_putrido_variante_corazzata": [
+      "sacca_veleno_putrido",
+      "seta_marcescente",
+      "frammento_variante_corazzata"
+    ],
+    "ragno_saldatore_recuperatore": [
+      "ganascia_recuperatore"
+    ],
+    "ranu": [
+      "lattuga_ranu",
+      "carne_ranu"
+    ],
+    "ranu_variante_rituale": [
+      "lattuga_ranu",
+      "carne_ranu",
+      "frammento_variante_rituale"
+    ],
+    "rascalume": [
+      "vibrissa_rascalume"
+    ],
+    "resilium": [],
+    "riccio_aculeo": [
+      "osserin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_argento": [
+      "nacrel",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_argento_variante_errante": [
+      "nacrel",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_ferro": [
+      "feralis",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_ferro_variante_errante": [
+      "feralis",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_ghiaccio": [
+      "nebrin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_ghiaccio_variante_errante": [
+      "nebrin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_legno": [
+      "thornil",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_legno_variante_errante": [
+      "thornil",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_osso": [
+      "osserin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_osso_variante_errante": [
+      "osserin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_runico": [
+      "metallo_runico",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_runico_variante_errante": [
+      "metallo_runico",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_variante_errante": [
+      "osserin",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_velenoso": [
+      "thornil",
+      "pelle_mostro"
+    ],
+    "riccio_aculeo_velenoso_variante_errante": [
+      "thornil",
+      "pelle_mostro"
+    ],
+    "rock_cloud_golem": [
+      "frammento_rock_cloud_golem"
+    ],
+    "rock_cloud_golem_variante_errante": [
+      "frammento_rock_cloud_golem",
+      "frammento_variante_errante"
+    ],
+    "rock_rhino": [
+      "roccia_500g",
+      "core_rotto",
+      "occhio_rock_rhino"
+    ],
+    "rock_rhino_variante_rituale": [
+      "roccia_500g",
+      "core_rotto",
+      "occhio_rock_rhino",
+      "frammento_variante_rituale"
+    ],
+    "rock_shield": [
+      "frammento_rock_shield"
+    ],
+    "rock_shield_variante_veterana": [
+      "frammento_rock_shield",
+      "frammento_variante_veterana"
+    ],
+    "saltalungo_maculato": [
+      "tendine_elastico_maculato"
+    ],
+    "sanguifang": [
+      "frammento_sanguifang"
+    ],
+    "santo_vene_candela": [
+      "holy_wax",
+      "red_wick_heart"
+    ],
+    "santo_vene_candela_variante_corazzata": [
+      "holy_wax",
+      "red_wick_heart",
+      "frammento_variante_corazzata"
+    ],
+    "santo_vuoto_piccolo": [
+      "hollow_wax_drop"
+    ],
+    "santo_vuoto_piccolo_variante_corazzata": [
+      "hollow_wax_drop",
+      "frammento_variante_corazzata"
+    ],
+    "scheletrico_sudario": [
+      "sudario_organico"
+    ],
+    "scheletro_base": [
+      "osso"
+    ],
+    "scheletro_base_variante_veterana": [
+      "osso",
+      "frammento_variante_veterana"
+    ],
+    "scheletro_bombarolo": [
+      "osso_cavo",
+      "polvere_di_ossa"
+    ],
+    "scheletro_bombarolo_variante_corazzata": [
+      "osso_cavo",
+      "polvere_di_ossa",
+      "frammento_variante_corazzata"
+    ],
+    "scheletro_delle_lame_di_brina": [
+      "frammento_scheletro_delle_lame_di_brina"
+    ],
+    "sciamano_malizioso": [
+      "foglia_maschera_sciamano"
+    ],
+    "sciamano_malizioso_minore": [
+      "foglia_maschera_sciamano"
+    ],
+    "scostubanditi": [
+      "ottone_fucile_scostubanditi"
+    ],
+    "scostubanditi_empatico": [
+      "ottone_fucile_scostubanditi"
+    ],
+    "scostubandito_errato": [
+      "scheggia_bacchetta_scostubandito"
+    ],
+    "scostubandito_veterano_errato": [
+      "scheggia_bacchetta_scostubandito"
+    ],
+    "segugio_runico_sentinella": [
+      "bobina_sentinella"
+    ],
+    "sempre_verde": [
+      "foglia_acciaiata_sempre_verde"
+    ],
+    "sensimoss": [],
+    "sentinella_lava_lacrime": [
+      "lava_tear_core"
+    ],
+    "sentinella_lava_lacrime_variante_rituale": [
+      "lava_tear_core",
+      "frammento_variante_rituale"
+    ],
+    "serafino": [
+      "piuma_serafica",
+      "nucleo_di_luce"
+    ],
+    "serafino_angelico": [
+      "frammento_serafino_angelico",
+      "equip_serafino_angelico"
+    ],
+    "serafino_solare": [
+      "frammento_serafino_solare",
+      "equip_serafino_solare"
+    ],
+    "serafino_variante_veterana": [
+      "piuma_serafica",
+      "nucleo_di_luce",
+      "frammento_variante_veterana"
+    ],
+    "serpente_finestra": [
+      "vetro_opaco",
+      "dente_finestra"
+    ],
+    "serpente_finestra_variante_corazzata": [
+      "vetro_opaco",
+      "dente_finestra",
+      "frammento_variante_corazzata"
+    ],
+    "shadow_devil": [
+      "filamento_shadow_devil"
+    ],
+    "shadow_mimic": [
+      "shadow_mimic_shadow_shard",
+      "shadow_mimic_token_art"
+    ],
+    "shadow_mimic_variante_errante": [
+      "shadow_mimic_shadow_shard",
+      "shadow_mimic_token_art",
+      "frammento_variante_errante"
+    ],
+    "sharp": [
+      "scarti_metallici",
+      "dente_sharp"
+    ],
+    "sharp_variante_rituale": [
+      "scarti_metallici",
+      "dente_sharp",
+      "frammento_variante_rituale"
+    ],
+    "slime_blu": [
+      "slime_blu_slime_shard",
+      "slime_blu_token_art"
+    ],
+    "slime_blu_helmeted": [
+      "slime_blu_helmeted_slime_shard",
+      "slime_blu_helmeted_token_art"
+    ],
+    "slime_blu_helmeted_variante_veterana": [
+      "slime_blu_helmeted_slime_shard",
+      "slime_blu_helmeted_token_art",
+      "frammento_variante_veterana"
+    ],
+    "slime_blu_variante_errante": [
+      "slime_blu_slime_shard",
+      "slime_blu_token_art",
+      "frammento_variante_errante"
+    ],
+    "slime_roccioso": [
+      "roccia_slime"
+    ],
+    "slime_roccioso_variante_rituale": [
+      "roccia_slime",
+      "frammento_variante_rituale"
+    ],
+    "smiling_storm": [
+      "frammento_smiling_storm"
+    ],
+    "smiling_storm_variante_veterana": [
+      "frammento_smiling_storm",
+      "frammento_variante_veterana"
+    ],
+    "snorlo": [],
+    "snorlo_variante_corazzata": [
+      "frammento_variante_corazzata"
+    ],
+    "solgaze": [
+      "frammento_solgaze"
+    ],
+    "solgaze_variante_muschiosa": [
+      "frammento_solgaze"
+    ],
+    "sonoreye": [],
+    "soul_fighter": [],
+    "soul_fighter_variante_elite": [],
+    "specchio_mangiavoce": [
+      "voice_mirror_shard"
+    ],
+    "specchio_mangiavoce_variante_veterana": [
+      "voice_mirror_shard",
+      "frammento_variante_veterana"
+    ],
+    "sposa_marea_nera": [
+      "velo_della_marea",
+      "perla_senza_riflesso"
+    ],
+    "sposa_marea_nera_variante_errante": [
+      "velo_della_marea",
+      "perla_senza_riflesso",
+      "frammento_variante_errante"
+    ],
+    "sputatore_corrosivo": [
+      "ghiandola_acida"
+    ],
+    "sputatore_corrosivo_variante_errante": [
+      "ghiandola_acida",
+      "frammento_variante_errante"
+    ],
+    "strana_presenza": [
+      "traccia_presenza"
+    ],
+    "strega_delle_fiale": [
+      "fiala_veleno_putrido",
+      "fiala_evasiva",
+      "fiala_creazione_goblin"
+    ],
+    "strega_delle_fiale_variante_veterana": [
+      "fiala_veleno_putrido",
+      "fiala_evasiva",
+      "fiala_creazione_goblin",
+      "frammento_variante_veterana"
+    ],
+    "strige_del_fienile": [
+      "piuma_di_strige"
+    ],
+    "strige_del_fienile_variante_corazzata": [
+      "piuma_di_strige",
+      "frammento_variante_corazzata"
+    ],
+    "tappo_con_zampe": [
+      "sughero_umido"
+    ],
+    "tappo_con_zampe_variante_veterana": [
+      "sughero_umido",
+      "frammento_variante_veterana"
+    ],
+    "teirak": [
+      "runa_teirak"
+    ],
+    "terramound": [],
+    "terrore_sotterranei": [
+      "pelle_terrore",
+      "artiglio_terrore",
+      "cristallo_terrore"
+    ],
+    "terrore_sotterranei_variante_rituale": [
+      "pelle_terrore",
+      "artiglio_terrore",
+      "cristallo_terrore",
+      "frammento_variante_rituale"
+    ],
+    "teschio_monaco": [
+      "falange_teschio_monaco"
+    ],
+    "teschio_mostruoso": [
+      "falange_mostruosa"
+    ],
+    "teschio_quattro_lame": [
+      "osso_lama"
+    ],
+    "thunder_bot": [
+      "anello_runico_thunder"
+    ],
+    "thunderbird": [
+      "piuma_conduttrice_thunderbird"
+    ],
+    "topino_avventuroso": [
+      "fiaccola",
+      "scroll_coltello_avvelenato"
+    ],
+    "topino_avventuroso_variante_errante": [
+      "fiaccola",
+      "scroll_coltello_avvelenato",
+      "frammento_variante_errante"
+    ],
+    "topo_con_mani": [
+      "unghia_nera",
+      "pelle_di_topo",
+      "filo_nervoso"
+    ],
+    "topo_con_mani_variante_corazzata": [
+      "unghia_nera",
+      "pelle_di_topo",
+      "filo_nervoso",
+      "frammento_variante_corazzata"
+    ],
+    "topo_mutante": [],
+    "toro_di_fango": [
+      "fango_pesante",
+      "corno_fango"
+    ],
+    "toro_di_fango_variante_rituale": [
+      "fango_pesante",
+      "corno_fango",
+      "frammento_variante_rituale"
+    ],
+    "torretta_oculum": [
+      "scheggia_torretta_oculum"
+    ],
+    "troll_base": [
+      "carne_troll"
+    ],
+    "troll_base_variante_veterana": [
+      "carne_troll",
+      "frammento_variante_veterana"
+    ],
+    "true_nightmare_without_awakening": [
+      "true_nightmare_without_awakening_dream_shard",
+      "true_nightmare_without_awakening_token_art"
+    ],
+    "true_nightmare_without_awakening_variante_corazzata": [
+      "true_nightmare_without_awakening_dream_shard",
+      "true_nightmare_without_awakening_token_art",
+      "frammento_variante_corazzata"
+    ],
+    "uomo_del_martello_lungo": [
+      "asta_telescopica",
+      "testa_martello_lunga",
+      "placca_fredda"
+    ],
+    "uomo_del_martello_lungo_variante_veterana": [
+      "asta_telescopica",
+      "testa_martello_lunga",
+      "placca_fredda",
+      "frammento_variante_veterana"
+    ],
+    "uomo_maschera": [
+      "legatura_maschera"
+    ],
+    "uomo_maschera_angelica": [
+      "incisione_maschera_angelica"
+    ],
+    "uomo_maschera_blu": [
+      "scheggia_maschera_blu"
+    ],
+    "uomo_maschera_rossa": [
+      "scheggia_maschera_rossa"
+    ],
+    "uomo_maschera_solare": [
+      "incisione_maschera_solare"
+    ],
+    "uomo_maschera_verde": [
+      "scheggia_maschera_verde"
+    ],
+    "uomo_maschera_viola": [
+      "scheggia_maschera_viola"
+    ],
+    "ushrin": [
+      "sun_pin",
+      "black_gold_chip"
+    ],
+    "ushrin_variante_corazzata": [
+      "sun_pin",
+      "black_gold_chip",
+      "frammento_variante_corazzata"
+    ],
+    "utero_di_specchio": [
+      "mirror_veil",
+      "eye_glass"
+    ],
+    "utero_di_specchio_variante_errante": [
+      "mirror_veil",
+      "eye_glass",
+      "frammento_variante_errante"
+    ],
+    "vampiro_base": [
+      "sangue_antico"
+    ],
+    "vampiro_base_variante_errante": [
+      "sangue_antico",
+      "frammento_variante_errante"
+    ],
+    "velario_uncinato": [
+      "uncino_osseo_velario"
+    ],
+    "vendulo": [
+      "muschio_dorso_vendulo"
+    ],
+    "verme_fondali": [
+      "carne_verme",
+      "dente_verme"
+    ],
+    "verme_fondali_variante_veterana": [
+      "carne_verme",
+      "dente_verme",
+      "frammento_variante_veterana"
+    ],
+    "volenterosi": [],
+    "volto_ossidiana": [
+      "ossidiana_sussurrante"
+    ],
+    "warg_base": [
+      "zanna_warg"
+    ],
+    "warg_base_variante_veterana": [
+      "zanna_warg",
+      "frammento_variante_veterana"
+    ],
+    "weak_horror_affamato": [
+      "pelle_mostro",
+      "thornil"
+    ],
+    "weak_horror_ciste": [
+      "pelle_mostro",
+      "ambril"
+    ],
+    "weak_horror_cucitore": [
+      "tessarin",
+      "feralis"
+    ],
+    "weak_horror_lacrimante": [
+      "nebrin",
+      "pelle_mostro"
+    ],
+    "weak_horror_larva": [
+      "tessarin",
+      "virdel"
+    ],
+    "weak_horror_larva_variante_potenziata": [
+      "tessarin",
+      "virdel"
+    ],
+    "weak_horror_larva_variante_velenosa": [
+      "tessarin",
+      "virdel"
+    ],
+    "weak_horror_mastino": [
+      "pelle_mostro",
+      "osserin"
+    ],
+    "weak_horror_moscerino": [
+      "nacrel",
+      "thornil"
+    ],
+    "weak_horror_portalanterna": [
+      "cendril",
+      "feralis"
+    ],
+    "zombie_acido": [
+      "sacca_acida_zombie"
+    ],
+    "zombie_base": [
+      "carne_marcia"
+    ],
+    "zombie_base_variante_errante": [
+      "carne_marcia",
+      "frammento_variante_errante"
+    ]
+  }
+}

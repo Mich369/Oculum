@@ -85,6 +85,8 @@ int oculumMonsterIntrinsicHealth(String id, int resilienceHealth) {
 }
 
 int oculumSheetHpMaximum(Map<String, dynamic> sheet) {
+  final copiedMaximum = oculumDoppelgangerMaximum(sheet['planarRuntime']);
+  if (copiedMaximum != null) return copiedMaximum;
   final fixedCloneHp = oculumSheetFixedCloneHpMaximum(sheet);
   if (fixedCloneHp != null) return fixedCloneHp;
   final runtime = sheet['planarRuntime'];
@@ -152,7 +154,11 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
         campaignHasForgottenCharacter(sheet['realtimeSourceSheetTag']);
   }
 
-  void confirmCombatDeathMetadata(Map<String, dynamic> token) {
+  void confirmCombatDeathMetadata(
+    Map<String, dynamic> token, {
+    bool atSettlement = false,
+  }) {
+    if (!atSettlement) _recordFirstKillDeath(token);
     if (!oculumConfirmCombatDeathMetadata(token)) return;
     final tag = publicInitiativeSourceTag(token);
     if (tag.isEmpty || campaignHasForgottenCharacter(tag)) return;
@@ -210,6 +216,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       schedePersonaggio[schedaCorrente]['friendlyFireDowned'] == true;
 
   void resolveFriendlyFireKnockout({bool training = false}) {
+    if (_breakDoppelganger()) return;
     if (hpCorrenti() > 0 ||
         personaggioCaduto ||
         feriteMorte >= deathWoundLimit ||
@@ -233,7 +240,13 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   int sheetCurrentHpForDeathAt(int index) {
     if (index == schedaCorrente) return hpCorrenti();
     if (index < 0 || index >= schedePersonaggio.length) return 1;
-    return max(0, readIntValue(schedePersonaggio[index]['currentHp']));
+    final sheet = schedePersonaggio[index];
+    final savedHp = sheet['currentHp'];
+    if (savedHp != null) return max(0, readIntValue(savedHp));
+    final downed =
+        readBoolValue(sheet['personaggioCaduto']) ||
+        readIntValue(sheet['feriteMorte']) >= deathWoundLimit;
+    return downed ? 0 : sheetMaxHpForDeathAt(index);
   }
 
   int sheetCurrentOculumForDeathAt(int index) {
@@ -263,6 +276,102 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     );
   }
 
+  // A token carries effective points. The sheet keeps a manual pool and
+  // a consumable bonus separately. Never fold the latter into the former.
+  int _storedShieldBonus(Map sheet) {
+    final saved = sheet['derivedNormalShieldBonus'];
+    if (saved != null) return readIntValue(saved);
+    // Older sheets lack a projection. Special passives need their actual
+    // state, so do not substitute the generic monster bonus for them.
+    if (const {
+      'mostro_lunare',
+      'mostro_lunare_demoniaco',
+      'costrutto_minore',
+    }.contains(sheet['monsterBookSourceId'])) {
+      return 0;
+    }
+    return _standardMonsterShield(
+      '${sheet['tipoScheda'] ?? ''}',
+      readIntValue(sheet['livello']),
+      readIntValue(sheet['grado']),
+    );
+  }
+
+  int sheetNormalShieldAt(int index) {
+    if (index == schedaCorrente) return scudo();
+    final sheet = schedePersonaggio[index];
+    final bonus = _storedShieldBonus(sheet);
+    final spent = readIntValue(
+      sheet['scudoBonusConsumati'],
+    ).clamp(0, max(0, bonus)).toInt();
+    return max(0, readIntValue(sheet['scudo']) + bonus - spent) +
+        max(0, readIntValue(sheet['derivedAdditionalShield']));
+  }
+
+  // The token is a projection. Never apply damage again from a combat
+  // receipt or replace the manual shield pool with its effective points.
+  Map<String, int> _fightVitalsAt(int index) {
+    final active = index == schedaCorrente;
+    final sheet = schedePersonaggio[index];
+    final manual = active
+        ? max(0, leggiNumero(hpTempController))
+        : max(0, readIntValue(sheet['hpTemp']));
+    return {
+      'currentHp': sheetCurrentHpForDeathAt(index),
+      'maxHp': sheetMaxHpForDeathAt(index),
+      'hpTemp': manual,
+      'hpTempBonus': active
+          ? hpTemp() - manual
+          : readIntValue(sheet['derivedHpTempBonus']),
+      'shield': sheetNormalShieldAt(index),
+      'oculumShield': active
+          ? scudoOculum()
+          : max(0, readIntValue(sheet['derivedScudoOculum'] ?? sheet['scudoOculum'])),
+    };
+  }
+
+  // A local change of controller must leave the previous monster's actual
+  // resources on its token. Neither turn nor death state belongs to this sync.
+  void _syncControlledFightVitals() {
+    if (!_usesLocalMasterInitiative ||
+        !sheetIsOwnLocalSheetAt(schedaCorrente) ||
+        masterInitiativeTokens.isEmpty ||
+        isVentusCoreToken(schedePersonaggio[schedaCorrente])) {
+      return;
+    }
+    final group = masterInitiativeGroups.where(
+      (g) => g['id'] == selectedMasterInitiativeGroupId,
+    ).firstOrNull;
+    if (group == null ||
+        group['fightStarted'] != true ||
+        group['combatEnded'] == true) {
+      return;
+    }
+    final owner = sheetTagAt(schedaCorrente);
+    final matches = masterInitiativeTokens.where(
+      (t) => t['sheetTag'] == owner &&
+          !masterInitiativeTokenIsTemporary(t) &&
+          !isVentusCoreToken(t) &&
+          t['outsideFight'] != true &&
+          !const {'dead', 'expired', 'fled'}.contains(t['status']),
+    );
+    if (owner.isEmpty || matches.length != 1) return;
+    final token = matches.single;
+    final values = _fightVitalsAt(schedaCorrente);
+    if (values.entries.every((e) => token[e.key] == e.value)) return;
+    final previous = oculumCombatTokenHealthLabel(token);
+    token.addAll(values);
+    captureActiveMasterInitiativeGroup();
+    // Only the coarse health label is public. Never publish a private fight
+    // or a new turn snapshot for shield-only changes.
+    if (masterInitiativePublished &&
+        !isMasterOnlyDraft(group) &&
+        !realtimeHiddenEncounterIds.contains(selectedMasterInitiativeGroupId) &&
+        previous != oculumCombatTokenHealthLabel(token)) {
+      sendRealtimeInitiativeSnapshot(includeStaffSheets: false);
+    }
+  }
+
   int sheetWillForDeathAt(int index) {
     if (index == schedaCorrente) return max(0, volontaTotale());
     return max(0, sheetIntValueAt(index, 'volonta'));
@@ -279,6 +388,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   bool masterInitiativeTokenCanAct(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return false;
     if (token['lavastrelloNest'] == true) return false;
     if (token['mechaOccupied'] == true) return false;
     return !readBoolValue(token['shadowCloneExpired']) &&
@@ -338,6 +448,11 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     if (tokenIndex < 0 && participant == null) return;
 
     final token = participant ?? masterInitiativeTokens[tokenIndex];
+    if (isVentusCoreToken(token)) {
+      token['currentHp'] = sheetCurrentHpForDeathAt(index);
+      syncVentusCoreLife(token);
+      return;
+    }
     final sheetWindow = schedePersonaggio[index][_resurrectionWindowKey];
     if (sheetWindow != null) token[_resurrectionWindowKey] = sheetWindow;
     final isCurrent = index == schedaCorrente;
@@ -345,16 +460,12 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
         ? schedaAttivaCaduta
         : readBoolValue(schedePersonaggio[index]['personaggioCaduto']) ||
               sheetCurrentHpForDeathAt(index) <= 0;
-    token['currentHp'] = sheetCurrentHpForDeathAt(index);
+    token.addAll(_fightVitalsAt(index));
     token['friendlyFireDowned'] =
         readIntValue(token['currentHp']) <= 0 &&
         schedePersonaggio[index]['friendlyFireDowned'] == true;
-    token['maxHp'] = sheetMaxHpForDeathAt(index);
     token['currentOculum'] = sheetCurrentOculumForDeathAt(index);
     token['maxOculum'] = sheetMaxOculumForDeathAt(index);
-    token['shield'] = isCurrent
-        ? scudo()
-        : max(0, readIntValue(schedePersonaggio[index]['scudo']));
     token['will'] = sheetWillForDeathAt(index);
     token['materia'] = sheetMateriaForDeathAt(index);
     token['faunaPublic'] =
@@ -396,7 +507,12 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       token['status'] = 'ready';
     } else if (!masterInitiativeTokenIsDead(token) &&
         token['status'] != 'fled') {
-      token['status'] = downed ? 'downed' : 'ready';
+      // Syncing vitals is not a new round. Incapacitation still takes priority.
+      if (downed) {
+        token['status'] = 'downed';
+      } else if (!const {'acted', 'skipped', 'active'}.contains(token['status'])) {
+        token['status'] = 'ready';
+      }
     }
     if (readIntValue(token['currentHp']) > 0 &&
         !masterInitiativeTokenIsDead(token)) {
@@ -435,6 +551,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void controllaCadutaDopoDanno() {
+    if (_breakDoppelganger()) return;
     if (friendlyFireDowned) return;
     if (hpCorrenti() <= 0 && tryConstructLastStrength()) return;
     if (hpCorrenti() > 0 || personaggioCaduto) return;
@@ -499,6 +616,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void effettuaTiroMorteSchedaAttiva() {
+    if (_breakDoppelganger()) return;
     if (friendlyFireDowned ||
         oculumCombatConfirmedDeath(
           hp: hpCorrenti(),
@@ -618,6 +736,10 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void applyMasterInitiativeTokenVitalsToSource(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) {
+      syncVentusCoreLife(token);
+      return;
+    }
     resolveLavastrelloNestDestroyed(token);
     confirmCombatDeathMetadata(token);
     final hp = max(0, readIntValue(token['currentHp']));
@@ -640,7 +762,11 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       resolveAculotideDeath(index, token);
     }
     final oculum = max(0, readIntValue(token['currentOculum']));
-    final shield = max(0, readIntValue(token['shield']));
+    final previousShield = sheetNormalShieldAt(index);
+    final shield = max(
+      0,
+      readIntValue(token['shield'], fallback: previousShield),
+    );
     final temporaryHp = readIntValue(
       token['hpTemp'],
     ).clamp(0, oculumTemporaryHpLimit).toInt();
@@ -653,7 +779,15 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
 
     sheet['currentHp'] = '$hp';
     sheet['currentOculum'] = '$oculum';
-    sheet['scudo'] = '$shield';
+    if (index != schedaCorrente && shield != previousShield) {
+      final bonus = _storedShieldBonus(sheet);
+      // Spend the automatic reserve first, just as impostaScudoTotale does.
+      final manual = readIntValue(
+        sheet['scudo'],
+      ).clamp(max(0, shield - bonus), shield - min(0, bonus));
+      sheet['scudo'] = '$manual';
+      sheet['scudoBonusConsumati'] = max(0, manual + bonus - shield);
+    }
     sheet['hpTemp'] = '$temporaryHp';
     sheet['personaggioCaduto'] = downed;
     sheet['friendlyFireDowned'] =

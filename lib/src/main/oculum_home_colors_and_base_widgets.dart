@@ -402,17 +402,24 @@ ThemeData oculumBuildPaletteTheme({
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: (base.elevatedButtonTheme.style ?? const ButtonStyle()).merge(
-        ElevatedButton.styleFrom(
-          foregroundColor: onRaisedSurface,
-          backgroundColor: raisedSurface,
-          textStyle: textTheme.labelLarge,
-          shape: controlShape,
-          side: BorderSide(color: highlight.withValues(alpha: .4)),
-          overlayColor: highlight.withValues(alpha: .12),
-          animationDuration: const Duration(milliseconds: 140),
-        ),
-      ),
+      style: (base.elevatedButtonTheme.style ?? const ButtonStyle())
+          .merge(
+            ElevatedButton.styleFrom(
+              foregroundColor: onRaisedSurface,
+              backgroundColor: raisedSurface,
+              shape: controlShape,
+              side: BorderSide(color: highlight.withValues(alpha: .4)),
+              overlayColor: highlight.withValues(alpha: .12),
+              animationDuration: const Duration(milliseconds: 140),
+            ),
+          )
+          .copyWith(
+            // ButtonStyle.merge keeps the base weight-only style. Explicitly
+            // inherit the user's font for raised controls and their dialogs too.
+            textStyle: WidgetStatePropertyAll(
+              textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: (base.textButtonTheme.style ?? const ButtonStyle())
@@ -1748,6 +1755,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
     bool showCommandHelp = false,
+    bool draftOnly = false,
     bool narrativeText = false,
     List<DiaryEntity>? diaryCatalogue,
   }) {
@@ -1757,6 +1765,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
       maxLines: maxLines,
       onChanged: onChanged,
       onEdited: () {
+        if (draftOnly) return;
         programmaSalvataggio(
           invalidateCaches: liveRefresh,
           deferCacheInvalidation: !liveRefresh,
@@ -1764,6 +1773,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
         );
       },
       onRefreshRequested: () {
+        if (draftOnly) return;
         if (!liveRefresh) {
           invalidateDerivedDataCaches(notifyHiddenEyeCards: false);
         }
@@ -1794,7 +1804,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
       decoration: fieldDecoration(label, helper: helper),
     );
 
-    if (maxLines <= 1) return field;
+    if (maxLines <= 1 || draftOnly) return field;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3274,6 +3284,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
         DropdownButtonFormField<String>(
           key: ValueKey(safeValue),
           initialValue: safeValue,
+          isExpanded: true,
           dropdownColor: const Color(0xFF11131A),
           decoration: fieldDecoration(
             t('Vantaggio / Svantaggio tiri', 'Roll Advantage / Disadvantage'),
@@ -3286,6 +3297,8 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
                   option.value == 0
                       ? option.key
                       : '${option.key} (${option.value > 0 ? '+' : ''}${option.value})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
           ],
@@ -3322,7 +3335,7 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
     );
   }
 
-  Widget dadoOverlayCentrale() {
+  Widget dadoOverlayCentrale({bool fight = false}) {
     return ValueListenableBuilder<int>(
       valueListenable: diceOverlayRevision,
       builder: (context, revision, child) {
@@ -3412,9 +3425,22 @@ extension _OculumHomeColorsAndBaseWidgets on _OculumHomePageState {
                                     ? Duration.zero
                                     : const Duration(milliseconds: 120),
                                 child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 104,
-                                  ),
+                                  constraints: fight
+                                      ? switch (dadoOverlayFacce) {
+                                          3 => const BoxConstraints(
+                                            maxWidth: 42,
+                                            maxHeight: 30,
+                                          ),
+                                          4 => const BoxConstraints(
+                                            maxWidth: 58,
+                                            maxHeight: 36,
+                                          ),
+                                          _ => const BoxConstraints(
+                                            maxWidth: 74,
+                                            maxHeight: 44,
+                                          ),
+                                        }
+                                      : const BoxConstraints(maxWidth: 104),
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(

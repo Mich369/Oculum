@@ -85,6 +85,19 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
     }
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
+    if (encounterId != selectedMasterInitiativeGroupId) {
+      // Refresh a published encounter without promoting the selected
+      // encounter or sending staff sheets from the current selection.
+      final edited = masterParticipantGroup(encounterId);
+      if (edited != null &&
+          !_isPrivateTurnOrder(edited) &&
+          readBoolValue(edited['published']) &&
+          !realtimeHiddenEncounterIds.contains(encounterId) &&
+          !realtimeUsesSameAccountMaster) {
+        sendRealtimeInitiativeSnapshot(includeStaffSheets: false);
+      }
+      return;
+    }
     sendRealtimeInitiativeSnapshotIfPublished();
   }
 
@@ -265,6 +278,7 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
         anchor.encounterId,
         token,
         expectedFightId: anchor.fightId,
+        stillValid: () => resolveMasterParticipantAnchor(anchor) != null,
       );
       return;
     }
@@ -320,6 +334,13 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
     if (command.startsWith('side:')) {
       final side = command.substring(5);
       if (!const {'ally', 'enemy', 'neutral'}.contains(side)) return;
+      if (!_allowVentusLiveSide(
+        masterParticipantTokens(anchor.encounterId),
+        side,
+        token: token,
+      )) {
+        return;
+      }
       setState(() {
         if (side == 'enemy' && token['side'] != 'enemy') {
           token['masterSideBeforeEnemy'] = token['side'] ?? 'neutral';
@@ -328,6 +349,15 @@ extension _OculumMasterParticipantMenu on _OculumHomePageState {
         clearMasterParticipantFightTeam(token);
       });
     } else if (command == 'toggleEnemy') {
+      if (!_allowVentusLiveSide(
+        masterParticipantTokens(anchor.encounterId),
+        token['side'] == 'enemy'
+            ? masterParticipantRestoredSide(token)
+            : 'enemy',
+        token: token,
+      )) {
+        return;
+      }
       setState(() {
         if (token['side'] == 'enemy') {
           token['side'] = masterParticipantRestoredSide(token);

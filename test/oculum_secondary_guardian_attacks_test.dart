@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oculum/fight/resolution.dart';
 import 'package:oculum/main.dart';
 import 'oculum_escape_provoker_test.dart' as fixtures;
 import 'oculum_october27_resources_test.dart' show closeFixture;
@@ -188,6 +189,88 @@ void main() {
     );
   }
 
+  testWidgets(
+    'Guardian reply preserves only confirmed Reflexes and ignores repeated or stale replies',
+    (tester) async {
+      final (state, p) = await fixtures.mountFight(tester);
+      final owner = p.ownerTag();
+      state.realtimeUsers = <Map<String, dynamic>>[
+        {
+          'sessionId': 'hero-session',
+          'role': 'player',
+          'activeSheetTag': owner,
+          'localSheetTags': [owner],
+        },
+      ];
+      final original = _original(hero: owner)
+        ..['attack'] = 17
+        ..['scope'] = p.permissionScope;
+      state.onlineCombatRequests['original-one'] = original;
+      final packet = _packet(original, fight: p.subtraitFightId('encounter_1'));
+      await p.guardianSecondaryReceive(packet, local: true);
+      final request = state.onlineCombatRequests[packet['id']] as Map;
+      final reply = <String, dynamic>{
+        ...packet,
+        'campaignId': p.permissionCampaignId,
+        'senderTag': owner,
+        'senderRole': 'player',
+        'sessionId': 'hero-session',
+        'guardianSecondaryStage': 'result',
+        'guardianSecondaryReceipt': {'avoided': true, 'hpLost': 0},
+        'status': 'resolved',
+        'outcome': 'avoided',
+        'secondaryDefenseTotal': 22,
+        'secondaryDefenseNatural': 13,
+        'damageDisplayImpact': {'shieldLost': 12, 'shieldBroken': true},
+      };
+      await p.guardianSecondaryReceive({
+        ...reply,
+        'guardianSecondaryFightInstanceId': 'old',
+      });
+      expect(request['status'], 'pending');
+      await p.guardianSecondaryReceive(reply);
+      expect(request['status'], 'resolved');
+      final beat = FightBeat.read(request)!;
+      expect(beat.contact, Contact.dodge);
+      expect(beat.defense, 22);
+      expect(beat.defenseRoll, 13);
+      expect(beat.wards, isEmpty);
+      expect(beat.from, 'ENEMY');
+      expect(beat.to, owner);
+      await p.guardianSecondaryReceive({
+        ...reply,
+        'secondaryDefenseNatural': 20,
+      });
+      expect(request['secondaryDefenseNatural'], 13);
+      await closeFixture(tester, p);
+    },
+  );
+  testWidgets(
+    'Guardian hit carries confirmed shield fracture and the actually resolved lunar element',
+    (tester) async {
+      final (_, p, request) = await mount(tester);
+      await p.guardianSecondaryReceive({
+        ...request,
+        'guardianSecondaryStage': 'result',
+        'guardianSecondaryReceipt': {'shieldLost': 7, 'hpLost': 0},
+        'status': 'resolved',
+        'outcome': 'full',
+        'secondaryDefenseNatural': 43,
+        'secondaryDefenseTotal': 999999,
+        'lunarGuardianElementResolved': true,
+        'element': 'buio',
+        'damageDisplayImpact': {'shieldLost': 7, 'shieldBroken': true},
+      }, local: true);
+      final beat = FightBeat.read(request)!;
+      expect(beat.wards.single.broken, isTrue);
+      expect(beat.wards.single.amount, 7);
+      expect(beat.hp, 0);
+      expect(beat.element, 'buio');
+      expect(beat.defenseRoll, isNull);
+      expect(beat.defense, isNull);
+      await closeFixture(tester, p);
+    },
+  );
   testWidgets(
     'Lunar second defense consumes one reaction, stays on same turn, cannot retry or replay',
     (tester) async {

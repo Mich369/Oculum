@@ -324,7 +324,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       ..['round'] = masterInitiativeRound
       ..['activeIndex'] = masterInitiativeActiveIndex
       ..['manualOrder'] = masterInitiativeManualOrder
-      ..['published'] = masterInitiativePublished && !isMasterOnlyDraft(group)
+      ..['published'] = masterInitiativePublished && !_isPrivateTurnOrder(group)
       ..['manualCounter'] = masterInitiativeManualCounter;
   }
 
@@ -346,7 +346,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     masterInitiativeActiveIndex = max(0, readIntValue(group['activeIndex']));
     masterInitiativeManualOrder = readBoolValue(group['manualOrder']);
     masterInitiativePublished =
-        !isMasterOnlyDraft(group) && readBoolValue(group['published']);
+        !_isPrivateTurnOrder(group) && readBoolValue(group['published']);
     masterInitiativeManualCounter = max(
       0,
       readIntValue(group['manualCounter']),
@@ -584,6 +584,76 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     setState(() {});
   }
 
+  bool _rejectVentusRosterChange() {
+    risultato = _ventusSoloMessage;
+    aggiungiLog(risultato);
+    return false;
+  }
+
+  bool _allowVentusLiveSide(
+    Iterable<Map<String, dynamic>> participants,
+    String side, {
+    Map<String, dynamic>? token,
+  }) {
+    if (!participants.any((t) => t['ventusInitializedFor'] != null)) {
+      return true;
+    }
+    final belongsToBoss =
+        token != null &&
+        (token['ventusInitializedFor'] != null || isVentusCoreToken(token));
+    final team = side == 'party' ? 'ally' : side;
+    if (team == (belongsToBoss ? 'enemy' : 'ally')) return true;
+    return _rejectVentusRosterChange();
+  }
+
+  // An owner tag alone does not turn a regular sheet into a summon.
+  String? _initiativeSummonerTagAt(int index) {
+    final sheet = schedePersonaggio[index];
+    if (!readBoolValue(sheet['isSummon']) &&
+        !oculumNormalizeText(tipoSchedaPersonaggio(index)).contains('evocaz') &&
+        !readBoolValue(sheet['oculumShadowClone'])) {
+      return null;
+    }
+    return '${sheet['summonerTag'] ?? sheet['shadowCloneOwnerTag'] ?? ''}';
+  }
+
+  Map<String, dynamic>? _initiativeSummoner(String? tag) {
+    if (tag == null || tag.isEmpty) return null;
+    return masterInitiativeTokens
+        .where((participant) => combatTokenMatchesSheet(participant, tag))
+        .firstOrNull;
+  }
+
+  bool _allowVentusSheetJoin(int index) {
+    final sheet = schedePersonaggio[index];
+    if (isVentusCoreToken(sheet)) return _rejectVentusRosterChange();
+    final tokens = masterInitiativeTokens;
+    final activeBoss = tokens
+        .where((token) => token['ventusInitializedFor'] != null)
+        .firstOrNull;
+    if (sheet['monsterBookSourceId'] == oculumVentusId) {
+      // Adding the boss mid-Fight would bypass the four-core setup.
+      if (activeBoss == null) {
+        return !encounterFightStarted(selectedMasterInitiativeGroupId) ||
+            _rejectVentusRosterChange();
+      }
+      return combatTokenMatchesSheet(activeBoss, sheetTagAt(index)) ||
+          _rejectVentusRosterChange();
+    }
+    if (activeBoss == null) return true;
+    final existing = tokens
+        .where((token) => combatTokenMatchesSheet(token, sheetTagAt(index)))
+        .firstOrNull;
+    final owner = _initiativeSummoner(_initiativeSummonerTagAt(index));
+    final team = owner != null
+        ? combatParticipantTeamId({
+            'fightTeamId': owner['fightTeamId'],
+            'side': owner['side'] ?? sheetSideAt(index),
+          })
+        : existing?['fightTeamId'] ?? sheetSideAt(index);
+    return _allowVentusLiveSide(tokens, '$team', token: existing);
+  }
+
   Future<void> mergeMasterEncounters(String destinationId) async {
     if (realtimeService?.isConnected == true && !realtimeIsMasterRole) {
       return;
@@ -657,15 +727,81 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         Map<String, dynamic>.from(raw),
     ];
     final tags = tokens.map((t) => '${t['sheetTag'] ?? t['id']}').toSet();
+    // Validate the combined roster before changing team metadata or clearing
+    // any source group. A started Fight cannot acquire an uninitialized boss.
+    final incoming = masterInitiativeGroups.where(
+      (g) => selected.contains('${g['id']}'),
+    );
+    if (destination['combatEnded'] == true &&
+        incoming.any(
+          (g) => g['fightStarted'] == true && g['combatEnded'] != true,
+        )) {
+      risultato = t(
+        'La destinazione è conclusa. Scegli come destinazione la Fight ancora in corso.',
+        'The destination has ended. Select the ongoing fight as the destination.',
+      );
+      aggiungiLog(risultato);
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(risultato)));
+      return;
+    }
+    // Build the exact destination-first roster once, without mutating groups.
+    // Keep each token's original instance for pending actions and power samples.
+    // The destination may be reordered before settlement.
+    final memoryInstances = <String>{};
+    void rememberInstance(Map group, Map token) {
+      if (group['fightStarted'] != true || group['combatEnded'] == true) {
+        token.remove('eyeMemoryEscapeFightId');
+        return;
+      }
+      final instance = token['fightInstanceId'];
+      if (instance is String && instance.isNotEmpty) {
+        memoryInstances.add(instance);
+      }
+    }
+
+    for (final token in tokens) {
+      rememberInstance(destination, token);
+    }
+    for (final group in incoming) {
+      for (final raw in (group['tokens'] as List? ?? []).whereType<Map>()) {
+        final token = Map<String, dynamic>.from(raw);
+        if (tags.add('${token['sheetTag'] ?? token['id']}')) {
+          rememberInstance(group, token);
+          tokens.add(token);
+        } else if (token['ventusInitializedFor'] != null &&
+            _isVentusBoss(token)) {
+          // A live duplicate would leave a second set of cores behind.
+          _rejectVentusRosterChange();
+          return;
+        }
+      }
+    }
+    final bosses = tokens.where(_isVentusBoss);
+    if (bosses.isNotEmpty &&
+        (bosses.length != 1 ||
+            combatParticipantTeamId(bosses.first) != 'enemy' ||
+            (destination['fightStarted'] == true) !=
+                (bosses.first['ventusInitializedFor'] != null) ||
+            tokens.any(
+              (token) =>
+                  !identical(token, bosses.first) &&
+                  !masterInitiativeTokenIsTemporary(token) &&
+                  !isVentusCoreToken(token) &&
+                  combatParticipantTeamId(token) != 'ally',
+            ))) {
+      _rejectVentusRosterChange();
+      return;
+    }
+    _mergeFirstKills(destination, incoming);
     final aliases = <String>{
       ...List<String>.from(
         (destination['mergedEncounterIds'] as List? ?? []).whereType<String>(),
       ),
       ...selected,
     };
-    for (final group in masterInitiativeGroups.where(
-      (g) => selected.contains('${g['id']}'),
-    )) {
+    for (final group in incoming) {
       aliases.addAll(
         (group['mergedEncounterIds'] as List? ?? []).whereType<String>(),
       );
@@ -682,15 +818,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
               team,
         ];
       }
-      for (final raw in (group['tokens'] as List? ?? []).whereType<Map>()) {
-        final token = Map<String, dynamic>.from(raw);
-        if (tags.add('${token['sheetTag'] ?? token['id']}')) tokens.add(token);
-      }
       group['tokens'] = <Map<String, dynamic>>[];
+      group.remove('eyeMemoryMergedFightIds');
       group['published'] = false;
       group['activeIndex'] = 0;
     }
     destination['tokens'] = tokens;
+    destination['eyeMemoryMergedFightIds'] = memoryInstances.toList();
     destination['mergedEncounterIds'] = aliases.toList();
     mergeCombatDiscoveries(aliases, destinationId);
     destination['published'] = realtimeService?.isConnected == true;
@@ -766,6 +900,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (confirmed != true || !mounted) return;
 
     setState(() {
+      for (final token in masterParticipantTokens(id)) {
+        _doppelForToken(token);
+      }
+      expireVentusCores(participants: masterParticipantTokens(id));
       masterInitiativeGroups.removeAt(index);
       if (masterInitiativeGroups.isEmpty) {
         masterInitiativeTokens.clear();
@@ -808,12 +946,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         .where((g) => g['id'] == id)
         .firstOrNull;
     if (group == null || masterInitiativeTokens.isEmpty) return;
+    if (!canStartVentusEncounter(group)) return;
+    _detachQuickClock();
+    group.remove('passRevision');
     group['fightStarted'] = true;
     group['escapeLedger'] = <String, dynamic>{};
     group.remove('escapeExperience');
     group.remove('escapeFinishing');
     group.remove('enemyEscapeFinishing');
     for (final key in const [
+      'eyeMemoryMergedFightIds',
       'rewardFightInstanceId',
       'pendingRewardSettlementId',
       'rewardSettlementState',
@@ -829,14 +971,27 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         .where((id) => id.isNotEmpty)
         .toList();
     for (final request in onlineCombatRequests.values) {
-      if (request['encounterId'] == id && request['kind'] == 'escape') {
+      if (request['encounterId'] != id) continue;
+      request['closedForFightRestart'] = true;
+      if (request['status'] == 'pending' || request['kind'] == 'escape') {
         request['status'] = 'closed';
       }
     }
+    if (pawnPendingDamage.isNotEmpty &&
+        !_pawnDamageFightIsCurrent(pawnPendingDamage)) {
+      _discardStalePawnDamage(pawnPendingDamage);
+    }
     final fightInstanceId = DateTime.now().microsecondsSinceEpoch.toString();
+    // A re-opened encounter can still carry the previous public id.
+    if (group.containsKey('fightInstanceId')) {
+      group['fightInstanceId'] = fightInstanceId;
+    }
     group['combatEnded'] = false;
+    _startFirstKill(group, fightInstanceId);
     snapshotCombatFightPlane();
     for (final token in masterInitiativeTokens) {
+      _doppelForToken(token);
+      token.remove('doppelgangerReturned');
       token.remove('cycleGoblinGiftClaimed');
       token.remove('opposingChaosStats');
       token.remove('opposingChaosTurn');
@@ -855,6 +1010,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         token.remove(key);
       }
       token['fightInstanceId'] = fightInstanceId;
+      token.remove(_quickGuard);
+      token.remove('eyeMemoryEscapeFightId');
       resetCynervailPhaseForToken(token);
       for (final key in const [
         'rewardPowerTurnMaxima',
@@ -875,8 +1032,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         token[key] = 0;
       }
     }
+    beginVentusEncounter(fightInstanceId);
     synchronizeStoneguardFightStart(masterInitiativeTokens);
-    if (!activeMasterOnlyDraft || realtimeService?.isConnected != true) {
+    if (!_privateTurnOrderActive || realtimeService?.isConnected != true) {
       rememberEncounterCreatureArtwork(masterInitiativeTokens);
     }
     rollMasterInitiativeTokens();
@@ -897,6 +1055,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     for (final token in masterInitiativeTokens) {
       if (monsterBookIdForCombatToken(token) == 'golem_carne') {
         faunaForOwnedSheet(onlineCombatTokenTag(token), beginFleshGolemFight);
+      }
+    }
+    // A preparation can arm a fresh clock once. Do not revive a timer on
+    // reconnect, restore, or a later restart of the already played encounter.
+    if (group.remove('eivaQuickAtStart') == true && canUseFightCreator) {
+      final session = _quickSession;
+      if (session != null &&
+          session.encounter == id &&
+          session.fight == fightInstanceId) {
+        _quickClock = _QuickClock(session);
+        _refreshQuickClock(wake: false);
       }
     }
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -1493,6 +1662,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     });
     if (safe > previous) {
+      if (_doppelFormAt(schedaCorrente)?['active'] == true) {
+        _restoreDoppelganger(schedaCorrente,
+          combatSubtraitExperienceFightId(onlineCombatEncounterId), turn: true);
+      }
       for (var turn = previous; turn < safe; turn++) {
         if (advanceArt) advanceArtSwitchTurn();
         processConditionTick(OculumConditionTickTrigger.endTurn);
@@ -1641,6 +1814,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return side == 'enemy';
       }
     }
+    return _sheetTypeIsEnemy(index);
+  }
+
+  bool _sheetTypeIsEnemy(int index) {
     final tipo = tipoSchedaPersonaggio(index).trim().toLowerCase();
     return tipo.contains('mostro') ||
         tipo.contains('boss') ||
@@ -1669,6 +1846,18 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         normalized == 'neutral';
     final value = allowed ? normalized : '';
     final tag = sheetTagAt(index);
+    for (final token in masterInitiativeTokens) {
+      if ('${token['sheetTag'] ?? token['sheetId'] ?? ''}' != tag) continue;
+      if (!_allowVentusLiveSide(
+        masterInitiativeTokens,
+        value.isNotEmpty
+            ? value
+            : (_sheetTypeIsEnemy(index) ? 'enemy' : 'ally'),
+        token: token,
+      )) {
+        return;
+      }
+    }
 
     salvaSchedaCorrenteInMemoria();
 
@@ -2118,7 +2307,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final faces = max(2, rollFaces);
     final natural = tiraDado(faces);
     final oculumSpend = consumaOculumTiro(forAttack: attack);
-    final reactionRollBonus = consumePendingReactionRollBonus();
+    final reactionRollBonus = consumePendingReactionRollBonus(
+      opposedAttack: reviewOpposed != null,
+    );
     final bonusTotale =
         bonus +
         (initiativeRoll ? iniziativaNonFerita() - iniziativa() : 0) -
@@ -2374,7 +2565,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final oculumSpend = consumeRollStats
         ? consumaOculumTiro(forAttack: appliesAttackDamageBonus)
         : (spent: 0, bonus: 0, damageBonus: 0);
-    final reactionRollBonus = consumePendingReactionRollBonus();
+    final reactionRollBonus = consumePendingReactionRollBonus(
+      opposedAttack: reviewOpposed != null,
+    );
     final bonus =
         hiddenEyeTotal(stat) -
         artWeakPointRollPenalty(actionLabel ?? '') -
@@ -2463,6 +2656,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           : <String, dynamic>{};
       usage[stat.id] = max(0, readIntValue(usage[stat.id])) + 1;
       usageSheet['subtraitRollUseCounts'] = usage;
+      if (combatXpContext != null) {
+        _recordFirstKillRoll(combatXpContext, stat.id, combatXpReceipt);
+      }
     }
     final utilityCombat =
         actionLabel?.toLowerCase().contains('utility') ?? false;
@@ -3110,6 +3306,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (!const {'ally', 'enemy', 'neutral'}.contains(normalized)) return;
     final token = masterInitiativeTokens[index];
     if ('${token['side'] ?? 'ally'}' == normalized) return;
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      normalized,
+      token: token,
+    )) {
+      return;
+    }
 
     setState(() {
       token['side'] = normalized;
@@ -3190,6 +3393,58 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         type.contains('enemy');
   }
 
+  bool _isGambioToken(Map<String, dynamic> token) {
+    final id = monsterBookIdForCombatToken(token);
+    return id == 'orea_gambio' ||
+        (id.isEmpty &&
+            oculumNormalizeText('${token['name'] ?? ''}') == 'gambio');
+  }
+
+  bool _isStockGambioTokenArtwork(String asset) =>
+      asset ==
+          'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp' ||
+      asset == OculumMonsterTheme.desktopIllustrationForId('orea_gambio') ||
+      asset ==
+          OculumMonsterTheme.desktopIllustrationForId('orea_gambio', grade: 2);
+
+  String _gambioTokenArtwork(Map<String, dynamic> token) {
+    final index = localSheetIndexForOculumTag(onlineCombatTokenTag(token));
+    var grade = readIntValue(
+      token['grade'],
+      fallback: readIntValue(token['grado'], fallback: -1),
+    );
+    if (index >= 0) {
+      final sheet = schedePersonaggio[index];
+      grade = sheetIntValueAt(
+        index,
+        'grado',
+        fallback: oculumGradeForLevel(
+          sheetIntValueAt(index, 'livello'),
+          rebirth: readBoolValue(sheet['rebirthato']),
+        ),
+      );
+    }
+    if (grade < 0) {
+      // The public encounter sends the resolved sprite but hides the Grade.
+      final published = '${token['spriteAssetPath'] ?? ''}'.trim();
+      if (_isStockGambioTokenArtwork(published)) {
+        return published ==
+                'assets/oculum/home_art_authored/theme_orea_gambio_canon_20261129_c_83871ed0.webp'
+            ? OculumMonsterTheme.desktopIllustrationForId('orea_gambio')!
+            : published;
+      }
+      grade = oculumGradeForLevel(
+        masterInitiativeTokenLevel(token),
+        rebirth: readBoolValue(token['rebirthato']),
+      );
+    }
+    return OculumMonsterTheme.desktopIllustrationForId(
+          'orea_gambio',
+          grade: grade,
+        ) ??
+        '';
+  }
+
   String masterInitiativeTokenBackgroundAsset(Map<String, dynamic> token) {
     if (!masterInitiativeTokenUsesHex(token)) return '';
     final sourceId = monsterBookIdForCombatToken(token);
@@ -3207,13 +3462,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     }
     if (entry == null) return '';
+    if (entry.id == 'orea_gambio') return _gambioTokenArtwork(token);
     final theme = oculumCreatureRecognitionTheme(entry);
     return theme.illustration ?? theme.illustrationMobile ?? '';
   }
 
   String masterInitiativeTokenSpriteAsset(Map<String, dynamic> token) {
     final existing = '${token['spriteAssetPath'] ?? ''}'.trim();
-    if (existing.isNotEmpty) return existing;
+    if (existing.isNotEmpty &&
+        (!_isStockGambioTokenArtwork(existing) || !_isGambioToken(token))) {
+      return existing;
+    }
     if (!masterInitiativeTokenUsesHex(token)) return '';
 
     final background = masterInitiativeTokenBackgroundAsset(token);
@@ -3247,6 +3506,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   int masterInitiativeReactionMax(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return 0;
     if (totalPowerTokenExhausted(token)) return 0;
     if (token['senkaClone'] == true) return 1;
     if (token['outsideFight'] == true) {
@@ -3263,6 +3523,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   int masterInitiativeFastReactionMax(Map<String, dynamic> token) {
+    if (isVentusCoreToken(token)) return 0;
     if (totalPowerTokenExhausted(token) ||
         _isGoblinRoyalGuard(token) ||
         _isMutantRatPup(token)) {
@@ -3704,7 +3965,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       token['status'] = '${token['status'] ?? 'ready'}';
       token['notes'] = '${token['notes'] ?? ''}';
       token['tokenSize'] = masterInitiativeTokenSize(token);
-      token['spriteAssetPath'] = masterInitiativeTokenSpriteAsset(token);
       token['initiativeRoll'] = readIntValue(token['initiativeRoll']);
       token['initiativeBase'] = readIntValue(token['initiativeBase']);
       token['initiativeTotal'] = readIntValue(token['initiativeTotal']);
@@ -3744,9 +4004,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       token['level'] = sheetIndex >= 0
           ? sheetCriticalLevelAt(sheetIndex)
           : max(0, readIntValue(token['level']));
-      token['grade'] = sheetIndex >= 0
-          ? max(0, sheetIntValueAt(sheetIndex, 'grado'))
-          : max(0, readIntValue(token['grade']));
+      if (sheetIndex >= 0) {
+        token['grade'] = max(0, sheetIntValueAt(sheetIndex, 'grado'));
+      } else if (_isGambioToken(token)) {
+        if (token['grade'] != null || token['grado'] != null) {
+          token['grade'] = masterInitiativeTokenGrade(token);
+        }
+      } else {
+        token['grade'] = max(0, readIntValue(token['grade']));
+      }
+      token['spriteAssetPath'] = masterInitiativeTokenSpriteAsset(token);
       final reactionManual = readBoolValue(token['reactionManual']);
       final reactionFastManual = readBoolValue(token['reactionFastManual']);
       token['reactionManual'] = reactionManual;
@@ -3821,6 +4088,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         fallback: -1,
       );
       token['actionUsed'] = readBoolValue(token['actionUsed']);
+      if (isVentusCoreToken(token)) {
+        token['reactionMax'] = token['reactionFastMax'] = 0;
+        token['actionUsed'] = true;
+      }
       normalizeMasterInitiativeDeathState(token);
       refreshWoundedInitiativeToken(token, sheetIndex: sheetIndex);
       final isTemporary = masterInitiativeTokenIsTemporary(token);
@@ -3864,10 +4135,16 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         group?['woundedInitiativeOrderPending'] == true) {
       return;
     }
-    final activeId = masterInitiativeTokens
-        .where((token) => token['status'] == 'active')
-        .map((token) => '${token['id']}')
-        .firstOrNull;
+    final selected = masterInitiativeTokens.isEmpty
+        ? null
+        : masterInitiativeTokens[masterInitiativeActiveIndex];
+    final activeId =
+        selected?['outsideFight'] == true && selected?['status'] == 'fled'
+        ? activeMasterInitiativeTokenId()
+        : masterInitiativeTokens
+              .where((token) => token['status'] == 'active')
+              .map((token) => '${token['id']}')
+              .firstOrNull;
     void preserveActiveParticipant() {
       final index = masterInitiativeTokens.indexWhere(
         (token) => '${token['id']}' == activeId,
@@ -3886,6 +4163,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     }
 
     masterInitiativeTokens.sort((a, b) {
+      if (isVentusCoreToken(a) != isVentusCoreToken(b)) {
+        return isVentusCoreToken(a) ? 1 : -1;
+      }
       final totalCompare = readIntValue(
         b['initiativeTotal'],
       ).compareTo(readIntValue(a['initiativeTotal']));
@@ -3915,6 +4195,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   void awardInitiativeReflexExperience() {
     final contests = <int, List<Map<String, dynamic>>>{};
     for (final token in masterInitiativeTokens) {
+      if (isVentusCoreToken(token)) continue;
       if (readBoolValue(token['temporaryTurn'])) continue;
       contests
           .putIfAbsent(readIntValue(token['initiativeTotal']), () => [])
@@ -4007,7 +4288,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     required int base,
     required int total,
   }) {
+    if (!_allowVentusSheetJoin(index)) return;
     final tag = sheetTagAt(index);
+    final summoner = _initiativeSummonerTagAt(index);
     final sheetNotes = index == schedaCorrente
         ? notePersonaggioController.text.trim()
         : '${schedePersonaggio[index]['notePersonaggio'] ?? schedePersonaggio[index]['background'] ?? ''}'
@@ -4026,21 +4309,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       'type': tipoSchedaPersonaggio(index),
       'precisionBodyParts':
           schedaJsonAt(index)['precisionBodyParts'] ?? const [],
-      'isSummon':
-          readBoolValue(schedePersonaggio[index]['isSummon']) ||
-          oculumNormalizeText(
-            tipoSchedaPersonaggio(index),
-          ).contains('evocaz') ||
-          readBoolValue(schedePersonaggio[index]['oculumShadowClone']),
-      if (readBoolValue(schedePersonaggio[index]['isSummon']) ||
-          oculumNormalizeText(
-            tipoSchedaPersonaggio(index),
-          ).contains('evocaz') ||
-          readBoolValue(schedePersonaggio[index]['oculumShadowClone'])) ...{
+      'isSummon': summoner != null,
+      if (summoner != null) ...{
         'summonInstanceId':
             '${schedePersonaggio[index]['summonInstanceId'] ?? tag}',
-        'summonerTag':
-            '${schedePersonaggio[index]['summonerTag'] ?? schedePersonaggio[index]['shadowCloneOwnerTag'] ?? ''}',
+        'summonerTag': summoner,
         if (schedePersonaggio[index]['summonKind'] != null)
           'summonKind': schedePersonaggio[index]['summonKind'],
         'fateAllowsExp': readBoolValue(
@@ -4129,8 +4402,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         'actionUsed': true,
         'reactionUsed': 1,
       },
-      'currentHp': sheetCurrentHpForDeathAt(index),
-      'maxHp': sheetMaxHpForDeathAt(index),
+      ..._fightVitalsAt(index),
       if (readBoolValue(schedePersonaggio[index]['oculumShadowClone'])) ...{
         'oculumShadowClone': true,
         'shadowCloneTurnsRemaining': readIntValue(
@@ -4144,9 +4416,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       },
       'currentOculum': sheetCurrentOculumForDeathAt(index),
       'maxOculum': sheetMaxOculumForDeathAt(index),
-      'shield': index == schedaCorrente
-          ? scudo()
-          : readIntValue(schedePersonaggio[index]['scudo']),
       'will': sheetWillForDeathAt(index),
       'materia': sheetMateriaForDeathAt(index),
       'deathWounds': index == schedaCorrente
@@ -4175,6 +4444,32 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final existingIndex = masterInitiativeTokens.indexWhere(
       (item) => '${item['sheetTag'] ?? ''}' == tag,
     );
+    // A Fallen Eye has a separate lifetime and reward model. Inherit its
+    // owner's Fight team without turning it into a generic timed summon.
+    final eye = readBoolValue(schedePersonaggio[index]['occhioCaduto'])
+        ? fallenEyeForId('${schedePersonaggio[index]['occhioCadutoId'] ?? ''}')
+        : null;
+    final owner = _initiativeSummoner(
+      eye?['active'] == true && eye?['summonedSheetTag'] == tag
+          ? '${eye?['ownerSheetId'] ?? ''}'
+          : summoner,
+    );
+    if (owner != null &&
+        (existingIndex < 0 ||
+            masterInitiativeTokens.any(
+              (t) => t['ventusInitializedFor'] != null,
+            ))) {
+      // A repeated roll during Ventus must not reset a summon to its sheet side.
+      token['side'] = owner['side'] ?? token['side'];
+      for (final key in [
+        'fightTeamId',
+        'fightTeamColorArgb',
+        'teamName',
+        'fightInstanceId',
+      ]) {
+        if (owner.containsKey(key)) token[key] = owner[key];
+      }
+    }
     if (existingIndex >= 0) {
       final previous = masterInitiativeTokens[existingIndex];
       token['tieBreaker'] = previous['tieBreaker'];
@@ -4231,24 +4526,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       masterInitiativeTokens[existingIndex] = {...previous, ...token};
     } else {
-      final summoner = '${token['summonerTag'] ?? ''}';
-      if (summoner.isNotEmpty) {
-        final owner = masterInitiativeTokens
-            .where(
-              (participant) => combatTokenMatchesSheet(participant, summoner),
-            )
-            .firstOrNull;
-        if (owner != null) {
-          token['side'] = owner['side'] ?? token['side'];
-          for (final key in [
-            'fightTeamId',
-            'fightTeamColorArgb',
-            'teamName',
-            'fightInstanceId',
-          ]) {
-            if (owner.containsKey(key)) token[key] = owner[key];
-          }
-        }
+      // A late join belongs to the running Fight, not to the next start.
+      if (encounterFightStarted(selectedMasterInitiativeGroupId) &&
+          token['fightInstanceId'] == null) {
+        final instances = masterInitiativeTokens
+            .map((t) => t['fightInstanceId'])
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        if (instances.length == 1) token['fightInstanceId'] = instances.single;
       }
       masterInitiativeTokens.add(token);
     }
@@ -4294,6 +4580,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       return;
     }
 
+    if (!_allowVentusSheetJoin(index)) return;
     final roll = rollInitiative ? tiraD20(countsAsCooldownRoll: false) : 0;
     final base = sheetRollBonusAt(index, 'iniziativa');
     final level = sheetCriticalLevelAt(index);
@@ -4367,6 +4654,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final type = cleanUiText(masterInitiativeTypeController.text).trim().isEmpty
         ? t('Partecipante', 'Participant')
         : cleanUiText(masterInitiativeTypeController.text).trim();
+    if (!_allowVentusLiveSide(
+      masterInitiativeTokens,
+      masterInitiativeSideFromType(type),
+    )) {
+      return;
+    }
     final bonus = readIntValue(masterInitiativeBonusController.text);
     final roll = tiraD20(countsAsCooldownRoll: false);
     final level = activeCriticalLevel();
@@ -4463,6 +4756,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     sendRealtimeInitiativeSnapshotIfPublished();
   }
 
+  // A turn outside the Fight grants reactions and a chance to return.
+  // Selecting or rerolling that turn is not itself a return.
+  void _setInitiativePhase(Map<String, dynamic> token, String phase) {
+    token['status'] = token['outsideFight'] == true ? 'fled' : phase;
+  }
+
   void rollMasterInitiativeTokens({bool npcOnly = false}) {
     if (masterInitiativeTokens.isEmpty) {
       for (final index in masterPartyIndexes()) {
@@ -4488,6 +4787,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       var rolled = 0;
       for (final token in masterInitiativeTokens) {
+        if (isVentusCoreToken(token)) continue;
         final side = '${token['side'] ?? ''}';
         final type = '${token['type'] ?? ''}'.toLowerCase();
         final isNpcOrMonster =
@@ -4512,7 +4812,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         );
         token['initiativeUnwoundedTotal'] = token['initiativeTotal'];
         refreshWoundedInitiativeToken(token);
-        token['status'] = 'ready';
+        _setInitiativePhase(token, 'ready');
         token['reactionUsed'] = 0;
         token['reactionUsedRound'] = 0;
         token['reactionFastUsed'] = 0;
@@ -4541,7 +4841,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       masterInitiativeRound = 0;
       masterInitiativeActiveIndex = masterInitiativeTokens.isEmpty ? 0 : 0;
       if (masterInitiativeTokens.isNotEmpty) {
-        masterInitiativeTokens.first['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens.first, 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens.first);
         if (publicInitiativeSourceTag(masterInitiativeTokens.first) ==
             sheetTagAt(schedaCorrente)) {
@@ -4606,7 +4906,18 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
 
       final activeId = activeMasterInitiativeTokenId();
       final removedId = '${masterInitiativeTokens[index]['id'] ?? ''}';
+      final removed = masterInitiativeTokens[index];
+      if (removed['ventusInitializedFor'] != null) {
+        expireVentusCores();
+      } else if (isVentusCoreToken(removed)) {
+        expireVentusCores(participants: [removed]);
+      }
       masterInitiativeTokens.removeAt(index);
+      if (removed['ventusInitializedFor'] != null) {
+        masterInitiativeTokens.removeWhere(isVentusCoreToken);
+      } else if (isVentusCoreToken(removed)) {
+        refreshVentusProtection();
+      }
       reindexMasterInitiativeTokens();
 
       if (masterInitiativeTokens.isEmpty) {
@@ -4616,13 +4927,17 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         final alive = firstAliveMasterInitiativeIndex();
         masterInitiativeActiveIndex = alive >= 0 ? alive : fallback;
         for (final token in masterInitiativeTokens) {
-          if ('${token['status']}' == 'active') token['status'] = 'ready';
+          if (token['status'] == 'active') {
+            _setInitiativePhase(token, 'ready');
+          }
         }
         if (masterInitiativeTokenCanAct(
           masterInitiativeTokens[masterInitiativeActiveIndex],
         )) {
-          masterInitiativeTokens[masterInitiativeActiveIndex]['status'] =
-              'active';
+          _setInitiativePhase(
+            masterInitiativeTokens[masterInitiativeActiveIndex],
+            'active',
+          );
           restoreMasterInitiativeTurnResources(
             masterInitiativeTokens[masterInitiativeActiveIndex],
           );
@@ -4668,10 +4983,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return;
       }
       for (final token in masterInitiativeTokens) {
-        if ('${token['status'] ?? ''}' == 'active') token['status'] = 'ready';
+        if (token['status'] == 'active') {
+          _setInitiativePhase(token, 'ready');
+        }
       }
       masterInitiativeActiveIndex = index;
-      masterInitiativeTokens[index]['status'] = 'active';
+      _setInitiativePhase(masterInitiativeTokens[index], 'active');
       // Selecting the active participant is an administrative correction,
       // not a new personal turn. Preserve marked A/R/RV, movement and fauna
       // effects, including on legacy tokens with no action-turn epoch.
@@ -4697,10 +5014,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       final safeIndex = requestedSafeIndex;
       if (masterInitiativeTokenCanAct(masterInitiativeTokens[safeIndex])) {
         for (final token in masterInitiativeTokens) {
-          if ('${token['status'] ?? ''}' == 'active') token['status'] = 'ready';
+          if (token['status'] == 'active') {
+            _setInitiativePhase(token, 'ready');
+          }
         }
         masterInitiativeActiveIndex = safeIndex;
-        masterInitiativeTokens[safeIndex]['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens[safeIndex], 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens[safeIndex]);
       }
       risultato = t(
@@ -4710,6 +5029,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       aggiungiLog(risultato);
       captureActiveMasterInitiativeGroup();
     });
+    _markTurnBoundary();
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -4893,6 +5213,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final oldActiveTag = publicInitiativeSourceTag(oldToken);
     final fightInstanceId = '${oldToken['fightInstanceId'] ?? ''}';
     var advanced = false;
+    final reactBeforeRenewal = delta > 0 && _activeQuickGroup != null;
+    _MonsterResponse? response;
     if (delta > 0) maskedAnyTurnEnded();
     final group = masterInitiativeGroups
         .where((g) => g['id'] == selectedMasterInitiativeGroupId)
@@ -4902,6 +5224,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       normalizeMasterInitiativeTokens();
       if (delta > 0) {
         for (final token in masterInitiativeTokens) {
+          if (_doppelForToken(token, turn: true)) continue;
           if (masterInitiativeTokenIsDowned(token)) {
             resolveMasterInitiativeDeathSaveInPlace(token);
           }
@@ -4975,6 +5298,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         return;
       }
 
+      // Resolve the previous pool before granting the new personal turn.
+      if (reactBeforeRenewal) response = _monsterBeforeTurn(next);
       masterInitiativeActiveIndex = next;
       masterInitiativeTokens[next]['status'] =
           masterInitiativeTokens[next]['outsideFight'] == true
@@ -4997,6 +5322,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         );
       }
     });
+    if (advanced || (delta < 0 && masterInitiativeTokens.isNotEmpty)) {
+      _markTurnBoundary();
+      if (advanced && response != null) _finishMonsterReactions(response!);
+    }
     if (delta > 0 &&
         advanced &&
         group?['fightStarted'] == true &&
@@ -5077,12 +5406,14 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
       removeExpiredTemporaryInitiativeTurns(all: !increment);
       for (final token in masterInitiativeTokens) {
-        if (masterInitiativeTokenCanAct(token)) token['status'] = 'ready';
+        if (masterInitiativeTokenCanAct(token)) {
+          _setInitiativePhase(token, 'ready');
+        }
       }
       final alive = firstAliveMasterInitiativeIndex();
       masterInitiativeActiveIndex = alive >= 0 ? alive : 0;
       if (alive >= 0) {
-        masterInitiativeTokens[alive]['status'] = 'active';
+        _setInitiativePhase(masterInitiativeTokens[alive], 'active');
         restoreMasterInitiativeTurnResources(masterInitiativeTokens[alive]);
         if (increment) beginFightRewardPowerTurn(masterInitiativeTokens[alive]);
       }
@@ -5091,6 +5422,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           : t('Round iniziativa resettato.', 'Initiative round reset.');
       aggiungiLog(risultato);
     });
+    _markTurnBoundary(reset: !increment);
     programmaSalvataggio();
     notifyActiveSheetSummaryChanged();
     sendRealtimeInitiativeSnapshotIfPublished();
@@ -5345,6 +5677,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       expireBoneGoatAphoniaAtFightEnd(selectedMasterInitiativeGroupId);
       expireOculiathHolds(selectedMasterInitiativeGroupId);
       expirePiovraGrips(selectedMasterInitiativeGroupId);
+      expireVentusCores();
       final endingTokens = masterInitiativeTokens.toList();
       masterInitiativeTokens.clear();
       clearTemporaryCombatResistanceEffects(
@@ -6538,6 +6871,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     );
   }
 
+  bool get _ventusBodyProtectedNow =>
+      schedaCorrente >= 0 &&
+      schedaCorrente < schedePersonaggio.length &&
+      isVentusBodyProtected(schedePersonaggio[schedaCorrente]);
+
   Future<void> applicaDannoSubito({
     bool critico = false,
     bool doubleCritical = false,
@@ -6582,7 +6920,10 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     String nonLethalBanditSourceId = '',
     bool criticalShieldAlreadyBroken = false,
     ValueChanged<_CombatLogImpact>? onImpact,
+    bool Function()? damageIsCurrent,
+    Map<String, dynamic>? combatFightContext,
   }) async {
+    if (damageIsCurrent?.call() == false) return;
     final trainingDamage = isNonLethalTrainingForSheet(
       encounterId: damageEncounterId,
     );
@@ -6601,6 +6942,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     var dannoInserito = dannoEsplicito ?? leggiValoreDannoCura();
 
     if (dannoInserito == null || dannoInserito <= 0) return;
+    // The core phase prevents contact before any shield or on-hit mechanic,
+    // even for attacks that normally pierce intangible targets.
+    if (_ventusBodyProtectedNow) {
+      aggiungiLog('[VENTUS] Il colpo attraversa il corpo intangibile.');
+      reportIncomingCombatImpact(const _CombatLogImpact(), onImpact);
+      return;
+    }
     final originalDamage = dannoInserito;
     if (!referenceAnatomicalTargetAvailable(hitBodyPart)) {
       aggiungiLog('[ANATOMIA] La parte mirata è nascosta o non più presente.');
@@ -6924,10 +7272,22 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         ),
         incomingReductionPercent,
       );
-      final runicBeforeDefense = min(
-        max(0, resistanceBypassDamage),
-        dannoPrimaParataLordo,
-      );
+      // Schianto covers the base and its bonus, not just the +20 effect.
+      // Keep the existing defense, parry and shield path intact.
+      final wholeStrike =
+          combatFightContext?['thresholdAttack'] == 'strike' &&
+          combatFightContext?['element'] == 'fisico' &&
+          (combatFightContext?['effects'] as List? ?? const [])
+              .whereType<Map>()
+              .any(
+                (e) =>
+                    e['id'] == 'threshold:strike' &&
+                    e['type'] == 'danno' &&
+                    e['bypassResistance'] == true,
+              );
+      final runicBeforeDefense = wholeStrike
+          ? dannoPrimaParataLordo
+          : min(max(0, resistanceBypassDamage), dannoPrimaParataLordo);
       final dannoPrimaParata =
           oculumReduceIncomingDamage(
             dannoPrimaParataLordo - runicBeforeDefense,
@@ -7007,6 +7367,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       // Split once after Defense, then apply resistances only to ordinary damage.
       final protectedRunicDamage = resolvedResistance
           ? 0
+          : wholeStrike
+          ? dannoDopoDifesa
           : min(max(0, resistanceBypassDamage), dannoDopoDifesa);
       dannoDopoDifesa -= protectedRunicDamage;
       final adaptiveResistance = elementalAdaptation?.resistanceBeforeHit ?? 0;
@@ -7079,6 +7441,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       final usesAdjustedDamageMultiplier =
           modificatorePercentualeLibero != null ||
           incomingDamagePercentAdjustment != 0;
+      final magicShare = _thresholdRayMagicShare(
+        combatFightContext,
+        dannoDopoDifesa,
+      );
+      dannoDopoDifesa -= magicShare;
       final dannoModificatoBase = !usesAdjustedDamageMultiplier
           ? applicaModificatoreDannoCon(dannoDopoDifesa, modificatore)
           : applicaModificatoreDannoPercentuale(
@@ -7096,9 +7463,20 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         modifiedDamage: dannoDopoRegoleElementali,
         bonusPercent: abilityResistance,
       );
+      final rayMagic = magicShare == 0
+          ? 0
+          : _thresholdRayMagicDamage(
+              magicShare,
+              critical: criticalTriggers,
+              incomingPercent: incomingDamagePercentAdjustment,
+              extraFragility: extraFragilityPercent,
+              precisionStages: readIntValue(
+                combatFightContext?['precisionFragilityStages'],
+              ).clamp(0, 3),
+            );
       var dannoModificato = resolvedResistance
           ? 1
-          : applyConditionIncomingDamage(afterAbilityResistance);
+          : applyConditionIncomingDamage(afterAbilityResistance + rayMagic);
 
       if (dannoModificato < 0) {
         // A returned counter hit is omitted rather than healing its recipient.
@@ -7476,15 +7854,22 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           shieldImpactsShown = true;
           if (shieldImpact != null || protectionWorn) programmaSalvataggio();
           try {
-            rimanente = await requestPawnHpInterception(rimanente);
+            rimanente = await requestPawnHpInterception(
+              rimanente,
+              combatFightContext: combatFightContext,
+            );
           } catch (error) {
-            if (mounted) {
+            if (mounted && damageIsCurrent?.call() != false) {
               risultato = 'Protezione Pawn in sospeso: $error';
               notifyDiceResultChanged();
             }
             return;
           }
-          if (!mounted) return;
+          if (!mounted ||
+              damageIsCurrent?.call() == false ||
+              _ventusBodyProtectedNow) {
+            return;
+          }
           // Preserve changes received while waiting for the authoritative reply.
           hp = hpCorrenti();
           hpPrima = hp;
@@ -7718,14 +8103,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           maximum: maxHp(),
           resourceName: t('HP', 'HP'),
         );
-        if (scudoCriticoSpezzato && lunarLinkedCriticalShields == 0) {
-          scudoCriticoController.text = max(
-            0,
-            scudoCriticoPrima - 1,
-          ).toString();
+        if (scudoCriticoSpezzato && _personalCriticalShields > 0) {
+          _changeCriticalShields(-1);
         }
         if (integrityBroken.isNotEmpty) {
-          final names = integrityBroken.map((item) => item.nome.trim()).join(', ');
+          final names = integrityBroken
+              .map((item) => item.nome.trim())
+              .join(', ');
           final brokenText = t(
             'Scudo d\'integrità spezzato: $names. I suoi parser/effetti non sono più attivi fino alla ricarica.',
             'Integrity shield broken: $names. Its parser/effects stay disabled until it is recharged.',
@@ -7763,7 +8147,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
               item.note +=
                   ' Scudo consumato: armatura logora, tutti i bonus passivi dimezzati; non si ricarica automaticamente.';
               if (effects.isEmpty) {
-                combatArmorBreakLog += '\n[POSTEA] ${item.nome}: bonus dimezzati.';
+                combatArmorBreakLog +=
+                    '\n[POSTEA] ${item.nome}: bonus dimezzati.';
               }
             }
             for (final (index, effect) in effects.indexed) {
@@ -8085,7 +8470,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   }
 
   void rompiScudoCritico() {
-    if (lunarLinkedCriticalShields > 0) {
+    if (_personalCriticalShields == 0 && lunarLinkedCriticalShields > 0) {
       aggiungiLog(
         '[CRISTALLI] Gli Scudi critici collegati scompaiono distruggendo i cristalli.',
       );
@@ -8094,7 +8479,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final before = scudoCritico();
     setState(() {
       if (before > 0) {
-        scudoCriticoController.text = (before - 1).toString();
+        _changeCriticalShields(-1);
 
         risultato = t(
           'Scudo Critico spezzato da un critico in fight. -1 Scudo Critico.',
@@ -8139,16 +8524,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       rewardIdentityGrades(gradoAttuale, nuovoGrado);
       scudoController.text =
           (leggiNumero(scudoController) + gradiGuadagnati * 100).toString();
-      scudoCriticoController.text =
-          (leggiNumero(scudoCriticoController) + gradiGuadagnati).toString();
+      final gainedCritical = _changeCriticalShields(gradiGuadagnati);
 
       risultato = t(
-        'Grado $nuovoGrado: +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} a tutte le stats e +$gradiGuadagnati Scudo Critico.',
-        'Grade $nuovoGrado: +${gradiGuadagnati * 100} temporary Shield, +${gradiGuadagnati * 5} to all stats and +$gradiGuadagnati Critical Shield.',
+        'Grado $nuovoGrado: +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} a tutte le stats e +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields).',
+        'Grade $nuovoGrado: +${gradiGuadagnati * 100} temporary Shield, +${gradiGuadagnati * 5} to all stats and +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields).',
       );
 
       aggiungiLog(
-        'Grado automatico: $gradoAttuale -> $nuovoGrado. +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} stats, +$gradiGuadagnati Scudo Critico.',
+        'Grado automatico: $gradoAttuale -> $nuovoGrado. +${gradiGuadagnati * 100} Scudo temporaneo, +${gradiGuadagnati * 5} stats, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields).',
       );
       invalidateHiddenEyeDerivedCaches(notifyCards: false);
       scheduleHiddenEyeDerivedCardsRefresh();
@@ -8223,6 +8607,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         history.add({
           'at': DateTime.now().toIso8601String(),
           'campaignDay': rebirthCampaignDay,
+          'calendarDay': currentWorldCalendarDay,
           'previousLevel': max(0, previousLevel),
           'previousExp': previousExp,
           'gradePreserved': max(0, leggiNumero(gradoController)),
@@ -9121,14 +9506,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
 
       scudoController.text = (leggiNumero(scudoController) + 36).toString();
-      scudoCriticoController.text = (leggiNumero(scudoCriticoController) + 1)
-          .toString();
+      final gainedCritical = _changeCriticalShields(1);
 
       refullaHp();
 
       risultato = t(
-        'Bonus Grado Mostro applicato: +$bonus a $monsterGradeStat, +36 Scudo, +1 Scudo Critico, HP refullati.',
-        'Monster Grade bonus applied: +$bonus to $monsterGradeStat, +36 Shield, +1 Critical Shield, HP refilled.',
+        'Bonus Grado Mostro applicato: +$bonus a $monsterGradeStat, +36 Scudo, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields), HP refullati.',
+        'Monster Grade bonus applied: +$bonus to $monsterGradeStat, +36 Shield, +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields), HP refilled.',
       );
 
       aggiungiLog(risultato);
@@ -9151,14 +9535,13 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     setState(() {
       scudoController.text = (leggiNumero(scudoController) + 36).toString();
 
-      scudoCriticoController.text = (leggiNumero(scudoCriticoController) + 1)
-          .toString();
+      final gainedCritical = _changeCriticalShields(1);
 
       refullaHp();
 
       risultato = t(
-        'Bonus Grado applicato: +36 Scudo, +1 Scudo Critico e HP refullati.',
-        'Grade bonus applied: +36 Shield, +1 Critical Shield and HP refilled.',
+        'Bonus Grado applicato: +36 Scudo, +$gainedCritical Scudo Critico (${scudoCritico()}/$oculumMaxCriticalShields) e HP refullati.',
+        'Grade bonus applied: +36 Shield, +$gainedCritical Critical Shield (${scudoCritico()}/$oculumMaxCriticalShields) and HP refilled.',
       );
 
       aggiungiLog(risultato);

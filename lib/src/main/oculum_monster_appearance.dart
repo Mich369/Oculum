@@ -103,7 +103,7 @@ extension _OculumMonsterAppearance on _OculumHomePageState {
     final prefix = '$permissionCampaignId:';
     final unlocked = <String>{
       for (final entry in monsterBookPartyDiscoveries.entries)
-        if (entry.key.startsWith(prefix) &&
+        if (_isCampaignDiscovery(entry.key, permissionCampaignId) &&
             (entry.value['themeUnlocked'] == true ||
                 entry.value['pagePurchased'] == true))
           entry.key.substring(prefix.length),
@@ -117,7 +117,8 @@ extension _OculumMonsterAppearance on _OculumHomePageState {
     Map<String, dynamic> sheet, {
     bool newlyCreated = false,
   }) {
-    final tag = '${sheet['sheetTag'] ?? sheet['id'] ?? currentSheetScrollId()}';
+    final tag = '${sheet['sheetTag'] ?? sheet['id'] ?? currentSheetScrollId()}'
+        .trim();
     final monster = monsterBookEntryById(
       '${sheet['monsterBookSourceId'] ?? ''}',
     );
@@ -149,6 +150,8 @@ extension _OculumMonsterAppearance on _OculumHomePageState {
       };
       sheet['monsterAppearance'] = appearance;
     }
+    // A draft without an identifier must never own the global backdrop.
+    if (tag.isEmpty) return;
     final automatic = Map<String, String>.from(oculumSheetMonsterThemes.value);
     final key = '${appearance['themeId'] ?? ''}';
     if (monster != null && oculumMonsterThemeById(key) != null) {

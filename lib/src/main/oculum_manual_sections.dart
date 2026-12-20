@@ -5,6 +5,88 @@ part of '../../main.dart';
 
 const List<ManualSection> oculumManualSections = [
   ManualSection(
+    titleIt: 'Visuale Fight · integrazione di dicembre 2026',
+    titleEn: 'Fight view · December 2026 update',
+    contentIt: r'''
+Il carosello mostra il turno precedente, il partecipante attivo e il successivo. Tocca una pedina per le azioni disponibili. Se un altro partecipante reagisce, il turno rimane a chi lo aveva. La prima difesa è gratuita. Quando hai diritto a ritentare, basta una Reazione per il secondo tentativo. La proposta automatica di Ispirazione compare soltanto dopo un fallimento con d20 naturale da 1 a 11. I ritiri manuali conservano le loro condizioni.
+
+Il Master può attivare **Rapida** per concedere 90 secondi per Azione. Se passi o il tempo scade senza che tu agisca, perdi l’Azione. Alla tua prima parata prima del prossimo turno aggiungi il 25% della sola CM, arrotondato per difetto. Con CM 15 e un 9 sul d20, il totale prima degli altri modificatori è 27. Una schivata con Riflessi lascia il bonus disponibile. Dopo una parata, anche fallita, il bonus termina. Non puoi accumularlo.
+
+Per scegliere le tue sfumature tocca lo stendardo sul campo. **Colori del Fight** modifica la cornice e l’alone di ogni gruppo e lo sfondo solo per la persona che conferma. Puoi usare la scelta del Master, l’immagine disponibile del mostro più forte o un campo colorato. **Squadre** permette al Master di gestire nomi e colori di base condivisi. Il tuo gruppo resta a sinistra. Con tre squadre le altre due condividono il lato opposto. Le coordinate della mappa restano invariate.
+
+Il Master può salvare più preparazioni private nel Fight Creator. Riaprire un piano permette di controllare e aggiornare lo schieramento prima di prepararlo. I tiri contro la morte continuano quando un PG è a terra. La sparizione della pedina attende la morte confermata.
+
+Le nuove affinità anatomiche valgono quando la struttura della creatura giustifica l’effetto sul suo corpo. Bassa Fragilità aumenta del 10% il danno di quel tipo e Resistenza Leggera lo riduce del 10%. Un punto debole localizzato si colpisce con Precisione. Le sole armi, una tecnica o una postura non rendono vulnerabile l’intera creatura. Il valore esplicito scelto dal Master, anche Normale o 0%, ha la precedenza.
+
+Il premio aggiuntivo della prima morte nemica confermata è riservato all’uccisore e ai due migliori aiutanti disponibili. Si considerano con pari peso le quote effettive di danni, cure, protezioni, aiuti all’attacco e debuff fino alla morte. A ciascuno spettano 25 + 50 × Grado EXP e 10 + 20 × Grado EXP complessive per i propri tre sottotratti più usati in quello scontro. Si dividono in parti uguali fra quelli usati, con il resto ai più usati. È separato dal premio per la prima specie. Il Master verifica i casi dubbi. A parità fra aiutanti contano le categorie diverse, poi decide il Master. In caso di parità fra i sottotratti decide il giocatore, anche per gli eventuali resti. Chi non ha usato sottotratti a fine Fight riceve soltanto le EXP personali.
+
+Preferite e ricerca aiutano a trovare le Skill e le Open disponibili. Apri **Perché non posso?** per controllare i requisiti. In Attacco, Difesa e Utilità puoi curarti con Vitalium. Conferma separatamente dalla difesa. Spendi una sola Azione nel tuo turno o una Reazione fuori turno. Confezioni e sfuso di **Vitalium Grezzo** formano una sola scorta in grammi. Puoi scegliere da dove iniziare il prelievo. Con 4 g in una confezione e 3 g sfusi puoi già curarti e conservare 2 g. Per ogni Vita base spendi 5 g e 1 Oculum, poi applichi il tiro di Medicina previsto dal Grado. La spesa non può superare la Vita mancante. A zero Oculum puoi pagare 2 Materia e 2 Volontà a punto, sempre con 5 g. Il Ridefinito usa una unità e conserva il ripristino completo.
+
+**Intarsio.** Le ricette e il Fabbro prelevano dalla stessa scorta. Il Grezzo incorporato resta nell’oggetto. Attiva l’intarsio sull’arma o sulla protezione equipaggiata. Quando l’arma infligge danno o la protezione para o assorbe il colpo, recuperi un terzo dell’Oculum massimo della scheda, arrotondato per difetto. Da 3 kg di Grezzo nello stesso oggetto recuperi la metà. Con 8 Oculum disponibili su 12 massimi recuperi 4 Vita, oppure 6 da 3 kg. La cura scatta una sola volta anche se colpisci più bersagli. Una schivata o una cura diretta non la attivano.
+
+Appena prima del turno del mostro il Master può lasciargli usare le Reazioni rimaste, anche senza timer. Ogni mossa richiede risorse disponibili, poi il mostro rivaluta la situazione. Più mostri agiscono in ordine di iniziativa. Una parata automatica dà lo stesso bonus di Passa fino alla prima parata o al turno seguente. Un neutrale può aiutare o bloccare una fuga spendendo una Reazione. Se due squadre restano contrapposte il Fight continua, salvo la fuga di tutto il gruppo della campagna. Fra soli PG il Master conferma esito e premi.
+''',
+    contentEn: r'''
+The carousel shows the previous, active and next combatants. Tap a token to see available actions. A reaction by someone else leaves the turn with the current combatant. The first defense is free. If you can try again, the second attempt costs one Reaction. The automatic Inspiration prompt appears only on a failed roll with a natural d20 of 1–11. Manual rerolls follow their own requirements.
+
+The Master can turn on Quick mode to allow 90 seconds per Action. Passing or timing out costs your Action. On your first parry before your next turn, add 25% of CM alone, rounded down. With CM 15 and a 9 on the die, the total before other modifiers is 27. A Reflexes dodge leaves the bonus available. A parry uses it even if the parry fails. It never stacks.
+
+Tap a banner to choose your gradients. Fight colors affect team frames, glows and the field only for you. Choose the Master’s backdrop, the strongest monster’s available picture or your own colors. The separate Teams command lets the Master set shared team names and base colors. Your group stays on the left. With three teams, the other two share the opposite side. Map coordinates stay the same.
+
+The Master can save multiple private setups in the Fight Creator. Reopen one to check and edit participants before preparing it. A fallen player character still makes death rolls. The token fades only when death is confirmed.
+
+A new anatomical affinity applies when the creature’s body supports it. A minor weakness increases damage of that type by 10% and light resistance reduces it by 10%. Use Precision to strike a localized weak point. Weapons, techniques and poses alone do not make an entire creature vulnerable. An explicit Master setting takes priority, including Normal or 0%.
+
+The first confirmed enemy death in each Fight earns an extra reward for the killer and up to two top helpers. Shares of actual damage, healing, protection, attack assistance and debuffs up to the death count equally. Each recipient earns 25 + 50 × enemy Grade EXP and a pool of 10 + 20 × enemy Grade EXP for their three most-used subtraits in that Fight. Split the pool evenly among those used, putting the remainder on the most-used ones first. This is separate from the first-of-species reward. The Master reviews uncertain cases. Tied helpers are ranked by the number of categories they contributed to, then by the Master. Players choose among equally used subtraits, including who gets any remaining points. Anyone who used no subtraits by the end of the Fight earns only personal EXP.
+
+Use favorites and search to find available Skills and Opens. Check the reason for an unavailable move in the separate list. In Attack, Defense and Utility, you can heal yourself with Vitalium. Confirm it separately from a defense roll. Spend one Action on your turn or one Reaction outside it. Packaged and loose **Raw Vitalium** share one supply measured in grams. Choose which lot to use first. A 4 g pack and 3 g of loose material pay for one base HP and leave 2 g. Each base HP costs 5 g and 1 Oculum, then apply the Medicine roll for your Grade. The amount spent cannot exceed missing HP. At zero Oculum you may instead pay 2 Matter and 2 Will per point, still with 5 g. One unit of Refined Vitalium retains its full restoration.
+
+**Inlay.** Recipes and the blacksmith draw from the same supply. Inlaid Vitalium remains in the item. Activate the inlay on an equipped weapon or protection. When the weapon deals damage or the protection parries or absorbs a hit, you recover one third of your maximum Oculum as HP, rounded down. From 3 kg of Raw Vitalium in that item, recover half instead. With 8 of 12 Oculum left, this grants 4 HP, or 6 from 3 kg. The heal triggers once, even on a multi-target attack. Dodging or using Vitalium directly does not trigger it.
+
+The Master can let a monster use leftover Reactions just before its turn, even without the timer. Each move must be affordable. The monster reevaluates after each one. Several monsters act in initiative order. An automatic parry grants the Pass bonus for one parry until the following turn. A neutral combatant can spend a Reaction to help or stop an escape. The Fight continues while two opposing teams remain, except when the whole campaign party escapes. In a player-only Fight the Master confirms the outcome and rewards.
+''',
+  ),
+  ManualSection(
+    titleIt: 'Ventus, Dardi elementali e nuove origini',
+    titleEn: 'Ventus, elemental darts and new origins',
+    contentIt: r'''
+Ventus combatte da solo. Puoi bersagliare il corpo o ciascuno dei quattro nuclei volanti. Ogni nucleo iniziale ha 100 Vita più metà della Vita attuale più alta del gruppo, arrotondata per eccesso. Se il valore più alto è 121, ogni nucleo ha 161 Vita. Con almeno un nucleo vivo il corpo è intangibile. Quando è esposto, Ventus subisce il 75% di danni fisici in meno, inclusi Taglio, Perforante e Contundente. I nuclei hanno difese proprie. Dopo la distruzione dei quattro nuclei, il Master può usare una volta l’Open in Turnistica. Il quinto nucleo ripristina l’intangibilità e ha 50 Vita più la Vita massima più alta del gruppo al momento dell’evocazione. Il Master gestisce sulla mappa lo spostamento del Tornado di richiamo.
+
+Nel catalogo abilità trovi un Dardo elementale per elemento. Con 1–3 Oculum aggiungi la spesa al tiro di danno. Con 4–6 aggiungi la spesa ×1,5 arrotondata per eccesso. Con 7–30 aggiungi il doppio. Il bonus si somma una sola volta. Per esempio, con 5 Oculum aggiungi 8. Se il colpo toglie Vita, applica lo stato negativo dell’elemento per 1d4 turni con un d20 naturale di 20, 19–20 o 18–20 rispettivamente. Puoi cambiare costo, bonus, stato, soglia e durata nella scheda.
+
+Per le nuove creazioni, il background aggiunge a ogni statistica +5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. A Lost Town alta vivono i Solari ricchi. I condotti scaricano l’Oculum esausto nei quartieri poveri di Lost Town bassa, dove si accumulano fumi tossici. Le schede esistenti conservano i valori salvati.
+
+Il riepilogo del Rito mostra i valori base. Sulla scheda si aggiungono i bonus attivi del Titolo e della Skill di soglia. Se ripeti il Rito sulla stessa scheda scegliendo la stessa Art e le stesse Skill, mantieni l’Art che stai usando con i suoi danni e i tempi di recupero. Un nucleo a 119/120 resta a 119/120.
+''',
+    contentEn: r'''
+Fight Ventus alone. Target his body or each of four flying cores separately. Every initial core has 100 HP plus half the highest current HP in the party, rounded up. While any core survives, his body is intangible. Exposed Ventus takes 75% less physical damage, including slashing, piercing and blunt damage. Cores keep their own defenses. After the four are destroyed, the Master can use Open once in turn order to summon a fifth core. This restores intangibility. Its HP equals 50 plus the highest maximum HP in the party at the time of summoning. The Master handles the tornado pull on the map.
+
+Each element has a separate dart. Add the amount spent to the damage roll once, multiplying by 1 for 1–3 Oculum, 1.5 rounded up for 4–6, or 2 for 7–30. If the hit costs the target HP, a natural 20, 19–20 or 18–20 respectively applies the elemental condition for 1d4 turns. Edit costs, effects, threshold and duration on the sheet.
+
+New backgrounds grant +5 per stat on Easy, +4 on Normal, +3 on Hard and +2 on Oculum. Wealthy Solari live in upper Lost Town. Ducts carry spent Oculum down to the poor districts where toxic fumes accumulate. Existing sheets retain their saved values.
+
+The creation summary shows base stats. The sheet includes active Title and threshold Skill bonuses. Repeating creation on the same sheet with the same Art and Skills keeps the existing Art, including its damage and cooldowns. A core at 119/120 stays at 119/120.
+''',
+  ),
+  ManualSection(
+    titleIt: 'Fayrek, boss iniziale del Regno Mezzano',
+    titleEn: 'Fayrek, early boss of the Middle Realm',
+    contentIt: r'''
+Fayrek è una bestia cremisi bipede, massiccia e quasi alta quanto un albero, con muso e orecchie da lupo e lunghe dita da aye-aye. Lo trovi nel Monster Book e nel Fight Creator del Regno Mezzano. Il suo preset è di livello 1, Senza Grado, con 29 Potenza Totale. La base è Resilienza 11, Volontà 6, Materia 9 e Oculum 2.
+
+Il Tronco grezzo è un enorme pezzo di legno spezzato e ancora coperto di corteccia. Fayrek lo porta già equipaggiato. Pesa 16 kg e aggiunge +2 Danni fisici agli attacchi con l’arma. Lo puoi modificare o togliere dall’equipaggiamento nella Borsa.
+
+Morso cremisi infligge Danni +2 fisici a un bersaglio in mischia. Guardia ferina dà +2 Difesa per un turno. Ogni tecnica costa 1 Oculum. Puoi regolare valori, costi e durata negli editor della scheda.
+''',
+    contentEn: r'''
+Fayrek is a hulking crimson biped nearly as tall as a tree, with a wolf’s muzzle and ears and long aye-aye fingers. Find it in the Monster Book and the Middle Realm Fight Creator. Its default is level 1, Grade 0, with 29 total power. Its starting stats are 11 Resilience, 6 Will, 9 Matter, and 2 Oculum.
+
+Fayrek starts with a Rough Log equipped. The bark-covered, splintered log weighs 16 kg and grants +2 Physical Damage when used as a weapon. You can edit or unequip it from the bag.
+
+Crimson Bite deals Damage +2 physical damage to one creature in melee. Feral Guard grants +2 Defense for one turn. Each technique costs 1 Oculum. The sheet editors let you adjust effects, costs, and duration.
+''',
+  ),
+  ManualSection(
     titleIt: 'Varianti Expressive Ink e Oculum di Aberion',
     titleEn: 'Expressive Ink variants and Aberion Oculum',
     contentIt: r'''
@@ -13,6 +95,8 @@ Le forme scelte hanno la propria scheda, tecnica e tavola. Il Costrutto Minore d
 Chikar lascia 1d6+3 kg di carne pregiata per il riparto quando muore davvero nello scontro. Un KO, un’evocazione o un allenamento non danno questa porzione. Aberion può aggiungere fino a 10 Oculum a ogni colpo lanciato con una tecnica pagata in Oculum. La scelta vale per quel colpo, consuma le unità immesse e aggiunge 1,5 Danni per unità, arrotondati per difetto. Per esempio, 2 Oculum aggiungono 3 Danni e 10 aggiungono 15.
 
 Le forme di Ferrynox e Anfravyre hanno tecniche diverse secondo l’ambiente. Apri le tecniche e gli editor della scheda per cambiare i valori delle Skill, i costi, le durate e i recuperi secondo il tuo Fight.
+
+Il Cinghiale del Fango Bipede è una forma a fango rosso con due zoccoli e due braccia. Compare nell’1% delle generazioni del Cinghiale del Fango ordinario e il Master può selezionarlo direttamente per un Fight.
 ''',
     contentEn: r'''
 The selected forms have their own sheets, techniques and art. The defensive Minor Construct has +6 CM and +3 Resistance per 12 completed levels. The quick form has more Matter, lower Health and less Movement, with a technique that adds a quick Reaction. The Oculum Bell fires energy rays, the venomous Larva applies Poisoned, and the spellcasting Turtle protects and heals using water.
@@ -20,6 +104,8 @@ The selected forms have their own sheets, techniques and art. The defensive Mino
 Chikar drops 1d6+3 kg of fine meat for distribution when its death is confirmed. Knockouts, summons and training do not award the portion. Aberion can spend up to 10 additional Oculum on each strike from an Oculum-paid technique. The choice applies to that strike, consumes the additional units and adds 1.5 Damage per unit, rounded down. For example, 2 Oculum add 3 Damage and 10 add 15.
 
 Ferrynox and Anfravyre forms have different techniques according to their environment. Use the sheet's editors to change skills, costs, durations and cooldowns for your Fight.
+
+The Bipedal Mud Boar has red mud, two hooves and two arms. It appears in 1% of ordinary Mud Boar generations, and the Master can select it directly for a Fight.
 ''',
   ),
   ManualSection(
@@ -100,11 +186,23 @@ Postea belongs to the Wandering Sun. In this runic future the Sun defeated the M
     titleIt: 'Mappa degli Occhi · Colpo finale',
     titleEn: 'Eyes Map · Final blow',
     contentIt: r'''
+Da Mappa degli Occhi apri Diramazioni della trama. Puoi leggere insieme le frasi dei diari e delle note e gli esiti automatici, filtrarli per fonte o seguire un nome. La lingua dell’app cambia le frasi automatiche. I testi originali restano come li hai scritti.
+
+Il filtro Rebirth appare se la campagna ha cicli registrati. Ogni ciclo riporta il livello precedente e il Grado mantenuto. Le voci senza data di calendario sono in fondo. Rileggere la cronologia lascia invariati i bonus.
+
+Con Scegli occhio puoi assegnare un’icona personale anche a un avversario con una fuga o una morte registrata. Quando lo selezioni, compare accanto al suo nome. L’occhio sulla mappa continua a indicare l’esito del Fight.
+
+Un occhio rosso ricorda la fuga dell’avversario o la tua davanti a lui. Contano le fughe confermate alla chiusura del Fight. Spostare una pedina in Role e allenarsi non creano questi ricordi. Se in seguito dai il colpo finale allo stesso avversario, la mappa mostra l’occhio morto e il ramo precedente conserva la fuga. Gli omonimi con identificativi distinti restano separati.
+
 Alla chiusura del Fight, se la morte è confermata e il colpo che ha portato a 0 Vita è registrato, la Mappa degli Occhi di chi ha colpito mostra il nome della vittima con un occhio dei morti. Il collegamento «Ucciso» rimanda alla memoria del colpo finale. Un semplice KO non crea la memoria.
 
 La Potenza totale attuale del possessore ingrandisce i nodi sulla mappa fino al limite grafico. La dimensione è un effetto visivo e non aggiunge punti agli Occhi dei Caduti evocabili.
 ''',
     contentEn: r'''
+Open Story branches in the Eyes Map. Read journals, notes and automatic outcomes together, filter by source or follow a name. Automatic accounts use the app language. Written sources retain their original wording.
+
+A red eye marks an opponent's escape or your escape from them, confirmed when the Fight ends. Moving a token to Role or training does not count. A later confirmed kill changes the eye on the map while the earlier branch keeps its red eye. Different opponents with the same name keep separate identities.
+
 When a Fight ends, if a death is confirmed and the blow that reduced Health to 0 was recorded, the attacker's Eyes Map shows the victim's name with a dead eye. The “Killed” link opens the memory of the final blow. A knockout alone does not create that memory.
 
 The owner's current Total Power increases the size of the nodes up to a visual limit. The scaling does not add stats to summonable Fallen Eyes.
@@ -1534,7 +1632,7 @@ Quando risolvi un’azione, questi valori ti dicono cosa tirare e quale soglia s
 DT, CM, VC, Danno, Difesa, Iniziativa e tiri di statistica contano anche Livello + Grado ×6.
 
 Iniziativa: 1d20 + Materia / 5 + Livello + Grado ×6.
-Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa il 55% al livello 0, il 70% al livello 1, l’85% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
+Il Movimento base di PG, NPC e mostri parte da 30 + Materia / 6, con la divisione per difetto. Si usa un terzo al livello 0, la metà al livello 1, il 75% al livello 2 e il 100% dal livello 3. Il risultato si arrotonda al metro più vicino, con mezzo metro per eccesso. Poi si applicano bonus, malus, condizioni e ferite.
 
 Una scheda chiusa usa la propria difficoltà per ricalcolare Accelerato. Nei vecchi salvataggi privi del campo vale Normale. Le condizioni che bloccano il Movimento valgono anche se il totale manca dal salvataggio, con le deroghe previste da Azzeramento.
 
@@ -1561,7 +1659,7 @@ Initiative:
 
 Movement:
 • start with 30 + Materia / 6, rounding the division down;
-• players, NPCs, and monsters use 55% at level 0, 70% at level 1, 85% at level 2, and 100% at level 3 and above;
+• players, NPCs, and monsters use one third at level 0, half at level 1, 75% at level 2, and 100% at level 3 and above;
 • round to the nearest meter, with half meters rounded up, then apply modifiers, conditions, and wounds.
 
 Total damage:
@@ -1579,7 +1677,7 @@ Defense:
     titleIt: '8. Gradi',
     titleEn: '8. Grades',
     contentIt: r'''
-Raggiungi un nuovo Grado quando arrivi alla soglia di livello indicata nel capitolo seguente. A ogni passaggio ottieni +36 Scudo e +1 Scudo Critico.
+Raggiungi un nuovo Grado quando arrivi alla soglia di livello indicata nel capitolo seguente. A ogni passaggio ottieni +36 Scudo e +1 Scudo Critico, fino a tre Scudi critici totali.
 
 Puoi inoltre livellare un numero di Titoli pari al Grado raggiunto, scegliendo soltanto quelli già evoluti. Questo passaggio è la riforgiatura: il Titolo riceve una nuova quest, può sviluppare nuove Skill e prosegue in una forma legata alle tue azioni e a ciò che vuoi ottenere.
 
@@ -1590,7 +1688,7 @@ Grade represents a jump in scale.
 
 When you reach a new Grade:
 • you gain +36 Shield;
-• you gain +1 Critical Shield;
+• you gain +1 Critical Shield, up to three in total.
 • you may level a number of Titles equal to the Grade reached;
 • you may only level Titles that are already evolved.
 
@@ -2492,7 +2590,7 @@ Nel Centro partita trovi le azioni più frequenti:
 - Scudo: porta al campo Scudo.
 - VC: porta ai valori legati a Volontà e attacco.
 - CM: porta ai valori legati a Materia e soglia per colpirti.
-- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce dal 55% del valore ordinario al livello 0 al 100% dal livello 3.
+- Movimento: indica quanti metri puoi muovere. Il Movimento base cresce da un terzo del valore ordinario al livello 0 al 100% dal livello 3.
 - Danno: apre la zona Danno/Cura.
 - Difesa: porta al bonus difesa o ai valori difensivi.
 - Tira VC e Tira CM: tirano subito senza cercare la statistica.
@@ -2570,7 +2668,7 @@ L'ordine pratico e:
 1. Lo Scudo assorbe prima.
 2. Gli HP temporanei proteggono gli HP reali.
 3. Gli HP reali sono la vita effettiva.
-4. Lo Scudo Critico dimezza il danno finale mentre è attivo.
+4. Lo Scudo Critico dimezza il danno finale mentre è attivo. Il limite complessivo è tre, contando anche gli Scudi critici collegati.
 
 Danno/Cura serve per inserire un numero e applicarlo.
 Il danno usa il tipo dominante: Fuoco, Gelo, Taglio, Maledizione, Malanno o qualunque tipo scritto nei comandi.
@@ -2807,7 +2905,7 @@ Practical order:
 1. Shield absorbs first.
 2. Temporary HP protects real HP.
 3. Real HP is actual life.
-4. Critical Shield halves final damage while active.
+4. Critical Shield halves final damage while active. You can have up to three in total, including linked Critical Shields.
 
 Damage/Healing lets you enter a number and apply it.
 Damage uses the dominant type. If you write a new damage type in a command, the app detects it and lets you color it from Settings.
@@ -3479,6 +3577,8 @@ VANTAGGIO E SVANTAGGIO
 
 La scheda può applicare un modificatore globale ai tiri senza cambiare le statistiche base.
 Il comando Vantaggio è accanto a Schivate Oculum nella scheda. Il menu mostra il valore attivo e permette di tornare a Normale (0). La scelta viene salvata per scheda.
+Superiorità numerica. Nel medesimo round, se un compagno ha già attaccato il tuo stesso avversario, hai Vantaggio (+3) al tiro contro quel bersaglio. Solo per la difesa contro questo attacco il bersaglio ha Svantaggio (-3). Vale per entrambe le squadre, anche a distanza e senza mappa. Più colpi dello stesso personaggio non bastano. Il bonus non cresce col numero degli attaccanti e non si somma a un modificatore dello stesso segno già presente. Resta il più forte. Il conteggio riparte a ogni round.
+
 La scala va da Svantaggio Oculum (-12) a Vantaggio Oculum (+12), passando per svantaggi e vantaggi minori, normali, veri, super e ultra.
 Il valore scelto si somma ai tiri di statistica, VC, CM e Iniziativa. Serve per condizioni temporanee, terreno, posizione, aiuti narrativi o pressione della scena.
 
@@ -3601,6 +3701,8 @@ MAPPA E TOKEN
 Nella mappa non online puoi usare token derivati dalle schede o creati da immagini già generate.
 Il token può essere ridimensionato rapidamente con i pulsanti + e - direttamente sulla mappa.
 Con tasto destro o pressione lunga puoi gestire opzioni e turnistica.
+
+Con «Muri e porte» attivo, scegli «Mezzo muro» negli strumenti della mappa e trascina tra due punti. La linea azzurra tratteggiata blocca il passaggio a terra. Si può vedere e tirare oltre. Per cambiare l’altezza o rimuovere il segmento, usa il tasto destro o una pressione prolungata sul muro. Se anche il Master deve fermarsi davanti ai muri quando trascina una pedina, disattiva «Il Master ignora le collisioni» in «Moduli mappa».
 
 I token collegati alla turnistica riprendono le loro statistiche. A ogni nuovo turno il movimento disponibile viene resettato.
 Gli utenti possono muovere solo i propri token, salvo permessi del Master.
@@ -3806,6 +3908,8 @@ On the offline map you can use tokens derived from sheets or created from alread
 Token size can be changed quickly with + and - buttons directly on the map.
 Right-click or long press opens options and turn order tools.
 
+With Walls and doors enabled, choose Half wall in the map tools and drag between two points. A dashed cyan line blocks ground movement. You can see and shoot over it. Right-click or long press the wall to raise, lower or remove it. To enforce collisions when the Master drags a token, turn off “Master ignores collisions” in Map modules.
+
 Tokens linked to turn order use their stats. At each new turn, available movement resets.
 Players can move only their own tokens unless the Master allows otherwise.
 
@@ -3990,6 +4094,7 @@ final List<ManualSection> activeManualSections =
       ...oculumManualSections,
       oculumCycleCrisisDungeonManualSection,
       oculumAttackSkillDurationManualSection,
+      oculumCreationRiteManualSection,
     ]);
 
 String oculumManualPdfText(String value) {
@@ -4455,7 +4560,7 @@ In the app:
     contentIt: r'''
 Ogni Grado concede:
 - +36 Scudo;
-- +1 Scudo Critico;
+- +1 Scudo Critico, fino a tre in totale.
 - la possibilità di livellare Titoli pari al Grado raggiunto.
 
 Puoi livellare solo Titoli già evoluti. Livellarli li riforgia:
@@ -4467,7 +4572,7 @@ Puoi livellare solo Titoli già evoluti. Livellarli li riforgia:
     contentEn: r'''
 Each Grade grants:
 - +36 Shield;
-- +1 Critical Shield;
+- +1 Critical Shield, up to three in total.
 - the ability to level Titles equal to the reached Grade.
 
 You may only level Titles that are already evolved. Leveling them reforges them:
@@ -5649,7 +5754,9 @@ Winners of a Fight against Necthrall receive the passive Necthrall’s Bond when
     titleIt: 'Turnistica, Ispirazioni e azioni gratuite',
     titleEn: 'Initiative, Inspirations and free actions',
     contentIt: r'''
-Nella turnistica tutti i token di PG, NPC e mostri hanno una sagoma esagonale; il bordo usa il colore della squadra. Per un mostro senza ritratto dedicato, il token mostra un ritaglio del suo sfondo centrato sul volto o su un dettaglio riconoscibile. Seleziona il token per aprire l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato; il Monster Book conserva le informazioni man mano che vengono scoperte.
+Gittata degli attacchi sulla mappa. Se attaccante e bersaglio hanno entrambi una pedina visibile sulla stessa mappa, scegli prima di tirare tra Ravvicinata (4 m), Media (16 m), Lunga (40 m) e Molto lunga (60 m). La distanza include il dislivello. Con più bersagli conta il più lontano fra quelli sulla mappa. Viene proposta la prima gittata sufficiente. Se sei fuori gittata, il tiro resta bloccato e vedi quanti metri mancano. Gli attacchi automatici usano la prima fascia sufficiente senza aprire un altro menu. Le Skill con gittata o movimento specifici conservano le proprie regole. Senza pedine sulla mappa le quattro fasce non si applicano.
+
+Sulla mappa e nella turnistica i token di PG, NPC e mostri sono esagonali. Il ritratto riempie il centro senza deformarsi. La cornice segue sempre il colore della squadra. Se manca il ritratto di un nemico, il token usa la sua forma nel tema, quando disponibile. Nella turnistica seleziona il ritratto per vedere l’immagine completa. I giocatori scoprono immagine e nome dei mostri incontrandoli in un Fight avviato. Il Monster Book conserva le informazioni man mano che vengono scoperte.
 
 Nella scheda apri «Ispirazioni, Fortuna e Patto del Fato» per consultare e usare le tre riserve di Ispirazione. Ogni riquadro spiega quali tiri può influenzare. Fortuna magica appare subito sotto; il Patto del Fato resta a fianco su schermi larghi e sotto su schermi stretti. I requisiti di uso restano quelli descritti nella sezione «Ispirazioni, Fortuna e Patto del Fato».
 
@@ -5658,7 +5765,9 @@ Nell’editor di una forma Skill puoi attivare «Azione gratuita» per qualsiasi
 La pagina acquistabile della Corruzione è disponibile nel Mercato Nero. Nella turnistica e nei pannelli di combattimento puoi usare i sottotratti senza aprire la pagina dedicata.
 ''',
     contentEn: r'''
-Initiative tokens show the complete creature within its team-shaped frame; the frame uses the team color. Select a token to open its enlarged image. Players discover its image and name by meeting it in a started Fight; the Monster Book accumulates information as it is discovered.
+Map attack range. If the attacker and target both have visible tokens on the same board, choose Close (4 m), Medium (16 m), Long (40 m) or Very long (60 m) before rolling. Distance includes elevation. The farthest mapped target sets the required range. The first sufficient range is suggested. Out-of-range rolls are blocked and the missing distance is shown. Automatic attacks use the shortest sufficient band without a separate prompt. Skills with their own range or movement keep their rules. These bands do not apply without tokens on the board.
+
+Map and initiative tokens have a hexagonal frame in the team color. The centered portrait fills the frame without stretching. An enemy without a portrait uses its own theme artwork when available. Select the portrait in initiative to open the full image. Players discover monster names and pictures in a started Fight. The Monster Book keeps track of discoveries.
 
 Open “Inspirations, Luck and Fate Pact” on the sheet to review and use the three Inspiration resources. Each panel explains eligible rolls. Magical Luck appears below; Fate Pact sits beside it on wide screens and below on narrow screens. Its existing use requirements still apply.
 
@@ -5681,3 +5790,52 @@ An equipped attack skill form switches off after use if it has no stated duratio
 );
 
 // =====================================================
+
+const oculumCreationRiteManualSection = ManualSection(
+  titleIt: 'Rito di Creazione — 15 dicembre 2026',
+  titleEn: 'Creation Rite — 15 December 2026',
+  contentIt: r'''
+Il passo Origine permette di confrontare nove razze fantasy. Le schede già create conservano i loro valori. Il bonus iniziale alla statistica indicata vale +2 in Facile e Normale, +1 in Difficile e Oculum. Non si aggiunge di nuovo al caricamento.
+
+| Razza | Statistica | Passiva | Primo tiro | Secondo tiro |
+|---|---|---|---|---|
+| Umano | VOL | Mille mestieri | Adattamento | Investigazione |
+| Elfo | OCU | Sguardo del crepuscolo | Percezione | Precisione |
+| Nano | RES | Radici di pietra | Resistenza | Valutazione |
+| Orco | MAT | Sangue del clan | Forza | Fermezza |
+| Gnomo | MAT | Ingranaggi mentali | Meccanica | Riparazioni |
+| Halfling | OCU | Passo tra le siepi | Riflessi | Sopravvivenza |
+| Mezzelfo | VOL | Due mondi | Empatia | Percezione |
+| Mezzorco | RES | Tenacia del confine | Fermezza | Forza |
+| Doppelganger | OCU | Specchio vivente | Performance | Empatia |
+| Origine mostruosa ibrida | Nessuna aggiunta | Istinto ferino | Sopravvivenza | Riflessi |
+
+La passiva permanente assegna +1 al primo sottotratto dalla creazione. Al livello 5 diventa +2. Dal livello 10 si aggiunge +1 sul secondo. Il bonus si applica al tiro senza spendere punti. Per una razza singola si scelgono due tecniche su sei oltre alle tre Skill dell’Art. Le coppie suggerite sono modificabili. Costi, recuperi ed effetti delle tecniche si trovano sul tratto razziale.
+
+Per un ibrido, scegli una delle nove razze e una seconda razza fantasy diversa oppure un mostro ordinario compatibile. Rimane il bonus della prima razza. Il sorteggio propone una tecnica per origine e una sola passiva. Controlla l’anteprima e ripeti il sorteggio se vuoi. La tecnica mostruosa è un’eco adattata al costo e alla potenza delle tecniche razziali. Non trasferisce la scheda, la Vita o il repertorio completo del mostro.
+
+Con Specchio vivente puoi tentare Copia Vita una volta per Fight nel tuo turno come azione gratuita. Tira 1d20 più un quarto di Materia arrotondato per difetto. La soglia è 5 più i livelli di vantaggio del bersaglio, massimo 20. Si copiano la Vita attuale e quella massima fino alla fine della Fight. Se la forma sopravvive recuperi la Vita precedente. Se cade, dopo un turno riemergi dalle viscere della copia con il 75% della Vita che avevi prima di copiarla, arrotondato per difetto, minimo 1. Il bersaglio originale non paga la perdita.
+''',
+  contentEn: r'''
+The Origin step lets you compare nine fantasy races. Existing characters keep their values. The listed starting stat bonus is +2 on Easy or Normal and +1 on Hard or Oculum. Reloading does not apply the bonus again.
+
+| Race | Stat | Passive | First roll | Second roll |
+|---|---|---|---|---|
+| Human | VOL | Jack of all trades | Adaptation | Investigation |
+| Elf | OCU | Twilight gaze | Perception | Precision |
+| Dwarf | RES | Roots of stone | Resilience | Appraisal |
+| Orc | MAT | Clan blood | Strength | Steadfastness |
+| Gnome | MAT | Mental gears | Mechanics | Repairs |
+| Halfling | OCU | Between the hedges | Reflexes | Survival |
+| Half-elf | VOL | Two worlds | Empathy | Perception |
+| Half-orc | RES | Borderland tenacity | Steadfastness | Strength |
+| Doppelganger | OCU | Living mirror | Performance | Empathy |
+| Hybrid monster origin | No extra bonus | Feral instinct | Survival | Reflexes |
+
+The permanent passive adds +1 to the first subtrait at creation. It becomes +2 at level 5. At level 10 the second subtrait also receives +1. These bonuses apply to rolls without spending points. For a single race, choose two of six techniques in addition to the three Art Skills. You can edit the suggested pairs. The racial trait lists costs, cooldowns and effects.
+
+For a hybrid, choose one of the nine races and either another fantasy race or a compatible ordinary monster. Keep the first race’s bonus. The draw proposes one technique per origin and a single passive. Check the preview and redraw if you like. A monster technique is an echo adjusted to the cost and strength of racial techniques. It does not import the monster’s sheet, HP or full repertoire.
+
+With Living Mirror you may try Copy Life once per Fight as a free action on your turn. Roll 1d20 plus one quarter of Matter rounded down. The target number is 5 plus the target’s level advantage, capped at 20. Copy the target’s current and maximum HP until the Fight ends. If the form survives, return to your previous HP. If the form falls, emerge one turn later with 75% of the HP you had before copying, rounded down to at least 1. The original target loses no HP from the copy.
+''',
+);

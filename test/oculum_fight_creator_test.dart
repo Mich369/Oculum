@@ -148,6 +148,25 @@ void main() {
       );
       expect(state.masterInitiativeGroups.length, countBefore);
       expect(probe.prepareFightCreator(assignments: {owner: 'unknown'}), false);
+      expect(
+        probe.prepareFightCreator(
+          assignments: {owner: 'ally'},
+          extraTeams: [
+            (
+              id: 'draft:third',
+              name: ' neMIci  ',
+              color: const Color(0xff654dbc),
+            ),
+          ],
+        ),
+        false,
+        reason: 'A normalized duplicate must not leave a partial draft.',
+      );
+      expect(
+        probe.prepareFightCreator(assignments: {owner.toLowerCase(): 'ally'}),
+        false,
+        reason: 'A stale tag must not leave a partial encounter behind',
+      );
       expect(state.masterInitiativeGroups.length, countBefore);
       expect(
         probe.prepareFightCreator(
@@ -204,6 +223,94 @@ void main() {
         false,
       );
       expect(group.keys, isNot(contains('totalPower')));
+      await closeFixture(tester, probe);
+    },
+  );
+
+  testWidgets(
+    'Master renames all three base teams and an extra before preparing a private Fight',
+    (tester) async {
+      final (state, probe) = await mountFight(tester);
+      state.masterInitiativeGroups.first['fightStarted'] = false;
+      final owner = probe.ownerTag();
+      final before = jsonEncode(state.masterInitiativeGroups);
+      final creator = probe.showFightCreator();
+      await tester.pumpAndSettle();
+      Finder key(String value) => find.byKey(ValueKey('fight-creator-$value'));
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+      }
+
+      final field = key('team-name');
+      final save = key('team-save');
+      Future<void> rename(String id, String label) async {
+        await tap(key('rename-$id'));
+        if (id == 'ally') {
+          for (final invalid in ['   ', '   neMiCi  ']) {
+            await tester.enterText(field, invalid);
+            await tester.pump();
+            expect(tester.widget<FilledButton>(save).enabled, isFalse);
+          }
+        }
+        await tester.enterText(field, label);
+        await tester.pump();
+        await tap(save);
+      }
+
+      await rename('ally', '  Guardia   del   faro  ');
+      await rename('enemy', 'Alleati');
+      await rename('neutral', 'Nemici');
+      final add = find.byTooltip('Aggiungi squadra');
+      final extra = find.widgetWithText(TextField, 'Nuova squadra');
+      await tester.enterText(extra, '  GuarDIA del    FARO ');
+      await tap(add);
+      expect(key('rename-draft:3'), findsNothing);
+      expect(find.text('Nome già usato.'), findsOneWidget);
+      await tester.enterText(extra, 'Quarti');
+      await tap(add);
+      final color = tester
+          .widget<ActionChip>(key('rename-draft:3'))
+          .side!
+          .color;
+      await rename('draft:3', 'Neutrali');
+      expect(
+        tester.widget<ActionChip>(key('rename-draft:3')).side!.color,
+        color,
+      );
+      final sheet = key('sheet-$owner');
+      if (tester.widget<CheckboxListTile>(sheet).value != true) {
+        await tap(sheet);
+      }
+      await tap(key('training-mode'));
+      expect(jsonEncode(state.masterInitiativeGroups), before);
+      await tap(key('prepare'));
+      await creator;
+      final group = state.masterInitiativeGroups.last as Map;
+      expect(group['trainingMode'], isTrue);
+      expect(group['published'], isFalse);
+      expect(group['fightStarted'], isNot(true));
+      final labels = (group['fightTeams'] as List).cast<Map>();
+      expect(labels, hasLength(4));
+      Map byId(String id) => labels.singleWhere((t) => t['id'] == id);
+      expect(byId('ally')['name'], 'Guardia del faro');
+      expect(byId('ally')['colorArgb'], Colors.greenAccent.toARGB32());
+      expect(byId('enemy')['name'], 'Alleati');
+      expect(byId('enemy')['colorArgb'], Colors.redAccent.toARGB32());
+      expect(byId('neutral')['name'], 'Nemici');
+      expect(byId('neutral')['colorArgb'], Colors.orangeAccent.toARGB32());
+      final fourth = labels.singleWhere((t) => t['name'] == 'Neutrali');
+      expect(fourth['id'], startsWith('team:'));
+      expect(fourth['colorArgb'], color.toARGB32());
+      final token = (state.masterInitiativeTokens as List).singleWhere(
+        (t) => t['sheetTag'] == owner,
+      );
+      expect(token['fightTeamId'], 'ally');
+      expect(token['teamName'], 'Guardia del faro');
+      expect(tester.takeException(), isNull);
       await closeFixture(tester, probe);
     },
   );
@@ -367,6 +474,7 @@ void main() {
     'Fight Creator combines different species with distinct combat skills',
     (tester) async {
       final (state, probe) = await mountFight(tester);
+      state.masterInitiativeGroups.first['fightStarted'] = false;
       state.schedePersonaggio[state.schedaCorrente]['selectedPlaneId'] =
           'affogato';
       final existing = state.schedePersonaggio.length as int;
@@ -523,6 +631,34 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(jsonEncode(state.masterInitiativeGroups), before);
+        if (size.width == 390) {
+          addTearDown(tester.view.resetViewInsets);
+          await tester.showKeyboard(
+            find.widgetWithText(TextField, 'Nome dello scontro'),
+          );
+          tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(tester.takeException(), isNull);
+          final prepare = find.byKey(const ValueKey('fight-creator-prepare'));
+          expect(tester.getBottomRight(prepare).dy, lessThanOrEqualTo(524));
+          final rename = find.byKey(
+            const ValueKey('fight-creator-rename-ally'),
+          );
+          await tester.ensureVisible(rename);
+          await tester.tap(rename);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.enterText(
+            find.byKey(const ValueKey('fight-creator-team-name')),
+            'Cambio interrotto',
+          );
+          await tester.pump();
+          final save = find.byKey(const ValueKey('fight-creator-team-save'));
+          expect(save.hitTestable(), findsOneWidget);
+          expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(524));
+          expect(tester.takeException(), isNull);
+        }
         state.updateOculumHomeUi(() {
           state.modalitaMaster = false;
           state.sonoCoMaster = true;
@@ -530,6 +666,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump(const Duration(milliseconds: 350));
         await future;
+        expect(
+          find.byKey(const ValueKey('fight-creator-team-name')),
+          findsNothing,
+        );
         expect(
           find.byKey(const ValueKey('fight-creator-dialog')),
           findsNothing,

@@ -487,7 +487,7 @@ void main() {
       );
       expect(sentSpends.map((spend) => spend['id']), everyElement(id));
       expect(
-        sentSpends.skip(1).map((spend) => spend['retryTurnKey']),
+        sentSpends.map((spend) => spend['retryTurnKey']),
         everyElement(isA<String>()),
       );
       expect(
@@ -535,6 +535,12 @@ void main() {
         'sessionId': 'retry-player',
       };
       final retryDelivery = {...transport.sent[2], 'sessionId': 'retry-player'};
+      p.receiveCombat('combat_help', firstDelivery);
+      expect(
+        masterActor['reactionUsed'],
+        0,
+        reason: 'Delayed initial delivery cannot spend the next actor turn',
+      );
       p.receiveCombat('combat_help', retryDelivery);
       expect(
         masterActor['reactionUsed'],

@@ -31,8 +31,42 @@ void main() {
           .whereType<Map>()
           .singleWhere((token) => token['id'] == id);
 
+      final actors = state.masterInitiativeTokens as List<Map>;
+      actors.firstWhere((token) => token['id'] == 'OTHER')['colorArgb'] =
+          0xffc7a232;
       final fightMenu = keyed('reference_fight_teams');
       await tap(fightMenu);
+      for (final (id, label) in [
+        ('ally', 'Custodi'),
+        ('enemy', 'Raiders'),
+        ('neutral', 'Testimoni'),
+      ]) {
+        await tap(keyed('reference_fight_team_edit_$id'));
+        final input = keyed('reference_fight_team_name');
+        final save = find.widgetWithText(FilledButton, 'Salva');
+        await tester.enterText(input, '   ');
+        await tester.pump();
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        if (id != 'ally') {
+          await tester.enterText(input, '  CUSTODI  ');
+          await tester.pump();
+          expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        }
+        await tester.enterText(input, label);
+        await tester.pump();
+        await tap(save);
+        expect(
+          find.descendant(
+            of: keyed('reference_fight_team_edit_$id'),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(token('ENEMY')['teamName'], 'Raiders');
+      expect(token('ENEMY')['fightTeamColorArgb'], isNull);
+      expect(token('OTHER')['fightTeamColorArgb'], 0xffc7a232);
+      expect(token('ENEMY')['side'], 'enemy');
       await tap(keyed('reference_fight_team_add'));
       await tester.enterText(keyed('reference_fight_team_name'), 'Fendenti');
       await tester.enterText(keyed('reference_fight_team_hex_0'), '#4E74BD');
@@ -85,6 +119,17 @@ void main() {
       state.updateOculumHomeUi(() => state.modalitaMaster = false);
       await tester.pump();
       expect(fightMenu, findsNothing);
+      state.updateOculumHomeUi(() => state.sonoCoMaster = true);
+      await tester.pump();
+      expect(fightMenu, findsNothing);
+      expect(
+        probe.renameTeamForTest(
+          state.selectedMasterInitiativeGroupId as String,
+          'enemy',
+          'Vietato',
+        ),
+        isFalse,
+      );
       await closeFixture(tester, probe);
     },
   );

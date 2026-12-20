@@ -909,33 +909,40 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
-  Future<void> esportaBackupNegliAppunti() async {
+  Future<void> esportaBackupNegliAppunti({bool soloFile = false}) async {
     final backup = creaBackupJson();
-
-    await Clipboard.setData(ClipboardData(text: backup));
-    if (kIsWeb) {
-      final now = DateTime.now();
-      final stamp =
-          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-      await oculumDownloadBytes(
-        bytes: Uint8List.fromList(utf8.encode(backup)),
-        fileName: 'oculum_backup_$stamp.json',
-        mimeType: 'application/json',
-      );
-    }
-
+    final stamp = DateTime.now().toIso8601String().replaceAll(
+      RegExp(r'[^0-9]'), '',
+    );
+    final file = 'oculum_backup_$stamp.json';
+    final result = await oculumExportBackup(
+      copy: soloFile ? null : () => Clipboard.setData(ClipboardData(text: backup)),
+      web: kIsWeb,
+      save: () => kIsWeb
+          ? oculumDownloadBytes(
+              bytes: Uint8List.fromList(utf8.encode(backup)),
+              fileName: file,
+              mimeType: 'application/json',
+            )
+          : oculumSaveBackupFile(file, backup),
+    );
+    if (!mounted) return;
+    final message = switch ((result.copied, result.file)) {
+      (true, true) => t('Backup copiato. Download JSON richiesto.', 'Backup copied. JSON download requested.'),
+      (true, false) => t('Backup copiato negli appunti. Incollalo in un file JSON.', 'Backup copied to the clipboard. Paste it into a JSON file.'),
+      (false, true) when kIsWeb => t('Appunti non disponibili. Verifica il backup JSON nei download.', 'Clipboard unavailable. Check your downloads for the JSON backup.'),
+      (false, true) when oculumPrivateBackupOnly => t(
+        'Backup verificato nella memoria privata dell’app. Puoi ritrovarlo con «Cerca campagne».',
+        'Backup verified in private app storage. Find it with “Find campaigns”.',
+      ),
+      (false, true) => t('Backup JSON salvato e verificato.', 'JSON backup saved and verified.'),
+      _ => t('Backup non esportato. Controlla gli appunti o scegli un nuovo file.', 'Backup not exported. Check your clipboard or choose a new file.'),
+    };
     setState(() {
-      risultato = t(
-        kIsWeb
-            ? 'Backup completo copiato e scaricato in JSON.'
-            : 'Backup completo esportato negli appunti. Incollalo in un file di testo per conservarlo.',
-        kIsWeb
-            ? 'Full backup copied and downloaded as JSON.'
-            : 'Full backup exported to clipboard. Paste it into a text file to keep it safe.',
-      );
-
-      aggiungiLog('Backup esportato negli appunti.');
+      risultato = message;
+      aggiungiLog(message);
     });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   String get sheetShareCodePrefix => oculumSheetShareCodePrefix;
@@ -2272,17 +2279,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
   String _tutorialMonsterBaseId(String id) =>
       id.replaceFirst(RegExp(r'_variante_[a-z]+$'), '');
 
-  List<MonsterBookEntry> _tutorialMonsterForms(String baseId) {
-    final cleanBaseId = _tutorialMonsterBaseId(baseId.trim());
-    final base = monsterBookEntryById(cleanBaseId);
-    if (base == null) return const <MonsterBookEntry>[];
-    return <MonsterBookEntry>[
-      base,
-      ...monsterBookEntries.where(
-        (entry) => entry.id.startsWith('${base.id}_variante_'),
-      ),
-    ];
-  }
+  List<MonsterBookEntry> _tutorialMonsterForms(String baseId) =>
+      systemMonsterPresetForms(baseId);
 
   int tutorialMonsterVariantChance(String difficulty) => switch (difficulty) {
     'facile' => 10,
@@ -2296,7 +2294,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       return null;
     }
     final forms = _tutorialMonsterForms(tutorialMonsterPresetId);
-    if (forms.isEmpty) return monsterBookEntryById(tutorialMonsterPresetId);
+    if (forms.isEmpty) return monsterById(tutorialMonsterPresetId.trim());
     final requested = tutorialMonsterVariantId.trim();
     if (requested.isNotEmpty) {
       return forms.firstWhere(
@@ -2368,6 +2366,73 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
   }
 
+  // Preview and confirmation both start from the choices, never the current
+  // sheet. Keep the Martial redistribution separate from its original sources.
+  ({Map<String, int> stats, Map<String, Map<String, int>> sources})
+  _tutorialCharacterStats({required bool martial}) {
+    const keys = ['resilienza', 'volonta', 'materia', 'oculum'];
+    final primary = tutorialStatPrimaria;
+    final secondary = tutorialStatSecondaria == primary
+        ? keys.firstWhere((stat) => stat != primary)
+        : tutorialStatSecondaria;
+    final bonus = oculumStarterBackgroundBonus(tutorialBackground, tutorialDifficultyId);
+    final sources = <String, Map<String, int>>{
+      'base': {for (final stat in keys) stat: stat == primary ? 3 : stat == secondary ? 2 : 1},
+      'background': {for (final stat in keys) stat: bonus},
+      'race': oculumRaceBonuses(sceltaTutorial(oculumStarterRaces, tutorialRaceId), tutorialDifficultyId),
+      'fate': sceltaTutorial(oculumStarterFateTitles, tutorialFateId).statBonuses,
+      'allocated': {
+        'resilienza': leggiNumero(tutorialExtraResController),
+        'volonta': leggiNumero(tutorialExtraVolController),
+        'materia': leggiNumero(tutorialExtraMatController),
+        'oculum': leggiNumero(tutorialExtraOcuController),
+      },
+    };
+    final stats = {
+      for (final stat in keys)
+        stat: sources.values.fold<int>(0, (total, source) => total + source[stat]!),
+    };
+    if (martial) {
+      final before = Map<String, int>.of(stats);
+      _aggiungiAllaStatPiuBassa(stats, max(0, stats['oculum']!));
+      stats['oculum'] = 0;
+      sources['martial'] = {for (final stat in keys) stat: stats[stat]! - before[stat]!};
+    }
+    return (stats: stats, sources: sources);
+  }
+
+  String tutorialStatSummary() {
+    final calculation = _tutorialCharacterStats(
+      martial: oculumStarterArtChoices().any(
+        (art) => art.nome == tutorialArtName && art.tipo == 'Martial Art',
+      ),
+    );
+    final labels = {
+      'base': 'Base',
+      'background': 'Background',
+      'race': t('Razza', 'Race'),
+      'fate': t('Fato', 'Fate'),
+      'allocated': t('Punti distribuiti', 'Allocated points'),
+      'martial': t('Trasferimento Martial Art', 'Martial Art transfer'),
+    };
+    String row(String label, Map<String, int> values) =>
+        '$label · ${values['resilienza']} / ${values['volonta']} / ${values['materia']} / ${values['oculum']}';
+    return [
+      t('RES / VOL / MAT / OCU', 'Resilience / Will / Materia / Oculum'),
+      for (final entry in calculation.sources.entries)
+        row(labels[entry.key]!, entry.value),
+      row(t('Totale base', 'Base total'), calculation.stats),
+      t(
+        'La scheda mostra anche i bonus attivi del Titolo visibile e '
+        'della Skill di soglia. Ottieni questa Skill una sola volta, '
+        'quando la prima statistica base raggiunge 6.',
+        'Your sheet also shows active bonuses from your visible title and '
+        'threshold skill. You earn this skill only once, when a base stat '
+        'first reaches 6.',
+      ),
+    ].join('\n');
+  }
+
   Widget _tutorialChoiceField({
     required String label,
     required String value,
@@ -2403,7 +2468,145 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     );
   }
 
+  // Il nome è modificabile e può coincidere con quello di un'Art personale.
+  // Al secondo Rito riutilizza solo la copia generata rimasta intatta.
+  CharacterArt? _previousTutorialArt(Object? origin) {
+    if (origin is! Map) return null;
+    final index = readIntValue(origin['starterArtIndex'], fallback: -1);
+    if (index < 0 || index >= arti.length) return null;
+    final candidate = arti[index];
+    return origin['starterArtSignature'] ==
+            oculumRealtimeSheetContentSignature(candidate.toJson())
+        ? candidate
+        : null;
+  }
+
+  bool _hasEmptyFirstTutorialArt() {
+    if (arti.isEmpty) return false;
+    final first = arti.first;
+    if (first.integritaCorrente >= 0 &&
+        first.integritaCorrente != artIntegrityEffectiveMaximum(first)) {
+      return false;
+    }
+    final base = artiBase().first..integritaCorrente = first.integritaCorrente;
+    return jsonEncode(first.toJson()) == jsonEncode(base.toJson());
+  }
+
+  // Gli effetti delle Skill ricevono nuovi ID quando si ricrea il catalogo.
+  // Confronta solo le scelte del Rito, indipendentemente dallo stato in gioco.
+  String _tutorialArtChoice(CharacterArt art, {List<String>? savedSkills}) =>
+      oculumRealtimeSheetContentSignature({
+        'tipo': art.tipo,
+        'nome': art.nome,
+        'skills': (savedSkills ?? art.skills.map((skill) => skill.nome).toList())
+          ..sort(),
+      });
+
+  // Su una scheda anteriore ai contrassegni il profilo confermato conserva
+  // le scelte originali, anche se il giocatore ha rinominato l'Art o le Skill.
+  // Recuperale prima che il nuovo Rito sostituisca quel profilo.
+  void _recoverLegacyTutorialChoice() {
+    final origin = planarState['creationOrigin'];
+    if (origin is! Map || origin['starterArtChoice'] != null) return;
+    final index = readIntValue(origin['starterArtIndex'], fallback: -1);
+    final profile = planarState['creationProfile'];
+    if (profile is! Map) return;
+    final names = profile['skills'];
+    final element = profile['element'] ?? 'acqua';
+    if (element is! String ||
+        names is! List ||
+        names.length != 3 ||
+        names.whereType<String>().length != 3) {
+      return;
+    }
+    final original = tutorialElementArt(element);
+    final choice = _tutorialArtChoice(
+      original,
+      savedSkills: List<String>.from(names),
+    );
+    // Prima degli indici il Rito accodava l'Art ai tre spazi iniziali.
+    // Una sola Skill in comune non identifica una copia rinominata.
+    final exact = <int>[];
+    final related = <int>[];
+    for (final (i, candidate) in arti.indexed) {
+      if (candidate.starterArtChoice.isNotEmpty || (index < 0 && i < 3)) {
+        continue;
+      }
+      if (_tutorialArtChoice(candidate) == choice) {
+        exact.add(i);
+      } else if (candidate.skills.length == names.length) {
+        final common = candidate.skills
+            .where((skill) => names.contains(skill.nome))
+            .length;
+        if (common >= 2 ||
+            (candidate.tipo == original.tipo &&
+                original.descrizione.isNotEmpty &&
+                candidate.descrizione == original.descrizione)) {
+          related.add(i);
+        }
+      }
+    }
+    final matches = exact.isNotEmpty ? exact : related;
+    if (matches.isEmpty) return;
+    final retained = matches.contains(index) ? index : matches.singleOrNull;
+    if (retained == null) return;
+    final candidate = arti[retained];
+    final pristine = origin['starterArtSignature'] ==
+        oculumRealtimeSheetContentSignature(candidate.toJson());
+    candidate.starterArtChoice = choice;
+    origin['starterArtChoice'] = choice;
+    origin['starterArtIndex'] = retained;
+    if (pristine) {
+      origin['starterArtSignature'] =
+          oculumRealtimeSheetContentSignature(candidate.toJson());
+    }
+  }
+
+  Map<String, dynamic>? _retainedTutorialArt(String choice) {
+    final origin = planarState['creationOrigin'];
+    final receipt = origin is Map ? origin : const {};
+    final index = readIntValue(receipt['starterArtIndex'], fallback: -1);
+    final prior = receipt['starterArtChoice'];
+    final signature = receipt['starterArtSignature'];
+    final sameReceipt = index >= 0 &&
+        signature is String &&
+        (prior == null || prior == choice);
+
+    // Un contrassegno può provenire da un Rito ancora precedente.
+    // Non attribuire a un'Art usata la firma di quella scelta in seguito.
+    final matches = [
+      for (final (i, art) in arti.indexed)
+        if (art.starterArtChoice == choice) i,
+    ];
+    if (matches.isEmpty && (sameReceipt && prior == null || prior == choice)) {
+      // I vecchi salvataggi non avevano il contrassegno. Il massimo di
+      // integrità e gli ID degli effetti possono essere cambiati da allora.
+      for (final (i, art) in arti.indexed) {
+        if (art.starterArtChoice.isEmpty && _tutorialArtChoice(art) == choice) {
+          matches.add(i);
+        }
+      }
+    }
+    if (matches.isEmpty) return null;
+    final retained = sameReceipt && matches.contains(index)
+        ? index
+        : matches.singleOrNull;
+    // Se ci sono più copie preservale tutte senza renderle sostituibili.
+    return {
+      'starterArtIndex': retained ?? -1,
+      'starterArtSignature': sameReceipt && retained != null ? signature : '',
+    };
+  }
+
   bool applicaSettaggioTutorial() {
+    if (missingRacialSkills && hybridDraft!=null) {
+      setState(()=>risultato='Completa la seconda origine con una tecnica compatibile.');
+      return false;
+    }
+    if (missingRacialSkills) {
+      setState(() => risultato = t('In Origine scegli due Skill di razza.', 'Select two racial skills under Origin.'));
+      return false;
+    }
     if (!oculumStarterSubtraitAllocationValid(
       tutorialSubtraitPoints,
       hiddenEyeStats.map((s) => s.id),
@@ -2454,11 +2657,13 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     final extraVol = leggiNumero(tutorialExtraVolController);
     final extraMat = leggiNumero(tutorialExtraMatController);
     final extraOcu = leggiNumero(tutorialExtraOcuController);
-    final background = sceltaTutorial(
-      oculumStarterBackgrounds,
-      tutorialBackgroundId,
-    );
+    if (!tutorialGeneraMostro && [extraRes,extraVol,extraMat,extraOcu].any((n)=>n<0)) {
+      setState(()=>risultato=t('I punti assegnati non possono essere negativi.', 'Allocated points cannot be negative.'));
+      return false;
+    }
+    final background = tutorialBackground;
     final razza = sceltaTutorial(oculumStarterRaces, tutorialRaceId);
+    final racialSkills = selectedRacialSkills();
     final fato = sceltaTutorial(oculumStarterFateTitles, tutorialFateId);
     final art = oculumStarterArtForMaster(
       oculumStarterArtChoices().firstWhere(
@@ -2511,50 +2716,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       });
       return false;
     }
-    final primaria = tutorialStatPrimaria;
-    final secondaria = tutorialStatSecondaria == primaria
-        ? const [
-            'resilienza',
-            'volonta',
-            'materia',
-            'oculum',
-          ].firstWhere((stat) => stat != primaria)
-        : tutorialStatSecondaria;
-    final stats = <String, int>{
-      'resilienza':
-          extraRes + background.resilienza + razza.resilienza + fato.resilienza,
-      'volonta': extraVol + background.volonta + razza.volonta + fato.volonta,
-      'materia': extraMat + background.materia + razza.materia + fato.materia,
-      'oculum': extraOcu + background.oculum + razza.oculum + fato.oculum,
-    };
-    if (selectedMonster != null) {
-      stats.addAll(_tutorialMonsterStats(selectedMonster));
-    }
-    if (!tutorialGeneraMostro) {
-      for (final stat in const ['resilienza', 'volonta', 'materia', 'oculum']) {
-        stats[stat] = (stats[stat] ?? 0) + 1;
-      }
-      stats[primaria] = (stats[primaria] ?? 0) + 2;
-      stats[secondaria] = (stats[secondaria] ?? 0) + 1;
-    }
-    if (!isMonsterBookPreset && eMartial) {
-      _aggiungiAllaStatPiuBassa(stats, max(0, stats['oculum'] ?? 0));
-      stats['oculum'] = 0;
-    }
-    if (!isMonsterBookPreset && tutorialDifficultyId == 'facile') {
-      _aggiungiAllaStatPiuBassa(stats, 1);
-    } else if (!isMonsterBookPreset &&
-        (tutorialDifficultyId == 'difficile' ||
-            tutorialDifficultyId == 'oculum')) {
-      final chiave = [
-        'resilienza',
-        'volonta',
-        'materia',
-        'oculum',
-      ].reduce((a, b) => (stats[a] ?? 0) >= (stats[b] ?? 0) ? a : b);
-      final malus = tutorialDifficultyId == 'oculum' ? 2 : 1;
-      stats[chiave] = max(0, (stats[chiave] ?? 0) - malus);
-    }
+    final character = tutorialGeneraMostro
+        ? null
+        : _tutorialCharacterStats(martial: eMartial);
+    final stats = character?.stats ?? <String, int>{};
     if (tutorialGeneraMostro) {
       final personalArts = arti.where(
         (candidate) =>
@@ -2580,20 +2745,36 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               ),
       );
     }
-    final obserIniziale = switch (background.id) {
-      'povero_citta' => Random().nextInt(4) + 1,
-      'benestante' => Random().nextInt(50) + 21,
-      _ => background.obser,
-    };
+    // Older sheets already received their starting funds, even if the player
+    // has since spent them. Remember settlement independently of the title.
+    final previousOrigin = titoli.any(
+      (title) => title.chiaveSistema.startsWith('tutorial_background_'),
+    );
+    final firstOrigin = character != null &&
+        !previousOrigin &&
+        !planarState.containsKey('creationStartingObser');
+    final obserIniziale = firstOrigin
+        ? switch (background.id) {
+            'povero_citta' => Random().nextInt(4) + 1,
+            'benestante' => Random().nextInt(50) + 21,
+            _ => background.obser,
+          }
+        : 0;
     final expIniziale = oculumStarterInitialExperience(Random());
-    final difficoltaLabel = switch (tutorialDifficultyId) {
-      'facile' => 'Facile: +1 alla statistica fondamentale più bassa.',
-      'difficile' => 'Difficile: -1 alla statistica fondamentale più alta.',
-      'oculum' => 'Oculum: -2 alla statistica fondamentale più alta.',
-      _ => 'Normale: nessuna modifica aggiuntiva.',
-    };
+    final artChoice = tutorialGeneraMostro ? '' : _tutorialArtChoice(art);
+    if (!tutorialGeneraMostro) _recoverLegacyTutorialChoice();
+    final retainedArt = tutorialGeneraMostro
+        ? null
+        : _retainedTutorialArt(artChoice);
+    final previousArt = _previousTutorialArt(
+      planarState['creationOrigin'] ?? planarState['creationMonsterArt'],
+    );
+    // Verifica il segnaposto prima che il nuovo livello cambi il suo massimo.
+    final useFirstSlot = _hasEmptyFirstTutorialArt();
 
     setState(() {
+      CharacterArt? nextArt = tutorialGeneraMostro ? null : art;
+      final additionalArts = <CharacterArt>[];
       oculumApplyStarterSubtraits(
         hiddenEyeStats,
         appliedTutorialSubtraitPoints,
@@ -2622,23 +2803,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
       titoli.removeWhere(
         (titolo) => titolo.chiaveSistema.startsWith('tutorial_'),
       );
+      final previousRace = prepareFantasyTrait();
       trattiRazziali.removeWhere(
         (tratto) => tratto.chiaveSistema.startsWith('tutorial_'),
       );
-      if (!fixedSoulFighterKit) {
-        arti.removeWhere(
-          (esistente) => oculumStarterArtChoices().any(
-            (starter) => starter.nome == esistente.nome,
-          ),
-        );
-        // Cambiare preset nel tutorial sostituisce solo la precedente Art
-        // generata dal Monster Book, senza rimuovere le Art personali.
-        arti.removeWhere(
-          (esistente) =>
-              esistente.tipo == 'Art Mostro' &&
-              esistente.descrizione.startsWith('Peculiarità del Monster Book'),
-        );
-      }
       // Gli equipaggiamenti dati dal Book al mostro sono marcati: riapplicare
       // il tutorial li sostituisce senza toccare l'inventario normale del player.
       inventario.removeWhere(
@@ -2651,13 +2819,55 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           inventario.add(InventoryItem.fromJson(data));
         }
       }
-      if (!tutorialGeneraMostro) {
+      if (previousOrigin) {
+        planarState.putIfAbsent('creationStartingObser', () => {'legacy': true});
+      }
+      if (character != null) {
+        chooseTutorialBackground(background.id);
+        final originTitle = tutorialBackgroundTitle;
+        final originLegend = [
+          if (background.luogo.isNotEmpty) 'Luogo di origine · ${background.luogo}',
+          background.descrizione,
+          tutorialBackgroundEffect,
+        ].join('\n');
+        planarState['creationOrigin'] = {
+          'backgroundId': background.id,
+          'backgroundPath': tutorialBackgroundPath,
+          'location': background.luogo,
+          'difficultyId': tutorialDifficultyId,
+          'raceId': razza.id,
+          if (racialSkills.isNotEmpty) ...{
+            'racialSkillSlots': hybridDraft!=null ? [0,1] : (racialSlots.toList()..sort()),
+            'fantasyKey':fantasyArchiveId,
+            'passive':hybridPassive,
+            if(hybridDraft!=null)'hybrid':Map<String,dynamic>.from(hybridDraft!),
+          },
+          'fateId': fato.id,
+          'statSources': character.sources,
+          'starterArtChoice': artChoice,
+          ...?retainedArt,
+        };
+        if (firstOrigin) {
+          planarState['creationStartingObser'] = {
+            'backgroundId': background.id,
+            'amount': obserIniziale,
+          };
+          if (obserIniziale > 0) {
+            obserController.text = (leggiNumero(obserController) + obserIniziale).toString();
+          }
+        }
+        backgroundController.text = [
+          originTitle,
+          originLegend,
+          if (background.puntoCieco.isNotEmpty)
+            'Punto cieco · ${background.puntoCieco}',
+        ].join('\n');
         titoli.add(
           OculumTitle(
-            nome: background.nome,
+            nome: originTitle,
             tipo: 'Titolo d’Azione',
             ottenimento: 'Scelto durante la creazione guidata.',
-            leggenda: background.descrizione,
+            leggenda: originLegend,
             buff: background.descrizione,
             puntoCieco: background.puntoCieco,
             skill: 'Il tuo passato influenza le azioni e le scene sociali.',
@@ -2681,8 +2891,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           ),
         );
         trattiRazziali.add(
-          OculumTitle(
-            nome: razza.nome,
+          previousRace ?? OculumTitle(
+            nome: hybridRaceName,
             tipo: 'Tratto Razziale',
             ottenimento: 'Scelto durante la creazione guidata.',
             leggenda: razza.descrizione,
@@ -2692,13 +2902,14 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             puntoCieco: razza.id == 'hideniano'
                 ? '@DanniSubiti+100% Acqua Magica\n${razza.puntoCieco}'
                 : razza.puntoCieco,
-            skill: 'Tratto innato della razza.',
-            richiede: '[Richiede: ???]',
+            skill: racialSkills.isEmpty ? 'Tratto innato della razza.' : 'Passiva · ${oculumPassives[hybridPassive]!.$1}',
+            skillExtra: racialSkills,
+            richiede: racialSkills.isEmpty ? '[Richiede: ???]' : '',
             equipaggiato: true,
             chiaveSistema: 'tutorial_race_${razza.id}',
           ),
         );
-        razzaController.text = razza.nome;
+        razzaController.text = hybridRaceName;
       } else if (selectedMonster != null) {
         trattiRazziali.add(_tutorialMonsterRacialTrait(selectedMonster));
         final knownTitleKeys = titoli
@@ -2767,22 +2978,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             );
           }
         } else {
-          // Usa la Prima Art di base solo quando è ancora un segnaposto.
-          final firstBaseIndex = arti.indexWhere(
-            (candidate) =>
-                candidate.nome == 'Prima Art' &&
-                candidate.tipo == 'Oculum Art' &&
-                candidate.descrizione ==
-                    'La prima manifestazione del potere personale.',
-          );
-          if (monsterArt != null) {
-            if (firstBaseIndex >= 0) {
-              arti[firstBaseIndex] = monsterArt;
-            } else {
-              arti.insert(0, monsterArt);
-            }
-          }
-          arti.addAll(oculumMonsterBookAdditionalArts(selectedMonster));
+          nextArt = monsterArt;
+          additionalArts.addAll(oculumMonsterBookAdditionalArts(selectedMonster));
         }
         final weakOpen =
             loadout?.weakOpen ??
@@ -2790,7 +2987,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                 ? oculumMonsterBookWeakOpen(selectedMonster, monsterArt)
                 : null);
         if (weakOpen != null && !arti.any(oculumIsMonsterWeakOpen)) {
-          arti.add(weakOpen);
+          additionalArts.add(weakOpen);
         }
         razzaController.clear();
         backgroundController.text =
@@ -2804,8 +3001,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           ? (selectedMonster?.presetType ?? tutorialMonsterTier)
           : 'Personaggio';
       if (selectedMonster != null) {
-        scudoCriticoController.text =
-            '${selectedMonster.encounterRules['criticalShields'] ?? 0}';
         schivateOculumBonus = readIntValue(
           selectedMonster.encounterRules['oculumDodges'],
         );
@@ -2816,28 +3011,74 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         notePersonaggioController.text = selectedMonster.descIt;
         schedePersonaggio[schedaCorrente]['monsterBookSourceId'] =
             selectedMonster.id;
+        scudoCriticoController.text =
+            '${_criticalCount(selectedMonster.encounterRules['criticalShields'])}';
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovalRequired');
         schedePersonaggio[schedaCorrente].remove('monsterBookApproved');
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
-      } else if (tutorialGeneraMostro) {
+      } else {
+        // Reopening creation can replace a catalogue monster with a character.
+        // Its old source must not keep enabling catalogue combat automation.
         schedePersonaggio[schedaCorrente].remove('monsterBookSourceId');
         schedePersonaggio[schedaCorrente].remove('monsterBookApprovalRequired');
         schedePersonaggio[schedaCorrente].remove('monsterBookApproved');
+        schedePersonaggio[schedaCorrente].remove('monsterBookApprovedScope');
       }
       gradoController.text = grado.toString();
-      if (!tutorialGeneraMostro) {
-        backgroundController.text =
-            '${background.nome}\n${background.descrizione}\n\n$difficoltaLabel';
-        obserController.text = (leggiNumero(obserController) + obserIniziale)
-            .toString();
-        arti.add(art);
+      planarState.remove('creationMonsterArt');
+      if (tutorialGeneraMostro) planarState.remove('creationOrigin');
+      if (retainedArt != null) {
+        final index = retainedArt['starterArtIndex'] as int;
+        if (index >= 0 && arti[index].starterArtChoice.isEmpty) {
+          arti[index].starterArtChoice = artChoice;
+        }
+      } else if (!fixedSoulFighterKit) {
+        var index = previousArt == null ? -1 : arti.indexOf(previousArt);
+        if (index < 0 && useFirstSlot) index = 0;
+        // Senza Art mantieni il primo posto attivo e i due successivi bloccati.
+        // Un'Art aggiunta dopo quelle personali può invece essere rimossa.
+        if (nextArt == null && index == 0) nextArt = artiBase().first;
+        if (nextArt == null) {
+          if (index > 0) arti.removeAt(index);
+        } else {
+          if (index < 0) {
+            index = arti.length;
+            arti.add(nextArt);
+          } else {
+            arti[index] = nextArt;
+          }
+          if (!tutorialGeneraMostro) {
+            nextArt.starterArtChoice = artChoice;
+            // Come al caricamento, per tenere stabile l'impronta dopo il JSON.
+            final base = artiBase();
+            if (index < base.length) _fillEmptyArtOpenFields(nextArt, base[index]);
+          }
+          // Inizializza il nucleo prima di notificare la scheda.
+          ensureArtIntegrityValue(index);
+          final origin = tutorialGeneraMostro
+              ? <String, dynamic>{}
+              : planarState['creationOrigin'] as Map<String, dynamic>;
+          origin['starterArtIndex'] = index;
+          origin['starterArtSignature'] = oculumRealtimeSheetContentSignature(
+            nextArt.toJson(),
+          );
+          if (tutorialGeneraMostro) planarState['creationMonsterArt'] = origin;
+        }
       }
+      arti.addAll(additionalArts);
+      syncArtIntegrityNotifiers();
+      syncArtUnlockedNotifiers();
+      syncArtSkillLevelNotifiers();
       monsterStatPoints = 0;
       refullaHp();
 
       tutorialCompletato = true;
       if (wizard) {
         final draft = Map<String, dynamic>.from(creationDraft);
+        if (tutorialGeneraMostro) {
+          draft.remove('backgroundId');
+          draft.remove('backgroundPath');
+        }
         if ('${draft['name'] ?? ''}'.trim().isNotEmpty) {
           nomeController.text = '${draft['name']}'.trim();
         }
@@ -2950,11 +3191,17 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             child: OculumReferenceFrame(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: SingleChildScrollView(
-                  child: StatefulBuilder(
-                    builder: (context, setDialogState) => Column(
+                child: StatefulBuilder(
+                  builder: (context, setDialogState) {
+                    final step = readIntValue(creationDraft['step']);
+                    final pool = step >= 5 ? tutorialSkillPool() : null;
+                    final chosen = pool == null ? tutorialChosenSkills : availableTutorialSelection(pool);
+                    return SingleChildScrollView(
+                    key: ValueKey('rite_page_${creationDraft['step']}'),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (step == 0) _campaignSearchOffer(),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(13),
@@ -2970,9 +3217,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                               color: primaryColor.withValues(alpha: 0.35),
                             ),
                           ),
-                          child: const Text(
-                            'Scegli il tuo cammino. Ogni sigillo modifica la scheda reale, ma resterà sempre modificabile dopo la creazione.',
-                            style: TextStyle(
+                          child: Text(
+                            tutorialGuideText(chosen),
+                            style: const TextStyle(
                               color: Colors.white70,
                               height: 1.25,
                             ),
@@ -3004,7 +3251,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                           ],
                         ),
                         const SizedBox(height: 12),
-                        tutorialWizardHeader(setDialogState),
+                        tutorialWizardHeader(setDialogState, chosen),
                         if (readIntValue(creationDraft['step']) == 0) ...[
                           Text(
                             t('1. Difficoltà', '1. Difficulty'),
@@ -3014,9 +3261,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             ),
                           ),
                           const SizedBox(height: 8),
-                          smallInfoText(
-                            'La difficoltà modifica automaticamente la scheda finale: Facile +1 alla statistica più bassa; Difficile -1 alla più alta; Oculum -2 alla più alta.',
-                          ),
+                          if (!tutorialGeneraMostro)
+                            smallInfoText(
+                              'Il background aggiunge a ciascuna delle quattro statistiche '
+                              '+5 in Facile, +4 in Normale, +3 in Difficile e +2 in Oculum. '
+                              'Se crei il passato con il Master, concordate voi i bonus.',
+                            ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
                             isExpanded: true,
@@ -3043,9 +3293,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                                 child: Text('Oculum'),
                               ),
                             ],
-                            onChanged: (value) => setDialogState(
-                              () => tutorialDifficultyId = value ?? 'normale',
-                            ),
+                            onChanged: (value) => setDialogState(() {
+                              tutorialDifficultyId = value ?? 'normale';
+                              creationDraft['difficultyId'] = tutorialDifficultyId;
+                            }),
                           ),
                           const SizedBox(height: 16),
                           Text(
@@ -3409,7 +3660,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                               'Sottotratti · ${tutorialSubtraitPoints.values.fold<int>(0, (sum, value) => sum + value)}/9 punti',
                             ),
                             subtitle: const Text(
-                              'Distribuisci 9 punti, massimo 3 ciascuno. Se salti restano disponibili.',
+                              'Distribuisci tutti e 9 i punti, massimo 3 ciascuno.',
                             ),
                             children: [
                               for (final stat in hiddenEyeStats)
@@ -3468,43 +3719,76 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                         if (readIntValue(creationDraft['step']) == 4 &&
                             !tutorialGeneraMostro) ...[
                           Text(
-                            '3. Origine e Fato',
+                            '5. Origine e Fato',
                             style: TextStyle(
                               color: primaryColor,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           _tutorialChoiceField(
-                            label:
-                                'Background — diventa il tuo Titolo d’Azione visibile',
+                            label: 'Background',
                             value: tutorialBackgroundId,
                             choices: oculumStarterBackgrounds,
-                            onChanged: (value) => setDialogState(
-                              () => tutorialBackgroundId = value,
-                            ),
+                            onChanged: (value) =>
+                                setDialogState(() => chooseTutorialBackground(value)),
                           ),
+                          if (tutorialBackground.luogo.isNotEmpty)
+                            smallInfoText('Luogo di origine · ${tutorialBackground.luogo}'),
+                          if (tutorialBackground.percorsi.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('tutorial_background_path_$tutorialBackgroundId'),
+                              initialValue: tutorialBackgroundPath,
+                              isExpanded: true,
+                              dropdownColor: const Color(0xFF202431),
+                              decoration: const InputDecoration(labelText: 'Percorso di vita'),
+                              items: [
+                                for (final path in tutorialBackground.percorsi)
+                                  DropdownMenuItem(
+                                    value: path,
+                                    child: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: (path) => setDialogState(
+                                () => chooseTutorialBackground(tutorialBackgroundId, path: path),
+                              ),
+                            ),
+                          ],
+                          smallInfoText('Titolo d’Azione visibile · $tutorialBackgroundTitle'),
+                          if (tutorialBackground.puntoCieco.isNotEmpty)
+                            smallInfoText('Punto cieco · ${tutorialBackground.puntoCieco}'),
+                          smallInfoText(tutorialBackgroundEffect),
                           const SizedBox(height: 8),
+                          compareFantasyRaces(setDialogState),
                           _tutorialChoiceField(
                             label: 'Razza',
                             value: tutorialRaceId,
                             choices: oculumStarterRaces,
                             onChanged: (value) =>
-                                setDialogState(() => tutorialRaceId = value),
+                                setDialogState(() {
+                                  tutorialRaceId = value;
+                                  creationDraft['raceId'] = value;
+                                }),
                           ),
+                          if (oculumLineages.containsKey(tutorialRaceId))
+                            fantasyTutorialChoices(setDialogState),
                           const SizedBox(height: 8),
                           _tutorialChoiceField(
                             label: 'Titolo del Fato — perché sei qui?',
                             value: tutorialFateId,
                             choices: oculumStarterFateTitles,
                             onChanged: (value) =>
-                                setDialogState(() => tutorialFateId = value),
+                                setDialogState(() {
+                                  tutorialFateId = value;
+                                  creationDraft['fateId'] = value;
+                                }),
                           ),
                           const SizedBox(height: 16),
                         ],
                         if (readIntValue(creationDraft['step']) == 5 &&
                             !tutorialGeneraMostro) ...[
                           Text(
-                            '4. Art iniziale',
+                            '6. Art iniziale',
                             style: TextStyle(
                               color: primaryColor,
                               fontWeight: FontWeight.bold,
@@ -3512,6 +3796,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                           ),
                           DropdownButtonFormField<String>(
                             isExpanded: true,
+                            key: ValueKey('starter_art_$tutorialArtName'),
                             initialValue: tutorialArtName,
 
                             dropdownColor: const Color(0xFF202431),
@@ -3528,15 +3813,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                                 )
                                 .toList(),
                             onChanged: (value) => setDialogState(() {
-                              tutorialArtName = value ?? tutorialArtName;
-                              final selected = oculumStarterArtChoices()
-                                  .firstWhere(
-                                    (art) => art.nome == tutorialArtName,
-                                  );
-                              tutorialMartialBonus =
-                                  selected.tipo == 'Martial Art'
-                                  ? oculumStarterMartialBonus(Random())
-                                  : 0;
+                              if(value!=null) chooseTutorialArt(value);
                             }),
                           ),
                           const SizedBox(height: 8),
@@ -3558,9 +3835,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                             'L’origine e i tratti sono quelli della creatura scelta; puoi personalizzarne storia e carattere nella scheda Identità.',
                           ),
                         if (readIntValue(creationDraft['step']) == 5)
-                          tutorialSkillsPage(setDialogState),
+                          tutorialSkillsPage(setDialogState, pool!, chosen),
                         if (readIntValue(creationDraft['step']) == 6) ...[
-                          tutorialReviewPage(),
+                          tutorialReviewPage(chosen),
                           Text(
                             t('Regole fondamentali', 'Core rules'),
                             style: TextStyle(
@@ -3625,7 +3902,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                         tutorialWizardNavigation(setDialogState, context),
                       ],
                     ),
-                  ),
+                  );
+                  },
                 ),
               ),
             ),
@@ -3646,6 +3924,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
         );
       },
     ).whenComplete(() {
+      _localCampaigns.offer = false;
       tutorialDialogPending = false;
     });
   }
@@ -5096,11 +5375,24 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                   color: Colors.redAccent,
                 ),
               ],
+              _campaignReferenceNotice(),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  _campaignSearchButton(),
+                  if (!kIsWeb)
+                    OutlinedButton.icon(
+                      key: const ValueKey('campaign-save-json'),
+                      onPressed: () => esportaBackupNegliAppunti(soloFile: true),
+                      icon: const Icon(Icons.save_alt),
+                      label: Text(
+                        oculumPrivateBackupOnly
+                            ? t('Crea copia interna', 'Create internal backup')
+                            : t('Salva file JSON', 'Save JSON file'),
+                      ),
+                    ),
                   ElevatedButton.icon(
                     onPressed: () async {
                       await salvaDati();
@@ -5502,7 +5794,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: temiOldSchool,
-              activeThumbColor: tertiaryColor,
               secondary: const Icon(Icons.history_edu),
               title: Text(t('Old School Style', 'Old School Style')),
               subtitle: Text(
@@ -5677,7 +5968,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: modalitaDesktop ? tertiaryColor : primaryColor,
           child: SwitchListTile(
             value: modalitaDesktop,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Modalità Desktop', 'Desktop Mode'),
               style: TextStyle(
@@ -5714,7 +6004,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: primaryColor,
           child: SwitchListTile(
             value: linguaInglese,
-            activeThumbColor: tertiaryColor,
             title: Text(
               t('Lingua', 'Language'),
               style: TextStyle(
@@ -5780,7 +6069,12 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
     if (query.isEmpty
         ? settingsCategory == 'appearance'
-        : 'aspetto tema skin pelle gui trasparenza transparency animazioni carattere font design vita atelier immagini galleria'
+        : ('aspetto sfondo personale wallpaper background telefono tablet pc '
+                  'tema skin pelle gui trasparenza transparency animazioni '
+                  'carattere font design vita atelier immagini galleria '
+                  'grafica automatica grafica e suoni del fight grafica fight '
+                  'effetti grafici rifai il test flame profilo leggero bilanciato '
+                  'completo fight graphics and audio automatic graphics animations visual effects')
               .contains(query)) {
       panels.add(
         settingsSectionBanner(
@@ -5798,7 +6092,11 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
           borderColor: primaryColor,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [OculumThemePresentationControls(english: linguaInglese)],
+            children: [
+              OculumWallpaperSettings(english: linguaInglese),
+              const SizedBox(height: 8),
+              OculumThemePresentationControls(english: linguaInglese),
+            ],
           ),
         ),
         gothicPanel(
@@ -5812,7 +6110,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                   '__legacy_old_school_toggle__')
                 SwitchListTile(
                   value: modalitaVeloce,
-                  activeThumbColor: tertiaryColor,
                   title: Text(t('Modalità veloce', 'Fast mode')),
                   subtitle: Text(
                     t(
@@ -5828,7 +6125,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: temiOldSchool,
-                activeThumbColor: tertiaryColor,
                 secondary: const Icon(Icons.history_edu),
                 title: Text(
                   t('Torna al vecchio design', 'Return to the previous design'),
@@ -6067,7 +6363,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: modalitaLeggera,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Modalita leggera', 'Lightweight mode')),
                 subtitle: Text(
                   t(
@@ -6093,30 +6388,10 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                 },
               ),
               const Divider(height: 24),
-              ValueListenableBuilder<bool>(
-                valueListenable: oculumGraphicsEnabled,
-                builder: (context, enabled, _) => SwitchListTile(
-                  value: enabled,
-                  secondary: const Icon(Icons.animation),
-                  title: Text(
-                    t(
-                      'Animazioni ed effetti grafici',
-                      'Animations and visual effects',
-                    ),
-                  ),
-                  subtitle: Text(
-                    t(
-                      'Disattiva per ridurre transizioni, sfondi decorativi e memoria grafica. Le funzioni restano disponibili.',
-                      'Turn off to reduce transitions, decorative backgrounds and graphics memory. All features remain available.',
-                    ),
-                  ),
-                  onChanged: (value) {
-                    setState(() => oculumGraphicsEnabled.value = value);
-                    unawaited(setOculumGraphicsPreference(value));
-                  },
-                ),
+              OculumGraphicsOptions(
+                english: linguaInglese,
+                readInkScope: _settingsInkScope,
               ),
-              const Divider(height: 24),
               ListTile(
                 leading: const Icon(Icons.layers_outlined),
                 title: const Text('Atelier · Immagini e colori statistiche'),
@@ -6476,7 +6751,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: usaBarraVita,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Vita come barra', 'HP as bar')),
                 onChanged: (value) {
                   setState(() => usaBarraVita = value);
@@ -6486,7 +6760,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraDannoCuraScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Mostra Danno / Cura', 'Show Damage / Healing')),
                 onChanged: (value) {
                   setState(() => mostraDannoCuraScheda = value);
@@ -6496,7 +6769,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraSempreColpito,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Mostra sempre Colpito', 'Always show Hit')),
                 subtitle: Text(
                   t(
@@ -6512,7 +6784,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraValoriEditabiliScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Valori principali a tendina', 'Main values dropdown'),
                 ),
@@ -6524,7 +6795,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraStrumentiManualeRapidi,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Strumenti rapidi manuale', 'Manual quick tools'),
                 ),
@@ -6536,7 +6806,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraBorsaCompatta,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Borsa rapida a tendina', 'Quick bag dropdown')),
                 onChanged: (value) {
                   setState(() => mostraBorsaCompatta = value);
@@ -6546,7 +6815,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraPartyScheda,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Sezione Party', 'Party section')),
                 onChanged: (value) {
                   setState(() => mostraPartyScheda = value);
@@ -6556,7 +6824,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: mostraTastiRapidiIndice,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Tasti rapidi a indice', 'Quick index buttons')),
                 onChanged: (value) {
                   setState(() => mostraTastiRapidiIndice = value);
@@ -6626,7 +6893,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: modalitaMaster,
-                activeThumbColor: tertiaryColor,
                 title: Text(t('Modalita Master', 'Master Mode')),
                 subtitle: Text(
                   t(
@@ -6655,9 +6921,9 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
                       },
               ),
               const Divider(height: 24),
+              ..._memoryDelegationOptions(),
               SwitchListTile(
                 value: coMasterCanSetCoMaster,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'I Co-Master possono nominare altri Co-Master',
@@ -6680,7 +6946,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterKickRequiresConfirmation,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Conferma prima di kickare', 'Confirm before kicking'),
                 ),
@@ -6698,7 +6963,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterEnemyFullSheetVisibility,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Mostra dettagli schede nemiche',
@@ -6736,7 +7000,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterPublicDiceVisible,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Dadi Master visibili a tutti',
@@ -6828,7 +7091,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: masterAskPublicDiceConfirmation,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Chiedi prima del tiro pubblico', 'Ask before public roll'),
                 ),
@@ -6885,7 +7147,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
             children: [
               SwitchListTile(
                 value: scalaExpAutomatica,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('EXP scala automaticamente', 'EXP scales automatically'),
                 ),
@@ -6903,7 +7164,6 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const Divider(height: 24),
               SwitchListTile(
                 value: sottraiStatsDaExpAggiunta,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t(
                     'Sottrai stats dall’EXP aggiunta',
@@ -6928,7 +7188,7 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
     }
     if (query.isEmpty
         ? settingsCategory == 'data'
-        : 'salvataggi save backup autosave autosalvataggio esporta importa import export codice parser osservato forme skill archivio archivia log eventi'
+        : 'salvataggi save backup autosave autosalvataggio esporta importa import export cerca campagne sul dispositivo find campaigns codice parser osservato forme skill archivio archivia log eventi'
               .contains(query)) {
       panels.add(
         settingsSectionBanner(
@@ -6961,8 +7221,8 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
               const SizedBox(height: 8),
               smallInfoText(
                 t(
-                  'Esporta copia tutte le schede negli appunti in formato JSON. Importa permette di incollare quel JSON e ripristinare il salvataggio.',
-                  'Export copies all sheets to the clipboard as JSON. Import lets you paste that JSON and restore the save.',
+                  'Esporta tutte le campagne e le schede in JSON. Per aggiungere campagne senza sostituire quelle attuali usa «Cerca campagne» in Salvataggi.',
+                  'Export all campaigns and sheets as JSON. To add missing campaigns without replacing local ones, use Find campaigns under Saves.',
                 ),
               ),
               const SizedBox(height: 14),
@@ -7107,4 +7367,138 @@ A Fire hit is reduced, then loses 6 damage; if you survive under 25% HP you gain
   }
 
   // =====================================================
+}
+
+class OculumGraphicsOptions extends StatelessWidget {
+  const OculumGraphicsOptions({
+    super.key,
+    required this.english,
+    this.readInkScope,
+  });
+  final String? Function()? readInkScope;
+  final bool english;
+
+  String _t(String it, String en) => english ? en : it;
+
+  Future<void> _select(BuildContext context, bool? choice) async {
+    final saved = await setOculumGraphicsPreference(choice);
+    if (saved || !context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          _t(
+            'Memoria locale non disponibile. Scelta valida per questa sessione.',
+            'Local storage unavailable. This choice applies to this session only.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = eiva_settings.fightSettings;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        oculumGraphicsEnabled,
+        oculumFightGraphicsEnabled,
+        settings,
+      ]),
+      builder: (context, _) {
+        final fight = oculumFightGraphicsEnabled.value;
+        final sheet = oculumGraphicsEnabled.value;
+        final bool? choice = !fight
+            ? false
+            : sheet
+            ? true
+            : null;
+        final quality = english
+            ? const {
+                'light': 'Light',
+                'balanced': 'Balanced',
+                'full': 'Full',
+              }[settings.detail.name]
+            : eiva_settings.fightProfiles[settings.detail];
+        final source = settings.manual
+            ? _t('Manuale', 'Manual')
+            : _t('Grafica automatica', 'Automatic graphics');
+        final description = switch (choice) {
+          null => _t(
+            'Impostazione iniziale. Fondali e transizioni della scheda spenti. Fight usa il suo profilo locale.',
+            'Default. Sheet backgrounds and transitions are off. Fight uses its local profile.',
+          ),
+          true => _t(
+            'Fondali e transizioni della scheda attivi. Fight usa il suo profilo locale.',
+            'Sheet backgrounds and transitions are on. Fight uses its local profile.',
+          ),
+          false => _t(
+            'Effetti spenti anche in Fight. Turni, tiri ed esiti restano visibili.',
+            'Effects are also off in Fight. Turns, rolls and outcomes remain visible.',
+          ),
+        };
+        final status = !fight
+            ? _t(
+                'Per il test scegli «Solo Fight» o «Scheda e Fight».',
+                'Choose Fight only or Sheet and Fight to run the test.',
+              )
+            : eiva_probe.fightMotionDisabled(context)
+            ? _t(
+                'Riduzione del movimento attiva sul dispositivo.',
+                'Reduced motion is enabled on this device.',
+              )
+            : !settings.motion
+            ? _t(
+                'Attiva «Animazioni» nel pannello per eseguire il test.',
+                'Enable animations in the panel to run the test.',
+              )
+            : settings.probing
+            ? _t('Test locale in corso', 'Local test in progress')
+            : '$source · $quality';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.animation),
+              title: Text(
+                _t(
+                  'Animazioni ed effetti grafici',
+                  'Animations and visual effects',
+                ),
+              ),
+              subtitle: Text(description),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (value, label) in [
+                  (null, _t('Solo Fight', 'Fight only')),
+                  (true, _t('Scheda e Fight', 'Sheet and Fight')),
+                  (false, _t('Disattivati', 'Off')),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: value == choice,
+                    onSelected: (selected) {
+                      if (selected) unawaited(_select(context, value));
+                    },
+                  ),
+              ],
+            ),
+            const Divider(height: 24),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: Text(
+                _t('Grafica e suoni del Fight', 'Fight graphics and audio'),
+              ),
+              subtitle: Text(status),
+              onTap: () => eiva_settings.showFightSettings(
+                context,
+                readInkScope: readInkScope,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

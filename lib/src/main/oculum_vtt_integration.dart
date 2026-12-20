@@ -3,17 +3,25 @@ part of '../../main.dart';
 // ignore_for_file: invalid_use_of_protected_member, unused_element
 
 extension _OculumVttStateIntegration on _OculumHomePageState {
-  bool get vttUsesLocalMasterRoomState =>
-      modalitaMaster && !realtimeUsesSameAccountMaster;
+  bool get vttUsesLocalMasterRoomState => vttLocalRoleKey() == 'master';
 
   String vttLocalRoleKey() {
+    // Local settings can still describe a previous room or a second window
+    // of the same account. Only the authenticated host publishes this board.
+    final service = realtimeService;
+    if (service?.isConnected == true && service?.authenticatedRole != null) {
+      if (realtimeIsMasterRole) return 'master';
+      if (realtimeIsCoMasterRole) return 'co_master';
+      return service!.authenticatedRole == 'observer' ? 'observer' : 'player';
+    }
     if (modalitaMaster) return 'master';
     if (sonoCoMaster) return 'co_master';
     return 'player';
   }
 
   bool vttHasPermission(String permission) {
-    if (modalitaMaster) return true;
+    if (vttUsesLocalMasterRoomState) return true;
+    if (permission != 'view' && !vttHasPermission('view')) return false;
     final role = vttLocalRoleKey();
     final remotePermissions = realtimeVisibleVttSnapshot['permissions'];
     if (remotePermissions is Map && remotePermissions[role] is Map) {
@@ -25,7 +33,9 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     return vttState.permissions[role]?[permission] ?? false;
   }
 
-  bool get vttCanManageMap => vttHasPermission('map');
+  // Editing mutates the local scene. Remote rooms only accept targeted
+  // token, door and ping messages, never edits to the local campaign.
+  bool get vttCanManageMap => !vttShowingRemoteScene && vttHasPermission('map');
   bool get vttCanManageTokens => vttHasPermission('tokens');
   bool get vttCanOpenDoors => vttHasPermission('doors');
   bool get vttCanPing => vttHasPermission('ping');
@@ -36,7 +46,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     return switch (tool) {
       OculumVttTool.pan || OculumVttTool.select => true,
       OculumVttTool.ruler => vttCanUseTools,
-      OculumVttTool.ping => vttCanPing,
+      OculumVttTool.ping => vttCanPing && vttModuleEnabled('ping'),
       _ => vttCanManageMap,
     };
   }
@@ -53,16 +63,37 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     return vttState.toJson();
   }
 
+  // Campaign changes invalidate the room and its in-flight publications.
+  // Restoring global settings after a sheet change must keep the same room.
+  void resetVttCampaignContext() {
+    vttRealtimeDebounceTimer?.cancel();
+    vttRealtimeDebounceTimer = null;
+    vttPingCleanupTimer?.cancel();
+    vttPingCleanupTimer = null;
+    vttRealtimeAssetPending = false;
+    vttPendingSceneRequesters.clear();
+    vttPublishing = false;
+    realtimeVisibleVttSnapshot = <String, dynamic>{};
+    realtimeVisibleVttScene = null;
+    realtimeVisibleVttImageBytes = null;
+    realtimeVisibleVttAssetId = '';
+    realtimeVttAssetProgress = 0;
+    realtimeVttAssetAssemblers.clear();
+    vttTool = OculumVttTool.pan;
+    vttFogAudience = 'party';
+    vttDetailOverrides.clear();
+    movedFxTokens.clear();
+    monsterFx.clear();
+    monsterEffectGate = null;
+    _clearVttInteraction();
+  }
+
   void restoreVttStateFromJson(dynamic raw, {Map<String, dynamic>? legacy}) {
     vttState = OculumVttState.fromJson(raw, legacy: legacy);
     applyVttSceneToLegacyMapState(vttState.activeScene);
     vttUndoHistory.clear();
     vttRedoHistory.clear();
-    vttDraftPoints.clear();
-    vttMeasurePoints.clear();
-    vttPointerStart = null;
-    vttSelectedElementId = '';
-    vttSelectedTokenIds.clear();
+    _clearVttInteraction();
     vttCanvasRevision.value++;
   }
 
@@ -99,11 +130,15 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       scene.heightMeters,
     );
     final shared = scene.sharedData;
-    mapMode =
-        '${shared['mapMode'] ?? ''}' == 'online' ||
-            (scene.imagePath.isEmpty && scene.mapUrl.isNotEmpty)
-        ? 'online'
-        : 'image';
+    final urlOnly =
+        scene.imagePath.isEmpty &&
+        scene.imageDataBase64.isEmpty &&
+        scene.mapUrl.isNotEmpty;
+    mapMode = switch (shared['mapMode']) {
+      'image' => 'image',
+      'online' => 'online',
+      _ => urlOnly ? 'online' : 'image',
+    };
     mapSaveSession = _oculumVttBool(shared['mapSaveSession']);
     mapSessionChoiceAsked = _oculumVttBool(shared['mapSessionChoiceAsked']);
     mapPlayersCanManageOwnToken = _oculumVttBool(
@@ -126,12 +161,20 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
+  void _clearVttInteraction() {
+    vttDraftPoints.clear();
+    vttMeasurePoints.clear();
+    vttPointerStart = null;
+    vttSelectedElementId = '';
+    vttSelectedTokenIds.clear();
+  }
+
   void resetVttForNewCampaign() {
     vttState = OculumVttState.empty();
     applyVttSceneToLegacyMapState(vttState.activeScene);
     vttUndoHistory.clear();
     vttRedoHistory.clear();
-    vttSelectedTokenIds.clear();
+    _clearVttInteraction();
     vttCanvasRevision.value++;
   }
 
@@ -151,11 +194,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     applyVttSceneToLegacyMapState(scene);
     vttUndoHistory.clear();
     vttRedoHistory.clear();
-    vttDraftPoints.clear();
-    vttMeasurePoints.clear();
-    vttPointerStart = null;
-    vttSelectedElementId = '';
-    vttSelectedTokenIds.clear();
+    _clearVttInteraction();
     vttCanvasRevision.value++;
     if (notify && mounted) {
       setState(() {
@@ -196,6 +235,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
             distanceUnit: active.distanceUnit,
             diagonalRule: active.diagonalRule,
             snapToGrid: active.snapToGrid,
+            showGrid: active.showGrid,
             showCoordinates: active.showCoordinates,
             lockAspectRatio: active.lockAspectRatio,
             widthMeters: active.widthMeters,
@@ -397,12 +437,14 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     if (!vttUsesLocalMasterRoomState || realtimeService?.isConnected != true) {
       return;
     }
+    final room = realtimeService;
     vttRealtimeAssetPending = vttRealtimeAssetPending || includeAsset;
     vttRealtimeDebounceTimer?.cancel();
     vttRealtimeDebounceTimer = Timer(const Duration(milliseconds: 420), () {
       vttRealtimeDebounceTimer = null;
       final sendAsset = vttRealtimeAssetPending;
       vttRealtimeAssetPending = false;
+      if (!mounted || !identical(room, realtimeService)) return;
       unawaited(publishActiveVttScene(includeAsset: sendAsset));
     });
   }
@@ -415,18 +457,37 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         .contains(target);
   }
 
+  bool _vttCanShareScene(String targetTag) {
+    if (!activeVttScene.visibleToPlayers) return false;
+    bool allowed(String role) => vttState.permissions[role]?['view'] == true;
+    if (targetTag.isNotEmpty) {
+      return allowed(_vttRealtimeRoleForSender(targetTag));
+    }
+    return allowed('player') || allowed('co_master');
+  }
+
   Map<String, dynamic> buildSharedVttSceneSnapshot({String targetTag = ''}) {
     syncActiveVttSceneFromLegacyMapState();
     final scene = activeVttScene;
-    if (!scene.visibleToPlayers) {
+    if (!_vttCanShareScene(targetTag)) {
       return <String, dynamic>{
         'version': oculumVttSaveVersion,
         'closed': true,
         'sceneId': scene.id,
+        if (scene.visibleToPlayers) 'permissions': vttState.permissions,
         'sentAt': DateTime.now().toIso8601String(),
       };
     }
     final publicScene = scene.toJson(includePrivate: false);
+    // Resolve only tokens already admitted by the public visibility filter.
+    // A client needs the bundled picture, never the source sheet or book ID.
+    final visible = scene.tokens.where(oculumMapTokenPublic).iterator;
+    for (final token in (publicScene['tokens'] as List).whereType<Map<String, dynamic>>()) {
+      if (!visible.moveNext()) break;
+      if ('${token['imageBase64'] ?? ''}'.isNotEmpty) continue;
+      final asset = _tokenArtwork(visible.current, map: true);
+      if (asset.isNotEmpty) token['spriteAssetPath'] = asset;
+    }
     final partyFog = scene.fogLayers['party'] ?? const <Map<String, dynamic>>[];
     final targetKey = normalizeOculumFriendTag(targetTag);
     final playerFog = targetKey.isEmpty
@@ -541,12 +602,25 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final service = realtimeService;
     if (service?.isConnected != true || !vttUsesLocalMasterRoomState) return;
     if (vttPublishing) {
-      if (targetTag.isNotEmpty) vttPendingSceneRequesters.add(targetTag);
-      vttRealtimeAssetPending = vttRealtimeAssetPending || includeAsset;
+      if (targetTag.isNotEmpty) {
+        vttPendingSceneRequesters.add(targetTag);
+      } else {
+        // A permission change without an image must still reach the room.
+        // A queued private refresh must never trigger a second room broadcast.
+        scheduleVttRealtimePublish(includeAsset: includeAsset);
+      }
       return;
     }
-    final sourceSceneId = activeVttScene.id;
+    final campaign = _campaignTransitionToken;
+    final sourceScene = activeVttScene;
     final sourceCampaignId = activeCampaignId;
+    final imagePath = sourceScene.imagePath;
+    final embedded = sourceScene.imageDataBase64;
+    bool sourceUnchanged() =>
+        identical(activeVttScene, sourceScene) &&
+        activeCampaignId == sourceCampaignId &&
+        sourceScene.imagePath == imagePath &&
+        sourceScene.imageDataBase64 == embedded;
     vttPublishing = true;
     try {
       var assetId = '';
@@ -554,7 +628,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       var assetMime = '';
       var assetWidth = 0;
       var assetHeight = 0;
-      if (includeAsset) {
+      if (includeAsset && _vttCanShareScene(targetTag)) {
         final prepared = await _prepareActiveVttAsset();
         final encoded = '${prepared['base64'] ?? ''}';
         if (encoded.isNotEmpty) {
@@ -569,17 +643,27 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         }
       }
       if (!mounted ||
+          campaign != _campaignTransitionToken ||
           realtimeService != service ||
+          !vttUsesLocalMasterRoomState ||
           service?.isConnected != true) {
         return;
       }
-      if (activeVttScene.id != sourceSceneId ||
-          activeCampaignId != sourceCampaignId) {
-        vttRealtimeAssetPending = true;
+      if (!sourceUnchanged()) {
+        if (targetTag.isNotEmpty && activeCampaignId == sourceCampaignId) {
+          vttPendingSceneRequesters.add(targetTag);
+        } else if (targetTag.isEmpty) {
+          vttRealtimeAssetPending = true;
+        }
         return;
       }
       final snapshot = buildSharedVttSceneSnapshot(targetTag: targetTag);
-      snapshot['preserveAsset'] = !includeAsset;
+      if (snapshot['closed'] == true) {
+        chunks = const <String>[];
+        assetId = assetMime = '';
+        assetWidth = assetHeight = 0;
+      }
+      snapshot['preserveAsset'] = !includeAsset && snapshot['closed'] != true;
       snapshot['assetMime'] = assetMime;
       snapshot['assetWidth'] = assetWidth;
       snapshot['assetHeight'] = assetHeight;
@@ -594,7 +678,11 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       if (!delivered) throw StateError('Invio della scena non confermato');
       for (var i = 0; i < chunks.length; i++) {
         if (!mounted ||
+            campaign != _campaignTransitionToken ||
             realtimeService != service ||
+            !vttUsesLocalMasterRoomState ||
+            !sourceUnchanged() ||
+            !_vttCanShareScene(targetTag) ||
             service.isConnected != true) {
           break;
         }
@@ -615,7 +703,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         }
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && campaign == _campaignTransitionToken) {
         risultato = t(
           'Condivisione scena non completata.',
           'Scene sharing did not complete.',
@@ -623,16 +711,22 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         aggiungiLog('$risultato ($error)');
       }
     } finally {
-      vttPublishing = false;
-      if (vttPendingSceneRequesters.isNotEmpty && mounted) {
-        final requester = vttPendingSceneRequesters.first;
-        vttPendingSceneRequesters.remove(requester);
-        unawaited(
-          publishActiveVttScene(includeAsset: true, targetTag: requester),
-        );
-      }
-      if (vttRealtimeAssetPending && mounted) {
-        scheduleVttRealtimePublish(includeAsset: true);
+      // An old transfer may finish after a new campaign starts publishing.
+      if (campaign == _campaignTransitionToken) {
+        vttPublishing = false;
+        if (realtimeService != service || activeCampaignId != sourceCampaignId) {
+          vttPendingSceneRequesters.clear();
+        }
+        if (vttPendingSceneRequesters.isNotEmpty && mounted) {
+          final requester = vttPendingSceneRequesters.first;
+          vttPendingSceneRequesters.remove(requester);
+          unawaited(
+            publishActiveVttScene(includeAsset: true, targetTag: requester),
+          );
+        }
+        if (vttRealtimeAssetPending && mounted) {
+          scheduleVttRealtimePublish(includeAsset: true);
+        }
       }
     }
   }
@@ -662,29 +756,56 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final snapshotRaw = payload['snapshot'];
     if (snapshotRaw is! Map) return;
     final snapshot = _oculumVttDeepMap(snapshotRaw);
-    if (_oculumVttBool(snapshot['closed'])) {
-      realtimeVisibleVttSnapshot = <String, dynamic>{};
+    final envelopeCampaign = '${payload['campaignId'] ?? ''}'.trim();
+    final campaign = '${snapshot['campaignId'] ?? ''}'.trim();
+    if (envelopeCampaign.isNotEmpty) {
+      if (campaign.isNotEmpty && campaign != envelopeCampaign) return;
+      snapshot['campaignId'] = envelopeCampaign;
+    }
+    final sameCampaign =
+        realtimeVisibleVttSnapshot['campaignId'] == snapshot['campaignId'];
+    final previousScene = realtimeVisibleVttScene;
+    final sceneRaw = snapshot['scene'];
+    // Evaluate the incoming permissions before keeping any scene content.
+    realtimeVisibleVttSnapshot = snapshot;
+    if (_oculumVttBool(snapshot['closed']) ||
+        !vttHasPermission('view') ||
+        sceneRaw is! Map ||
+        !_oculumVttBool(sceneRaw['visibleToPlayers'], true)) {
+      _clearVttInteraction();
+      monsterFx.clear();
+      vttTool = OculumVttTool.pan;
+      realtimeVisibleVttSnapshot = <String, dynamic>{
+        if (snapshot['permissions'] is Map)
+          'permissions': snapshot['permissions'],
+      };
       realtimeVisibleVttScene = null;
+      realtimeVttAssetAssemblers.clear();
       realtimeVisibleVttImageBytes = null;
       realtimeVisibleVttAssetId = '';
       realtimeVttAssetProgress = 0;
       vttCanvasRevision.value++;
       return;
     }
-    final previousScene = realtimeVisibleVttScene;
-    final sceneRaw = snapshot['scene'];
-    if (sceneRaw is Map) {
-      sceneRaw['tokens'] = _oculumVttPublicTokens(
-        _oculumVttMapList(sceneRaw['tokens']),
-      );
+    sceneRaw['tokens'] = _oculumVttPublicTokens(
+      _oculumVttMapList(sceneRaw['tokens']),
+    );
+    if (previousScene == null ||
+        previousScene.id != sceneRaw['id'] ||
+        !sameCampaign) {
+      _clearVttInteraction();
+      monsterFx.clear();
     }
-    realtimeVisibleVttSnapshot = snapshot;
-    realtimeVisibleVttScene = sceneRaw is Map
-        ? OculumVttScene.fromJson(sceneRaw)
-        : null;
+    realtimeVisibleVttScene = OculumVttScene.fromJson(sceneRaw);
+    if (!vttCanSelectTool(vttTool)) {
+      vttTool = OculumVttTool.pan;
+      _clearVttInteraction();
+    }
+    if (!vttCanUseTools) vttMeasurePoints.clear();
     final assetId = '${payload['assetId'] ?? ''}';
     final chunkCount = _oculumVttInt(payload['assetChunkCount']);
-    if (assetId.isEmpty &&
+    if (sameCampaign &&
+        assetId.isEmpty &&
         chunkCount <= 0 &&
         oculumVttKeepReceivedImage(
           previous: previousScene,
@@ -694,16 +815,12 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       vttCanvasRevision.value++;
       return;
     }
-    if (assetId.isEmpty || chunkCount <= 0) {
-      if (assetId != realtimeVisibleVttAssetId) {
-        realtimeVisibleVttImageBytes = null;
-      }
+    realtimeVttAssetAssemblers.clear();
+    realtimeVisibleVttImageBytes = null;
+    realtimeVisibleVttAssetId = '';
+    realtimeVttAssetProgress = 0;
+    if (assetId.isNotEmpty && chunkCount > 0 && chunkCount <= 1024) {
       realtimeVisibleVttAssetId = assetId;
-      realtimeVttAssetProgress = assetId.isEmpty ? 0 : 1;
-    } else {
-      realtimeVisibleVttAssetId = assetId;
-      realtimeVisibleVttImageBytes = null;
-      realtimeVttAssetProgress = 0;
       realtimeVttAssetAssemblers[assetId] = OculumVttAssetAssembler(
         assetId: assetId,
         chunkCount: chunkCount,
@@ -714,12 +831,28 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
 
   String _vttRealtimeRoleForSender(String senderTag) {
     final normalized = normalizeOculumFriendTag(senderTag);
-    if (realtimeCoMasterTags.contains(normalized)) return 'co_master';
+    if (realtimeCoMasterTags.contains(normalized.toUpperCase())) {
+      return 'co_master';
+    }
     return 'player';
+  }
+
+  bool _vttSenderCan(String senderTag, String action) {
+    final role = _vttRealtimeRoleForSender(senderTag);
+    final permissions = vttState.permissions[role];
+    return senderTag.isNotEmpty &&
+        activeVttScene.visibleToPlayers &&
+        permissions?['view'] == true &&
+        permissions?[action] == true;
   }
 
   bool _vttRealtimeCampaignMatches(Map<String, dynamic> payload) {
     final campaignId = '${payload['campaignId'] ?? ''}'.trim();
+    if (!vttUsesLocalMasterRoomState) {
+      if (!vttHasPermission('view')) return false;
+      final shared = '${realtimeVisibleVttSnapshot['campaignId'] ?? ''}'.trim();
+      if (shared.isNotEmpty && campaignId.isNotEmpty) return shared == campaignId;
+    }
     return campaignId.isEmpty ||
         campaignId ==
             (realtimeUsesSameAccountMaster
@@ -727,30 +860,45 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
                 : activeCampaignId);
   }
 
+  String _vttRemoteMoveTag(Map<String, dynamic> token) {
+    final scene = realtimeVisibleVttScene;
+    if (realtimeService?.isConnected != true ||
+        vttUsesLocalMasterRoomState ||
+        scene == null ||
+        !vttCanManageTokens ||
+        !oculumMapTokenPublic(token)) {
+      return '';
+    }
+    if (vttLocalRoleKey() == 'co_master') {
+      // The room host checks this sender against the approved co-Master tags.
+      // Never send the tag of the other player whose pawn is being moved.
+      return normalizeOculumFriendTag(currentLocalMapOwnerTag());
+    }
+    if (!_oculumVttBool(scene.sharedData['mapPlayersCanManageOwnToken'], true)) {
+      return '';
+    }
+    final ownerTag = localMapTokenOwnerTag(token);
+    return localOculumTags().map(normalizeOculumFriendTag).contains(ownerTag)
+        ? ownerTag
+        : '';
+  }
+
   Future<void> sendRealtimeVttTokenPosition(Map<String, dynamic> token) async {
     final service = realtimeService;
     final scene = realtimeVisibleVttScene;
-    if (service?.isConnected != true ||
-        modalitaMaster ||
-        scene == null ||
-        !vttCanManageTokens) {
-      return;
-    }
+    final sender = _vttRemoteMoveTag(token);
     final tokenId = '${token['id'] ?? ''}'.trim();
-    final ownerTag = normalizeOculumFriendTag(
-      '${token['ownerTag'] ?? token['sheetTag'] ?? ''}',
-    );
-    final localTags = localOculumTags().map(normalizeOculumFriendTag).toSet();
-    if (tokenId.isEmpty || ownerTag.isEmpty || !localTags.contains(ownerTag)) {
+    if (service == null || scene == null || sender.isEmpty ||
+        tokenId.isEmpty || !scene.tokens.contains(token)) {
       return;
     }
-    await service!.sendVttTokenPatch(
+    await service.sendVttTokenPatch(
       campaignId:
           '${realtimeVisibleVttSnapshot['campaignId'] ?? activeCampaignId}',
       sceneId: scene.id,
       tokenId: tokenId,
       senderRole: vttLocalRoleKey(),
-      senderTag: ownerTag,
+      senderTag: sender,
       x: localMapTokenAxis(token, 'x'),
       y: localMapTokenAxis(token, 'y'),
       movementUsedMeters: localMapTokenMovementUsed(token),
@@ -758,10 +906,11 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
   }
 
   Future<void> sendAuthoritativeVttTokenPosition(
-    Map<String, dynamic> token,
+    Map<String, dynamic> token, {bool suppressFx = false}
   ) async {
     final service = realtimeService;
     if (service?.isConnected != true || !vttUsesLocalMasterRoomState) return;
+    if (!activeVttScene.visibleToPlayers || !oculumMapTokenPublic(token)) return;
     final tokenId = '${token['id'] ?? ''}'.trim();
     if (tokenId.isEmpty) return;
     await service!.sendVttTokenPatch(
@@ -769,6 +918,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       sceneId: activeVttScene.id,
       tokenId: tokenId,
       senderRole: 'master',
+      suppressFx: suppressFx,
       senderTag: currentLocalMapOwnerTag(),
       x: localMapTokenAxis(token, 'x'),
       y: localMapTokenAxis(token, 'y'),
@@ -792,6 +942,9 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       );
       if (index < 0) return;
       final token = scene.tokens[index];
+      // The authoritative patch supersedes any optimistic local drag.
+      vttDragOrigins[token] = null;
+      final before = (localMapTokenAxis(token, 'x'), localMapTokenAxis(token, 'y'));
       token['x'] = _oculumVttDouble(
         payload['x'],
         localMapTokenAxis(token, 'x'),
@@ -804,6 +957,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
         0.0,
         _oculumVttDouble(payload['movementUsedMeters']),
       );
+      _appliedMonsterMove(payload, token, before);
       vttCanvasRevision.value++;
       return;
     }
@@ -811,19 +965,18 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     if (senderRole == 'master' || activeVttScene.id != sceneId) return;
     final senderTag = normalizeOculumFriendTag('${payload['senderTag'] ?? ''}');
     final role = _vttRealtimeRoleForSender(senderTag);
-    if (senderTag.isEmpty ||
-        !(vttState.permissions[role]?['tokens'] ?? false)) {
-      return;
-    }
+    if (!_vttSenderCan(senderTag, 'tokens')) return;
     final index = localMapTokens.indexWhere(
       (token) => '${token['id'] ?? ''}' == tokenId,
     );
     if (index < 0) return;
     final token = localMapTokens[index];
-    final ownerTag = normalizeOculumFriendTag(
-      '${token['ownerTag'] ?? token['sheetTag'] ?? ''}',
-    );
-    if (role != 'co_master' && ownerTag != senderTag) return;
+    if (!activeVttScene.visibleToPlayers || !oculumMapTokenPublic(token)) return;
+    final ownerTag = localMapTokenOwnerTag(token);
+    if (role != 'co_master' &&
+        (!mapPlayersCanManageOwnToken || ownerTag != senderTag)) {
+      return;
+    }
 
     final start = Offset(
       localMapTokenAxis(token, 'x'),
@@ -840,7 +993,13 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       (requestedEnd.dy - start.dy) * mapHeight,
     );
     if (vttModuleEnabled('walls_doors') &&
-        oculumVttMovementBlocked(start, requestedEnd, activeVttScene.walls)) {
+        oculumVttMovementBlocked(
+          start,
+          requestedEnd,
+          activeVttScene.walls,
+          // Only the Master's saved altitude can authorize a crossing.
+          token: token,
+        )) {
       requested = Offset.zero;
     }
     final allowed = allowedLocalMapTokenDelta(
@@ -854,7 +1013,8 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final carried = syncOculiathPassenger(token);
     notifyVttCanvasChanged(save: true, publish: carried);
     evaluateVttTriggersForToken(token);
-    unawaited(sendAuthoritativeVttTokenPosition(token));
+    _appliedMonsterMove(payload, token, (start.dx, start.dy));
+    unawaited(sendAuthoritativeVttTokenPosition(token, suppressFx: payload['historicalFx'] == true));
   }
 
   Future<void> sendRealtimeVttDoorState(
@@ -864,7 +1024,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final service = realtimeService;
     final scene = realtimeVisibleVttScene;
     if (service?.isConnected != true ||
-        modalitaMaster ||
+        vttUsesLocalMasterRoomState ||
         scene == null ||
         !vttCanOpenDoors) {
       return;
@@ -902,15 +1062,14 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
 
     if (senderRole == 'master' || activeVttScene.id != sceneId) return;
     final senderTag = normalizeOculumFriendTag('${payload['senderTag'] ?? ''}');
-    final role = _vttRealtimeRoleForSender(senderTag);
-    if (senderTag.isEmpty || !(vttState.permissions[role]?['doors'] ?? false)) {
+    if (!_vttSenderCan(senderTag, 'doors') || !vttModuleEnabled('walls_doors')) {
       return;
     }
     final door = activeVttScene.walls.where(
       (wall) =>
           '${wall['id'] ?? ''}' == doorId && '${wall['type'] ?? ''}' == 'door',
     );
-    if (door.isEmpty) return;
+    if (door.isEmpty || _oculumVttBool(door.first['secret'])) return;
     final open = _oculumVttBool(payload['open']);
     mutateActiveVttScene((scene) => door.first['open'] = open, publish: false);
     unawaited(
@@ -964,9 +1123,7 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
       final senderTag = normalizeOculumFriendTag(
         '${payload['senderTag'] ?? ''}',
       );
-      final role = _vttRealtimeRoleForSender(senderTag);
-      if (senderTag.isEmpty ||
-          !(vttState.permissions[role]?['ping'] ?? false)) {
+      if (!_vttSenderCan(senderTag, 'ping') || !vttModuleEnabled('ping')) {
         return;
       }
       final drawing = createVttPingDrawingFromPayload(payload);
@@ -997,12 +1154,17 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     final chunkCount = _oculumVttInt(payload['chunkCount']);
     final index = _oculumVttInt(payload['chunkIndex'], -1);
     final data = '${payload['data'] ?? ''}';
-    if (assetId.isEmpty || chunkCount <= 0 || data.isEmpty) return;
-    final assembler = realtimeVttAssetAssemblers.putIfAbsent(
-      assetId,
-      () => OculumVttAssetAssembler(assetId: assetId, chunkCount: chunkCount),
-    );
-    if (assembler.chunkCount != chunkCount ||
+    // A chunk cannot initiate or reopen a transfer on its own.
+    if (realtimeVisibleVttScene == null ||
+        !vttHasPermission('view') ||
+        assetId.isEmpty ||
+        assetId != realtimeVisibleVttAssetId ||
+        data.isEmpty) {
+      return;
+    }
+    final assembler = realtimeVttAssetAssemblers[assetId];
+    if (assembler == null ||
+        assembler.chunkCount != chunkCount ||
         !assembler.addChunk(index, data)) {
       return;
     }
@@ -1010,10 +1172,8 @@ extension _OculumVttStateIntegration on _OculumHomePageState {
     if (assembler.isComplete) {
       final bytes = assembler.completeBytes();
       realtimeVttAssetAssemblers.remove(assetId);
-      if (bytes != null && assetId == realtimeVisibleVttAssetId) {
-        realtimeVisibleVttImageBytes = bytes;
-        realtimeVttAssetProgress = 1;
-      }
+      realtimeVisibleVttImageBytes = bytes;
+      realtimeVttAssetProgress = bytes == null ? 0 : 1;
     }
     vttCanvasRevision.value++;
   }

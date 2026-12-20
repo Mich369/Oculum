@@ -104,11 +104,21 @@ class _EyesPainter extends CustomPainter {
   final ValueNotifier<Offset> gaze;
   final bool reduced;
   final Animation<double> reversal;
+  static final _eyeColors = List<Color>.generate(
+    3,
+    (i) => Color.lerp(
+      const Color(0xffa99ac8),
+      const Color(0xffad8a58),
+      i / 2,
+    )!,
+    growable: false,
+  );
   @override
   void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xff08090e);
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xff08090e),
+      paint,
     );
     final phase = reduced ? 0.0 : animation.value * math.pi * 2;
     for (var i = 0; i < 24; i++) {
@@ -126,31 +136,30 @@ class _EyesPainter extends CustomPainter {
         ..moveTo(x - w, y)
         ..quadraticBezierTo(x, y - w * .65, x + w, y)
         ..quadraticBezierTo(x, y + w * .65, x - w, y);
-      final color = Color.lerp(
-        const Color(0xffa99ac8),
-        const Color(0xffad8a58),
-        (i % 3) / 2,
-      )!;
+      final color = _eyeColors[i % 3];
       canvas.drawPath(
         path,
-        Paint()
+        paint
           ..color = color.withValues(alpha: .22)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1,
       );
       var delta = gaze.value.dx < -500 ? Offset.zero : gaze.value - center;
       delta *= 1 - 2 * reversal.value;
-      if (delta.distance > 0) delta = delta / delta.distance * w * .16;
+      final distance = delta.distance;
+      if (distance > 0) delta = delta / distance * w * .16;
       canvas.save();
       canvas.clipPath(path);
       canvas.drawCircle(
         center + delta,
         w * .23,
-        Paint()..color = color.withValues(alpha: .28),
+        paint
+          ..style = PaintingStyle.fill
+          ..color = color.withValues(alpha: .28),
       );
       canvas.drawOval(
         Rect.fromCenter(center: center + delta, width: w * .12, height: w * .4),
-        Paint()..color = const Color(0xff020306),
+        paint..color = const Color(0xff020306),
       );
       canvas.restore();
     }

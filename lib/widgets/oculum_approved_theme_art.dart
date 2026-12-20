@@ -19,6 +19,8 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/element_pack_acido_canon_20261118_b_ac4df5ae.webp',
   'element_pack_angelico':
       'assets/oculum/theme_stories/webp/element_pack_angelico_canon_20261118_d_db1a1e09.webp',
+  'element_pack_caos':
+      'assets/oculum/theme_stories/webp/element_pack_caos_canon_20261210_b_07598476.webp',
   'element_pack_esplosivo':
       'assets/oculum/theme_stories/webp/element_pack_esplosivo_canon_20261118_d_8ccf2c04.webp',
   'element_pack_oculum':
@@ -143,15 +145,160 @@ const oculumApprovedThemeStoryAssets = <String, String>{
       'assets/oculum/theme_stories/webp/element_pack_cura_canon_20261128_c_a3f28901.webp',
   'plane_sotterraneo':
       'assets/oculum/theme_stories/webp/plane_sotterraneo_canon_20261128_f_980a106c.webp',
+  'vtt_parchment_layers':
+      'assets/oculum/theme_stories/webp/vtt_parchment_layers_canon_20261129_c_0ca85e46.webp',
+  'restyle_spiritualita':
+      'assets/oculum/theme_stories/webp/restyle_spiritualita_canon_20261129_d_22e8b879.webp',
+  'darkest_stagecoach':
+      'assets/oculum/theme_stories/webp/darkest_stagecoach_canon_20261129_b_6fceddea.webp',
+  'canva_ice':
+      'assets/oculum/theme_stories/webp/canva_ice_canon_20261129_c_ad45003c.webp',
+  'plane_demoniaco':
+      'assets/oculum/theme_stories/webp/plane_demoniaco_canon_20261129_e_bcc1e397.webp',
+  'jrpg_legend':
+      'assets/oculum/theme_stories/webp/jrpg_legend_canon_20261129_e_da7491fc.webp',
+  'plane_isole':
+      'assets/oculum/theme_stories/webp/plane_isole_canon_20261129_e_40f5aaa4.webp',
+  'plane_affogato':
+      'assets/oculum/theme_stories/webp/plane_affogato_canon_20261129_e_6f82123c.webp',
+  'storm_cathedral':
+      'assets/oculum/theme_stories/webp/storm_cathedral_canon_20261210_b_4ff66782.webp',
 };
 
 String? oculumApprovedThemeStoryAsset(String id) =>
     oculumApprovedThemeStoryAssets[id];
 
+/// Monster themes use species IDs, independently of the player theme votes.
+const oculumApprovedMonsterStoryAssets = <String, String>{
+  'ventus': 'assets/oculum/home_art_authored/theme_ventus_canon_20261212.webp',
+};
+
+/// Independent votes for the small ornaments used in the relic picker.
+const oculumApprovedThemeRelicAssets = <String, String>{
+  'deep_forest_demon':
+      'assets/oculum/home_art_authored/relic_deep_forest_demon_canon_20261129_c_8c921bd4.webp',
+  'restyle_natura':
+      'assets/oculum/home_art_authored/relic_restyle_natura_canon_20261129_e_f636f1d1.webp',
+  'witch_glass':
+      'assets/oculum/home_art_authored/relic_witch_glass_canon_20261129_b_56dd6377.webp',
+  'vtt_obsidian_grid':
+      'assets/oculum/home_art_authored/relic_vtt_obsidian_grid_canon_20261129_c_c9bf22cd.webp',
+  'eclipse_bonfire':
+      'assets/oculum/home_art_authored/relic_eclipse_bonfire_canon_20261129_b_ccd5fba8.webp',
+  'modern_school_day':
+      'assets/oculum/home_art_authored/relic_modern_school_day_canon_20261129_b_326fb2d7.webp',
+  'monster_lantern':
+      'assets/oculum/home_art_authored/relic_monster_lantern_canon_20261129_c_7f671494.webp',
+  'restyle_sangue':
+      'assets/oculum/home_art_authored/relic_restyle_sangue_canon_20261129_d_4dbb6ef6.webp',
+  'ash_oracle':
+      'assets/oculum/home_art_authored/relic_ash_oracle_canon_20261129_f_95e6c8d0.webp',
+  'cathedral_rose':
+      'assets/oculum/home_art_authored/relic_cathedral_rose_canon_20261129_c_b39a0e75.webp',
+  'shadow_gate_rank':
+      'assets/oculum/home_art_authored/relic_shadow_gate_rank_canon_20261129_c_ce8fdb3c.webp',
+  'ember_rite':
+      'assets/oculum/home_art_authored/relic_ember_rite_canon_20261129_d_7a32e35e.webp',
+  'slime_prince':
+      'assets/oculum/home_art_authored/relic_slime_prince_canon_20261129_c_88bbc822.webp',
+  'restyle_legno':
+      'assets/oculum/home_art_authored/relic_restyle_legno_canon_20261129_d_3d795154.webp',
+  'element_pack_perforante':
+      'assets/oculum/home_art_authored/relic_element_pack_perforante_canon_20261129_b_dfb7c21f.webp',
+  'restyle_originale':
+      'assets/oculum/home_art_authored/relic_restyle_originale_canon_20261129_c_24663ff4.webp',
+  'element_pack_acqua':
+      'assets/oculum/home_art_authored/relic_element_pack_acqua_canon_20261129_a_c2ded693.webp',
+  'element_pack_sacro':
+      'assets/oculum/home_art_authored/relic_element_pack_sacro_canon_20261129_b_a709a6df.webp',
+  'plane_postea':
+      'assets/oculum/home_art_authored/relic_plane_postea_canon_20261129_d_3b763512.webp',
+  'element_pack_solare':
+      'assets/oculum/home_art_authored/relic_element_pack_solare_canon_20261129_b_de162669.webp',
+  'canva_physical':
+      'assets/oculum/home_art_authored/relic_canva_physical_canon_20261129_d_a7556eee.webp',
+  'element_pack_metallo':
+      'assets/oculum/home_art_authored/relic_element_pack_metallo_canon_20261129_f_5e4ae50c.webp',
+  'canva_ice':
+      'assets/oculum/home_art_authored/relic_canva_ice_canon_20261130_e_9b230a44.webp',
+  'element_pack_magia':
+      'assets/oculum/home_art_authored/relic_element_pack_magia_canon_20261130_e_160caff8.webp',
+  'restyle_spiritualita':
+      'assets/oculum/home_art_authored/relic_restyle_spiritualita_canon_20261130_d_aa7378df.webp',
+  'element_pack_cura':
+      'assets/oculum/home_art_authored/relic_element_pack_cura_canon_20261130_d_9dfecc8e.webp',
+  'element_pack_benedizione':
+      'assets/oculum/home_art_authored/relic_element_pack_benedizione_canon_20261130_e_06171062.webp',
+  'element_pack_gravita':
+      'assets/oculum/home_art_authored/relic_element_pack_gravita_canon_20261130_e_a37645b9.webp',
+  'plane_sacro':
+      'assets/oculum/home_art_authored/relic_plane_sacro_canon_20261130_c_f8aeff5c.webp',
+  'element_pack_fulmine':
+      'assets/oculum/home_art_authored/relic_element_pack_fulmine_canon_20261130_e_6f7d1e7a.webp',
+  'vtt_parchment_layers':
+      'assets/oculum/home_art_authored/relic_vtt_parchment_layers_canon_20261130_b_55890c7e.webp',
+  'element_pack_vento':
+      'assets/oculum/home_art_authored/relic_element_pack_vento_canon_20261130_d_13dfba3b.webp',
+  'element_pack_vero':
+      'assets/oculum/home_art_authored/relic_element_pack_vero_canon_20261130_d_1aef2a0b.webp',
+  'hidenas':
+      'assets/oculum/home_art_authored/relic_hidenas_canon_20261130_d_a9f00953.webp',
+  'element_pack_corrotto':
+      'assets/oculum/home_art_authored/relic_element_pack_corrotto_canon_20261130_d_974eed84.webp',
+  'darkest_stagecoach':
+      'assets/oculum/home_art_authored/relic_darkest_stagecoach_canon_20261130_c_4c85b432.webp',
+  'jrpg_legend':
+      'assets/oculum/home_art_authored/relic_jrpg_legend_canon_20261130_c_e60304ee.webp',
+  'element_pack_vapium':
+      'assets/oculum/home_art_authored/relic_element_pack_vapium_canon_20261130_d_02975277.webp',
+  'plane_sotterraneo':
+      'assets/oculum/home_art_authored/relic_plane_sotterraneo_canon_20261130_c_3c415826.webp',
+  'element_pack_cenere':
+      'assets/oculum/home_art_authored/relic_element_pack_cenere_canon_20261130_b_b9dba1d0.webp',
+  'element_pack_nonmorto':
+      'assets/oculum/home_art_authored/relic_element_pack_nonmorto_canon_20261130_a_9ca0e33d.webp',
+  'restyle_sogno':
+      'assets/oculum/home_art_authored/relic_restyle_sogno_canon_20261130_f_2e866b65.webp',
+  'moon_iron':
+      'assets/oculum/home_art_authored/relic_moon_iron_canon_20261130_b_38fab976.webp',
+  'element_pack_angelico':
+      'assets/oculum/home_art_authored/relic_element_pack_angelico_canon_20261130_f_2a3c29b9.webp',
+  'element_pack_radice':
+      'assets/oculum/home_art_authored/relic_element_pack_radice_canon_20261130_d_d41478ec.webp',
+  'abyssal_tide':
+      'assets/oculum/home_art_authored/relic_abyssal_tide_canon_20261130_b_1c4a5310.webp',
+  'lunar_eclipse':
+      'assets/oculum/home_art_authored/relic_lunar_eclipse_canon_20261130_b_a223c6ed.webp',
+  'restyle_lume':
+      'assets/oculum/home_art_authored/relic_restyle_lume_canon_20261130_d_9f49bca2.webp',
+  'benedict':
+      'assets/oculum/home_art_authored/relic_benedict_canon_20261130_a_8da0d10e.webp',
+  'vervain_gothic':
+      'assets/oculum/home_art_authored/relic_vervain_gothic_canon_20261130_f_40296aa5.webp',
+  'kingi_wrong_future':
+      'assets/oculum/home_art_authored/relic_kingi_wrong_future_canon_20261130_d_ce98b460.webp',
+  'solar_reliquary':
+      'assets/oculum/home_art_authored/relic_solar_reliquary_canon_20261130_b_19193c7f.webp',
+};
+
 /// Independent votes for portrait scenes, keyed by the same saved theme ID.
 const oculumApprovedThemePhoneStoryAssets = <String, String>{
   'element_pack_angelico':
       'assets/oculum/theme_stories/webp/element_pack_angelico_mobile_canon_20261124_f_b17b8d78.webp',
+  'abyssal_tide':
+      'assets/oculum/theme_stories/webp/abyssal_tide_mobile_canon_20261130_d_00769f81.webp',
+  'benedict':
+      'assets/oculum/theme_stories/webp/benedict_mobile_canon_20261130_f_f02ae97f.webp',
+  'moon_iron':
+      'assets/oculum/theme_stories/webp/moon_iron_mobile_canon_20261130_b_29c654fe.webp',
+  'restyle_sogno':
+      'assets/oculum/theme_stories/webp/restyle_sogno_mobile_canon_20261130_f_59bf20a5.webp',
+  'kingi_wrong_future':
+      'assets/oculum/theme_stories/webp/kingi_wrong_future_mobile_canon_20261130_d_f0a2400c.webp',
+  'element_pack_caos':
+      'assets/oculum/theme_stories/webp/element_pack_caos_mobile_canon_20261210_b_91adbc29.webp',
+  'storm_cathedral':
+      'assets/oculum/theme_stories/webp/storm_cathedral_mobile_canon_20261210_b_1185e701.webp',
 };
 
 /// Only the three already selectable Home scenes included in this vote.

@@ -56,7 +56,7 @@ void main() {
             )
             .first,
       );
-      return ((frame.decoration! as BoxDecoration).border! as Border).top.color;
+      return (frame.decoration! as BoxDecoration).boxShadow!.single.color;
     }
 
     expect(ring('ally'), Colors.greenAccent.withValues(alpha: .55));

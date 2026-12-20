@@ -10,6 +10,25 @@ const _monsterBookCoreStatKeys = [
   'oculum',
 ];
 
+Map<String, String> _editedMonsterResistances(
+  String text,
+  String originalText,
+  Map<String, String> original,
+) {
+  if (text == originalText) return Map.of(original);
+  final entries = <String, String>{};
+  // Keep decimal commas in values. A comma before another key=value pair
+  // is a separator, as are line breaks and semicolons.
+  for (final raw in text.split(RegExp(r'[\r\n;]+|,(?=[^\r\n,;=]+=)'))) {
+    final split = raw.indexOf('=');
+    if (split < 1) continue;
+    final key = raw.substring(0, split).trim();
+    final value = raw.substring(split + 1).trim();
+    if (key.isNotEmpty) entries[key] = value;
+  }
+  return entries..removeWhere((_, value) => value.isEmpty);
+}
+
 Map<String, int> oculumMonsterBookEditedStats(
   Map<String, int> saved,
   Map<String, String> edited,
@@ -26,52 +45,6 @@ Map<String, int> oculumMonsterBookEditedStats(
     }
   }
   return result;
-}
-
-class _MasterHexTokenClipper extends CustomClipper<Path> {
-  const _MasterHexTokenClipper();
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width;
-    final h = size.height;
-    return Path()
-      ..moveTo(w * 0.50, 0)
-      ..lineTo(w, h * 0.25)
-      ..lineTo(w, h * 0.75)
-      ..lineTo(w * 0.50, h)
-      ..lineTo(0, h * 0.75)
-      ..lineTo(0, h * 0.25)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(covariant _MasterHexTokenClipper oldClipper) => false;
-}
-
-class _MasterHexTokenBorderPainter extends CustomPainter {
-  const _MasterHexTokenBorderPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = const _MasterHexTokenClipper().getClip(size);
-    final fill = Paint()
-      ..color = color.withValues(alpha: 0.08)
-      ..style = PaintingStyle.fill;
-    final border = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = max(1.5, size.shortestSide * 0.025);
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, border);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MasterHexTokenBorderPainter oldDelegate) {
-    return oldDelegate.color != color;
-  }
 }
 
 extension _OculumHomeSecondaryPages on _OculumHomePageState {
@@ -3334,90 +3307,17 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Widget initiativeTokenAvatar(
     Map<String, dynamic> token, {
     double? sizeOverride,
-    bool? hexOverride,
   }) {
-    final imageRaw = realtimeEncounterPortrait(token);
-    final backgroundAsset = masterInitiativeTokenBackgroundAsset(token);
-    final spriteAssetPath = masterInitiativeTokenSpriteAsset(token);
     final size = sizeOverride ?? masterInitiativeTokenSize(token).toDouble();
-    final cacheSide = oculumImageCacheDimension(context, size, max: 320);
-    // Keep a single token silhouette for every participant in turn order.
-    // The monster-only predicate remains in use for sprite discovery, but it
-    // must not change the shape of allied/player portraits.
-    final hexToken = hexOverride ?? true;
-
-    final side = '${token['side'] ?? 'ally'}';
-    final color = combatParticipantSideColor(token);
-    final fallbackIcon = Icon(
-      side == 'enemy'
-          ? Icons.bolt
-          : side == 'neutral'
-          ? Icons.remove_red_eye
-          : Icons.shield,
+    final color = oculumTokenTeamColor(token);
+    return OculumTokenFrame(
+      size: size,
       color: color,
-      size: max(20, size * 0.48),
-    );
-    final content = imageRaw.isEmpty
-        ? spriteAssetPath.isEmpty
-              ? Center(child: fallbackIcon)
-              : Image.asset(
-                  oculumMonsterArtworkAsset(spriteAssetPath)!,
-                  fit: spriteAssetPath == backgroundAsset
-                      ? BoxFit.cover
-                      : hexToken
-                      ? BoxFit.contain
-                      : BoxFit.cover,
-                  alignment: spriteAssetPath == backgroundAsset
-                      ? const Alignment(0, -0.28)
-                      : Alignment.center,
-                  cacheWidth: cacheSide,
-                  cacheHeight: cacheSide,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      Center(child: fallbackIcon),
-                )
-        : OculumAsyncPortrait(
-            key: ValueKey('token_portrait_$imageRaw'),
-            raw: imageRaw,
-            cache: decodedImageBase64Cache,
-            fallback: Center(child: fallbackIcon),
-            cacheSide: cacheSide,
-            fit: hexToken ? BoxFit.contain : BoxFit.cover,
-          );
-
-    if (hexToken) {
-      return SizedBox(
-        width: size,
-        height: size,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipPath(
-              clipper: const _MasterHexTokenClipper(),
-              child: ColoredBox(color: const Color(0xFF10121A), child: content),
-            ),
-            CustomPaint(painter: _MasterHexTokenBorderPainter(color: color)),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2),
-        color: const Color(0xFF10121A),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: content,
+      child: _tokenPicture(token, size: size, color: color, map: false),
     );
   }
 
   Future<void> showInitiativeTokenPortrait(Map<String, dynamic> token) async {
-    final imageRaw = realtimeEncounterPortrait(token);
-    final spriteAssetPath = masterInitiativeTokenSpriteAsset(token);
     final name = oculumReferenceEncounterTokenName(token);
     final side = MediaQuery.sizeOf(context);
     final dimension = min(720.0, min(side.width - 48, side.height - 160));
@@ -3447,29 +3347,13 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               ),
               SizedBox.square(
                 dimension: dimension,
-                child: imageRaw.isNotEmpty
-                    ? OculumAsyncPortrait(
-                        key: ValueKey('initiative_portrait_zoom_$imageRaw'),
-                        raw: imageRaw,
-                        cache: decodedImageBase64Cache,
-                        fallback: const Icon(
-                          Icons.image_not_supported_outlined,
-                        ),
-                        cacheSide: oculumImageCacheDimension(
-                          dialogContext,
-                          dimension,
-                          max: 1024,
-                        ),
-                        fit: BoxFit.contain,
-                      )
-                    : spriteAssetPath.isNotEmpty
-                    ? Image.asset(
-                        oculumMonsterArtworkAsset(spriteAssetPath)!,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.image_not_supported_outlined),
-                      )
-                    : const Icon(Icons.image_not_supported_outlined),
+                child: _tokenPicture(
+                  token,
+                  size: dimension,
+                  color: oculumTokenTeamColor(token),
+                  map: false,
+                  full: true,
+                ),
               ),
             ],
           ),
@@ -3726,7 +3610,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       value: rollInitiative,
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      activeThumbColor: tertiaryColor,
                       title: Text(
                         t('Tira subito iniziativa', 'Roll initiative now'),
                         style: const TextStyle(
@@ -4435,10 +4318,27 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                 icon: const Icon(Icons.casino),
                 label: Text(
                   encounterFightStarted(selectedMasterInitiativeGroupId)
-                      ? t('Fine combattimento', 'End fight')
+                      ? _reviewFightLabel(selectedMasterInitiativeGroupId)
                       : t('Inizia fight', 'Start fight'),
                 ),
               ),
+              ..._firstKillReviewButtons(selectedMasterInitiativeGroupId),
+              for (final boss in masterInitiativeTokens.where(
+                (token) => token['ventusInitializedFor'] != null,
+              ))
+                if (canUseFightCreator)
+                  OutlinedButton.icon(
+                    key: const ValueKey('ventus-fifth-core'),
+                    onPressed: canSummonVentusFifthCore(boss)
+                        ? () => summonVentusFifthCore(boss)
+                        : null,
+                    icon: const Icon(Icons.air),
+                    label: Text(
+                      boss['ventusFifthUsed'] == true
+                          ? 'Ventus · Quinto nucleo usato'
+                          : 'Ventus · Evoca quinto nucleo',
+                    ),
+                  ),
               if (swordBreakerLocalPickupAvailable)
                 OutlinedButton.icon(
                   onPressed: showSwordBreakerPickup,
@@ -5244,12 +5144,13 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     final weakPointEnController = TextEditingController(
       text: existing?.weakPointDescriptionEn ?? '',
     );
+    final originalResistances =
+        existing?.damageResistancePresets ?? const <String, String>{};
+    final originalResistanceText = originalResistances.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('\n');
     final damageResistanceController = TextEditingController(
-      text:
-          existing?.damageResistancePresets.entries
-              .map((entry) => '${entry.key}=${entry.value}')
-              .join('\n') ??
-          '',
+      text: originalResistanceText,
     );
     final elementController = TextEditingController(
       text: existing?.elementId ?? 'fisico',
@@ -5698,19 +5599,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       weakPointEn: cleanUiText(
                         weakPointEnController.text,
                       ).trim(),
-                      damageResistancePresets:
-                          <String, String>{
-                            for (final raw
-                                in damageResistanceController.text.split(
-                                  RegExp(r'[\n,;]+'),
-                                ))
-                              if (raw.contains('='))
-                                raw.substring(0, raw.indexOf('=')).trim(): raw
-                                    .substring(raw.indexOf('=') + 1)
-                                    .trim(),
-                          }..removeWhere(
-                            (key, value) => key.isEmpty || value.isEmpty,
-                          ),
+                      damageResistancePresets: _editedMonsterResistances(
+                        damageResistanceController.text,
+                        originalResistanceText,
+                        originalResistances,
+                      ),
                       stats: oculumMonsterBookEditedStats(
                         existing?.stats ?? const {},
                         {
@@ -6692,127 +6585,142 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   }
 
   Future<void> showMonsterBookPartyEntry(MonsterBookEntry entry) async {
-    final resistances = entry.incomingDamageResistancePresets;
-    String resistanceLabel(String type, String preset) =>
-        '${type[0].toUpperCase()}${type.substring(1)} · $preset';
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => ValueListenableBuilder<int>(
-        valueListenable: combatKnowledgeRevision,
-        builder: (context, revision, child) {
-          final knowledge = monsterBookPartyKnowledge(entry.id);
-          final identified = monsterBookPartyKnowsName(entry.id);
-          final weakPointKnown = knowledge?['weakPoint'] == true;
-          final knownDropIds = haPermessiMaster
-              ? null
-              : oculumPartyKnownMonsterDropIds(partyChest, entry.id);
-          return AlertDialog(
-            backgroundColor: const Color(0xFF11121A),
-            title: Text(identified ? entry.nameIt : '???'),
-            content: SizedBox(
-              width: 620,
-              child: OculumMonsterBookPage(
-                monster: entry,
-                purchased: knowledge?['pagePurchased'] == true,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          partyMonsterBookPreview(entry, identified, size: 72),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              identified
-                                  ? '${entry.presetType} · ${elementDisplayName(entry.elementId)}'
-                                  : 'Creatura non identificata. Combattendola o consultando una pagina del Monster Book registrerai le informazioni scoperte.',
-                            ),
+    var nameDisplayed = false;
+    await _showSpeciesDialog(
+      permitted: () =>
+          entry.visibleInMonsterBook &&
+          (haPermessiMaster || monsterBookPartyKnowsAny(entry.id)) &&
+          (!nameDisplayed || monsterBookPartyKnowsName(entry.id)),
+      builder: (dialog) {
+        final knowledge = monsterBookPartyKnowledge(entry.id);
+        final identified = monsterBookPartyKnowsName(entry.id);
+        nameDisplayed = identified;
+        final weakPointKnown = identified && knowledge?['weakPoint'] == true;
+        final showPurchasedPage = identified && knowledge?['pagePurchased'] == true;
+        final knownDropIds = haPermessiMaster
+            ? null
+            : oculumPartyKnownMonsterDropIds(partyChest, entry.id);
+        return AlertDialog(
+          backgroundColor: const Color(0xFF11121A),
+          title: Text(identified ? entry.nameIt : '???'),
+          content: SizedBox(
+            width: 620,
+            child: OculumMonsterBookPage(
+              monster: entry,
+              purchased: showPurchasedPage,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        partyMonsterBookPreview(entry, identified, size: 72),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            identified
+                                ? '${entry.presetType} · ${elementDisplayName(entry.elementId)}'
+                                : 'Creatura non identificata. Combattendola o consultando una pagina del Monster Book registrerai le informazioni scoperte.',
                           ),
-                        ],
-                      ),
-                      if (knowledge?['pagePurchased'] == true) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          'Potenza base · Livello 0: ${oculumMonsterBookBasePowerAtLevelZero(entry)}',
-                          style: TextStyle(
-                            color: tertiaryColor,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Calcolata sulle statistiche base della voce, senza i punti di Livello e Grado.',
                         ),
                       ],
-                      if (identified)
-                        monsterReadingOverview(
-                          entry,
-                          weakPointKnown: weakPointKnown,
-                          knownDropIds: knownDropIds,
+                    ),
+                    if (showPurchasedPage) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Potenza base · Livello 0: ${oculumMonsterBookBasePowerAtLevelZero(entry)}',
+                        style: TextStyle(
+                          color: tertiaryColor,
+                          fontWeight: FontWeight.w800,
                         ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Calcolata sulle statistiche base della voce, senza i punti di Livello e Grado.',
+                      ),
+                    ],
+                    if (identified)
+                      monsterReadingOverview(
+                        entry,
+                        weakPointKnown: weakPointKnown,
+                        knownDropIds: knownDropIds,
+                      )
+                    else
                       Text(
                         monsterKillCountLabel(entry.id),
                         style: TextStyle(color: tertiaryColor),
                       ),
-                      if (partyHuntsForMonster(entry.id).isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          partyHuntProgressText(entry.id),
-                          style: TextStyle(color: tertiaryColor),
+                    if (partyHuntsForMonster(entry.id).isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        partyHuntProgressText(entry.id),
+                        style: TextStyle(color: tertiaryColor),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      t(
+                        'Punto debole e Precisione',
+                        'Weak point and Precision',
+                      ),
+                      style: TextStyle(
+                        color: tertiaryColor,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (weakPointKnown) ...[
+                      // Older entries and Master edits may include their own
+                      // label and punctuation. Display the saved text as is.
+                      Text(
+                        linguaInglese && entry.weakPointEn.trim().isNotEmpty
+                            ? entry.weakPointDescriptionEn
+                            : entry.weakPointDescriptionIt,
+                      ),
+                      Text(
+                        t(
+                          'Puoi mirare al punto debole con Precisione. Il tiro segue le regole normali e può fallire.',
+                          'You can target the weak point with Precision. The usual roll still applies and can miss.',
                         ),
-                      ],
+                      ),
+                    ] else
+                      Text(
+                        t(
+                          'Punto debole: ???\nIl party deve scoprirlo o acquistare la pagina per poterlo mirare con Precisione.',
+                          'Weak point: ???\nThe party must discover it or buy the page before targeting it with Precision.',
+                        ),
+                      ),
+                    if (identified) ...[
                       const SizedBox(height: 14),
                       Text(
-                        'Punto debole e Precisione',
+                        'Resistenze e vulnerabilità',
                         style: TextStyle(
                           color: tertiaryColor,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        weakPointKnown
-                            ? 'Punto debole scoperto: ${entry.weakPointDescriptionIt}. In combattimento è disponibile il tiro Precisione mirato; il confronto resta quello normale e il colpo può fallire.'
-                            : 'Punto debole: ???. Nessun tiro Precisione mirato è disponibile finché il party non lo scopre o acquista la pagina della creatura.',
+                      _speciesSummary(entry),
+                      const SizedBox(height: 12),
+                      monsterReadingAbilities(
+                        entry,
+                        knownDropIds: knownDropIds,
                       ),
-                      if (identified) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          'Resistenze e vulnerabilità',
-                          style: TextStyle(
-                            color: tertiaryColor,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          resistances.isEmpty
-                              ? 'Nessuna resistenza anatomica particolare; si applica la percentuale della scheda.'
-                              : resistances.entries
-                                    .map((e) => resistanceLabel(e.key, e.value))
-                                    .join(' · '),
-                        ),
-                        monsterReadingAbilities(
-                          entry,
-                          knownDropIds: knownDropIds,
-                        ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Chiudi'),
-              ),
-            ],
-          );
-        },
-      ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Chiudi'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -6866,6 +6774,14 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     bool critical = false,
   }) {
     if (index < 0 || index >= schedePersonaggio.length) return;
+    if ((damage > 0 || critical || ko) &&
+        isVentusBodyProtected(schedePersonaggio[index])) {
+      return;
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) &&
+        sheetCurrentHpForDeathAt(index) == 0) {
+      return;
+    }
     final maxHpEnemy = masterDashboardEnemyMaxHpAt(index);
     var hp = sheetIntValueAt(index, 'currentHp', fallback: maxHpEnemy);
     var tempHp = sheetIntValueAt(index, 'hpTemp');
@@ -6937,6 +6853,11 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         schedePersonaggio[index],
         maximumHp: maxHpEnemy,
       );
+    }
+    if (isVentusCoreToken(schedePersonaggio[index]) ||
+        schedePersonaggio[index]['ventusIntangible'] != null) {
+      syncMasterInitiativeTokenDeathFromSheet(index);
+      sendRealtimeInitiativeSnapshotIfPublished();
     }
     aggiungiLog(risultato);
     programmaSalvataggio();
@@ -9165,7 +9086,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: relayAutoReconnect,
-                activeThumbColor: tertiaryColor,
                 title: Text(
                   t('Riconnessione automatica', 'Auto reconnect'),
                   style: const TextStyle(
@@ -10120,6 +10040,22 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
       );
     }
 
+    if (activating && _eivaAim != null) {
+      final opponentsOnly = skill
+          .effettiEvoluzione(livelloNuovo)
+          .any(
+            (effect) => effect.enabled && effect.id == oculumAnymareapEffect,
+          );
+      final team = combatScoutSide(sheetTagAt(schedaCorrente));
+      if (!_eivaAimValid(
+        _eivaAim,
+        candidates: onlineAttackTokens().where(
+          (token) => !opponentsOnly || _attackTokenIsOpponent(token, team),
+        ),
+      )) {
+        return;
+      }
+    }
     if (activating &&
         !allowImbrytoadSpitDeclaration(skill.effettiEvoluzione(livelloNuovo))) {
       return;
@@ -10523,20 +10459,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         ).compareTo(quickCommandSortIndex(b.key)),
       );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: active
-            ? colore.withValues(alpha: 0.10)
-            : Colors.black.withValues(alpha: 0.30),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
-          width: active ? 1.6 : 1.1,
-        ),
-      ),
-      child: Column(
+    final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (onAutomaticCostChanged != null)
@@ -10615,7 +10538,6 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                   'This evolution activates without spending Oculum. Its Art Integrity cost is unchanged.',
                 ),
               ),
-              activeThumbColor: tertiaryColor,
             ),
           ],
           if (onMasteryGrowthEnabledChanged != null) ...[
@@ -10757,7 +10679,21 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
           ],
           ?structuredEffects,
         ],
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: active
+            ? colore.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.30),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active ? tertiaryColor : colore.withValues(alpha: 0.70),
+          width: active ? 1.6 : 1.1,
+        ),
       ),
+      child: Material(type: MaterialType.transparency, child: content),
     );
   }
 
@@ -11054,7 +10990,9 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     }
     final weakOpen = oculumIsMonsterWeakOpen(targetArt);
     final activationCost =
-        weakOpen || oculumRecognizedArtKind(targetArt) == 'emblem'
+        !targetArt.hasIntegrity ||
+            weakOpen ||
+            oculumRecognizedArtKind(targetArt) == 'emblem'
         ? 0
         : artUseCost(oculumArtActivationCost);
     if (artOpenSbloccata(targetArt) && !targetArt.openAttiva) {
@@ -11191,7 +11129,10 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Future<void> usaSkillOpenMostro(int artIndex) async {
     if (artIndex < 0 || artIndex >= arti.length) return;
     final art = arti[artIndex];
-    if (!art.sbloccata || !art.inUso || !artOpenSbloccata(art)) {
+    if (!art.sbloccata ||
+        !art.inUso ||
+        !artOpenSbloccata(art) ||
+        !combatTextRequirementsMet(art.openSkill)) {
       return;
     }
     final cooldown = art.openSkillCooldown;
@@ -11252,6 +11193,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
               arti.contains(art) &&
               art.sbloccata &&
               art.inUso &&
+              combatTextRequirementsMet(art.openSkill) &&
               artOpenSbloccata(art),
         );
         if (used && mounted) {
@@ -11289,6 +11231,8 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
         sheetTagAt(schedaCorrente) != sourceTag ||
         artIndex >= arti.length ||
         !identical(arti[artIndex], art) ||
+        !artOpenSbloccata(art) ||
+        !combatTextRequirementsMet(art.openSkill) ||
         !art.inUso ||
         (cooldown != null && !cooldown.ready)) {
       return;
@@ -13150,7 +13094,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
   Widget artOverviewPanel() {
     final intro = gothicPanel(
       borderColor: tertiaryColor,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 12),
       child: smallInfoText(
         t(
           'Art in uso e Art incorporate. Il tipo riconosciuto determina cambio, costi e bonus; le descrizioni originali restano modificabili.',

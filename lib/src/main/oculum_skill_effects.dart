@@ -549,6 +549,7 @@ class OculumStructuredEffect {
     this.allOpponents = false,
     this.criticalOnly = false,
     this.requiresHpDamage = false,
+    this.minimumNaturalD20,
     this.scaleMonsterWeakOpen = false,
   }) : id = id?.trim().isNotEmpty == true
            ? id!.trim()
@@ -560,6 +561,9 @@ class OculumStructuredEffect {
   bool allOpponents;
   bool criticalOnly;
   bool requiresHpDamage;
+
+  /// Optional attack die threshold for a target condition, independent of crits.
+  int? minimumNaturalD20;
   bool scaleMonsterWeakOpen;
   String type;
   int sourceScrollGrade;
@@ -644,6 +648,7 @@ class OculumStructuredEffect {
     'bypassResistance': bypassResistance,
     if (criticalOnly) 'criticalOnly': true,
     if (requiresHpDamage) 'requiresHpDamage': true,
+    if (minimumNaturalD20 != null) 'minimumNaturalD20': minimumNaturalD20,
     if (scaleMonsterWeakOpen) 'scaleMonsterWeakOpen': true,
     'shieldDamageBonusPercent': shieldDamageBonusPercent,
     'damagePerTarget': damagePerTarget,
@@ -716,6 +721,9 @@ class OculumStructuredEffect {
       allOpponents: readBoolValue(json['allOpponents']),
       criticalOnly: readBoolValue(json['criticalOnly']),
       requiresHpDamage: readBoolValue(json['requiresHpDamage']),
+      minimumNaturalD20: json['minimumNaturalD20'] == null
+          ? null
+          : int.tryParse('${json['minimumNaturalD20']}') ?? 0,
       scaleMonsterWeakOpen: readBoolValue(json['scaleMonsterWeakOpen']),
     );
   }
@@ -1315,8 +1323,11 @@ String oculumStructuredEffectDescription(
     case 'conversione_risorsa':
       return withPeriod('Trasforma $displayedValue $resource in $target');
     case 'stato':
+      final minimum = effect.minimumNaturalD20;
+      final die = english ? 'natural d20' : 'd20 naturale';
       return 'Applica lo stato ${effect.appliedState.isEmpty ? target : effect.appliedState}'
-          '${effect.elementType.isEmpty ? '' : ' (${effect.elementType})'}';
+          '${effect.elementType.isEmpty ? '' : ' (${effect.elementType})'}'
+          '${minimum == null ? '' : ' · $die ≥ $minimum'}';
     default:
       return value;
   }

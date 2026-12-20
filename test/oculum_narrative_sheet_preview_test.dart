@@ -157,6 +157,10 @@ void main() {
             }
           }
         }
+        // This is a throwaway visual fixture. Dispose normally, but never start
+        // an unawaited save when its temporary directory is about to close.
+        p.cancelPendingSave();
+        state.datiCaricati = false;
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 2));
         oculumSheetRelicSelections.value = {};

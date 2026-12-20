@@ -510,12 +510,15 @@ void main() {
     state.activeStructuredEffects.clear();
     state.livelloController.text = '0';
     state.karmaController.text = karmaBeforePhase;
+    // The previous lethal-hit case left this actor down. Start the new
+    // Defense-button scenario with both a living sheet and a ready token.
+    expect(state.personaggioCaduto, isTrue);
+    state.personaggioCaduto = false;
     state.currentHpController.text = '$fixtureMaximumHp';
     final last = state.onlineCombatRequests.values.last as Map<String, dynamic>;
     last['status'] = 'pending';
     last['damage'] = 0;
-    // The player consumes the active-turn action immediately from the shared
-    // initiative snapshot. No Master approval event is part of a defense roll.
+    // The first defense is free and does not require the Master's approval.
     final defending = probe.useCombatRoll(OculumCombatAbilityRole.defense);
     await tester.pump();
     await tester.runAsync(() async {

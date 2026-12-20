@@ -343,8 +343,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root "pubspec.yaml"))) {
   throw "pubspec.yaml non trovato. Avvia lo script dalla root del progetto Flutter o lascia lo script in scripts/."
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $Root "pubspec_overrides.yaml"))) {
-  throw "pubspec_overrides.yaml non trovato. Serve per mantenere connectivity_plus 6.1.5 e non rompere macOS."
+# Pin the macOS-compatible version in the shared manifest. Local dependency
+# overrides cannot be part of a reproducible staging build.
+$manifest = Get-Content -LiteralPath (Join-Path $Root "pubspec.yaml") -Raw
+if ($manifest -cnotmatch '(?m)^  connectivity_plus:\s*6\.1\.5\s*$') {
+  throw "Per macOS verifica la versione 6.1.5 di connectivity_plus in pubspec.yaml."
 }
 
 Assert-DistributionNotRunning -WindowsDistribution $Dist -ForceClose:$ForceCloseRunningDistribution

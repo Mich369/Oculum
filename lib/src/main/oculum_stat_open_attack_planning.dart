@@ -248,9 +248,18 @@ extension _OculumStatOpenAttackPlanning on _OculumHomePageState {
   Offset _statOpenMapPosition(Map<String, dynamic> token) =>
       Offset(localMapTokenAxis(token, 'x'), localMapTokenAxis(token, 'y'));
 
-  bool _statOpenPathClear(Offset start, Offset finish) =>
+  bool _statOpenPathClear(
+    Offset start,
+    Offset finish,
+    Map<String, dynamic> token,
+  ) =>
       !vttModuleEnabled('walls_doors') ||
-      !oculumVttMovementBlocked(start, finish, activeVttScene.walls);
+      !oculumVttMovementBlocked(
+        start,
+        finish,
+        activeVttScene.walls,
+        token: token,
+      );
 
   Future<_StatOpenMateriaMove?> planStatOpenMateriaMove(
     String id,
@@ -362,7 +371,9 @@ extension _OculumStatOpenAttackPlanning on _OculumHomePageState {
           )
           .map(_statOpenMapPosition),
     );
-    if (landing == null || !_statOpenPathClear(start, landing)) return null;
+    if (landing == null || !_statOpenPathClear(start, landing, actor)) {
+      return null;
+    }
     final move = _StatOpenMateriaMove(
       token: actor,
       start: start,
@@ -901,7 +912,7 @@ extension _OculumStatOpenAttackPlanning on _OculumHomePageState {
     if (end == null || end == start) return true;
     final meters = move.meters(start, end);
     if (_statOpenMapPosition(token) != start ||
-        !_statOpenPathClear(start, end) ||
+        !_statOpenPathClear(start, end, token) ||
         meters > localMapTokenMovementRemaining(token) + .000001) {
       return false;
     }

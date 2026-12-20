@@ -165,7 +165,7 @@ extension _OculumVttPanels on _OculumHomePageState {
                   onPressed: () => showEditVttSceneDialog(activeVttScene),
                   icon: const Icon(Icons.edit),
                 ),
-              if (modalitaMaster && realtimeService?.isConnected == true)
+              if (vttUsesLocalMasterRoomState && realtimeService?.isConnected == true)
                 FilledButton.icon(
                   onPressed: vttPublishing
                       ? null
@@ -175,7 +175,7 @@ extension _OculumVttPanels on _OculumHomePageState {
                   icon: Icon(vttPublishing ? Icons.sync : Icons.cast),
                   label: Text(t('Mostra ai giocatori', 'Show players')),
                 ),
-              if (!modalitaMaster && realtimeService?.isConnected == true)
+              if (!vttUsesLocalMasterRoomState && realtimeService?.isConnected == true)
                 OutlinedButton.icon(
                   onPressed: requestRealtimeVttScene,
                   icon: const Icon(Icons.refresh),
@@ -190,57 +190,42 @@ extension _OculumVttPanels on _OculumHomePageState {
 
   Future<void> showBundledVttMapsDialog() async {
     if (!vttCanManageMap || vttShowingRemoteScene) return;
-    final campaignId = activeCampaignId;
+    final campaign = _campaignTransitionToken;
     final selected = await showDialog<OculumVttBundledMap>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(t('Mappe pronte', 'Battle maps')),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final map in oculumVttBundledMaps)
-                  ListTile(
-                    key: ValueKey('vtt-board-${map.id}'),
-                    leading: SizedBox(
-                      width: 72,
-                      child: Image.asset(
-                        map.assetPath,
-                        fit: BoxFit.contain,
-                        cacheWidth: 144,
-                      ),
-                    ),
-                    title: Text(map.name(english: linguaInglese)),
-                    onTap: () => Navigator.pop(dialogContext, map),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(t('Annulla', 'Cancel')),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          _VttMapLibrary(english: linguaInglese, accent: primaryColor),
     );
-    if (!mounted || selected == null || activeCampaignId != campaignId) return;
+    if (!mounted || selected == null || campaign != _campaignTransitionToken) {
+      return;
+    }
     openBundledVttMap(selected);
+  }
+
+  Future<T?> _showVttSceneEditor<T>({required WidgetBuilder builder}) async {
+    Future<dynamic>? dismissed;
+    final result = await showDialog<T>(
+      context: context,
+      builder: (dialogContext) {
+        dismissed = ModalRoute.of(dialogContext)?.completed;
+        return builder(dialogContext);
+      },
+    );
+    // The animation still builds the fields after Navigator.pop.
+    await dismissed;
+    return result;
   }
 
   Future<void> showCreateVttSceneDialog({bool duplicate = false}) async {
     if (!vttCanManageMap) return;
+    final source = activeVttScene;
     final nameController = TextEditingController(
       text: duplicate ? '${activeVttScene.name} - copia' : '',
     );
     final placeController = TextEditingController(
       text: activeVttScene.collectionName,
     );
-    final result = await showDialog<Map<String, String>>(
-      context: context,
+    final result = await _showVttSceneEditor<Map<String, String>>(
       builder: (dialogContext) => AlertDialog(
         title: Text(
           duplicate
@@ -286,7 +271,9 @@ extension _OculumVttPanels on _OculumHomePageState {
     );
     nameController.dispose();
     placeController.dispose();
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || !identical(source, activeVttScene)) {
+      return;
+    }
     createVttScene(
       name: result['name'] ?? '',
       collectionName: result['place'],
@@ -307,8 +294,7 @@ extension _OculumVttPanels on _OculumHomePageState {
     var visible = scene.visibleToPlayers;
     var primary = scene.isPrimary;
     var archived = scene.archived;
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
+    final result = await _showVttSceneEditor<Map<String, dynamic>>(
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(t('Modifica scena', 'Edit scene')),
@@ -423,7 +409,9 @@ extension _OculumVttPanels on _OculumHomePageState {
     ]) {
       controller.dispose();
     }
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || !identical(scene, activeVttScene)) {
+      return;
+    }
     final oldPlace = scene.collectionName;
     mutateActiveVttScene((active) {
       active.name = '${result['name']}'.trim().isEmpty
@@ -539,7 +527,12 @@ extension _OculumVttPanels on _OculumHomePageState {
         ],
       ],
     );
-    if (!mounted || choice == null) return;
+    if (!mounted ||
+        choice == null ||
+        !vttCanManageMap ||
+        !vttState.scenes.contains(scene)) {
+      return;
+    }
     switch (choice) {
       case 'open':
         activateVttScene(scene.id);
@@ -581,16 +574,19 @@ extension _OculumVttPanels on _OculumHomePageState {
             ],
           ),
         );
-        if (confirmed == true) deleteVttScene(scene);
+        if (confirmed == true && mounted && vttState.scenes.contains(scene)) {
+          deleteVttScene(scene);
+        }
         break;
     }
   }
 
-  Widget vttToolbarPanel() {
-    final tools = <OculumVttTool>[
-      OculumVttTool.pan,
-      OculumVttTool.select,
-      OculumVttTool.ruler,
+  List<OculumVttTool> get vttAvailableTools => <OculumVttTool>[
+    OculumVttTool.pan,
+    OculumVttTool.select,
+    OculumVttTool.ruler,
+    if (vttModuleEnabled('ping')) OculumVttTool.ping,
+    if (!vttShowingRemoteScene) ...[
       if (vttModuleEnabled('annotations')) ...<OculumVttTool>[
         OculumVttTool.line,
         OculumVttTool.rectangle,
@@ -598,19 +594,34 @@ extension _OculumVttPanels on _OculumHomePageState {
         OculumVttTool.cone,
         OculumVttTool.note,
       ],
-      if (vttModuleEnabled('ping')) OculumVttTool.ping,
       if (vttModuleEnabled('fog')) ...<OculumVttTool>[
         OculumVttTool.fogReveal,
         OculumVttTool.fogHide,
       ],
       if (vttModuleEnabled('walls_doors')) ...<OculumVttTool>[
         OculumVttTool.wall,
+        OculumVttTool.halfWall,
         OculumVttTool.door,
       ],
       if (vttModuleEnabled('lights')) OculumVttTool.light,
       if (vttModuleEnabled('triggers')) OculumVttTool.trigger,
       OculumVttTool.erase,
-    ];
+    ],
+  ];
+
+  Widget _vttClearMeasurementButton() => IconButton(
+    tooltip: t('Cancella misura', 'Clear measurement'),
+    onPressed: vttMeasurePoints.isEmpty
+        ? null
+        : () {
+            vttMeasurePoints.clear();
+            vttCanvasRevision.value++;
+          },
+    icon: const Icon(Icons.clear_all),
+  );
+
+  Widget vttToolbarPanel() {
+    final tools = vttAvailableTools;
     return gothicPanel(
       borderColor: primaryColor,
       padding: const EdgeInsets.all(8),
@@ -626,10 +637,7 @@ extension _OculumVttPanels on _OculumHomePageState {
                     padding: const EdgeInsets.only(right: 4),
                     child: IconButton(
                       tooltip: vttToolLabel(tool),
-                      onPressed:
-                          (vttShowingRemoteScene &&
-                                  tool != OculumVttTool.ping) ||
-                              !vttCanSelectTool(tool)
+                      onPressed: !vttCanSelectTool(tool)
                           ? null
                           : () {
                               setState(() => vttTool = tool);
@@ -649,23 +657,21 @@ extension _OculumVttPanels on _OculumHomePageState {
                 const VerticalDivider(width: 12),
                 IconButton(
                   tooltip: t('Annulla', 'Undo'),
-                  onPressed: vttUndoHistory.isEmpty ? null : undoVttChange,
+                  onPressed: !vttCanManageMap || vttUndoHistory.isEmpty
+                      ? null
+                      : undoVttChange,
                   icon: const Icon(Icons.undo),
                 ),
                 IconButton(
                   tooltip: t('Ripristina', 'Redo'),
-                  onPressed: vttRedoHistory.isEmpty ? null : redoVttChange,
+                  onPressed: !vttCanManageMap || vttRedoHistory.isEmpty
+                      ? null
+                      : redoVttChange,
                   icon: const Icon(Icons.redo),
                 ),
-                IconButton(
-                  tooltip: t('Cancella misura', 'Clear measurement'),
-                  onPressed: vttMeasurePoints.isEmpty
-                      ? null
-                      : () {
-                          vttMeasurePoints.clear();
-                          vttCanvasRevision.value++;
-                        },
-                  icon: const Icon(Icons.clear_all),
+                ValueListenableBuilder<int>(
+                  valueListenable: vttCanvasRevision,
+                  builder: (context, _, _) => _vttClearMeasurementButton(),
                 ),
                 IconButton(
                   tooltip: t('Griglia e scala', 'Grid and scale'),
@@ -679,7 +685,7 @@ extension _OculumVttPanels on _OculumHomePageState {
                 ),
                 IconButton(
                   tooltip: t('Permessi', 'Permissions'),
-                  onPressed: modalitaMaster ? showVttPermissionsDialog : null,
+                  onPressed: vttUsesLocalMasterRoomState ? showVttPermissionsDialog : null,
                   icon: const Icon(Icons.admin_panel_settings),
                 ),
               ],
@@ -734,9 +740,13 @@ extension _OculumVttPanels on _OculumHomePageState {
   }
 
   Future<void> showVttGridSettingsDialog() async {
+    if (!vttCanManageMap) return;
+    final campaignId = activeCampaignId;
     final scene = activeVttScene;
+    var showGrid = scene.showGrid;
     var gridType = scene.gridType;
     var gridSize = scene.gridSizePx;
+    final minGrid = scene.bundledMap?.isTerritory == true ? 4.0 : 12.0;
     var distance = scene.distancePerCell;
     var unit = scene.distanceUnit;
     var diagonal = scene.diagonalRule;
@@ -744,236 +754,330 @@ extension _OculumVttPanels on _OculumHomePageState {
     var showCoordinates = scene.showCoordinates;
     var lockAspectRatio = scene.lockAspectRatio;
     var rotation = scene.rotationDegrees;
-    var widthMeters = scene.widthMeters;
-    var heightMeters = scene.heightMeters;
-    final aspectRatio = scene.widthMeters / max(1.0, scene.heightMeters);
+    var widthMeters = mapWidthMetersValue();
+    var heightMeters = mapHeightMetersValue();
+    final aspectRatio = widthMeters / heightMeters;
     final widthController = TextEditingController(
       text: _oculumVttCompactNumber(widthMeters),
     );
     final heightController = TextEditingController(
       text: _oculumVttCompactNumber(heightMeters),
     );
+    final formKey = GlobalKey<FormState>();
+    String? validateScale(String? text, double min, double max) {
+      final number = double.tryParse((text ?? '').replaceAll(',', '.'));
+      if (number == null || !number.isFinite || number < min || number > max) {
+        return '$min – $max';
+      }
+      return null;
+    }
+
+    Future<dynamic>? dismissed;
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(t('Griglia e misure', 'Grid and measurement')),
-          content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SegmentedButton<String>(
-                    segments: <ButtonSegment<String>>[
-                      ButtonSegment(
-                        value: 'none',
-                        label: Text(t('Nessuna', 'None')),
-                      ),
-                      ButtonSegment(
-                        value: 'square',
-                        label: Text(t('Quadrata', 'Square')),
-                      ),
-                      ButtonSegment(
-                        value: 'hex',
-                        label: Text(t('Esagonale', 'Hex')),
-                      ),
-                    ],
-                    selected: <String>{gridType},
-                    onSelectionChanged: (selection) =>
-                        setDialogState(() => gridType = selection.first),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    '${t('Dimensione cella', 'Cell size')}: ${gridSize.round()} px',
-                  ),
-                  Slider(
-                    value: gridSize.clamp(12, 256),
-                    min: 12,
-                    max: 256,
-                    divisions: 61,
-                    onChanged: (value) =>
-                        setDialogState(() => gridSize = value),
-                  ),
-                  Row(
+      builder: (dialogContext) {
+        dismissed = ModalRoute.of(dialogContext)?.completed;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(t('Griglia e misure', 'Grid and measurement')),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Expanded(
-                        child: TextFormField(
-                          initialValue: _oculumVttCompactNumber(distance),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                      SegmentedButton<String>(
+                        direction: MediaQuery.sizeOf(context).width < 490
+                            ? Axis.vertical
+                            : Axis.horizontal,
+                        segments: <ButtonSegment<String>>[
+                          ButtonSegment(
+                            value: 'none',
+                            label: Text(t('Nessuna', 'None')),
                           ),
-                          decoration: fieldDecoration(
-                            t('Distanza per cella', 'Distance per cell'),
+                          ButtonSegment(
+                            value: 'square',
+                            label: Text(t('Quadrata', 'Square')),
                           ),
-                          onChanged: (value) => distance =
-                              double.tryParse(value.replaceAll(',', '.')) ??
-                              distance,
-                        ),
+                          ButtonSegment(
+                            value: 'hex',
+                            label: Text(t('Esagonale', 'Hex')),
+                          ),
+                        ],
+                        selected: <String>{gridType},
+                        onSelectionChanged: (selection) =>
+                            setDialogState(() => gridType = selection.first),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: unit,
-                          decoration: fieldDecoration(t('Unita', 'Unit')),
-                          items: const <DropdownMenuItem<String>>[
-                            DropdownMenuItem(value: 'cm', child: Text('cm')),
-                            DropdownMenuItem(value: 'm', child: Text('m')),
-                            DropdownMenuItem(value: 'km', child: Text('km')),
-                            DropdownMenuItem(
-                              value: 'cells',
-                              child: Text('celle'),
+                      if (gridType != 'none') ...[
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('vtt-grid-visibility'),
+                          contentPadding: EdgeInsets.zero,
+                          value: showGrid,
+                          onChanged: (value) =>
+                              setDialogState(() => showGrid = value),
+                          title: Text(t('Mostra griglia', 'Show grid')),
+                        ),
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('vtt-grid-snap'),
+                          contentPadding: EdgeInsets.zero,
+                          value: snap,
+                          onChanged: (value) =>
+                              setDialogState(() => snap = value),
+                          title: Text(t('Snap alla griglia', 'Snap to grid')),
+                          subtitle: Text(
+                            snap
+                                ? t(
+                                    'Aggancia pedine e misure anche a griglia nascosta.',
+                                    'Snap tokens and measurements even when hidden.',
+                                  )
+                                : t('Movimento libero', 'Free movement'),
+                          ),
+                        ),
+                        if (showGrid)
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            value: showCoordinates,
+                            onChanged: (value) =>
+                                setDialogState(() => showCoordinates = value),
+                            title: Text(
+                              t('Mostra coordinate', 'Show coordinates'),
                             ),
-                          ],
-                          onChanged: (value) => unit = value ?? unit,
+                          ),
+                      ],
+                      const SizedBox(height: 16),
+                      Text(
+                        '${t('Dimensione cella', 'Cell size')}: ${gridSize.round()} px',
+                      ),
+                      Slider(
+                        value: gridSize.clamp(minGrid, 512),
+                        min: minGrid,
+                        max: 512,
+                        divisions: (512 - minGrid).round(),
+                        onChanged: (value) =>
+                            setDialogState(() => gridSize = value),
+                      ),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextFormField(
+                              initialValue: distance.toString(),
+                              validator: (value) =>
+                                  validateScale(value, .001, 100000),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: fieldDecoration(
+                                t('Distanza per cella', 'Distance per cell'),
+                              ),
+                              onChanged: (value) => distance =
+                                  double.tryParse(value.replaceAll(',', '.')) ??
+                                  distance,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: unit,
+                              isExpanded: true,
+                              decoration: fieldDecoration(t('Unita', 'Unit')),
+                              items: const <DropdownMenuItem<String>>[
+                                DropdownMenuItem(
+                                  value: 'cm',
+                                  child: Text('cm'),
+                                ),
+                                DropdownMenuItem(value: 'm', child: Text('m')),
+                                DropdownMenuItem(
+                                  value: 'km',
+                                  child: Text('km'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'cells',
+                                  child: Text('celle'),
+                                ),
+                              ],
+                              onChanged: (value) => unit = value ?? unit,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: diagonal,
+                        isExpanded: true,
+                        decoration: fieldDecoration(
+                          t('Diagonali', 'Diagonals'),
                         ),
+                        items: <DropdownMenuItem<String>>[
+                          DropdownMenuItem(
+                            value: 'euclidean',
+                            child: Text(t('Euclidea', 'Euclidean')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'chebyshev',
+                            child: Text(t('Una cella', 'One cell')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'alternating',
+                            child: Text(t('Alternata', 'Alternating')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'manhattan',
+                            child: Text(t('Ortogonale', 'Orthogonal')),
+                          ),
+                        ],
+                        onChanged: (value) => diagonal = value ?? diagonal,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextFormField(
+                              validator: (value) =>
+                                  validateScale(value, 1, 5000),
+                              controller: widthController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: fieldDecoration(
+                                t('Larghezza mappa', 'Map width'),
+                              ),
+                              onChanged: (value) {
+                                final parsed = double.tryParse(
+                                  value.replaceAll(',', '.'),
+                                );
+                                if (parsed == null ||
+                                    !parsed.isFinite ||
+                                    parsed <= 0 ||
+                                    parsed > 5000) {
+                                  return;
+                                }
+                                widthMeters = parsed;
+                                if (lockAspectRatio) {
+                                  heightMeters = parsed / aspectRatio;
+                                  heightController.text =
+                                      _oculumVttCompactNumber(heightMeters);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              validator: (value) =>
+                                  validateScale(value, 1, 5000),
+                              controller: heightController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: fieldDecoration(
+                                t('Altezza mappa', 'Map height'),
+                              ),
+                              onChanged: (value) {
+                                final parsed = double.tryParse(
+                                  value.replaceAll(',', '.'),
+                                );
+                                if (parsed == null ||
+                                    !parsed.isFinite ||
+                                    parsed <= 0 ||
+                                    parsed > 5000) {
+                                  return;
+                                }
+                                heightMeters = parsed;
+                                if (lockAspectRatio) {
+                                  widthMeters = parsed * aspectRatio;
+                                  widthController.text =
+                                      _oculumVttCompactNumber(widthMeters);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      SwitchListTile.adaptive(
+                        value: lockAspectRatio,
+                        onChanged: (value) =>
+                            setDialogState(() => lockAspectRatio = value),
+                        title: Text(
+                          t('Blocca proporzioni', 'Lock aspect ratio'),
+                        ),
+                      ),
+                      Text(
+                        '${t('Rotazione', 'Rotation')}: ${rotation.round()} deg',
+                      ),
+                      Slider(
+                        value: rotation.clamp(-180, 180),
+                        min: -180,
+                        max: 180,
+                        divisions: 72,
+                        onChanged: (value) =>
+                            setDialogState(() => rotation = value),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: diagonal,
-                    decoration: fieldDecoration(t('Diagonali', 'Diagonals')),
-                    items: <DropdownMenuItem<String>>[
-                      DropdownMenuItem(
-                        value: 'euclidean',
-                        child: Text(t('Euclidea', 'Euclidean')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'chebyshev',
-                        child: Text(t('Una cella', 'One cell')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'alternating',
-                        child: Text(t('Alternata', 'Alternating')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'manhattan',
-                        child: Text(t('Ortogonale', 'Orthogonal')),
-                      ),
-                    ],
-                    onChanged: (value) => diagonal = value ?? diagonal,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          controller: widthController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: fieldDecoration(
-                            t('Larghezza mappa', 'Map width'),
-                          ),
-                          onChanged: (value) {
-                            final parsed = double.tryParse(
-                              value.replaceAll(',', '.'),
-                            );
-                            if (parsed == null || parsed <= 0) return;
-                            widthMeters = parsed;
-                            if (lockAspectRatio) {
-                              heightMeters = parsed / aspectRatio;
-                              heightController.text = _oculumVttCompactNumber(
-                                heightMeters,
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: heightController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: fieldDecoration(
-                            t('Altezza mappa', 'Map height'),
-                          ),
-                          onChanged: (value) {
-                            final parsed = double.tryParse(
-                              value.replaceAll(',', '.'),
-                            );
-                            if (parsed == null || parsed <= 0) return;
-                            heightMeters = parsed;
-                            if (lockAspectRatio) {
-                              widthMeters = parsed * aspectRatio;
-                              widthController.text = _oculumVttCompactNumber(
-                                widthMeters,
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  SwitchListTile.adaptive(
-                    value: snap,
-                    onChanged: (value) => setDialogState(() => snap = value),
-                    title: Text(t('Snap alla griglia', 'Snap to grid')),
-                  ),
-                  SwitchListTile.adaptive(
-                    value: showCoordinates,
-                    onChanged: (value) =>
-                        setDialogState(() => showCoordinates = value),
-                    title: Text(t('Mostra coordinate', 'Show coordinates')),
-                  ),
-                  SwitchListTile.adaptive(
-                    value: lockAspectRatio,
-                    onChanged: (value) =>
-                        setDialogState(() => lockAspectRatio = value),
-                    title: Text(t('Blocca proporzioni', 'Lock aspect ratio')),
-                  ),
-                  Text(
-                    '${t('Rotazione', 'Rotation')}: ${rotation.round()} deg',
-                  ),
-                  Slider(
-                    value: rotation.clamp(-180, 180),
-                    min: -180,
-                    max: 180,
-                    divisions: 72,
-                    onChanged: (value) =>
-                        setDialogState(() => rotation = value),
-                  ),
-                ],
+                ),
               ),
             ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(t('Annulla', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState?.validate() == true) {
+                    Navigator.pop(dialogContext, true);
+                  }
+                },
+                child: Text(t('Applica', 'Apply')),
+              ),
+            ],
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(t('Annulla', 'Cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(t('Applica', 'Apply')),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
+    // The fields are still mounted during the dialog's exit transition.
+    await dismissed;
     widthController.dispose();
     heightController.dispose();
-    if (result != true || !mounted) return;
+    if (result != true ||
+        !mounted ||
+        campaignId != activeCampaignId ||
+        !vttCanManageMap ||
+        !identical(scene, activeVttScene)) {
+      return;
+    }
+    syncActiveVttSceneFromLegacyMapState();
     mutateActiveVttScene((active) {
       active.gridType = gridType;
-      active.gridSizePx = gridSize.clamp(12, 512);
+      active.gridSizePx = gridSize.clamp(minGrid, 512);
       active.distancePerCell = distance.clamp(0.001, 100000);
       active.distanceUnit = unit;
       active.diagonalRule = diagonal;
       active.snapToGrid = snap;
+      active.showGrid = showGrid;
       active.showCoordinates = showCoordinates;
       active.lockAspectRatio = lockAspectRatio;
       active.rotationDegrees = rotation.clamp(-180, 180);
-      active.widthMeters = widthMeters.clamp(1, 1000000);
-      active.heightMeters = heightMeters.clamp(1, 1000000);
+      active.widthMeters = widthMeters.clamp(1, 5000);
+      active.heightMeters = heightMeters.clamp(1, 5000);
     });
-    applyVttSceneToLegacyMapState(activeVttScene);
+    // Keep unsaved notes, image, live tokens and the current camera intact.
+    mapWidthMetersController.text = _oculumVttCompactNumber(scene.widthMeters);
+    mapHeightMetersController.text = _oculumVttCompactNumber(
+      scene.heightMeters,
+    );
     setState(() {});
   }
 
   Future<void> showVttModulesDialog() async {
+    if (!vttCanManageMap) return;
+    final scene = activeVttScene;
+    var bypass = vttState.masterBypassCollisions;
     final working = Map<String, bool>.from(vttState.modules);
     final result = await showDialog<bool>(
       context: context,
@@ -985,6 +1089,24 @@ extension _OculumVttPanels on _OculumHomePageState {
             height: min(560, MediaQuery.of(context).size.height * 0.65),
             child: ListView(
               children: <Widget>[
+                if (vttUsesLocalMasterRoomState)
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('vtt-master-bypass'),
+                    value: bypass,
+                    onChanged: (value) => setDialogState(() => bypass = value),
+                    title: Text(
+                      t(
+                        'Il Master ignora le collisioni',
+                        'Master ignores collisions',
+                      ),
+                    ),
+                    subtitle: Text(
+                      t(
+                        'Solo quando il Master trascina le pedine.',
+                        'Only when the Master drags tokens.',
+                      ),
+                    ),
+                  ),
                 for (final entry in working.entries)
                   SwitchListTile.adaptive(
                     value: entry.value,
@@ -1008,11 +1130,30 @@ extension _OculumVttPanels on _OculumHomePageState {
         ),
       ),
     );
-    if (result != true || !mounted) return;
+    if (result != true ||
+        !mounted ||
+        !vttCanManageMap ||
+        !identical(scene, activeVttScene)) {
+      return;
+    }
     setState(() {
+      if (vttUsesLocalMasterRoomState) vttState.masterBypassCollisions = bypass;
+      if (working['walls_doors'] != true &&
+          const {
+            OculumVttTool.wall,
+            OculumVttTool.halfWall,
+            OculumVttTool.door,
+          }.contains(vttTool)) {
+        vttTool = OculumVttTool.select;
+        _clearVttInteraction();
+      }
       vttState.modules
         ..clear()
         ..addAll(working);
+      if (!vttAvailableTools.contains(vttTool)) {
+        vttTool = OculumVttTool.pan;
+        _clearVttInteraction();
+      }
     });
     vttCanvasRevision.value++;
     programmaSalvataggio(invalidateCaches: false);
@@ -1044,6 +1185,8 @@ extension _OculumVttPanels on _OculumHomePageState {
   }
 
   Future<void> showVttPermissionsDialog() async {
+    if (!vttUsesLocalMasterRoomState) return;
+    final campaign = _campaignTransitionToken;
     final working = <String, Map<String, bool>>{
       for (final entry in vttState.permissions.entries)
         entry.key: Map<String, bool>.from(entry.value),
@@ -1145,10 +1288,19 @@ extension _OculumVttPanels on _OculumHomePageState {
         ),
       ),
     );
-    if (result != true || !mounted) return;
+    if (result != true ||
+        !mounted ||
+        !vttUsesLocalMasterRoomState ||
+        campaign != _campaignTransitionToken) {
+      return;
+    }
+    final restoreView = working.entries.any(
+      (entry) => entry.value['view'] == true &&
+          vttState.permissions[entry.key]?['view'] != true,
+    );
     setState(() => vttState.permissions = working);
     programmaSalvataggio(invalidateCaches: false);
-    scheduleVttRealtimePublish();
+    scheduleVttRealtimePublish(includeAsset: restoreView);
   }
 
   String vttPermissionLabel(String permission) =>
@@ -1171,4 +1323,259 @@ extension _OculumVttPanels on _OculumHomePageState {
         'secret_images': t('Vedere immagini segrete', 'View secret images'),
       }[permission] ??
       permission;
+}
+
+class _VttMapLibrary extends StatefulWidget {
+  const _VttMapLibrary({required this.english, required this.accent});
+  final bool english;
+  final Color accent;
+
+  @override
+  State<_VttMapLibrary> createState() => _VttMapLibraryState();
+}
+
+class _VttMapLibraryState extends State<_VttMapLibrary> {
+  final search = TextEditingController();
+  final scroll = ScrollController();
+  String query = '';
+
+  @override
+  void dispose() {
+    search.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void filter(String value) {
+    if (scroll.hasClients) scroll.jumpTo(0);
+    setState(() => query = value.trim().toLowerCase());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final english = widget.english;
+    final accent = widget.accent;
+    final words = query.split(RegExp(r'\s+'));
+    final results = oculumVttBundledMaps
+        .where((map) {
+          final names = '${map.nameIt} ${map.nameEn} ${map.id}'.toLowerCase();
+          return words.every(names.contains);
+        })
+        .toList(growable: false);
+    final theme = Theme.of(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: accent.withValues(alpha: .62)),
+      ),
+      child: SizedBox(
+        width: 1060,
+        height: 794,
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final compact = bounds.maxHeight < 360;
+            final columns = bounds.maxWidth >= 830
+                ? 3
+                : bounds.maxWidth >= 524
+                ? 2
+                : 1;
+            final cardWidth =
+                (bounds.maxWidth - 24 - 12 * (columns - 1)) / columns;
+            final fontHeight = MediaQuery.textScalerOf(context).scale(15) * 1.4;
+            final preview = min(
+              cardWidth / OculumVttBundledMap.aspectRatio,
+              220.0,
+            );
+            return Column(
+              children: [
+                if (!compact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 6, 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.map_outlined, color: accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            english ? 'Battle maps' : 'Mappe pronte',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                        ),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${results.length} / ${oculumVttBundledMaps.length}',
+                            style: TextStyle(color: accent),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                          tooltip: english ? 'Cancel' : 'Annulla',
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('vtt-board-search'),
+                          controller: search,
+                          textInputAction: TextInputAction.search,
+                          onChanged: filter,
+                          onSubmitted: (_) {
+                            if (results.length == 1) {
+                              Navigator.pop(context, results.single);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search),
+                            hintText: english
+                                ? 'Search by place or map'
+                                : 'Cerca luogo o mappa',
+                            isDense: true,
+                            suffixIcon: query.isEmpty
+                                ? null
+                                : IconButton(
+                                    key: const ValueKey('vtt-board-clear'),
+                                    tooltip: english
+                                        ? 'Clear search'
+                                        : 'Cancella ricerca',
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () {
+                                      search.clear();
+                                      filter('');
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (compact)
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                          tooltip: english ? 'Cancel' : 'Annulla',
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: results.isEmpty
+                      ? Center(
+                          child: SingleChildScrollView(
+                            child: Text(
+                              english
+                                  ? 'No matching maps'
+                                  : 'Nessuna mappa trovata',
+                            ),
+                          ),
+                        )
+                      : Scrollbar(
+                          controller: scroll,
+                          child: GridView.builder(
+                            controller: scroll,
+                            scrollCacheExtent: ScrollCacheExtent.pixels(
+                              compact ? 96 : 250,
+                            ),
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 12,
+                                  mainAxisExtent: preview + 2 * fontHeight + 20,
+                                ),
+                            itemCount: results.length,
+                            itemBuilder: (context, index) {
+                              final map = results[index];
+                              final name = map.name(english: english);
+                              return Semantics(
+                                button: true,
+                                child: Material(
+                                  color: accent.withValues(alpha: .06),
+                                  clipBehavior: Clip.antiAlias,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    side: BorderSide(
+                                      color: accent.withValues(alpha: .4),
+                                    ),
+                                  ),
+                                  child: InkWell(
+                                    key: ValueKey('vtt-board-${map.id}'),
+                                    onTap: () => Navigator.pop(context, map),
+                                    focusColor: accent.withValues(alpha: .26),
+                                    hoverColor: accent.withValues(alpha: .13),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        SizedBox(
+                                          height: preview,
+                                          child: Image.asset(
+                                            map.assetPath,
+                                            fit: BoxFit.contain,
+                                            cacheWidth:
+                                                (preview *
+                                                        OculumVttBundledMap
+                                                            .aspectRatio *
+                                                        MediaQuery.devicePixelRatioOf(
+                                                          context,
+                                                        ))
+                                                    .ceil()
+                                                    .clamp(1, 1586),
+                                            excludeFromSemantics: true,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    name,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontSize: 15,
+                                                      height: 1.35,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Icon(
+                                                  Icons.chevron_right,
+                                                  color: accent,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

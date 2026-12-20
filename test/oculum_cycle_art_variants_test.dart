@@ -3,6 +3,7 @@ import 'package:oculum/main.dart';
 import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 
 const _forms = <String, (String, String)>{
+  oculumBipedMudBoarId: (oculumMudBoarCycleId, 'cycle_biped_boar_tusk'),
   'ciclo_cinghiale_fango_variante_chikar': (
     'ciclo_cinghiale_fango',
     'cycle_chikar_furrow',
@@ -38,7 +39,7 @@ MonsterBookEntry _catalogue(String id) =>
 
 void main() {
   test(
-    'seven authored forms join the active catalogue and preserve the original roster',
+    'authored forms join the active catalogue and preserve the original roster',
     () {
       expect(
         oculumCycleArtVariantEntries.map((entry) => entry.id),
@@ -69,6 +70,18 @@ void main() {
       }
     },
   );
+
+  test('one in a hundred Mud Boar generations selects the biped', () {
+    final outcomes = [
+      for (var roll = 1; roll <= 100; roll++) oculumMudBoarVariantForRoll(roll),
+    ];
+    expect(outcomes.where((id) => id == oculumBipedMudBoarId), hasLength(1));
+    expect(outcomes.where((id) => id == oculumMudBoarCycleId), hasLength(99));
+    expect(
+      _catalogue(oculumBipedMudBoarId).encounterRules['spawnChancePercent'],
+      1,
+    );
+  });
 
   test(
     'signature moves become editable sheets with all three forms and costs',

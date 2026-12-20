@@ -1,5 +1,10 @@
+import 'services/oculum_memory_notes.dart';
+import 'services/oculum_campaign_scan.dart';
+import 'services/oculum_campaign_upgrade.dart';
+import 'services/oculum_campaign_references.dart';
 import 'widgets/oculum_element_theme_registry.dart';
 import 'dart:async';
+import 'game/oculum_monster_effect_gate.dart';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +24,7 @@ import 'game/oculum_portrait_gif.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/material.dart';
 import 'widgets/oculum_living_seal.dart';
 import 'widgets/oculum_web_layout.dart';
@@ -42,6 +48,8 @@ import 'package:webview_flutter/webview_flutter.dart' as mobile_webview;
 import 'package:webview_windows/webview_windows.dart' as windows_webview;
 
 import 'services/oculum_auth_service.dart';
+import 'services/oculum_local_calls.dart';
+import 'widgets/oculum_local_calls_panel.dart';
 import 'services/oculum_secure_auth_storage.dart';
 import 'services/oculum_supabase_startup.dart';
 import 'services/oculum_progression_surge.dart';
@@ -68,6 +76,10 @@ import 'widgets/oculum_bottom_nav.dart';
 import 'widgets/oculum_desktop_top_menu.dart';
 import 'widgets/oculum_campaign_background.dart';
 import 'widgets/oculum_encounter_stage.dart';
+import 'fight/stage.dart' as eiva;
+import 'fight/probe.dart' as eiva_probe;
+import 'fight/settings.dart' as eiva_settings;
+import 'fight/resolution.dart' as eiva_event;
 import 'widgets/oculum_room_activity_surface.dart';
 import 'widgets/oculum_reference_art.dart';
 import 'widgets/oculum_reference_frame.dart';
@@ -77,11 +89,13 @@ import 'widgets/oculum_resource_bar_fx.dart';
 import 'widgets/oculum_sheet_feedback.dart';
 import 'widgets/oculum_theme_presentation.dart';
 import 'widgets/oculum_custom_theme.dart';
+import 'widgets/oculum_personal_wallpaper.dart';
 import 'widgets/oculum_watching_eyes.dart';
 import 'widgets/oculum_combat_theme.dart';
 import 'widgets/oculum_theme_relic.dart';
 import 'widgets/oculum_theme_sheet_art.dart';
 import 'widgets/oculum_monster_theme.dart';
+import 'widgets/oculum_focal_background.dart';
 import 'widgets/oculum_monster_book_page.dart';
 import 'widgets/oculum_narrative_background.dart';
 import 'widgets/oculum_theme_asset_packs.dart';
@@ -112,17 +126,22 @@ import 'game/oculum_name_search.dart';
 export 'game/oculum_anatomical_parts.dart';
 export 'game/oculum_hp_rules.dart';
 export 'game/oculum_sleep_rules.dart';
-import 'pages/oculum_dungeon/monster_book.dart';
+import 'catalog/monsters/monster_book.dart';
 import 'pages/oculum_dungeon_game.dart';
 import 'pages/hero_path_page.dart';
-import 'game/hero_path/oculus_rules.dart';
-export 'game/hero_path/oculus_rules.dart' show oculusPowerDieForTitleLevel;
+import 'game/oculus_rules.dart';
+export 'game/oculus_rules.dart' show oculusPowerDieForTitleLevel;
 import 'src/main/oculum_network_probe.dart';
+import 'src/oculum_first_kill_reward.dart';
 import 'src/main/oculum_web_download_stub.dart'
     if (dart.library.js_interop) 'src/main/oculum_web_download_web.dart';
 import 'src/main/oculum_web_save_store_stub.dart'
     if (dart.library.js_interop) 'src/main/oculum_web_save_store_web.dart';
+part 'src/main/oculum_memory_notes_integration.dart';
 
+part 'src/main/oculum_campaign_scan_ui.dart';
+part 'src/main/oculum_campaign_upgrade.dart';
+part 'src/main/oculum_campaign_references.dart';
 part 'src/main/oculum_app.dart';
 part 'src/main/oculum_home_artwork.dart';
 part 'src/main/oculum_helpers.dart';
@@ -131,6 +150,7 @@ part 'src/main/oculum_spine_hedgehog.dart';
 part 'src/main/oculum_performance_probe.dart';
 part 'src/main/oculum_models.dart';
 part 'src/main/oculum_skill_effects.dart';
+part 'src/main/oculum_ventus_fight.dart';
 part 'src/main/oculum_ability_text_parser.dart';
 part 'src/main/oculum_skill_draft_recognizer.dart';
 part 'src/main/oculum_combat_ability_bar.dart';
@@ -146,6 +166,7 @@ part 'src/main/oculum_home_death_rules.dart';
 part 'src/main/oculum_resurrection_stone.dart';
 part 'src/main/oculum_home_damage_impact.dart';
 part 'src/main/oculum_home_image_cache.dart';
+part 'src/main/oculum_token_portrait.dart';
 part 'src/main/oculum_home_combat_progression.dart';
 part 'src/main/oculum_home_resources_rest_titles_data.dart';
 part 'src/main/oculum_sheet_roll_review.dart';
@@ -155,15 +176,26 @@ part 'src/main/oculum_reference_sheet.dart';
 part 'src/main/oculum_combat_turn_status.dart';
 part 'src/main/oculum_fight_teams.dart';
 part 'src/main/oculum_fight_creator.dart';
+part 'src/main/oculum_fight_preparations.dart';
 part 'src/main/oculum_sheet_assignments.dart';
 part 'src/main/oculum_reference_campaign.dart';
+part 'src/main/oculum_eiva.dart';
+part 'src/main/oculum_eiva_vitalium.dart';
+part 'src/main/oculum_eiva_escape.dart';
+part 'src/main/oculum_quick_turn.dart';
+part 'src/main/oculum_monster_reactions.dart';
 part 'src/main/oculum_art_loadout.dart';
 part 'src/main/oculum_home_colors_and_base_widgets.dart';
 part 'src/main/oculum_home_sheet_page.dart';
 part 'src/main/oculum_home_secondary_pages.dart';
 part 'src/main/oculum_dodge_dialog.dart';
 part 'src/main/oculum_vtt.dart';
+part 'src/main/oculum_vtt_original_features.dart';
+part 'src/main/oculum_vtt_territories.dart';
+part 'src/main/oculum_vtt_sectors.dart';
+part 'src/main/oculum_vtt_atlas_features.dart';
 part 'src/main/oculum_vtt_integration.dart';
+part 'src/main/oculum_vtt_monster_effects.dart';
 part 'src/main/oculum_vtt_ui.dart';
 part 'src/main/oculum_vtt_panels.dart';
 part 'src/main/oculum_home_map_attachments.dart';
@@ -175,9 +207,11 @@ part 'src/main/oculum_stat_threshold_skills.dart';
 part 'src/main/oculum_diary_knowledge_integration.dart';
 part 'src/main/oculum_monster_loot.dart';
 part 'src/main/oculum_monster_dossier.dart';
+part 'src/main/oculum_monster_affinities.dart';
 part 'src/main/oculum_equipment_abilities.dart';
 part 'src/main/oculum_equipment_wear.dart';
 part 'src/main/oculum_enemy_ability_variants.dart';
+part 'src/main/oculum_elemental_darts.dart';
 part 'src/main/oculum_authored_materials.dart';
 part 'src/main/oculum_crafting_expansion.dart';
 part 'src/main/oculum_crafting_drop.dart';
@@ -188,6 +222,9 @@ part 'src/main/oculum_baghest_puppet.dart';
 part 'src/main/oculum_combat_scout.dart';
 part 'src/main/oculum_master_roll_requests.dart';
 part 'src/main/oculum_encounter_rewards.dart';
+part 'src/main/oculum_first_kill_owner.dart';
+part 'src/main/oculum_first_kill_master.dart';
+part 'src/main/oculum_first_kill_dialog.dart';
 part 'src/main/oculum_marionettista_help.dart';
 part 'src/main/oculum_necthrall_fight.dart';
 part 'src/main/oculum_progression_log.dart';
@@ -211,6 +248,7 @@ part 'src/main/oculum_personal_market_ui.dart';
 part 'src/main/oculum_item_titles.dart';
 part 'src/main/oculum_micro_realms.dart';
 part 'src/main/oculum_blacksmith.dart';
+part 'src/main/oculum_vitalium_inlay.dart';
 part 'src/main/oculum_blacksmith_fusion.dart';
 part 'src/main/oculum_recipe_books.dart';
 part 'src/main/oculum_party_quests.dart';
@@ -231,6 +269,7 @@ part 'src/main/oculum_sand_creatures.dart';
 part 'src/main/oculum_armadillo_creatures.dart';
 part 'src/main/oculum_reference_creatures.dart';
 part 'src/main/oculum_celestial_runtime.dart';
+part 'src/main/oculum_critical_shields.dart';
 part 'src/main/oculum_bottled_cloud.dart';
 part 'src/main/oculum_minor_construct.dart';
 part 'src/main/oculum_baby_rock_rhino.dart';
@@ -300,6 +339,7 @@ part 'src/main/oculum_humanoid_roles.dart';
 part 'src/main/oculum_global_search.dart';
 part 'src/main/oculum_friends.dart';
 part 'src/main/oculum_campaigns.dart';
+part 'src/main/oculum_campaign_runtime.dart';
 part 'src/main/oculum_combat_log.dart';
 part 'src/main/oculum_session_material.dart';
 part 'src/main/oculum_sheet_folders.dart';
@@ -324,6 +364,10 @@ part 'src/main/oculum_home_dialogs_quick_edit.dart';
 part 'src/main/oculum_fallen_eyes.dart';
 part 'src/main/oculum_summoning_emblem.dart';
 part 'src/main/oculum_starter_creation.dart';
+part 'src/main/oculum_fantasy_races.dart';
+part 'src/main/oculum_fantasy_guide.dart';
+part 'src/main/oculum_hybrid_guide.dart';
+part 'src/main/oculum_doppelganger.dart';
 part 'src/main/oculum_monster_weak_open.dart';
 part 'src/main/oculum_creation_progression.dart';
 part 'src/main/oculum_ability_element_resistance.dart';
@@ -653,7 +697,10 @@ Future<void> preloadOculumStartupServices({
   final existing = _oculumStartupServicesFuture;
   if (existing != null) return existing;
 
-  final future = _preloadOculumStartupServices(onProgress: onProgress);
+  final future = _preloadOculumStartupServices(onProgress: onProgress)
+      .whenComplete(() {
+        _oculumStartupServicesFuture = null;
+      });
   _oculumStartupServicesFuture = future;
   return future;
 }
@@ -680,11 +727,8 @@ Future<void> _preloadOculumStartupServices({
     await SharedPreferences.getInstance();
   });
 
-  await step(0.56, 'Preparazione testi e pagine...', () async {
+  await step(0.56, 'Preparazione testi e pagine...', () {
     oculumManualSections.length;
-    await rootBundle.load('AssetManifest.json').catchError((_) {
-      return ByteData(0);
-    });
   });
 
   await step(0.70, 'Preparazione interfaccia...', () {});
@@ -1040,16 +1084,37 @@ class _OculumHomePageState extends State<OculumHomePage>
     currentScreenDiceOverlay?.remove();
     currentScreenDiceOverlay?.dispose();
     currentScreenDiceOverlay = OverlayEntry(
-      builder: (_) => Positioned.fill(
-        child: SafeArea(
-          child: KeyedSubtree(
-            key: const ValueKey('current_route_dice_overlay'),
-            child: dadoOverlayCentrale(),
+      builder: (overlay) {
+        final fight = _eivaRoute?.isActive == true && !slotMachineRollsEnabled;
+        final die = KeyedSubtree(
+          key: const ValueKey('current_route_dice_overlay'),
+          child: dadoOverlayCentrale(fight: fight),
+        );
+        return Positioned.fill(
+          child: SafeArea(
+            child: fight
+                ? Align(
+                    alignment: Alignment.topLeft,
+                    child: CompositedTransformFollower(
+                      link: _eivaRollLayer,
+                      showWhenUnlinked: false,
+                      child: SizedBox.square(
+                        key: const ValueKey('eiva_overlay_die'),
+                        dimension: 166,
+                        child: die,
+                      ),
+                    ),
+                  )
+                : die,
           ),
-        ),
-      ),
+        );
+      },
     );
     Overlay.of(context, rootOverlay: true).insert(currentScreenDiceOverlay!);
+    // Reserve room before the first frame, even for an already rolled die.
+    if (_eivaRoute?.isActive == true && !slotMachineRollsEnabled) {
+      diceOverlayRevision.value++;
+    }
   }
 
   bool aggiustaNucleoDisponibile() {
@@ -1737,7 +1802,10 @@ class _OculumHomePageState extends State<OculumHomePage>
   final currentHpController = TextEditingController(text: '30');
   final hpTempController = TextEditingController(text: '0');
   final scudoController = TextEditingController(text: '0');
-  final scudoCriticoController = TextEditingController(text: '0');
+  late final TextEditingController scudoCriticoController =
+      _CriticalShieldController(() => loadingThresholdSheet
+          ? oculumMaxCriticalShields
+          : _personalShieldCapacity);
   final scudoOculumController = TextEditingController(text: '0');
   final scudoOculumMaxController = TextEditingController(text: '0');
   final attaccoRapidoController = TextEditingController(text: '0');
@@ -1908,6 +1976,7 @@ class _OculumHomePageState extends State<OculumHomePage>
   final tutorialExtraOcuController = TextEditingController(text: '0');
   String tutorialDifficultyId = 'normale';
   String tutorialBackgroundId = 'contatto_naturale';
+  final Map<String,dynamic> _pendingCreationDraft = {};
   String tutorialRaceId = 'mhunan';
   String tutorialFateId = 'avventura';
   String tutorialArtName = 'Oculum Art Acquatica';
@@ -1969,6 +2038,12 @@ class _OculumHomePageState extends State<OculumHomePage>
   OculumVttState vttState = OculumVttState.empty();
   OculumVttTool vttTool = OculumVttTool.pan;
   String vttFogAudience = 'party';
+  MonsterEffectGate? monsterEffectGate;
+  final monsterFx = <({String room, String scene, String token, String source, String asset, int serial})>[];
+  int monsterFxSerial = 0;
+  final movedFxTokens = <String>{};
+  final Expando<Offset> vttDragOrigins = Expando<Offset>();
+  final Set<String> vttDetailOverrides = {};
   final ValueNotifier<int> vttCanvasRevision = ValueNotifier<int>(0);
   bool vttCanvasFrameRefreshScheduled = false;
   final List<Offset> vttDraftPoints = <Offset>[];
@@ -2084,6 +2159,7 @@ class _OculumHomePageState extends State<OculumHomePage>
   final OculumSaveRequestQueue saveRequestQueue = OculumSaveRequestQueue();
   Future<SharedPreferences>? sharedPreferencesFuture;
   Future<Directory>? saveBlobDirectoryFuture;
+  Future<void>? postLoadMaintenance;
   bool salvataggioInChiusura = false;
   int salvataggioMutazioneRevisione = 0;
   bool salvataggioMutazioneNota = false;
@@ -2173,10 +2249,17 @@ class _OculumHomePageState extends State<OculumHomePage>
   final ValueNotifier<OculumSheetFeedback?> sheetFeedback =
       ValueNotifier<OculumSheetFeedback?>(null);
   final ValueNotifier<int> inputUiRevision = ValueNotifier<int>(0);
+  _QuickClock? _quickClock;
+  final _spentGuards = <_GuardKey, _GuardDelivery>{};
+  Route<void>? _eivaRoute;
+  final LayerLink _eivaRollLayer = LayerLink();
+  final _eivaRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> referenceDetailRevision = ValueNotifier<int>(0);
 
   void notifyReferenceDetailChanged() {
-    if (mounted && referenceDetailRouteActive) referenceDetailRevision.value++;
+    if (mounted && (referenceDetailRouteActive || _eivaRoute != null)) {
+      referenceDetailRevision.value++;
+    }
   }
 
   final OculumObservedValueNotifier<int> hiddenEyeListRevision =
@@ -2457,6 +2540,8 @@ class _OculumHomePageState extends State<OculumHomePage>
   final Map<String, Map<String, dynamic>> onlinePermissionRequests = {};
   final Map<String, Completer<bool>> onlineUtilitySpendWaiters = {};
   final Map<String, Map<String, dynamic>> onlineCombatRequests = {};
+  // Only locally emitted, unacknowledged one-shot supports. Never persisted.
+  final Map<String, _PendingDirectHelp> _pendingDirectHelps = {};
   final List<Map<String, dynamic>> pendingOnlineCombatTurnResourceSpends = [];
   final Set<String> appliedOnlineCombatTurnResourceSpendIds = {};
   final Map<String, Map<String, dynamic>> combatDiscoveries = {};
@@ -4200,6 +4285,14 @@ class _OculumHomePageState extends State<OculumHomePage>
   @override
   void initState() {
     super.initState();
+    OculumAuthService.instance.stateNotifier.addListener(
+      _campaignSearchAccountChanged,
+    );
+    if (!kIsWeb && Platform.isWindows) {
+      final auth = OculumAuthService.instance;
+      _localCallsOwner = auth.state.userId;
+      auth.addListener(_localCallsAccountChanged);
+    }
     installPosteaTransformResourceTracking();
     oculumSheetRelicSelections.addListener(onSheetRelicChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -4235,6 +4328,7 @@ class _OculumHomePageState extends State<OculumHomePage>
           (autosaveTimer?.isActive ?? false) ||
           autosavePendingAfterFocusTransition;
       appOculumInBackground = false;
+      _refreshQuickClock();
       lifecycleLocalSaveTimer?.cancel();
       lifecycleLocalSaveTimer = null;
       lifecycleFocusSettleTimer?.cancel();
@@ -4254,6 +4348,7 @@ class _OculumHomePageState extends State<OculumHomePage>
     if (state == AppLifecycleState.detached) {
       beginOculumFocusTransition();
       appOculumInBackground = true;
+      _refreshQuickClock();
       lifecycleLocalSaveTimer?.cancel();
       lifecycleLocalSaveTimer = null;
       unawaited(forzaSalvataggioImmediato(soloLocale: true));
@@ -4264,6 +4359,7 @@ class _OculumHomePageState extends State<OculumHomePage>
         state == AppLifecycleState.hidden) {
       beginOculumFocusTransition();
       appOculumInBackground = true;
+      _refreshQuickClock();
       lifecycleLocalSaveTimer?.cancel();
       if ((autosaveTimer?.isActive ?? false) ||
           autosavePendingAfterFocusTransition ||
@@ -4286,8 +4382,26 @@ class _OculumHomePageState extends State<OculumHomePage>
   // LIFECYCLE / BUILD
   // =====================================================
 
+  final _localCalls = OculumLocalCalls();
+  String? _localCallsOwner;
+
+  void _localCallsAccountChanged() {
+    final owner = OculumAuthService.instance.state.userId;
+    if (_localCallsOwner == owner) return;
+    _localCallsOwner = owner;
+    unawaited(_localCalls.stop());
+  }
+
   @override
   void dispose() {
+    OculumAuthService.instance.stateNotifier.removeListener(
+      _campaignSearchAccountChanged,
+    );
+    if (!kIsWeb && Platform.isWindows) {
+      OculumAuthService.instance.removeListener(_localCallsAccountChanged);
+    }
+    _detachQuickClock();
+    _localCalls.dispose();
     disposeCampaignDirectory();
     cancelPendingSheetRollReview();
     oculumSheetRelicSelections.removeListener(onSheetRelicChanged);
@@ -4393,6 +4507,7 @@ class _OculumHomePageState extends State<OculumHomePage>
     }
     conditionTargetRevisions.clear();
     inputUiRevision.dispose();
+    _eivaRevision.dispose();
     referenceDetailRevision.dispose();
     hiddenEyeListRevision.dispose();
     hiddenEyeManagerScrollController.dispose();
@@ -4883,6 +4998,13 @@ class _OculumHomePageState extends State<OculumHomePage>
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) modalitaDesktop = OculumWebLayoutScope.desktopOf(context);
+    // Catch authoritative setState-only updates while the Fight is open.
+    // The viewer is a separate route and cannot rebuild this page.
+    if (_eivaRoute != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _eivaRoute != null) _eivaRevision.value++;
+      });
+    }
     if (datiCaricati) {
       scheduleAuraObservations();
       if (oculumSourceCommit.isNotEmpty && !oculumStartupLogChecked) {
@@ -5648,9 +5770,13 @@ class _OculumHomePageState extends State<OculumHomePage>
                           ),
                         ),
                         Positioned.fill(
-                          child: OculumNarrativeBackground(
-                            sheetId: currentSheetScrollId(),
-                            senkaMaskActive: senkaMaskActive,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: gradoController,
+                            builder: (_, value, _) => OculumNarrativeBackground(
+                              sheetId: currentSheetScrollId(),
+                              monsterGrade: readIntValue(value.text),
+                              senkaMaskActive: senkaMaskActive,
+                            ),
                           ),
                         ),
                         Positioned.fill(child: corruptionBackdrop()),
@@ -5658,7 +5784,7 @@ class _OculumHomePageState extends State<OculumHomePage>
                           visiblePages: visiblePages,
                           pageLabels: pageLabels,
                           safePage: safePage,
-                          child: datiCaricati
+                          child: _campaignUpdateFrame(datiCaricati
                               ? AnimatedSwitcher(
                                   duration: oculumGraphicsEnabled.value
                                       ? const Duration(milliseconds: 160)
@@ -5696,12 +5822,13 @@ class _OculumHomePageState extends State<OculumHomePage>
                                     ),
                                   ),
                                 )
-                              : homeDataLoadingPlaceholder(),
+                              : homeDataLoadingPlaceholder()),
                         ),
                       ],
                     ),
                   ),
                   realtimeDamageReportOverlay(),
+                  if (datiCaricati) eiva_probe.LocalFightProbe(graphics: oculumFightGraphicsEnabled),
                 ],
               ),
 

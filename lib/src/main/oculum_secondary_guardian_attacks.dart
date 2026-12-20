@@ -327,10 +327,60 @@ extension _OculumSecondaryGuardianAttacks on _OculumHomePageState {
           )) {
         return;
       }
-      if (existing == null || existing['status'] == 'resolved') return;
-      existing['status'] = 'resolved';
-      existing['guardianSecondaryReceipt'] =
-          payload['guardianSecondaryReceipt'];
+      if (existing == null ||
+          existing['status'] == 'resolved' ||
+          existing['closedForFightRestart'] == true ||
+          const [
+            'scope',
+            'encounterId',
+            'originalAttackId',
+            'creatorTag',
+            'sourceTag',
+            'targetTag',
+            'guardianSecondaryFightInstanceId',
+          ].any((key) => existing[key] != payload[key])) {
+        return;
+      }
+      final receipt = payload['guardianSecondaryReceipt'];
+      if (receipt is! Map) return;
+      existing
+        ..['status'] = 'resolved'
+        ..['guardianSecondaryReceipt'] = Map.of(receipt)
+        // The initiating offer cannot supply its own defense or shield FX.
+        ..remove('secondaryDefenseTotal')
+        ..remove('secondaryDefenseNatural')
+        ..remove('damageDisplayImpact')
+        ..remove('outcome');
+      final total = payload['secondaryDefenseTotal'];
+      final die = payload['secondaryDefenseNatural'];
+      final avoided = receipt['avoided'] == true;
+      if (total is int &&
+          die is int &&
+          die >= 1 &&
+          die <= 20 &&
+          (total >= readIntValue(existing['attack'])) == avoided &&
+          (payload['outcome'] == null ||
+              (payload['outcome'] == 'avoided') == avoided)) {
+        existing['secondaryDefenseTotal'] = total;
+        existing['secondaryDefenseNatural'] = die;
+      }
+      final display = payload['damageDisplayImpact'];
+      if (!avoided && display is Map) {
+        final impact = _CombatLogImpact.fromReceipt(
+          receipt,
+          display: display,
+        ).toJson();
+        existing['damageDisplayImpact'] = {
+          for (final entry in impact.entries)
+            if (display.containsKey(entry.key)) entry.key: entry.value,
+        };
+      }
+      if (!avoided &&
+          existing['guardianSecondaryKind'] == 'lunar_eruption' &&
+          payload['lunarGuardianElementResolved'] == true &&
+          const {'lunare', 'buio'}.contains(payload['element'])) {
+        existing['element'] = payload['element'];
+      }
       programmaSalvataggio();
       notifyActiveSheetSummaryChanged();
       return;

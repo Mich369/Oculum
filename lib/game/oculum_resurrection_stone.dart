@@ -40,6 +40,12 @@ class OculumResurrectionWindow {
   final bool closed;
   final String? stoneUseId;
 
+  bool get confirmedStoneUse =>
+      closed &&
+      deathId.trim().isNotEmpty &&
+      campaignId.trim().isNotEmpty &&
+      stoneUseId == 'stone:$deathId';
+
   // Called only on the authority's observed transition to confirmed death.
   // An already dead record without a known time must not silently get one.
   static OculumResurrectionWindow? recordDeath({
@@ -115,6 +121,35 @@ class OculumResurrectionWindow {
           closed: true,
           stoneUseId: useId,
         );
+}
+
+/// Copies the evidence to the private sheet before a later death replaces
+/// its active window. The receipt is never consulted to allow a stone use.
+void oculumRememberResurrection(
+  Map<String, dynamic> sheet,
+  OculumResurrectionWindow? window, {
+  int? calendarDay,
+}) {
+  if (window == null || !window.confirmedStoneUse) return;
+  final old = sheet['eyeMemoryResurrections'];
+  if (old != null && old is! List) return;
+  final rows = old is List ? old : const [];
+  for (final row in rows) {
+    final saved = OculumResurrectionWindow.fromJson(row);
+    if (saved != null &&
+        saved.confirmedStoneUse &&
+        saved.campaignId == window.campaignId &&
+        saved.deathId == window.deathId) {
+      return;
+    }
+  }
+  sheet['eyeMemoryResurrections'] = [
+    ...rows,
+    {
+      ...window.toJson(),
+      if (calendarDay != null && calendarDay > 0) 'calendarDay': calendarDay,
+    },
+  ];
 }
 
 OculumResurrectionStoneResult oculumCheckResurrectionStone({

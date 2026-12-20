@@ -45,7 +45,7 @@ void main() {
         encounter,
         rollingSpends: [rolling(fightId: 'merged-fight')],
       ),
-      'Fight IV | Azione Lusier',
+      'Role | Turno di Lusier',
     );
   });
 

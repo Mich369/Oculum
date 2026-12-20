@@ -8,11 +8,51 @@ import 'oculum_diary_links.dart';
 
 final _knowledgeDomain = ECDomainParameters('secp256r1');
 
+const privateDiaryFields = <String>{
+  'diaryEntityRoles',
+  'eyeMemoryNotes',
+  'alchemyPetOwnerTag',
+  'eyeMemoryDeaths',
+  'eyeMemoryEscapes',
+  'eyeMemoryResurrections',
+  'resurrectionStoneWindow',
+  'diaryKnowledgeSync',
+};
+
 Map<String, dynamic> diaryPublicSheet(Map<String, dynamic> sheet) =>
     Map<String, dynamic>.from(sheet)
-      ..remove('diaryEntityRoles')
-      ..remove('eyeMemoryDeaths')
-      ..remove('diaryKnowledgeSync');
+      ..removeWhere((key, _) => privateDiaryFields.contains(key));
+
+/// The server binds localSheetTags, userId, sessionId and role to room
+/// membership. knowledgeSenderTag alone is only a client-supplied label.
+String? diaryVerifiedKey(
+  Iterable<Map<String, dynamic>> presence,
+  String tag, {
+  bool masterOnly = false,
+  String? userId,
+  String? sessionId,
+}) {
+  final id = tag.trim().toUpperCase();
+  if (id.isEmpty || id == '---') return null;
+  final keys = <String>{};
+  for (final user in presence) {
+    if (masterOnly &&
+        (user['role'] != 'master' || user['masterWriterCapable'] == false)) {
+      continue;
+    }
+    if (userId != null && user['userId'] != userId) continue;
+    if (sessionId != null && user['sessionId'] != sessionId) continue;
+    final owned = user['localSheetTags'];
+    if (owned is! List || !owned.contains(id)) continue;
+    final key = user['knowledgePublicKey'];
+    if (key is String && key.isNotEmpty && key.length <= 128) keys.add(key);
+  }
+  return keys.length == 1 ? keys.single : null;
+}
+
+bool _sameRecipient(dynamic a, String b) =>
+    a is String && a.trim().toUpperCase() == b.trim().toUpperCase();
+
 Uint8List _knowledgeRandom(int count) {
   final random = Random.secure();
   return Uint8List.fromList(List.generate(count, (_) => random.nextInt(256)));
@@ -201,8 +241,12 @@ class DiaryKnowledgeSync {
       final decoded = jsonDecode(utf8.decode(cipher.process(ciphertext)));
       if (decoded is! Map) return null;
       final command = Map<String, dynamic>.from(decoded);
-      for (final key in ['id', 'room', 'senderTag', 'recipientTag']) {
+      for (final key in ['id', 'room', 'recipientTag']) {
         if (command[key] != envelope[key]) return null;
+      }
+      // The room RPC canonicalizes sender tags on legacy pending messages.
+      if (!_sameRecipient(command['senderTag'], '${envelope['senderTag']}')) {
+        return null;
       }
       return command;
     } catch (_) {
@@ -248,7 +292,7 @@ class DiaryKnowledgeSync {
             .where(
               (command) =>
                   command['room'] == room &&
-                  command['recipientTag'] == recipientTag &&
+                  _sameRecipient(command['recipientTag'], recipientTag) &&
                   command['message'] is String,
             )
             .toList()
@@ -271,7 +315,9 @@ class DiaryKnowledgeSync {
   bool acknowledge(String id, String recipient) {
     final length = outbox.length;
     outbox.removeWhere(
-      (command) => command['id'] == id && command['recipientTag'] == recipient,
+      (command) =>
+          command['id'] == id &&
+          _sameRecipient(command['recipientTag'], recipient),
     );
     if (outbox.length != length) acknowledged.add(id);
     return outbox.length != length;
@@ -319,15 +365,22 @@ class DiaryKnowledgeSync {
                 (command) =>
                     (room == null || command['room'] == room) &&
                     (recipientTag == null ||
-                        command['recipientTag'] == recipientTag) &&
+                        _sameRecipient(
+                          command['recipientTag'],
+                          recipientTag,
+                        )) &&
                     (command['entityId'] == entity.id ||
-                        diaryKey('${command['originalName']}') ==
-                            diaryKey(entity.name) ||
-                        entity.aliases.any(
-                          (alias) =>
-                              diaryKey(alias) ==
-                              diaryKey('${command['originalName']}'),
-                        )),
+                        (!entity.id.startsWith('combat-dead:') &&
+                            !'${command['entityId']}'.startsWith(
+                              'combat-dead:',
+                            ) &&
+                            (diaryKey('${command['originalName']}') ==
+                                    diaryKey(entity.name) ||
+                                entity.aliases.any(
+                                  (alias) =>
+                                      diaryKey(alias) ==
+                                      diaryKey('${command['originalName']}'),
+                                )))),
               )
               .toList()
             ..sort(
@@ -347,7 +400,8 @@ class DiaryKnowledgeSync {
         final localNameAt = nameHistory.isEmpty
             ? null
             : DateTime.tryParse('${nameHistory.last['at']}');
-        if (command['role'] != null &&
+        if (!(entity.id.startsWith('combat-dead:') && entity.kind == 'dead') &&
+            command['role'] != null &&
             (localRoleAt == null || !localRoleAt.isAfter(receivedAt))) {
           role = command['role'];
         }

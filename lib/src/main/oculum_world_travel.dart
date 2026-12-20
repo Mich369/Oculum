@@ -512,7 +512,7 @@ extension _OculumWorldTravel on _OculumHomePageState {
     if (creatures.isEmpty ||
         creatures.any(
           (creature) =>
-              monsterById('${creature['monsterId']}') == null ||
+              oculumSavedMonsterBookEntryById('${creature['monsterId']}') == null ||
               creature['stats'] is! Map ||
               readIntValue((creature['stats'] as Map)['resilienza']) <= 0,
         )) {
@@ -534,7 +534,7 @@ extension _OculumWorldTravel on _OculumHomePageState {
       });
     }
     for (final raw in creatures) {
-      final monster = monsterById('${raw['monsterId']}');
+      final monster = oculumSavedMonsterBookEntryById('${raw['monsterId']}');
       if (monster == null || raw['stats'] is! Map) return '';
       final stats = Map<String, dynamic>.from(raw['stats'] as Map);
       final level = readIntValue(raw['level']),
