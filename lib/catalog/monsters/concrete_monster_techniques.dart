@@ -14,12 +14,16 @@ class MonsterTechniqueEffect {
     this.dice = '',
     this.maximumTargets = 0,
     this.criticalOnly = false,
+    this.requiresHpDamage = false,
+    this.minimumNaturalD20 = 0,
     this.shieldDamageBonusPercent = 0,
   });
   final String type, formula, target, mode, duration, recipient, dice;
   final String durationUnit;
   final int maximumTargets;
   final bool criticalOnly;
+  final bool requiresHpDamage;
+  final int minimumNaturalD20;
   final int shieldDamageBonusPercent;
 }
 

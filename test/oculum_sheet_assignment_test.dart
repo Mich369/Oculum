@@ -105,6 +105,270 @@ void main() {
     state.datiCaricati = true;
   }
 
+  Map<String, dynamic> played() {
+    final pg = OculusV2.create(
+      name: 'Ivo',
+      firstSkill: 0,
+      specialties: ['Riflessi', 'Tenuta'],
+    );
+    pg.data['notes'] = 'Diario del PG';
+    pg.data['clone'] = true;
+    pg.data['tokenUsed'] = true;
+    pg.data['extra'] = {'custom': 7};
+    pg.kills.add({
+      'id': 'solo-master',
+      'd6': 4,
+      'prize': 'Spina',
+      'stored': 'Spina',
+    });
+    pg.changeItem('Spina', 1);
+    return pg.data;
+  }
+
+  test(
+    'Oculus II · il registro non viaggia in assegnazioni, party annidato o modifiche remote',
+    () {
+      final pg = played();
+      final own = <String, dynamic>{
+        'sheetTag': 'PG',
+        'oculusModData': pg,
+        'partyMembri': [
+          {'sheetTag': 'B', 'oculusModData': pg},
+        ],
+      };
+      final saved = jsonEncode(own);
+      final assigned = oculumAssignedLocalSheet(receipt('PG'), own);
+      expect(jsonEncode(assigned), isNot(contains('solo-master')));
+      expect(jsonEncode(own), saved);
+      final copy = assigned['oculusModData'];
+      expect(copy['kills'], isEmpty);
+      expect(copy['bag'], {'Spina': 1});
+      expect(copy['notes'], 'Diario del PG');
+      expect(copy['extra'], {'custom': 7});
+      final pg2 = OculusV2.restore(copy);
+      expect(pg2.changeItem('Spina', -1), isTrue);
+      final spent = {'oculusModData': pg2.data};
+      final incoming = {'oculusModData': pg, 'currentHp': '6'};
+      expect(oculumRealtimeBuildSheetPatch(spent, incoming), {
+        'currentHp': '6',
+      });
+      expect(oculumRealtimeAppliedPatchKeys(spent, incoming), ['currentHp']);
+      for (var i = 0; i < 2; i++) {
+        final result = oculumRealtimeMergeSheetPatch(spent, incoming);
+        expect(result['oculusModData'], pg2.data);
+        expect(result['oculusModData']['bag'], isEmpty);
+      }
+      expect(
+        oculumRealtimeMergeSheetPatch(own, {
+          'oculusModData': null,
+        })['oculusModData'],
+        pg,
+      );
+      final legacy = <String, dynamic>{
+        'name': 'Ivo storico',
+        'kills': ['campo personale'],
+      };
+      final historic = {'sheetTag': 'V1', 'oculusModData': legacy};
+      expect(
+        oculumAssignedLocalSheet(receipt('V1'), historic)['oculusModData'],
+        legacy,
+      );
+      expect(oculumRealtimeBuildSheetPatch({}, historic), {
+        'oculusModData': legacy,
+      });
+    },
+  );
+
+  testWidgets(
+    'Oculus II · il Master conserva il registro locale dopo assegnazione e aggiornamento dal PG',
+    (tester) async {
+      final (s, p) = await fixtures.mountFight(tester);
+      await prepareSave(tester, s);
+      final master = _AssignmentTransport('master-user', master: true);
+      s.realtimeService = master;
+      s.activeGameMod = 'oculus';
+      s.oculusModData = played();
+      p.saveSheet();
+      final tag = p.ownerTag();
+      final item = receipt(tag);
+      final body = p.assignmentBody(0);
+      expect(body['oculusModData']['kills'], isEmpty);
+      expect(body['oculusModData']['bag'], {'Spina': 1});
+      final original = played()['kills'];
+      expect(s.oculusModData['kills'], original);
+      expect(
+        await applyAndPump(
+          tester,
+          () => p.applyAssignment(item, body, preserveCopy: false),
+        ),
+        isTrue,
+      );
+      expect(s.schedePersonaggio.single['oculusModData']['kills'], original);
+      expect(
+        s.realtimeSharedSheets.single['sheet']['oculusModData']['kills'],
+        isEmpty,
+      );
+      final packet = <String, dynamic>{
+        'senderRole': 'player',
+        'ownerTag': tag,
+        'sheetId': tag,
+        'authenticatedUserId': 'player-user',
+        'campaignId': 'c',
+        'sentAt': DateTime.now().add(const Duration(days: 2)).toIso8601String(),
+        'sheet': {
+          ...body,
+          'oculusModData': {
+            ...body['oculusModData'] as Map,
+            'notes': 'Prosegue il viaggio',
+            'bag': {},
+            'kills': [
+              {'id': 'foreign-private'},
+            ],
+          },
+        },
+      };
+      expect(p.receiveStaffSheet(packet), isTrue);
+      expect(s.schedePersonaggio, hasLength(1));
+      expect(s.oculusModData['kills'], original);
+      expect(s.oculusModData['bag'], isEmpty);
+      expect(s.oculusModData['notes'], 'Prosegue il viaggio');
+      expect(
+        jsonEncode(s.realtimeSharedSheets),
+        isNot(contains('foreign-private')),
+      );
+      expect(jsonEncode(p.firstKillSafeCopy()), isNot(contains('solo-master')));
+      // Una vista ridotta senza la mod e la successiva scheda completa,
+      // entrambe per lo stesso utente, tag e campagna.
+      expect(
+        p.receiveStaffSheet({
+          ...packet,
+          'sentAt': DateTime.now()
+              .add(const Duration(days: 3))
+              .toIso8601String(),
+          'sheet': {'id': tag, 'sheetTag': tag, 'nome': 'Ivo'},
+        }),
+        isTrue,
+      );
+      expect(jsonEncode(p.firstKillSafeCopy()), isNot(contains('solo-master')));
+      expect(
+        p.receiveStaffSheet({
+          ...packet,
+          'sentAt': DateTime.now()
+              .add(const Duration(days: 4))
+              .toIso8601String(),
+        }),
+        isTrue,
+      );
+      expect(s.oculusModData['kills'], original);
+      expect(
+        await applyAndPump(tester, () => p.save().then((_) => true)),
+        isTrue,
+      );
+      final saved = await tester.runAsync(p.savedRaw);
+      expect(saved, contains('solo-master'));
+      expect(saved, contains(oculumSheetAssignmentReceipt(item, local: false)));
+      expect(
+        await applyAndPump(
+          tester,
+          () => p.applyAssignment(item, body, preserveCopy: false),
+        ),
+        isTrue,
+      );
+      expect(s.schedePersonaggio, hasLength(1));
+      expect(s.oculusModData['bag'], isEmpty);
+      expect(s.oculusModData['kills'], original);
+      final returned = {
+        ...item,
+        'transfer_id': 'ritorno',
+        'source_user_id': 'player-user',
+        'target_user_id': 'master-user',
+      };
+      expect(
+        await applyAndPump(
+          tester,
+          () => p.applyAssignment(
+            returned,
+            Map<String, dynamic>.from(packet['sheet'] as Map),
+            preserveCopy: true,
+          ),
+        ),
+        isTrue,
+      );
+      expect(s.schedePersonaggio.first['realtimeSharedSheet'], isNot(true));
+      expect(s.oculusModData['kills'], original);
+      expect(s.oculusModData['bag'], isEmpty);
+      expect(s.oculusModData['notes'], 'Prosegue il viaggio');
+      s.realtimeService = null;
+      await master.dispose();
+      await closeFixture(tester, p);
+    },
+  );
+
+  testWidgets(
+    'Oculus II · consegna ripetuta, destinatario, riassegnazione e zaino consumato',
+    (tester) async {
+      final (s, p) = await fixtures.mountFight(tester);
+      await prepareSave(tester, s);
+      const tag = 'GiftOcu:3690TEST';
+      final item = receipt(tag);
+      final body = p.snapshot()
+        ..addAll({
+          'sheetTag': tag,
+          'id': tag,
+          'activeGameMod': 'oculus',
+          'oculusModData': played(),
+        });
+      final stranger = _AssignmentTransport('altra-persona', master: true);
+      s.realtimeService = stranger;
+      expect(
+        await applyAndPump(tester, () => p.applyAssignment(item, body)),
+        isFalse,
+      );
+      final player = _AssignmentTransport('player-user');
+      s.realtimeService = player;
+      expect(
+        await applyAndPump(tester, () => p.applyAssignment(item, body)),
+        isTrue,
+      );
+      final local = s.schedePersonaggio.last;
+      expect(local['oculusModData']['kills'], isEmpty);
+      final pg = OculusV2.restore(local['oculusModData']);
+      expect(pg.changeItem('Spina', -1), isTrue);
+      local['oculusModData'] = pg.data;
+      expect(
+        await applyAndPump(tester, () => p.applyAssignment(item, body)),
+        isTrue,
+      );
+      expect(s.schedePersonaggio, hasLength(2));
+      expect(s.schedePersonaggio.last['oculusModData']['bag'], isEmpty);
+      final next = {...item, 'transfer_id': 'seconda'};
+      expect(
+        await applyAndPump(
+          tester,
+          () => p.applyAssignment(next, body, preserveCopy: false),
+        ),
+        isFalse,
+      );
+      expect(s.schedePersonaggio.last['oculusModData']['bag'], isEmpty);
+      final handoff = p.assignmentBody(1);
+      expect(handoff['oculusModData']['notes'], 'Diario del PG');
+      expect(handoff['oculusModData']['kills'], isEmpty);
+      expect(handoff['oculusModData']['bag'], isEmpty);
+      expect(handoff.containsKey('sheetAssignmentReceipt'), isFalse);
+      final received = oculumAssignedLocalSheet({
+        ...next,
+        'target_user_id': 'nuovo-pg',
+      }, handoff);
+      expect(received['sheetAssignmentOwnerUserId'], 'nuovo-pg');
+      expect(received['oculusModData']['bag'], isEmpty);
+      expect(received['oculusModData']['tokenUsed'], isTrue);
+      s.realtimeService = null;
+      await stranger.dispose();
+      await player.dispose();
+      await closeFixture(tester, p);
+    },
+  );
+
   test(
     'local assignment preserves identity, customized rules, images and reward receipts',
     () {

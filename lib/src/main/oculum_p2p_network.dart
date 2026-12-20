@@ -1162,7 +1162,9 @@ extension _OculumP2PNetwork on _OculumHomePageState {
   void registraSchedaRemota(dynamic sheetData) {
     if (sheetData is! Map) return;
 
-    final sheetCopy = diaryPublicSheet(Map<String, dynamic>.from(sheetData));
+    final sheetCopy = _oculusRoomSheet(
+      diaryPublicSheet(Map<String, dynamic>.from(sheetData)),
+    );
     final sheetId = '${sheetCopy['id'] ?? sheetCopy['sheetTag'] ?? ''}'.trim();
     if (sheetId.isEmpty) return;
     if (sheetId == sheetTagAt(schedaCorrente)) return;
@@ -1196,7 +1198,9 @@ extension _OculumP2PNetwork on _OculumHomePageState {
       final sheetId = sheetTagAt(schedaCorrente);
       schedePersonaggio[schedaCorrente]['id'] = sheetId;
       schedePersonaggio[schedaCorrente]['sheetTag'] = sheetId;
-      final sharedSheet = diaryPublicSheet(schedePersonaggio[schedaCorrente]);
+      final sharedSheet = _oculusRoomSheet(
+        diaryPublicSheet(schedePersonaggio[schedaCorrente]),
+      );
       final payloadHash = jsonEncode(sharedSheet);
       final hashKey = 'p2p_master:$sheetId';
       if (realtimeLastSentSheetHashes[hashKey] == payloadHash) return;
@@ -1218,7 +1222,9 @@ extension _OculumP2PNetwork on _OculumHomePageState {
       final sheetId = sheetTagAt(schedaCorrente);
       schedePersonaggio[schedaCorrente]['id'] = sheetId;
       schedePersonaggio[schedaCorrente]['sheetTag'] = sheetId;
-      final sharedSheet = diaryPublicSheet(schedePersonaggio[schedaCorrente]);
+      final sharedSheet = _oculusRoomSheet(
+        diaryPublicSheet(schedePersonaggio[schedaCorrente]),
+      );
       final payloadHash = jsonEncode(sharedSheet);
       final hashKey = 'relay:$sheetId';
       if (realtimeLastSentSheetHashes[hashKey] == payloadHash) return;

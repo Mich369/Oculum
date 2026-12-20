@@ -75,7 +75,7 @@ void main() {
     final second = bandit(oculumVeteranErratoMonsterId, tag: 'VET2');
     final result = oculumErratoFightSettlements([vet, victim()]).single;
     expect(result['percent'], 100);
-    expect(result['lethal'], true);
+    expect(result['lethal'], false);
     expect(
       oculumErratoVeteranWillPercent(oculumErratoMonsterId, 'enemy', [
         vet,
@@ -166,7 +166,7 @@ void main() {
     },
   );
   testWidgets(
-    'veteran kills only at settlement and takes all ordinary quantities',
+    'a legacy veteran settlement cannot execute a captive and takes only ordinary items',
     (tester) async {
       final (state, p) = await fixtures.mountFight(tester);
       state.obserController.text = '250';
@@ -195,8 +195,8 @@ void main() {
         },
       ]);
       expect(state.obserController.text, '0');
-      expect(p.currentHp(), 0);
-      expect(state.feriteMorte, 3);
+      expect(p.currentHp(), greaterThan(0));
+      expect(state.feriteMorte, 0);
       expect(state.inventario.length, 1);
       expect(state.inventario.first.craftData['titleItem'], true);
       await closeFixture(tester, p);

@@ -692,6 +692,7 @@ class OculumMonsterTheme {
     'cavaliere_non_ritorno' => const Offset(.30, .30),
     'deadly_sins' => const Offset(.73, .31),
     'pupazzo_artigliato' => const Offset(.47, .36),
+    _ when hasCenteredPanorama => const Offset(.5, .5),
     _ => _bookPaintings[monster.id]?.focus,
   };
 
@@ -989,15 +990,55 @@ class OculumMonsterTheme {
     'anfravyre_variante_pietra_nera',
   };
 
-  static String? desktopIllustrationForId(String monsterId, {int grade = 0}) =>
-      switch (_november29MonsterArt[monsterId]) {
-        final art? when grade >= 2 => art.gradeTwoBase ?? art.base,
-        final art? => art.base,
-        null =>
-          oculumApprovedMonsterStoryAssets[monsterId] ??
-              _legacyDesktopIllustrationForId(monsterId) ??
-              _bookIllustration(monsterId, 'theme'),
-      };
+  // These entries have one wide painting each. They do not have a
+  // separate portrait, painted relic or a second set of unlocks.
+  static const _banditPanoramas = {
+    'scostubandito_miniera',
+    'scostubandito_postea',
+    'scostubandito_dune',
+    'scostubandito_azzurro',
+    'scostubandito_rosa',
+    'scostubandito_infernale',
+    'scostubandito_caramella',
+    'scostubandito_pirata',
+    'scostubandito_nuvole',
+    'scostubandito_oblio',
+    'scostubandito_ferro_lunare',
+    'scostubandito_cisterne',
+    'scostubandito_isole',
+    'scostubandito_ghiacci',
+    'scostubandito_traghetto',
+    'scostubandito_coro',
+    'scostubandito_shadow_hell',
+    'scostubandito_soglia',
+    'granscostumato_elite',
+  };
+
+  bool get hasCenteredPanorama => _banditPanoramas.contains(monster.id);
+
+  // The wolves share their summoner's composition, not its Book identity.
+  // A guest can only reuse the specific sprite published by the Master.
+  static String? summonIllustration({Object? kind, Object? published}) {
+    final wolf = kind == 'lupo_meccanico_postea';
+    if (!wolf && published == null) return null;
+    final painting = desktopIllustrationForId('scostubandito_postea');
+    return wolf || published == painting ? painting : null;
+  }
+
+  static String? desktopIllustrationForId(
+    String monsterId, {
+    int grade = 0,
+  }) => switch (_november29MonsterArt[monsterId]) {
+    final art? when grade >= 2 => art.gradeTwoBase ?? art.base,
+    final art? => art.base,
+    null =>
+      oculumApprovedMonsterStoryAssets[monsterId] ??
+          _legacyDesktopIllustrationForId(monsterId) ??
+          _bookIllustration(monsterId, 'theme') ??
+          (_banditPanoramas.contains(monsterId)
+              ? 'assets/oculum/home_art_authored/theme_${monsterId}_ink_20261220.webp'
+              : null),
+  };
 
   static String? _legacyDesktopIllustrationForId(
     String monsterId,

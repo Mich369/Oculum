@@ -65,6 +65,10 @@ void main() {
   ) async {
     final state = await fixtures.mountSheet(tester, const Size(1440, 900));
     final probe = OculumPerformanceProbe(state);
+    // Volontà has already reached 12 in the shared fixture. Resolve the
+    // permanent reward before measuring the temporary slime bonus.
+    expect(probe.grantThreshold(stat: 'volonta', variant: 0), isTrue);
+    probe.invalidateDerivedCaches();
     final before = probe.damageTotal();
     expect(
       oculumRockSlimeEffects('rock_slime_ball', 0).single.valueExpression,

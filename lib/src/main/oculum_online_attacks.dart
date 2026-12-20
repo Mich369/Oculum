@@ -3786,6 +3786,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               mapDistances: (tags) => _mapAttackDistances(mapActor, tags),
               mapRevision: vttCanvasRevision,
               skillRange: skillRange,
+              initialNonLethal: _savedDamageIntent(),
+              damageModeLock: _outgoingHitLock(sourceMonsterId),
+              damageModeEnglish: t('it', 'en') == 'en',
               abilitySummary: thresholdAttack?.summary ?? riteAttack?.summary,
               targets: {
                 for (final e in byId.entries)
@@ -3914,6 +3917,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         currentSheetScrollId() != origin ||
         encounter != onlineCombatEncounterId) {
       return;
+    }
+    final declaredSafeHit =
+        _posteaWolfActiveSheet || (plan.nonLethal ?? _savedDamageIntent());
+    if (plan.nonLethal != null && _outgoingHitLock(sourceMonsterId) == null) {
+      _rememberDamageIntent(declaredSafeHit);
     }
     final controlledPlan =
         lusierThinRayPending &&
@@ -5049,6 +5057,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               fallback: oculumCorruptionMasteryTargetControlPercent,
             ).clamp(0, 100),
           'sourceMonsterBookId': sourceMonsterId,
+          _nonLethalAttackKey: declaredSafeHit,
+          if (oculumIsGranScostumato(sourceMonsterId))
+            _granLevelKey: leggiNumero(livelloController),
           if (boneGoatAphoniaTurns != null)
             oculumBoneGoatAphoniaRule: readIntValue(boneGoatAphoniaTurns),
           if (canHitIntangible) 'canHitIntangible': true,
@@ -5840,6 +5851,9 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
               hasMeccanioCriticalEffect(natural) ||
               hasCorruptionPassive(byId[tag]!),
           'sourceMonsterBookId': sourceMonsterId,
+          _nonLethalAttackKey: declaredSafeHit,
+          if (oculumIsGranScostumato(sourceMonsterId))
+            _granLevelKey: leggiNumero(livelloController),
           if (thresholdAttack != null) 'abilityName': thresholdAttack.name,
           if (riteAttack != null) 'abilityName': riteAttack.name,
           'targetBodyPart': ?chosenBodyParts[tag]?['id'],
@@ -7386,6 +7400,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
           applyPlanarSeedDamage(
             '${request['sourceTag']}',
             readIntValue(payload['bringiRetaliation']).clamp(1, 120),
+            attack: request,
+            defenseReply: payload,
             friendlyFire: friendlyFire.friendly,
             friendlyFireResisted: friendlyFire.resisted,
           ),
@@ -7402,6 +7418,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             provokerReflection,
             source: 'Scudo del provocatore',
             attack: request,
+            defenseReply: payload,
           ),
         );
       }
@@ -7415,6 +7432,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             '${request['sourceTag']}',
             reflected,
             attack: request,
+            defenseReply: payload,
           ),
         );
       }
@@ -7465,6 +7483,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       if (rawReceipt is Map) {
         _storeDefenseImpact(request, rawReceipt, payload['damageDisplayImpact']);
         recordStat35OculumHit(request);
+        _acceptBanditReceipt(request, payload, rawReceipt);
         final friendlyFire = _friendlyFireFor(request);
         if (realtimeIsMasterRole && payload['friendlyFireDowned'] is bool) {
           final downed = payload['friendlyFireDowned'] == true;
@@ -7477,7 +7496,8 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                 combatTokenMatchesSheet(token, '${request['targetTag']}'),
           )) {
             if (downed &&
-                (friendlyFire.friendly || training) &&
+                (friendlyFire.friendly || training ||
+                  _damageRule(request).protectedHit) &&
                 !masterInitiativeTokenIsDead(token)) {
               token['friendlyFireDowned'] = true;
               token['currentHp'] = 0;
@@ -7560,6 +7580,7 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             element: 'natura',
             source: 'Scudo di rovi',
             attack: request,
+            defenseReply: payload,
           ),
         );
       }
@@ -8285,6 +8306,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     }
     final friendlyFire = _friendlyFireFor(request);
     final wasFriendlyFireDowned = friendlyFireDowned;
+    final capturedBefore = _alreadyCapturedByBandits;
+    // The defender rolls the accident once. Never trust a face carried by
+    // an incoming, unresolved attack or by a copied counterattack.
+    request.remove(_granD100Key);
+    request.remove(_granChanceKey);
     if (request['kind'] == oculumOculumTheftKind) {
       await resolveOculumTheftDefense(request, choice, defense);
       return;
@@ -9190,15 +9216,6 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
             canHitIntangible: request['canHitIntangible'] == true,
             friendlyFire: friendlyFire.friendly,
             friendlyFireResisted: friendlyFire.resisted,
-            nonLethal:
-                !friendlyFire.friendly &&
-                (request['sourceMonsterBookId'] == 'scostubanditi' ||
-                    const {
-                      'scostubandito_errato',
-                      'scostubandito_veterano_errato',
-                    }.contains(request['sourceMonsterBookId']) ||
-                    request['faunaNonLethal'] == true),
-            nonLethalBanditSourceId: '${request['sourceMonsterBookId'] ?? ''}',
             nonLethalRobberyPercent: readIntValue(
               request['faunaRobberyPercent'],
               fallback: 75,
@@ -9308,9 +9325,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
                         request['targetBodyPart'] == 'core'
                     ? 0
                     : weakPointFragilityAdjustment) +
-                (defenderMonster?.id == 'granscostumato' &&
-                        request['sourceFirearm'] == true
-                    ? 50
+                (request['sourceFirearm'] == true
+                    ? readIntValue(
+                        defenderMonster?.encounterRules['firearmWeaknessPercent'],
+                      ).clamp(0, 100)
                     : 0),
           );
           if (!mounted ||
@@ -9524,7 +9542,10 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
         'soulOnly': const {'anima', 'danno_anima'}.contains(request['element']),
       };
     }
-    if (!friendlyFireDowned) planarAfterHpDamage();
+    if (!friendlyFireDowned && !_alreadyCapturedByBandits &&
+        !oculumCombatConfirmedDeath(hp: hpCorrenti(), deathWounds: feriteMorte)) {
+      planarAfterHpDamage();
+    }
     if ((request['referenceMadnessWave'] == true ||
             isLusierDerision(request)) &&
         outcome != OculumAttackOutcome.avoided &&
@@ -10054,8 +10075,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       if (reflection != null) request['guardianGoldReflection'] = reflection;
     }
     final details = <String, dynamic>{
-      if (friendlyFire.friendly || wasFriendlyFireDowned)
+      if (friendlyFire.friendly || wasFriendlyFireDowned || friendlyFireDowned)
         'friendlyFireDowned': friendlyFireDowned,
+      if (!capturedBefore && _alreadyCapturedByBandits && hpCorrenti() == 1)
+        'banditCaptured': true,
+      if (request[_granD100Key] != null) ...{
+        _granD100Key: request[_granD100Key],
+        _granChanceKey: request[_granChanceKey],
+      },
       'bringiRetaliation': bringiRetaliation,
       'brambleRetaliation':
           brambleShieldBefore > readIntValue(planarState['brambleShield']) &&
@@ -10075,6 +10102,14 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       'defenseElement': defenseElement,
       'elementalDefenseMultiplier': elementalDefenseMultiplier,
     };
+    // The defender owns the returning blow, including on a replayed reply.
+    // Leave the original attacker's declaration untouched.
+    if (bringiRetaliation > 0 ||
+        readIntValue(request['provokerReflectedDamage']) > 0 ||
+        readIntValue(details['brambleRetaliation']) > 0 ||
+        readIntValue(details['runicReflectedDamage']) > 0) {
+      details['retaliationNonLethal'] = _savedDamageIntent();
+    }
     final reply = {...request, ...details};
     if (readIntValue(reply['brambleRetaliation']) > 0 &&
         controlsOnlineCombatSheet('${request['sourceTag']}')) {
@@ -10190,12 +10225,32 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
     programmaSalvataggio();
   }
 
+  // Rebuild only the identities used for the return hit. Copying an attack
+  // would also copy its monster, level, damage mode and any Gran die roll.
+  Map<String, dynamic> _retaliationContext(
+    Map<String, dynamic> attack,
+    Map<String, dynamic>? defenseReply,
+  ) => {
+    if ('${attack['id'] ?? ''}'.isNotEmpty) 'id': 'return:${attack['id']}',
+    'sourceTag': attack['targetTag'],
+    'targetTag': attack['sourceTag'],
+    'sourceFightInstance': attack['targetFightInstance'],
+    'targetFightInstance': attack['sourceFightInstance'],
+    'encounterId': attack['encounterId'],
+    // A public roster may omit levels. The defender already supplies its
+    // own in the authenticated reply, used only if sheet and roster lack it.
+    if (defenseReply?['targetLevel'] case final int level) 'level': level,
+    if (defenseReply?['retaliationNonLethal'] case final bool safe)
+      _nonLethalAttackKey: safe,
+  };
+
   Future<void> applyRunicReflectedDamage(
     String target,
     int damage, {
     String element = '',
     String source = 'Specchio runico',
     Map<String, dynamic>? attack,
+    Map<String, dynamic>? defenseReply,
   }) async {
     if (attack != null && !_onlineCombatFightIsCurrent(attack)) return;
     final friendlyFire = attack == null ? null : _friendlyFireFor(attack);
@@ -10216,7 +10271,11 @@ extension _OculumOnlineAttacks on _OculumHomePageState {
       try {
         await applicaDannoSubito(
           dannoEsplicito: damage,
-          combatFightContext: attack,
+          // Falling on damaged wings uses this same damage path but still
+          // hits the original target. Only a return hit swaps the roles.
+          combatFightContext: attack != null && target == attack['sourceTag']
+              ? _retaliationContext(attack, defenseReply)
+              : attack,
           damageIsCurrent: () =>
               sheetTagAt(schedaCorrente) == target &&
               (attack == null || _onlineCombatFightIsCurrent(attack)),

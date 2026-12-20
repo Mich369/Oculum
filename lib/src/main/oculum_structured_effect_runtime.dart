@@ -236,9 +236,8 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           case 'rimuovi_vita':
             final before = hpCorrenti();
             currentHpController.text = max(0, before - value.abs()).toString();
-            if (effect['friendlyFire'] == true && before > 0) {
-              resolveFriendlyFireKnockout();
-            }
+            _resolveDirectLifeLoss(before, _delayedDamageIntent(effect),
+              packetId: 'tick:${effect['effectId']}:$playerReportedTurn:$remaining');
             showSheetFeedback(
               OculumFeedbackKind.lifeDamage,
               amount: before - hpCorrenti(),
@@ -365,12 +364,27 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
             return 'Possono restare al massimo due Piranha minori vivi nello stesso scontro.';
           }
           break;
+        case _personalCloneTarget:
+          if (senkaIsClone) {
+            return 'Il clone di Senka non può creare altri cloni.';
+          }
+          if (effect.recipient != 'se_stesso' ||
+              effect.durationUnit != 'turni' ||
+              (int.tryParse(effect.duration.trim()) ?? 0) <= 0) {
+            return 'Il clone richiede il proprietario e una durata positiva in turni.';
+          }
+          break;
         case 'clone_ombra':
           break;
         case oculumGoblinGuardianKind:
           if (!currentCombatIsActive() || outsideFight) {
             return 'La Guardia reale può essere richiamata soltanto durante il Fight.';
           }
+          break;
+        case _posteaPack:
+          if (planned[kind]! > 1) return 'Un solo branco per richiamo.';
+          final issue = _posteaPackIssue(effect);
+          if (issue != null) return issue;
           break;
         case oculumMutantRatSummon:
           if (!currentCombatIsActive() || outsideFight) {
@@ -527,6 +541,53 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
         continue;
       }
       try {
+        if (_callsPosteaPack(effect)) {
+          // A receipt, remote replay or ally-targeted application cannot cast.
+          if (rewardRequest != null) continue;
+          final issue = summonAvailabilityIssue([effect]);
+          if (issue != null) {
+            messages.add(issue);
+          } else {
+            _callPosteaPack(int.parse(effect.valueExpression.trim()));
+            messages.add(t(
+              'Due lupi meccanici in campo per due turni personali ciascuno.',
+              'Two mechanical wolves enter combat for two personal turns each.',
+            ));
+          }
+          continue;
+        }
+        // This is a caster effect, never a per-target support payload.
+        if (effect.type == 'evocazione' &&
+            normalizedStructuredTarget(effect.target) == _personalCloneTarget) {
+          final issue = summonAvailabilityIssue([effect]);
+          if (issue != null) {
+            messages.add(issue);
+            continue;
+          }
+          if (rewardRequest != null &&
+              !oculumSameSheetIdentity(
+                rewardRequest['sourceTag'],
+                sheetTagAt(schedaCorrente),
+              )) {
+            continue;
+          }
+          final turns = int.parse(effect.duration.trim());
+          // A sheet cannot have a maximum of zero. Core stats can be zero.
+          final hp = max(1, maxHp() ~/ 10);
+          final index = createShadowCloneSheet(
+            hp: hp,
+            duration: turns,
+            source: source,
+            displayName: 'Clone di ${nomeSchedaPersonaggio(schedaCorrente)}',
+            personalClone: true,
+          );
+          if (index >= 0) {
+            messages.add(
+              '${schedePersonaggio[index]['nome']} · $hp Vita · $turns turni.',
+            );
+          }
+          continue;
+        }
         final rewardHpBefore = rewardRequest == null ? 0 : hpCorrenti();
         final rewardHpMaximum = rewardRequest == null ? 0 : maxHp();
         final rewardFingerprint = rewardRequest == null
@@ -948,9 +1009,7 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
             if (isPeriodic) break;
             final hpBeforeRemoval = hpCorrenti();
             currentHpController.text = max(0, hpCorrenti() + value).toString();
-            if (friendlyFire && hpBeforeRemoval > 0) {
-              resolveFriendlyFireKnockout();
-            }
+            _resolveDirectLifeLoss(hpBeforeRemoval, _effectDamageIntent(rewardRequest, friendlyFire),request: rewardRequest);
             showSheetFeedback(
               OculumFeedbackKind.lifeDamage,
               amount: hpBeforeRemoval - hpCorrenti(),
@@ -977,8 +1036,9 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
                 0,
                 hpBeforeRemoval - amount,
               ).toString();
-              if (friendlyFire && hpBeforeRemoval > 0) {
-                resolveFriendlyFireKnockout();
+              // The price of using one's own ability is never an attack.
+              if (rewardRequest != null || friendlyFire) {
+                _resolveDirectLifeLoss(hpBeforeRemoval, _effectDamageIntent(rewardRequest, friendlyFire),request: rewardRequest);
               }
               checkAutomaticAshFromHpLoss(
                 hpBeforeRemoval,
@@ -1055,7 +1115,10 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
                   _ => OculumConditionDurationType.turns,
                 },
                 source: source,
-                metadata: target == 'corrosione_acida'
+                metadata: {
+                if (rewardRequest != null || friendlyFire)
+                  _delayedIntentKey: _effectDamageIntent(rewardRequest, friendlyFire).delayedFlags,
+                ...?(target == 'corrosione_acida'
                     ? {'acidDamage': value.abs(), 'element': 'acido'}
                     : appliesRedCorruption
                     ? corruptionInfectionMetadata({
@@ -1076,8 +1139,8 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
                           readIntValue(spentResources['oculum'], fallback: 1),
                         ),
                       }
-                    : null,
-              );
+                    : null),
+              });
               if (!applied) {
                 messages.add(
                   '${t('Stato non applicato', 'Condition not applied')}: $target',
@@ -1162,6 +1225,8 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
             'stackable': effect.stackable,
             if (friendlyFire && effect.type == 'rimuovi_vita')
               'friendlyFire': true,
+            if (effect.type == 'rimuovi_vita' && rewardRequest != null)
+              _delayedIntentKey: _effectDamageIntent(rewardRequest,friendlyFire).delayedFlags,
             // -1 rappresenta una periodicità senza scadenza. I vecchi
             // salvataggi continuano a usare soltanto durate positive.
             'remaining': effectiveDuration > 0 ? effectiveDuration : -1,
@@ -1245,6 +1310,7 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
     String? displayName,
     bool asSummon = false,
     bool copyResilience = false,
+    bool personalClone = false,
     int? summonExpMultiplier,
     List<CharacterSkill> summonSkills = const [],
     String summonDescription = '',
@@ -1285,6 +1351,8 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
       'cmRapido',
       'difesaRapida',
       'hiddenEyeStats',
+    ];
+    const appearance = <String>[
       'primaryColor',
       'secondaryColor',
       'tertiaryColor',
@@ -1294,7 +1362,7 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
       'spriteAssetPath',
       'immaginePersonaggioBase64',
     ];
-    for (final key in copiedStats) {
+    for (final key in [if (!personalClone) ...copiedStats, ...appearance]) {
       if (owner.containsKey(key)) {
         clone[key] = oculumCopyJsonTree(owner[key]);
       }
@@ -1308,12 +1376,30 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
     clone['tempResilienza'] = copyResilience
         ? readIntValue(owner['tempResilienza'])
         : 0;
+    if (personalClone) {
+      // Freeze the effective values once after the Skill cost. Do not copy
+      // the caster's temporary pools, gear or the same bonuses a second time.
+      for (final key in const ['resilienza', 'volonta', 'materia', 'oculum']) {
+        final half = max(0, currentStatValue(key)) ~/ 2;
+        clone[key] = '$half';
+        clone['current${key[0].toUpperCase()}${key.substring(1)}'] = '$half';
+      }
+      clone['normalCurrentOculum'] = clone['maxOculum'] = readIntValue(
+        clone['oculum'],
+      );
+      clone['shadowCloneKind'] = _personalCloneTarget;
+      if (currentCombatIsActive()) {
+        clone['shadowCloneFight'] = _summonFightKey(ownerTag);
+      }
+    }
     clone['currentHp'] = '$hp';
     clone['hpTemp'] = '0';
     clone['scudo'] = '0';
     clone['scudoOculum'] = '0';
     clone['manualHpMaximumAdjustment'] =
-        hp - oculumHpMultiplierForGrade(grade, level: level);
+        hp -
+        (personalClone ? max(1, readIntValue(clone['resilienza'])) : 1) *
+            oculumHpMultiplierForGrade(grade, level: level);
     clone['derivedMaxHp'] = hp;
     clone['hpGradeMultiplier'] = oculumHpMultiplierForGrade(
       grade,
@@ -1399,8 +1485,19 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
     if (currentCombatIsActive() &&
         (localOwnerInTurnOrder || sharedOwnerInTurnOrder)) {
       if (realtimeService?.isConnected != true || realtimeIsMasterRole) {
+        final contextToken = _campaignTransitionToken;
+        final encounter = selectedMasterInitiativeGroupId;
+        final fight = clone['shadowCloneFight'];
         scheduleMicrotask(() {
           if (!mounted || index >= schedePersonaggio.length) return;
+          if (personalClone &&
+              (!identical(contextToken, _campaignTransitionToken) ||
+                  selectedMasterInitiativeGroupId != encounter ||
+                  !currentCombatIsActive() ||
+                  sheetTagAt(index) != actualTag ||
+                  _summonFightKey(ownerTag) != fight)) {
+            return;
+          }
           addSheetToMasterInitiative(index, rollInitiative: true);
           final token = masterInitiativeTokens.firstWhere(
             (item) => '${item['sheetTag'] ?? ''}' == actualTag,
@@ -1823,9 +1920,14 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           referenceTurnEncounter()['id'],
       'sourceTag': sheetTagAt(source),
       'targetTag': sheetTagAt(target),
+      'sourceMonsterBookId': faunaCurrentMonsterId,
+      _nonLethalAttackKey: _savedDamageIntent(),
+      if (oculumIsGranScostumato(faunaCurrentMonsterId))
+        _granLevelKey: leggiNumero(livelloController),
       'effects': [effect.toJson()],
     };
     activeStructuredEffects.remove(pending);
+    final team = _friendlyFireFor(rewardRequest);
     aggiungiLog(
       'Effetto ${pending['source']} assegnato a ${schedePersonaggio[target]['nome']}.',
     );
@@ -1860,6 +1962,10 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           await applicaDannoSubito(
             dannoEsplicito: amount,
             bypassDefense: effect.bypassDefense,
+            damagePacketId: rewardRequest['id']?.toString(),
+            combatFightContext: rewardRequest,
+            friendlyFire: team.friendly,
+            friendlyFireResisted: team.resisted,
             bypassShields: effect.bypassShields,
             resistanceBypassDamage: effect.bypassResistance
                 ? max(0, readIntValue(effect.valueExpression))
@@ -1875,6 +1981,8 @@ extension _OculumStructuredEffectRuntime on _OculumHomePageState {
           source: '${pending['source']}',
           applyFusionBonus: false,
           rewardRequest: rewardRequest,
+          friendlyFire: team.friendly,
+          friendlyFireResisted: team.resisted,
         )) {
           aggiungiLog(message);
         }

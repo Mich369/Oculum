@@ -1850,6 +1850,21 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
 
     OculumStructuredEffect currentEffect() {
       final summonTarget = normalizedStructuredTarget(targetController.text);
+      if (type == 'evocazione' && summonTarget == _personalCloneTarget) {
+        // Do not carry hidden targets, dice or HP from the previous effect.
+        return OculumStructuredEffect(
+          id: seed.id,
+          type: type,
+          target: summonTarget,
+          valueExpression: '1',
+          duration: durationController.text.trim(),
+          enabled: enabled,
+          activationOption: optionController.text.trim(),
+          narrativeText: narrativeController.text,
+          customDisplayText: customController.text,
+          sourceScrollGrade: seed.sourceScrollGrade,
+        );
+      }
       final fixedSummon =
           type == 'evocazione' &&
           _structuredSummonNames.containsKey(summonTarget) &&
@@ -2008,6 +2023,9 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                 targetController.text,
               );
               final isShadowClone = isSummon && summonTarget == 'clone_ombra';
+              final isPersonalClone =
+                  isSummon && summonTarget == _personalCloneTarget;
+              final isTimedClone = isShadowClone || isPersonalClone;
               final isOculiathRay =
                   type == 'planar' &&
                   const {
@@ -2032,7 +2050,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
               final supportsDuration =
                   isGreaterOculiathRay ||
                   targetController.text == oculumWeldSpiderLocksPerTurn ||
-                  isShadowClone ||
+                  isTimedClone ||
                   !isSummon &&
                       (mode == 'finche_attivo' ||
                           mode == 'rigenerazione' ||
@@ -2415,7 +2433,10 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                             ],
                             onChanged: (value) => setDialogState(() {
                               targetController.text = value ?? '';
-                              if (value == 'clone_ombra') {
+                              if (value == _personalCloneTarget) {
+                                durationController.clear();
+                                durationUnit = 'turni';
+                              } else if (value == 'clone_ombra') {
                                 if (valueController.text.trim().isEmpty) {
                                   valueController.text = '10';
                                 }
@@ -2430,7 +2451,12 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                           const SizedBox(height: 6),
                           if (_structuredSummonNames.containsKey(summonTarget))
                             smallInfoText(
-                              isShadowClone
+                              isPersonalClone
+                                  ? t(
+                                      'Copia chi usa la Skill. Vita pari al 10% del massimo (minimo 1), quattro statistiche attuali dimezzate per difetto. Indica un numero intero di turni.',
+                                      'Copies the caster with 10% of maximum HP (minimum 1) and half of each current stat, rounded down. Enter a whole number of turns.',
+                                    )
+                                  : isShadowClone
                                   ? t(
                                       'Crea una scheda temporanea. Il clone si dissolve allo scadere dei turni.',
                                       'Creates a temporary sheet. The clone disappears when its turns expire.',
@@ -2591,7 +2617,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                                           'Riduzione raggi secondari (%)',
                                           'Secondary ray reduction (%)',
                                         )
-                                      : isShadowClone
+                                      : isTimedClone
                                       ? t(
                                           'Durata del clone in turni',
                                           'Clone duration in turns',
@@ -2615,7 +2641,7 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                                 scheduleDialogRefresh(setDialogState),
                           ),
                           const SizedBox(height: 8),
-                          if (!isShadowClone && !isGreaterOculiathRay)
+                          if (!isTimedClone && !isGreaterOculiathRay)
                             DropdownButtonFormField<String>(
                               isExpanded: true,
                               initialValue:
@@ -3023,6 +3049,16 @@ extension _OculumSkillEffectsUi on _OculumHomePageState {
                           () => error = t(
                             'Scegli un compagno.',
                             'Choose a companion.',
+                          ),
+                        );
+                        return;
+                      }
+                      if (isPersonalClone &&
+                          (int.tryParse(effect.duration) ?? 0) <= 0) {
+                        setDialogState(
+                          () => error = t(
+                            'Inserisci un numero positivo di turni.',
+                            'Enter a positive number of turns.',
                           ),
                         );
                         return;

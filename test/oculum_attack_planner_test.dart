@@ -33,6 +33,7 @@ void main() {
     await tester.tap(find.text('Dichiara e tira'));
     await tester.pumpAndSettle();
     expect(result?.targetIds, ['enemy', 'enemy', 'enemy']);
+    expect(result!.nonLethal, isNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -225,4 +226,176 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+  for (final size in [const Size(320, 680), const Size(1440, 900)]) {
+    testWidgets('Modalità del colpo solo alla conferma · $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final english = size.width > 800;
+      final safe = english ? 'Non-lethal' : 'Non letale';
+      final lethal = english ? 'Lethal' : 'Letale';
+      final results = <OculumAttackPlan?>[];
+      var initial = false;
+      String? lock;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  results.add(
+                    await showDialog<OculumAttackPlan>(
+                      context: context,
+                      builder: (_) => OculumAttackPlanner(
+                        targets: const {'target': 'Nemico'},
+                        choices: const [OculumAttackChoice('vc', 'VC', 3)],
+                        chance: (_, _) => null,
+                        damageModeEnglish: english,
+                        initialNonLethal: initial,
+                        damageModeLock: lock,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Apri'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final finder = find.text(label);
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      bool selected(String label) => tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+          .selected;
+      await tap('Apri');
+      expect(
+        find.text(english ? 'My attacks' : 'I miei attacchi'),
+        findsOneWidget,
+      );
+      expect(selected(lethal), isTrue);
+      await tap(safe);
+      expect(selected(safe), isTrue);
+      expect(selected(lethal), isFalse);
+      expect(results, isEmpty);
+      await tap('Annulla');
+      expect(results, [null]);
+      await tap('Apri');
+      expect(selected(lethal), isTrue);
+      await tap(safe);
+      await tap('Dichiara e tira');
+      expect(results.last!.nonLethal, isTrue);
+      expect(results.last!.targetId, 'target');
+      initial = true;
+      await tap('Apri');
+      expect(selected(safe), isTrue);
+      await tap(lethal);
+      await tap('Dichiara e tira');
+      expect(results.last!.nonLethal, isFalse);
+      await tap('Apri');
+      await tap('Dichiara e tira');
+      expect(results.last!.nonLethal, isTrue);
+      lock = english
+          ? 'Training always uses non-lethal damage.'
+          : 'Gran Scostumato · 60% di probabilità di uccidere per sbaglio.';
+      await tap('Apri');
+      expect(find.text(lock), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+      await tap('Dichiara e tira');
+      expect(results.last!.nonLethal, isNull);
+    });
+  }
+
+  testWidgets(
+    'Una regola sopravvenuta scarta la bozza, senza toccare la preferenza iniziale',
+    (tester) async {
+      Future<void> render(bool? initial, String? lock) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OculumAttackPlanner(
+                targets: const {'enemy': 'Nemico'},
+                choices: const [OculumAttackChoice('vc', 'VC', 3)],
+                chance: (_, _) => null,
+                initialNonLethal: initial,
+                damageModeLock: lock,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await render(false, null);
+      final old = tester.widget<OculumDamageModeControl>(
+        find.byType(OculumDamageModeControl),
+      );
+      await tester.tap(find.text('Non letale'));
+      await tester.pumpAndSettle();
+      await render(true, 'Scostubanditi · Sempre non letale.');
+      old.onChanged(true);
+      await tester.pump();
+      expect(find.byType(ChoiceChip), findsNothing);
+      await render(false, null);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Letale'))
+            .selected,
+        isTrue,
+      );
+      await render(null, 'Furto Oculum');
+      expect(find.byType(OculumDamageModeControl), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Il controllo manuale permette di scegliere senza mantenere uno stato proprio',
+    (tester) async {
+      final values = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 168,
+                child: MediaQuery(
+                  data: const MediaQueryData(
+                    textScaler: TextScaler.linear(1.35),
+                  ),
+                  child: OculumDamageModeControl(
+                    nonLethal: false,
+                    label: 'Danno annotato',
+                    onChanged: values.add,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Letale'));
+      await tester.tap(find.text('Non letale'));
+      await tester.pumpAndSettle();
+      expect(values, [true]);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Letale'))
+            .selected,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

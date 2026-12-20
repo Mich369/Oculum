@@ -100,8 +100,11 @@ extension _OculumMonsterReactions on _OculumHomePageState {
       'boss',
       'miniboss',
     }.contains(oculumNormalizeText('$value').replaceAll(' ', ''));
-    if (!monster(tipoSchedaPersonaggio(index)) ||
-        token['type'] != null && !monster(token['type']) ||
+    final wolf = _isPosteaWolf(token) || _isPosteaWolf(schedePersonaggio[index]);
+    if ((wolf
+            ? !_posteaWolfControlled(index, token)
+            : !monster(tipoSchedaPersonaggio(index)) ||
+                  token['type'] != null && !monster(token['type'])) ||
         (token['sheetTag'] ?? token['id']) != tag ||
         '${schedePersonaggio[index]['realtimeSourceSheetTag'] ?? ''}'
             .isNotEmpty) {
@@ -864,6 +867,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
           'difficulty': roll.difficulty,
           if (band != null) 'mapRangeMeters': band.metres,
           if (fastDamage > 0) 'unusedFastDamageBonus': fastDamage,
+          if (_isPosteaWolf(actor)) _nonLethalAttackKey: true,
           if (monsterId.isNotEmpty) 'sourceMonsterBookId': monsterId,
           if (oculumMonsterAttackCanHitIntangible(
             monsterBookEntryById(monsterId),
@@ -1019,6 +1023,7 @@ extension _OculumMonsterReactions on _OculumHomePageState {
               'grade',
               'difficulty',
               'sourceMonsterBookId',
+              _nonLethalAttackKey,
               'canHitIntangible',
               'effects',
               'status',

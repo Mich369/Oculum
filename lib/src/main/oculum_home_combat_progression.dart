@@ -1,5 +1,12 @@
 part of '../../main.dart';
 
+// La mod ha Vita, progressi e dadi propri. Un secondo documento Oculus
+// inattivo non impedisce di usare la scheda Oculum selezionata dal tavolo.
+bool _requiresOculusIIRules(Object? sheet) =>
+    sheet is Map &&
+    oculusIsV2(sheet['oculusModData']) &&
+    '${sheet['activeGameMod'] ?? ''}'.trim().toLowerCase() == 'oculus';
+
 final _rebirthConfirmationOpen = Expando<bool>('rebirth-confirmation');
 
 int oculumPredoneOrbitReducedDamage(int damage, int reduction) =>
@@ -317,6 +324,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     final index = masterInitiativeGroups.indexWhere(
       (group) => '${group['id'] ?? ''}' == selectedMasterInitiativeGroupId,
     );
+    _syncPosteaWolves();
     final group = masterInitiativeGroups[index < 0 ? 0 : index];
     group
       ..['tokens'] = masterInitiativeTokens
@@ -1911,8 +1919,14 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         realtimeCanBrowseOtherSheets;
   }
 
+  bool _usesOculusIIAt(int index) => index == schedaCorrente
+      ? oculusModActive && oculusIsV2(oculusModData)
+      : _requiresOculusIIRules(schedePersonaggio[index]);
+
   bool sheetCanBeAddedToMasterInitiative(int index) {
     if (index < 0 || index >= schedePersonaggio.length) return false;
+    if (_isPosteaWolf(schedePersonaggio[index])) return false;
+    if (_usesOculusIIAt(index)) return false;
     return sheetIsOwnLocalSheetAt(index) ||
         canUseSharedSheetsForMasterInitiative();
   }
@@ -1933,6 +1947,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     }
 
     final record = realtimeSharedSheets[remoteIndex];
+    if (_requiresOculusIIRules(record['sheet'])) return -1;
     final key = '${record['key'] ?? ''}';
     if (key.isEmpty) return -1;
 
@@ -4118,6 +4133,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       }
     }
 
+    _syncPosteaWolves();
     if (masterInitiativeTokens.isEmpty) {
       masterInitiativeActiveIndex = 0;
     } else {
@@ -4319,6 +4335,8 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         'summonInstanceId':
             '${schedePersonaggio[index]['summonInstanceId'] ?? tag}',
         'summonerTag': summoner,
+        if (_isPosteaWolf(schedePersonaggio[index]))
+          _posteaWolfTurns: schedePersonaggio[index][_posteaWolfTurns],
         if (schedePersonaggio[index]['summonKind'] != null)
           'summonKind': schedePersonaggio[index]['summonKind'],
         'fateAllowsExp': readBoolValue(
@@ -4576,10 +4594,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (index < 0 || index >= schedePersonaggio.length) return;
     if (!sheetCanBeAddedToMasterInitiative(index)) {
       setState(() {
-        risultato = t(
-          'Puoi aggiungere solo le tue schede. Master e Co-Master possono aggiungere anche le schede online accessibili.',
-          'You can add only your own sheets. Masters and Co-Masters can also add accessible online sheets.',
-        );
+        risultato = _usesOculusIIAt(index)
+            ? t(
+                'Gioca questo PG in Oculus II. La sua Vita segue le regole della mod.',
+                'Play this character in Oculus II. Their Life follows the mod rules.',
+              )
+            : t(
+                'Puoi aggiungere solo le tue schede. Master e Co-Master possono aggiungere anche le schede online accessibili.',
+                'You can add only your own sheets. Masters and Co-Masters can also add accessible online sheets.',
+              );
         aggiungiLog(risultato);
       });
       return;
@@ -4770,6 +4793,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
   void rollMasterInitiativeTokens({bool npcOnly = false}) {
     if (masterInitiativeTokens.isEmpty) {
       for (final index in masterPartyIndexes()) {
+        if (_usesOculusIIAt(index)) continue;
         final type = tipoSchedaPersonaggio(index);
         if (npcOnly && sheetSideAt(index) == 'ally' && !type.contains('NPC')) {
           continue;
@@ -4917,7 +4941,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       } else if (isVentusCoreToken(removed)) {
         expireVentusCores(participants: [removed]);
       }
+      if (_isPosteaWolf(removed) && !masterInitiativeTokenIsTemporary(removed)) {
+        _retirePosteaWolf(removed);
+      }
       masterInitiativeTokens.removeAt(index);
+      _syncPosteaWolves();
       if (removed['ventusInitializedFor'] != null) {
         masterInitiativeTokens.removeWhere(isVentusCoreToken);
       } else if (isVentusCoreToken(removed)) {
@@ -5684,6 +5712,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       expireOculiathHolds(selectedMasterInitiativeGroupId);
       expirePiovraGrips(selectedMasterInitiativeGroupId);
       expireVentusCores();
+      _closePosteaPacks(selectedMasterInitiativeGroupId);
       final endingTokens = masterInitiativeTokens.toList();
       masterInitiativeTokens.clear();
       clearTemporaryCombatResistanceEffects(
@@ -5753,6 +5782,11 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
 
   Future<void> tiraSchedaMasterParty(int index, String key) async {
     if (index < 0 || index >= schedePersonaggio.length) return;
+    if (key == 'iniziativa' &&
+        _usesOculusIIAt(index) &&
+        !masterInitiativeTokens.any((t) => t['sheetTag'] == sheetTagAt(index))) {
+      return;
+    }
     final dado = tiraD20();
     final baseBonus = sheetRollBonusAt(index, key);
     final aid = max(
@@ -6920,6 +6954,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     bool canHitIntangible = false,
     bool allowPawnProtection = true,
     bool nonLethal = false,
+    OculumHitIntent? hitIntent,
     bool friendlyFire = false,
     bool friendlyFireResisted = false,
     int nonLethalRobberyPercent = 75,
@@ -6932,6 +6967,15 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
     if (damageIsCurrent?.call() == false) return;
     final trainingDamage = isNonLethalTrainingForSheet(
       encounterId: damageEncounterId,
+    );
+    final intent = hitIntent ?? _damageRule(
+      combatFightContext,
+      fallback: nonLethalBanditSourceId,
+      friendly: friendlyFire,
+      training: trainingDamage,
+      declared: nonLethal ||
+          (dannoEsplicito == null && !confirmedAttack &&
+            combatFightContext == null && _savedDamageIntent(manual: true)),
     );
     if (parasiteHiddenInHost) {
       aggiungiLog(
@@ -7860,10 +7904,14 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           shieldImpactsShown = true;
           if (shieldImpact != null || protectionWorn) programmaSalvataggio();
           try {
-            rimanente = await requestPawnHpInterception(
+            final confirmed = await requestPawnHpInterception(
               rimanente,
+              intent: intent,
+              packetId: damagePacketId,
               combatFightContext: combatFightContext,
             );
+            if (confirmed == null) return;
+            rimanente = confirmed;
           } catch (error) {
             if (mounted && damageIsCurrent?.call() != false) {
               risultato = 'Protezione Pawn in sospeso: $error';
@@ -7892,7 +7940,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       if (rimanente > 0 &&
           isLunarGuardianCoreCreature &&
           hitBodyPart == 'core') {
-        final coreDamage = friendlyFire
+        final coreDamage = intent.protectedHit
             ? min(
                 rimanente,
                 max(0, readIntValue(lunarGuardianCoreState['coreHp']) - 1),
@@ -7905,16 +7953,20 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
       } else if (rimanente > 0 &&
           isConstructCharacter &&
           hitBodyPart == 'core') {
-        rimanente = applyConstructCoreDamage(rimanente);
+        final coreDamage = intent.protectedHit
+            ? min(rimanente, max(0, constructCoreHp - 1))
+            : rimanente;
+        rimanente = coreDamage == 0 ? 0 : applyConstructCoreDamage(coreDamage);
       }
       if (rimanente > 0) {
         hp = max(0, hp - rimanente);
       }
-      if (!friendlyFire && rimanente > 0 && hp == 0 && friendlyFireDowned) {
+      if (!intent.protectedHit && rimanente > 0 && hp == 0 && friendlyFireDowned) {
         sheet.remove('friendlyFireDowned');
+        sheet.remove('trainingDowned');
       }
       final lunarGuardianCoreDestroyed =
-          !friendlyFire &&
+          !intent.protectedHit &&
           isLunarGuardianCoreCreature &&
           hitBodyPart == 'core' &&
           lunarGuardianCoreExposed &&
@@ -7927,7 +7979,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         hpBefore: hpPrima,
         hpAfter: hp,
         element: incomingElement,
-        doubleCritical: doubleCritical && !friendlyFire,
+        doubleCritical: doubleCritical && !intent.protectedHit,
         criticalProtected: criticalDebuffsBlocked,
         packetId: damagePacketId,
         percentile: sandLavaPercentile,
@@ -7990,16 +8042,27 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           );
         }
       }
-      if (!trainingDamage &&
-          !friendlyFire &&
-          nonLethal &&
-          !lunarGuardianCoreDestroyed &&
-          hp <= 0 &&
-          hpPrima > 0) {
+      // Safe-HP prevents the fall itself. A prevented hit cannot trigger
+      // an accidental death. Damage to a shield alone never rolls the d100.
+      if (intent.accidentPossible && safeHpPronto && hpPrima > 0 && hp <= 0) {
         hp = 1;
+        consumeOneShotParserCommand('safehp');
+      }
+      final fate = intent.resolve(
+        before: hpPrima,
+        after: hp,
+        alreadyCaptured: hp <= 0 && intent.accidentPossible && _alreadyCapturedByBandits,
+        rollD100: () => _granAccidentRoll(combatFightContext, damagePacketId, intent.chance),
+      );
+      if (fate == OculumHitFate.captured) {
+        hp = 1;
+        if (intent.accidentPossible && intent.chance == 0) {
+          aggiungiLog(t('[Gran Scostumato] Rischio 0% per il livello. KO a 1 Vita senza tiro.',
+              '[Gran Scostumato] Level reduces risk to 0%. Knocked out at 1 HP without a roll.'));
+        }
         scostuNonLethalDefeat(
-          robberyPercent: nonLethalRobberyPercent,
-          banditSourceId: nonLethalBanditSourceId,
+          robberyPercent: _scostuTheftPercent(intent.monsterId, nonLethalRobberyPercent),
+          banditSourceId: intent.monsterId,
         );
       }
       recordStructuralHpDamage(damagePacketId, hpPrima, hp);
@@ -8007,9 +8070,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         recordFaunaFallenTurn();
       } else if (hp <= 0 &&
           hpPrima > 0 &&
-          !trainingDamage &&
-          !nonLethal &&
-          !friendlyFire) {
+          !intent.protectedHit) {
         final revived = tryFuocherelliSecondLife(
           hp,
           incomingElement,
@@ -8023,7 +8084,7 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         }
       }
       if (safeHpPronto &&
-          !friendlyFire &&
+          !intent.protectedHit &&
           !lunarGuardianCoreDestroyed &&
           hp <= 0 &&
           hpPrima > 0) {
@@ -8084,7 +8145,6 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
             'rewound': false,
           };
         }
-        pawnPendingDamage = {};
         if (dannoModificato > 0) interruptArtAwakening();
         recordFleshGolemLifeLoss(
           hpLost: max(0, hpPrima - hp),
@@ -8098,7 +8158,9 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
           includedMemoryPenalty: !activatedMemoryFromHit,
         );
         if (armorBroken && hp < hpPrima) recordOblivionArmorPain();
-        final partialAwakeningLog = applicaRisveglioParzialeMetaHpSeServe(
+        final partialAwakeningLog = fate == OculumHitFate.captured
+            ? ''
+            : applicaRisveglioParzialeMetaHpSeServe(
           hpBefore: hpPrima,
           hpAfter: hp,
           oculumDodgeUsedToday: riduzioneSchivata > 0,
@@ -8251,6 +8313,14 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         }
       });
 
+      if (fate == OculumHitFate.accident) {
+        _confirmGranAccident();
+      } else if (fate == OculumHitFate.knockout && hpCorrenti() <= 0) {
+        resolveFriendlyFireKnockout(
+          training: intent.training,
+          voluntary: !intent.training && !intent.friendly,
+        );
+      }
       if (!shieldImpactsShown) showShieldImpacts();
       final criticalShieldBroken =
           scudoCriticoSpezzato && scudoCritico() < scudoCriticoPrima;
@@ -8333,11 +8403,12 @@ extension _OculumHomeCombatProgression on _OculumHomePageState {
         recordStat35ResHpHit(hpLost: hpLost);
         healStatOpenVitalEcho(hpLost);
       }
-      if (friendlyFire && hpCorrenti() <= 0) {
-        resolveFriendlyFireKnockout();
-      } else if (trainingDamage && hpCorrenti() <= 0) {
-        resolveFriendlyFireKnockout(training: true);
-      } else {
+      if (fate == OculumHitFate.accident) return;
+      if (fate == OculumHitFate.captured) {
+        syncCurrentSheetDeathStateToInitiative();
+        return;
+      }
+      if (!friendlyFireDowned) {
         planarAfterHpDamage();
         controllaCadutaDopoDanno();
       }

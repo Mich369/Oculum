@@ -484,6 +484,7 @@ class _LocalAbilityReviewState extends State<_LocalAbilityReview> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         home.activeSheetSummaryRevision,
+        home._abilityReviewSheetRevision,
         home.onlinePermissionRevision,
         home.gameModRevision,
         OculumAuthService.instance.stateNotifier,

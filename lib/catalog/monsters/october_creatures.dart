@@ -8,7 +8,11 @@ final _octoberCreatureEntries = <MonsterBookEntry>[
       veteran ? 'Scostubandito veterano dell’errato' : 'Scostubandito errato',
       ['mezzano', 'postea'],
       'spirituale',
-      'Un piccolo Scostubandito dal pelo grigio ruvido, muso crema corto e largo, orecchie tonde contenute, cappuccio e sciarpa azzurro polvere. Indossa cuoio rattoppato e protezioni consumate, portando una spada magica e un bastone con bacchetta. Proietta lo scudo davanti a sé. ${veteran ? 'Un taglio attraversa un occhio; le iridi hanno il colore della sua magia spirituale. È un veterano più forte e mantiene due magie insieme, incluso lo scudo.' : 'Mantiene una magia alla volta: lanciare un’altra magia disattiva lo scudo.'} Non parla durante il combattimento. Combina fendenti e magia spirituale che può colpire ombre e intangibili. La spada dà +2 al tiro per colpire; il bastone aggiunge +6 al tiro e +6% Danni, per +8 totale. Lo scudo dà +5 + 2×livello al tiro difensivo; quando viene superato assorbe una parte dei danni, maggiore se il margine è piccolo, fino al minimo del 25% sul doppio critico positivo avversario. Rotto o disattivato va ricreato con un’Azione. Senza scudo la parata con la spada dà +2×livello al tiro difensivo.',
+      'Un piccolo Scostubandito dal pelo grigio ruvido, muso crema corto e largo, orecchie tonde contenute, cappuccio e sciarpa azzurro polvere. Indossa cuoio rattoppato e protezioni consumate, portando una spada magica e un bastone con bacchetta. Proietta lo scudo davanti a sé. ${veteran ? 'Un taglio attraversa un occhio; le iridi hanno il colore della sua magia spirituale. È un veterano più forte e mantiene due magie insieme, incluso lo scudo.' : 'Mantiene una magia alla volta: lanciare un’altra magia disattiva lo scudo.'} Non parla durante il combattimento. Combina fendenti e magia spirituale che può colpire ombre e intangibili. La spada dà +2 al tiro per colpire; il bastone aggiunge +6 al tiro e +6% Danni, per +8 totale. Lo scudo dà +5 + 2×livello al tiro difensivo; quando viene superato assorbe una parte dei danni, maggiore se il margine è piccolo, fino al minimo del 25% sul doppio critico positivo avversario. Rotto o disattivato va ricreato con un’Azione. Senza scudo la parata con la spada dà +2×livello al tiro difensivo. '
+      'Spada e magia infliggono sempre danni non letali. La vittima resta KO con 1 Vita. '
+      'Solo a fine Fight, se la banda vince e la vittima è ancora nelle sue mani, '
+      'ruba il ${veteran ? 100 : 75}% degli Obser personali e della quantità di oggetti rubabili. '
+      'I Titoli Item sono esclusi. La vittima rimane in vita anche dopo la rapina.',
       'La bacchetta e il bastone che sostengono le magie.',
       veteran ? [4, 5, 4, 4] : [2, 3, 2, 3],
       veteran ? 3 : 1,
@@ -31,13 +35,25 @@ final _octoberCreatureEntries = <MonsterBookEntry>[
         'nonLethal': true,
         'robberyPercent': veteran ? 100 : 75,
         'robberyAtFightEnd': true,
-        'killsDefeatedAtFightEnd': veteran,
+        'killsDefeatedAtFightEnd': false,
         'titleItemsUnstealable': true,
         'veteranWillAuraPercent': veteran ? 15 : 5,
         'veteranFocusAccuracyBonus': 2,
       },
       const {},
     ).copyWith(
+      descEn:
+          'A small, rough-furred bandit wearing a dusty blue hood and patched leather. '
+          '${veteran ? 'A scar runs across one eye. This veteran can sustain two spells at once, including its shield.' : 'It sustains one spell at a time. Casting another spell drops the shield.'} '
+          'It fights silently, blending sword cuts with spirit magic that can hit shadows and intangible targets. '
+          'The blade adds +2 to the hit roll. The staff adds another +6 and +6% damage. '
+          'Its shield adds 5 + twice its level to defense. When beaten, the shield still absorbs a share of the hit '
+          'based on the margin, down to 25% against a double critical success. Recreating it costs an Action. '
+          'Without the shield its sword adds twice its level to parry rolls. '
+          'All sword strikes and spells are nonlethal and leave victims unconscious at 1 HP. '
+          'If the gang wins and still holds the victim at the end of the Fight, '
+          'it takes ${veteran ? 100 : 75}% of their personal Obser and eligible item count. '
+          'Title Items are exempt. Victims survive the robbery.',
       canWieldWeapons: true,
       weaponTags: ['spada', 'bastone'],
       classificationTags: ['Scostubandito', 'Errato', if (veteran) 'Veterano'],

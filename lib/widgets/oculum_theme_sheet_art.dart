@@ -147,13 +147,18 @@ class OculumPairedMonsterScene extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final portrait = box.hasBoundedHeight && box.maxHeight > box.maxWidth;
-      final source = portrait ? theme.illustrationMobile : theme.illustration;
+      final cropWide = portrait && theme.hasCenteredPanorama;
+      final source = portrait && !cropWide
+          ? theme.illustrationMobile
+          : theme.illustration;
       if (source == null) return const SizedBox.shrink();
       final focus = portrait ? null : theme.desktopSubjectFocus;
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      final limit = portrait ? 960 : 1672;
-      final pixels = box.hasBoundedWidth
-          ? (box.maxWidth * dpr).ceil().clamp(1, limit)
+      // A cropped landscape needs more source pixels across the long axis.
+      final limit = portrait && !cropWide ? 960 : 1672;
+      final extent = cropWide ? box.maxHeight : box.maxWidth;
+      final pixels = extent.isFinite
+          ? (extent * dpr).ceil().clamp(1, limit)
           : limit;
       return Image(
         image: ResizeImage(
@@ -308,7 +313,9 @@ class _OculumThemeSheetSceneState extends State<OculumThemeSheetScene>
               height: widget.fillArea ? double.infinity : 112,
               width: double.infinity,
               child: IgnorePointer(
-                child: widget.fillArea && monster.hasPairedScene
+                child:
+                    widget.fillArea &&
+                        (monster.hasPairedScene || monster.hasCenteredPanorama)
                     ? OculumPairedMonsterScene(theme: monster)
                     : Image.asset(
                         monster.illustration!,

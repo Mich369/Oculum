@@ -8,6 +8,98 @@ import 'oculum_escape_provoker_test.dart' show mountFight;
 import 'oculum_october27_resources_test.dart' show closeFixture;
 
 void main() {
+  testWidgets(
+    'Un PG Oculus II attivo non usa la Vita della scheda Oculum in un nuovo Fight',
+    (tester) async {
+      final (s, p) = await mountFight(tester);
+      final original = jsonEncode(s.masterInitiativeGroups);
+      final tokens = jsonEncode(s.masterInitiativeTokens);
+      const tag = 'NiloOcu:3690PG02';
+      final pg = OculusV2.create(
+        name: 'Nilo',
+        firstSkill: 0,
+        specialties: ['Tenuta', 'Riflessi'],
+      )..data['life'] = 2;
+      final sheet = <String, dynamic>{
+        ...p.snapshot(),
+        'id': tag,
+        'sheetTag': tag,
+        'nome': 'Nilo',
+        'activeGameMod': 'oculus',
+        'oculusModData': pg.data,
+        'currentHp': '77',
+        'inMasterParty': true,
+      };
+      s.schedePersonaggio.add(sheet);
+      final start = p.prepareFightCreator(
+        assignments: {p.ownerTag(): 'ally', tag: 'enemy'},
+      );
+      expect(
+        start,
+        isFalse,
+        reason:
+            'Vita Oculus 2. Pedina errata nel Fight ordinario: '
+            '${(s.masterInitiativeTokens as List).where((q) => q["sheetTag"] == tag).map((q) => q["currentHp"])}',
+      );
+      p.addInitiativeSheetForTest(1);
+      expect(jsonEncode(s.masterInitiativeTokens), tokens);
+      sheet['realtimeSharedSheet'] = true;
+      expect(
+        p.prepareFightCreator(assignments: {tag: 'ally'}, trainingMode: true),
+        isFalse,
+      );
+      expect(jsonEncode(s.masterInitiativeGroups), original);
+      final creator = p.showFightCreator();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(
+        find.byKey(const ValueKey('fight-creator-sheet-$tag')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('fight-creator-sheet-${p.ownerTag()}')),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Chiudi'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      await creator;
+      expect(pg.n('life'), 2);
+      sheet['realtimeSharedSheet'] = false;
+      sheet['activeGameMod'] = '';
+      p.addInitiativeSheetForTest(1);
+      expect(
+        (s.masterInitiativeTokens as List).singleWhere(
+          (q) => q['sheetTag'] == tag,
+        )['currentHp'],
+        77,
+      );
+      // Riattivare la mod non cancella la pedina di uno scontro in corso.
+      sheet['activeGameMod'] = 'oculus';
+      p.normalizeInitiative();
+      expect(
+        (s.masterInitiativeTokens as List).where((q) => q['sheetTag'] == tag),
+        hasLength(1),
+      );
+      // L'avvio automatico da un nuovo gruppo vuoto segue la stessa regola.
+      sheet['masterSideOverride'] = 'enemy';
+      s.masterInitiativeTokens.clear();
+      p.rerollNpcsForTest();
+      expect(
+        (s.masterInitiativeTokens as List).where((q) => q['sheetTag'] == tag),
+        isEmpty,
+      );
+      sheet['oculusModData'] = oculusDefaultCharacterData();
+      p.addInitiativeSheetForTest(1);
+      expect(
+        (s.masterInitiativeTokens as List).where((q) => q['sheetTag'] == tag),
+        hasLength(1),
+      );
+      await closeFixture(tester, p);
+    },
+  );
+
   test(
     'connected Master authority overrides local toggles; Co-Master is excluded',
     () {

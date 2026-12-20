@@ -2931,20 +2931,32 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
         readIntValue(cloneToken['shadowCloneTurnsRemaining']) - 1,
       );
       cloneToken['shadowCloneTurnsRemaining'] = remaining;
+      final tag = '${cloneToken['sheetTag'] ?? cloneToken['id'] ?? ''}';
+      final cloneSheet = schedePersonaggio
+          .where((sheet) => '${sheet['sheetTag'] ?? ''}' == tag)
+          .firstOrNull;
+      final personal = cloneSheet?['shadowCloneKind'] == _personalCloneTarget;
+      if (personal) cloneSheet!['shadowCloneTurnsRemaining'] = remaining;
       if (remaining == 0) {
         cloneToken['shadowCloneExpired'] = true;
         cloneToken['status'] = 'expired';
         cloneToken['currentHp'] = 0;
-        final tag = '${cloneToken['sheetTag'] ?? cloneToken['id'] ?? ''}';
-        final cloneSheet = schedePersonaggio
-            .where((sheet) => '${sheet['sheetTag'] ?? ''}' == tag)
-            .firstOrNull;
         if (cloneSheet != null) {
           cloneSheet['shadowCloneExpired'] = true;
           cloneSheet['shadowCloneTurnsRemaining'] = 0;
           cloneSheet['currentHp'] = '0';
+          if (personal &&
+              schedaCorrente >= 0 &&
+              schedaCorrente < schedePersonaggio.length &&
+              identical(schedePersonaggio[schedaCorrente], cloneSheet)) {
+            currentHpController.text = '0';
+          }
         }
-        aggiungiLog('Clone d’ombra dissolto al termine della sua durata.');
+        aggiungiLog(
+          personal
+              ? 'Clone dissolto al termine della sua durata.'
+              : 'Clone d’ombra dissolto al termine della sua durata.',
+        );
       }
     }
     final token = masterInitiativeTokens[index];
@@ -2972,6 +2984,7 @@ extension _OculumReferenceResistanceDetails on _OculumHomePageState {
           .trim();
     }
     final next = max(0, readIntValue(token['reportedTurn'])) + 1;
+    _posteaWolfFinishedTurn(token);
     finishCynervailPersonalTurn(token);
     if (token['pawnId'] != null) {
       advancePawnTurn('${token['pawnId']}', next);

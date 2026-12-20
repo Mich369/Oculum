@@ -2018,6 +2018,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
         'receivedPartyQuestRewards',
         'lastDamageSourceTag',
         'lastDamageTitleItemIds',
+          _nonLethalAttackKey,
+          _nonLethalManualKey,
+        'friendlyFireDowned',
+        'trainingDowned',
         'lastDamagePowerRecord',
         'eyeMemoryNotes',
         'alchemyPet',
@@ -5100,6 +5104,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       }
 
       schedePersonaggio[schedaCorrente] = next;
+      _notifyReviewSheetReplaced();
       if (contentChanged) syncFallenEyeFromSheet(next, previous: previous);
       salvataggioMutazioneNota = false;
       if (kDebugMode || kProfileMode) {
@@ -5113,7 +5118,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
   }
 
-  void salvaSchedaCorrenteInMemoria() {
+  void salvaSchedaCorrenteInMemoria({
+    bool verifyHistory = false,
+    bool inventoryTakenByBandits = false,
+  }) {
     syncPawnCreatureFromCurrentSheet();
     if (schedePersonaggio.isEmpty) {
       final next = statoCorrenteJson();
@@ -5158,7 +5166,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
       'textAttachments',
       'titoli',
       'trattiRazziali',
-      'inventario',
+      if (!inventoryTakenByBandits) 'inventario',
       'skills',
       'arti',
       'diarioPagine',
@@ -5231,8 +5239,10 @@ extension _OculumHomePersistence on _OculumHomePageState {
       return copy;
     }
 
+    // During undo/redo a pending notification alone must not replace the
+    // real edit with an identical snapshot or clear the redo stack.
     final contentChanged =
-        salvataggioMutazioneNota ||
+        (!verifyHistory && salvataggioMutazioneNota) ||
         !oculumJsonContentEquals(
           comparableSheet(previous),
           comparableSheet(next),
@@ -5271,6 +5281,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
     }
 
     schedePersonaggio[schedaCorrente] = next;
+    _notifyReviewSheetReplaced();
     if (contentChanged) syncFallenEyeFromSheet(next, previous: previous);
     salvataggioMutazioneNota = false;
   }
@@ -5320,7 +5331,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   }
 
   void annullaUltimaModifica() {
-    salvaSchedaCorrenteInMemoria();
+    salvaSchedaCorrenteInMemoria(verifyHistory: true);
 
     if (undoHistory.isEmpty) {
       setState(() {
@@ -5341,7 +5352,7 @@ extension _OculumHomePersistence on _OculumHomePageState {
   }
 
   void ripristinaModificaAnnullata() {
-    salvaSchedaCorrenteInMemoria();
+    salvaSchedaCorrenteInMemoria(verifyHistory: true);
 
     if (redoHistory.isEmpty) {
       setState(() {

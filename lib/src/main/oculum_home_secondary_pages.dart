@@ -3522,9 +3522,10 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
     final remoteIndexes = canUseShared
         ? [
             for (int i = 0; i < realtimeSharedSheets.length; i++)
-              if (!importedKeys.contains(
-                '${realtimeSharedSheets[i]['key'] ?? ''}',
-              ))
+              if (!_requiresOculusIIRules(realtimeSharedSheets[i]['sheet']) &&
+                  !importedKeys.contains(
+                    '${realtimeSharedSheets[i]['key'] ?? ''}',
+                  ))
                 i,
           ]
         : <int>[];
@@ -9806,6 +9807,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                     'mask_shadow_teleport',
                     oculumGoblinGuardianKind,
                     oculumMutantRatSummon,
+                    _posteaPack,
                     oculumGoblinVanishEffect,
                     oculumGoblinRegalStrikeEffect,
                     oculumBunnysHealSkill,
@@ -9862,6 +9864,7 @@ extension _OculumHomeSecondaryPages on _OculumHomePageState {
                       const {
                         oculumGoblinGuardianKind,
                         oculumMutantRatSummon,
+                        _posteaPack,
                       }.contains(effect.target),
                 )
             ? 'azione'

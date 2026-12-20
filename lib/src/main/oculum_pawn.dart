@@ -690,13 +690,9 @@ extension _OculumPawnRuntime on _OculumHomePageState {
     }
     pawnDamageRetryTimers.clear();
     for (final waiter in pawnDamageWaiters.values) {
-      if (!waiter.isCompleted) {
-        waiter.completeError(
-          StateError(
-            'Campagna cambiata: il danno resta in sospeso nella campagna originale.',
-          ),
-        );
-      }
+      // Restoration replaces the pending map even when its ID is unchanged.
+      // Resume the old call without applying anything to the new sheet.
+      if (!waiter.isCompleted) waiter.complete(0);
     }
     pawnDamageWaiters.clear();
     pawnGuardians
@@ -1399,7 +1395,7 @@ extension _OculumPawnRuntime on _OculumHomePageState {
   );
 
   bool _pawnDamageFightIsCurrent(Map<String, dynamic> request) {
-    final raw = request['combatFightContext'];
+    final raw = request['combatFightContext'] ?? request['_victimFight'];
     if (raw is! Map) return true; // Manual damage and older persisted requests.
     final context = Map<String, dynamic>.from(raw);
     final original = onlineCombatRequests['${context['id'] ?? ''}'];
@@ -1408,91 +1404,267 @@ extension _OculumPawnRuntime on _OculumHomePageState {
   }
 
   void _discardStalePawnDamage(Map<String, dynamic> request) {
+    if (!identical(request, pawnPendingDamage)) return;
+    final id = '${request['requestId']}';
+    final waiter = pawnDamageWaiters[id];
+    if (waiter != null && !waiter.isCompleted) waiter.complete(0);
+    _finishPawnDamage(request);
+  }
+
+  void _finishPawnDamage(Map<String, dynamic> request) {
+    if (!identical(request, pawnPendingDamage)) return;
     final id = '${request['requestId']}';
     pawnDamageRetryTimers.remove(id)?.cancel();
-    final waiter = pawnDamageWaiters.remove(id);
-    if (waiter != null && !waiter.isCompleted) waiter.complete(0);
-    if (pawnPendingDamage['requestId'] == id) {
-      pawnPendingDamage = {};
-      if (mounted) {
-        notifyActiveSheetSummaryChanged();
-        programmaSalvataggio();
-      }
+    pawnDamageWaiters.remove(id);
+    final next = (request['_following'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    pawnPendingDamage = next.isEmpty ? {} : next.removeAt(0);
+    if (!mounted) return;
+    if (pawnPendingDamage.isNotEmpty) {
+      final queued = pawnPendingDamage;
+      if (next.isNotEmpty) queued['_following'] = next;
+      // The next hit may be a second condition ticking on this same turn.
+      // Wait for this HP remainder to be applied before persisting its successor.
+      scheduleMicrotask(() async {
+        if (!mounted || !identical(pawnPendingDamage, queued)) return;
+        await forzaSalvataggioImmediato(soloLocale: true);
+        if (mounted && identical(pawnPendingDamage, queued)) {
+          retryPawnDamage(queued);
+        }
+      });
     }
+    notifyActiveSheetSummaryChanged();
+    programmaSalvataggio();
+    scheduleWingEscapeFallDrain();
+    scheduleOculiathDamageDrain();
   }
+
+  Map<String, dynamic> _pawnFightContext(Map raw) => {
+    for (final key in const [
+      'id',
+      'encounterId',
+      'sourceTag',
+      'targetTag',
+      'sourceFightInstance',
+      'targetFightInstance',
+    ])
+      if (raw.containsKey(key)) key: raw[key],
+  };
+
+  // The guest may reconnect before the Master restores initiative. An
+  // absent roster is not evidence that the fight was restarted.
+  bool _pawnWaitingForBoard(Map<String, dynamic> request) =>
+      (request['combatFightContext'] is Map ||
+          request['_victimFight'] is Map) &&
+      realtimeEncounterSnapshots.isEmpty &&
+      realtimeVisibleInitiativeSnapshot['tokens'] is! List;
 
   void retryPawnDamage(Map<String, dynamic> request) {
     final id = '${request['requestId']}';
-    if ('${request['campaignId']}' != activeCampaignId) return;
-    if (!_pawnDamageFightIsCurrent(request)) {
-      _discardStalePawnDamage(request);
+    if (!identical(pawnPendingDamage, request) ||
+        '${request['campaignId']}' != activeCampaignId) {
       return;
     }
-    unawaited(sendPawnMessage('pawn_intercept_request', request));
+    void send() {
+      if (!mounted || !identical(pawnPendingDamage, request)) {
+        pawnDamageRetryTimers.remove(id)?.cancel();
+        return;
+      }
+      if (!pawnRemoteAuthority ||
+          _pawnWaitingForBoard(request) ||
+          pawnSenderTag != request['sheetTag'] ||
+          pawnDamageWaiters[id]?.isCompleted == true) {
+        return;
+      }
+      if (!_pawnDamageFightIsCurrent(request)) {
+        _discardStalePawnDamage(request);
+        return;
+      }
+      // Local intent, queued ticks and packet IDs never leave the victim.
+      unawaited(
+        sendPawnMessage('pawn_intercept_request', {
+          'requestId': id,
+          'sheetTag': request['sheetTag'],
+          'amount': request['amount'],
+          if (request['combatFightContext'] case final Map context)
+            'combatFightContext': _pawnFightContext(context),
+        }),
+      );
+    }
+
     pawnDamageRetryTimers.putIfAbsent(
       id,
-      () => Timer.periodic(const Duration(seconds: 3), (_) {
-        if (!mounted || pawnPendingDamage['requestId'] != id) {
-          pawnDamageRetryTimers.remove(id)?.cancel();
-          return;
-        }
-        if (!_pawnDamageFightIsCurrent(request)) {
-          _discardStalePawnDamage(request);
-          return;
-        }
-        unawaited(sendPawnMessage('pawn_intercept_request', request));
-      }),
+      () => Timer.periodic(const Duration(seconds: 3), (_) => send()),
     );
+    send();
   }
 
-  Future<int> requestPawnHpInterception(
+  Future<int?> requestPawnHpInterception(
     int amount, {
+    required OculumHitIntent intent,
+    String? packetId,
     Map<String, dynamic>? combatFightContext,
   }) async {
     final id =
         'pawn_hit_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1000000)}';
-    final waiter = Completer<int>();
-    pawnDamageWaiters[id] = waiter;
-    pawnPendingDamage = {
+    final tag = pawnSenderTag;
+    final victimFight = combatFightContext == null && currentCombatIsActive()
+        ? (onlineCombatTokens()
+              .where((t) => combatTokenMatchesSheet(t, tag))
+              .firstOrNull?['fightInstanceId'])
+        : null;
+    final pending = <String, dynamic>{
       'requestId': id,
       'campaignId': activeCampaignId,
-      'sheetTag': pawnSenderTag,
+      'sheetTag': tag,
       'amount': amount,
+      _delayedIntentKey: intent.delayedFlags,
+      '_victimLevel': ?intent.victimLevel,
+      '_packet':
+          combatFightContext?['attackGroupId'] ??
+          combatFightContext?['id'] ??
+          packetId ??
+          id,
       if (combatFightContext != null)
-        'combatFightContext': {
-          for (final key in const [
-            'id',
-            'encounterId',
-            'sourceTag',
-            'targetTag',
-            'sourceFightInstance',
-            'targetFightInstance',
-          ])
-            if (combatFightContext.containsKey(key))
-              key: combatFightContext[key],
+        'combatFightContext': _pawnFightContext(combatFightContext),
+      if (victimFight is String && victimFight.isNotEmpty)
+        '_victimFight': {
+          'encounterId': onlineCombatEncounterId,
+          'targetTag': tag,
+          'targetFightInstance': victimFight,
         },
     };
-    final pending = pawnPendingDamage;
-    await forzaSalvataggioImmediato(soloLocale: true);
-    if (pawnPendingDamage['requestId'] != id ||
-        !_pawnDamageFightIsCurrent(pending)) {
-      _discardStalePawnDamage(pending);
-      return 0;
+    if (pawnPendingDamage.isNotEmpty) {
+      // Conditions tick synchronously. Do not overwrite another hit's proof.
+      pawnPendingDamage['_following'] = [
+        ...(pawnPendingDamage['_following'] as List? ?? const []),
+        pending,
+      ];
+      programmaSalvataggio();
+      return null;
     }
+    final waiter = Completer<int>();
+    pawnDamageWaiters[id] = waiter;
+    pawnPendingDamage = pending;
+    await forzaSalvataggioImmediato(soloLocale: true);
+    if (!mounted || !identical(pending, pawnPendingDamage)) return null;
     retryPawnDamage(pending);
     notifyActiveSheetSummaryChanged();
     aggiungiLog(
       'Danno alla Vita in attesa del Master: $amount HP, protezione Pawn da risolvere.',
     );
-    return waiter.future.timeout(
+    final remaining = await waiter.future.timeout(
       const Duration(seconds: 12),
       onTimeout: () {
         pawnDamageWaiters.remove(id);
-        throw TimeoutException(
-          'Il Master non ha ancora confermato il danno. La richiesta resta in attesa e verrà applicata alla risposta.',
-        );
+        return -1;
       },
     );
+    if (!mounted || !identical(pending, pawnPendingDamage)) return null;
+    if (remaining < 0) {
+      risultato =
+          'Il Master non ha ancora confermato il danno. La richiesta resta in attesa e verrà applicata alla risposta.';
+      notifyDiceResultChanged();
+      return null;
+    }
+    if (!_pawnDamageFightIsCurrent(pending)) {
+      _discardStalePawnDamage(pending);
+      return null;
+    }
+    if (tag != pawnSenderTag || !controlsOnlineCombatSheet(tag)) {
+      _recoverPawnDamage(pending, remaining);
+      return null;
+    }
+    _finishPawnDamage(pending);
+    return remaining;
+  }
+
+  OculumHitIntent _pawnDamageIntent(
+    Map<String, dynamic> pending,
+    Map? original,
+  ) {
+    // Older saves only retained the fight ID. Recover a matching attack
+    // declaration, not a preference on either sheet that may have changed.
+    final context = pending['combatFightContext'];
+    if (pending[_delayedIntentKey] is! Map &&
+        context is Map &&
+        context['targetTag'] == pending['sheetTag'] &&
+        context['sourceTag'] != pending['sheetTag']) {
+      final match =
+          original != null &&
+          original['targetTag'] == context['targetTag'] &&
+          original['sourceTag'] == context['sourceTag'] &&
+          original['encounterId'] == context['encounterId'] &&
+          (original['campaignId'] == null ||
+              original['campaignId'] == activeCampaignId);
+      return _delayedDamageIntent({
+        _delayedIntentKey: {
+          _nonLethalAttackKey: false,
+          if (match) ...original else ..._pawnFightContext(context),
+        },
+      });
+    }
+    final intent = _delayedDamageIntent(pending);
+    final level = pending['_victimLevel'];
+    if (level is! int || !intent.accidentPossible) return intent;
+    return OculumHitIntent(
+      monsterId: intent.monsterId,
+      attackerLevel: intent.attackerLevel,
+      victimLevel: level,
+      nonLethal: intent.nonLethal,
+      friendly: intent.friendly,
+      training: intent.training,
+    );
+  }
+
+  void _recoverPawnDamage(Map<String, dynamic> pending, int remaining) {
+    final tag = '${pending['sheetTag']}';
+    final id = '${pending['requestId']}';
+    pawnDamageWaiters.remove(id);
+    if (!controlsOnlineCombatSheet(tag)) return;
+    if (remaining > 0) {
+      final context = pending['combatFightContext'];
+      final original = context is Map
+          ? onlineCombatRequests['${context['id']}']
+          : null;
+      final other = tag != pawnSenderTag;
+      final review = sheetRollReview;
+      final requests = other ? Map.of(onlineCombatRequests) : null;
+      if (other) sheetRollReview = null;
+      try {
+        faunaForOwnedSheet(tag, () {
+          final before = hpCorrenti();
+          if (before <= 0 || _ventusBodyProtectedNow) return;
+          final intent = _pawnDamageIntent(pending, original);
+          final after = max(0, before - remaining);
+          if (after == 0 &&
+              context is Map &&
+              intent.accidentPossible &&
+              hasSafeHpParserCommand()) {
+            currentHpController.text = '1';
+            consumeOneShotParserCommand('safehp');
+            return;
+          }
+          currentHpController.text = '$after';
+          _resolveDirectLifeLoss(
+            before,
+            intent,
+            packetId:
+                '${pending['_packet'] ?? original?['attackGroupId'] ?? original?['id'] ?? id}',
+          );
+        });
+      } finally {
+        if (requests != null) {
+          sheetRollReview = review;
+          onlineCombatRequests
+            ..clear()
+            ..addAll(requests);
+        }
+      }
+    }
+    _finishPawnDamage(pending);
   }
 
   bool validPawnSender(
@@ -1663,43 +1835,37 @@ extension _OculumPawnRuntime on _OculumHomePageState {
         payload['sheetTag'] == payload['senderTag']) {
       unawaited(answerPawnInterception(payload));
     } else if (event == 'pawn_intercept_result' &&
+        pawnPendingDamage.isNotEmpty &&
+        pawnPendingDamage['campaignId'] == activeCampaignId &&
         pawnPendingDamage['requestId'] == payload['requestId'] &&
         pawnPendingDamage['sheetTag'] == payload['sheetTag']) {
+      if (!pawnRemoteAuthority || _pawnWaitingForBoard(pawnPendingDamage)) {
+        return;
+      }
       if (!_pawnDamageFightIsCurrent(pawnPendingDamage)) {
         _discardStalePawnDamage(pawnPendingDamage);
         return;
       }
       final id = '${payload['requestId']}';
-      final remaining = readIntValue(
-        payload['remaining'],
-      ).clamp(0, readIntValue(pawnPendingDamage['amount']));
-      pawnDamageRetryTimers.remove(id)?.cancel();
-      final waiter = pawnDamageWaiters.remove(id);
-      if (waiter != null && !waiter.isCompleted) {
-        waiter.complete(remaining);
-      } else {
-        // Recovery after restart: shields were already committed before the
-        // request. Apply only the confirmed HP remainder, never the hit twice.
-        final tag = '${pawnPendingDamage['sheetTag']}';
-        setState(() {
-          if (tag == pawnSenderTag) {
-            currentHpController.text = '${max(0, hpCorrenti() - remaining)}';
-          } else {
-            final sheet = schedePersonaggio
-                .where((sheet) => sheet['sheetTag'] == tag)
-                .firstOrNull;
-            if (sheet != null) {
-              sheet['currentHp'] =
-                  '${max(0, readIntValue(sheet['currentHp']) - remaining)}';
-            }
-          }
-          pawnPendingDamage = {};
-        });
-        notifyActiveSheetSummaryChanged();
-        programmaSalvataggio();
+      final amount = readIntValue(pawnPendingDamage['amount']);
+      final remaining = int.tryParse('${payload['remaining']}');
+      if (amount <= 0 ||
+          remaining == null ||
+          remaining < 0 ||
+          remaining > amount ||
+          payload['amount'] != null &&
+              readIntValue(payload['amount']) != amount) {
+        return;
       }
-      scheduleWingEscapeFallDrain();
-      scheduleOculiathDamageDrain();
+      pawnDamageRetryTimers.remove(id)?.cancel();
+      final waiter = pawnDamageWaiters[id];
+      if (waiter != null) {
+        // Keep the completed waiter until its continuation takes the hit.
+        // Another ACK in this frame is not a restart or timeout.
+        if (!waiter.isCompleted) waiter.complete(remaining);
+      } else {
+        _recoverPawnDamage(pawnPendingDamage, remaining);
+      }
     }
   }
 
@@ -1730,10 +1896,21 @@ extension _OculumPawnRuntime on _OculumHomePageState {
       'remaining': redirectPawnHpDamage(tag, amount),
     };
     pawnDamageReceipts[id] = receipt;
+    final service = realtimeService;
+    final campaign = _campaignTransitionToken;
     await forzaSalvataggioImmediato(soloLocale: true);
+    if (!mounted ||
+        !realtimeIsMasterRole ||
+        !identical(campaign, _campaignTransitionToken) ||
+        !identical(service, realtimeService) ||
+        !identical(receipt, pawnDamageReceipts[id])) {
+      return;
+    }
     await sendPawnMessage('pawn_intercept_result', {
       'requestId': id,
-      ...receipt,
+      'sheetTag': tag,
+      'amount': amount,
+      'remaining': receipt['remaining'],
     });
   }
 

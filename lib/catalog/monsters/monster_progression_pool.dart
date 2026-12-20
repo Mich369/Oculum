@@ -9,11 +9,14 @@ String oculumMonsterNaturalAttitude(MonsterBookEntry entry) {
   final saved = '${entry.encounterRules['naturalAttitude'] ?? ''}'.trim();
   if (saved.isNotEmpty) return saved;
   final id = entry.id.replaceFirst(RegExp(r'_variante_.*$'), '');
-  if (id == 'scostubanditi') {
-    return 'Sfrontato, opportunista e legato alla propria banda. Preferisce intimidire, rubare e mettere in difficoltà gli avversari; non cerca di uccidere.';
+  if (id == 'scostubanditi' || id == 'scostubanditi_empatico') {
+    return 'Sfrontato, opportunista e legato alla propria banda. Intimidisce, ruba e lascia sempre in vita gli sconfitti.';
+  }
+  if (id == 'granscostumato' || id == 'granscostumato_empatico') {
+    return 'Insulta gli avversari e tenta di metterli KO. Sottovaluta la propria forza e può uccidere per errore gli avversari, con un rischio minore se sono di livello più alto. Contro gli alleati e in allenamento si ferma al KO.';
   }
   if (id.contains('scostubandito') && id.contains('errato')) {
-    return 'Prudente e disciplinato. Combina spada e magia spirituale, protegge la propria posizione e resta in silenzio durante il combattimento.';
+    return 'Prudente e disciplinato. Combina spada e magia spirituale, protegge la propria posizione e resta in silenzio durante il combattimento. Deruba gli sconfitti e li lascia in vita.';
   }
   if (id == 'shadow_devil') {
     return 'Tormentato dall’Oblio dello Shadow Hell, reagisce come un diavolo contaminato. Alla morte lascia percepire gratitudine per la liberazione.';

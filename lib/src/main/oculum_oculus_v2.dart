@@ -406,6 +406,17 @@ class OculusV2 {
   bool useOpen() {
     if (!awake || !openUnlocked || flag('openUsed')) return false;
     data['openUsed'] = true;
+    // Solo l’Open originale di Nilo disperde la copia. Un testo modificato
+    // dal tavolo non eredita automaticamente questo effetto.
+    if (ashActive &&
+        oculusAdventureCharacters.any(
+          (entry) =>
+              entry['ashCopy'] == true &&
+              entry['open'] == data['open'] &&
+              entry['openText'] == data['openText'],
+        )) {
+      dismissAsh();
+    }
     return true;
   }
 
@@ -438,6 +449,9 @@ class OculusV2 {
     if (clone && (skill != null || !flag('clone') || flag('tokenUsed'))) {
       return false;
     }
+    // Una Skill usa sempre la Stat indicata nella scheda, anche se il
+    // giocatore l’ha personalizzata dopo aver scelto la forma.
+    if (skill != null) kind = stats[talent(skill)['stat']];
     final personal = faces(kind, boost: boost);
     final other = clone ? personal : n('forceDie');
     final fracture = physical && has('Fratturato');

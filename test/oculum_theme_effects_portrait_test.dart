@@ -8,6 +8,7 @@ import 'package:oculum/pages/oculum_dungeon/monster_book.dart';
 import 'package:oculum/widgets/oculum_narrative_background.dart';
 import 'package:oculum/widgets/oculum_theme_presentation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'support/oculum_sheet_ready.dart';
 
 Future<dynamic> mountSheet(
   WidgetTester tester,
@@ -52,17 +53,17 @@ Future<dynamic> mountSheet(
   );
   final dynamic state = tester.state(find.byType(OculumHomePage));
   state.tutorialDialogPending = true;
-  await tester.runAsync(
-    () async => Future<void>.delayed(const Duration(milliseconds: 500)),
-  );
+  final probe = OculumPerformanceProbe(state);
+  await waitForInitialOculumSheet(tester, probe);
+  expect(state.datiCaricati, isTrue);
   state.updateOculumHomeUi(() {
     state.tutorialCompletato = true;
-    state.datiCaricati = true;
     state.volontaController.text = '12';
     state.currentVolontaController.text = '12';
     state.activeConditions.clear();
     state.activeStructuredEffects.clear();
   });
+  probe.invalidateDerivedCaches();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
   return state;
@@ -134,6 +135,10 @@ void main() {
     (tester) async {
       final state = await mountSheet(tester, const Size(1440, 900));
       final probe = OculumPerformanceProbe(state);
+      // The test sheet sets Volontà to 12. Claim the ordinary first-stat
+      // reward before the comparison, separately from the monster's Skill.
+      probe.grantThreshold(stat: 'volonta', variant: 0);
+      probe.invalidateDerivedCaches();
       final before = probe.damageTotal();
       final horror = oculumMonsterBookArt(
         monsterById('weak_horror_lacrimante')!,

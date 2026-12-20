@@ -21,7 +21,7 @@ const _originalFaunaDescriptions = <String, String>{
   'scostubanditi':
       'Piccoli banditi roditori dal muso corto e dalla pelliccia screziata color ardesia e crema. Hanno orecchie tonde, cappucci di feltro a punta piegata e giacche senza maniche piene di tasche rattoppate. Ogni fucile è composto da legno chiaro, un tubo d’ottone e una cinghia troppo lunga, che trascinano camminando. Si insultano fra loro prima di insultare i viaggiatori; combattono con il calcio dell’arma o sparando. I loro colpi sono tutti non letali: lasciano le vittime a una Vita e rubano il 75% degli Obser personali. Disarmati infliggono metà Danni.',
   'granscostumato':
-      'Uno Scostubandito gigantesco e molto muscoloso, con orecchie tonde, muso corto da roditore, baffi e folto pelo grigio ferro. Una striscia ambrata scende dalla fronte al petto. La criniera folta incornicia collo e spalle; la giacca senza maniche rattoppata lascia visibili braccia massicce e muscoli definiti. Porta una protezione di cuoio irrigidito su una sola spalla e pantaloni larghi blu scuro trattenuti da due cinture. Impugna un cannone corto e larghissimo con una sola mano, usando la maniglia inferiore; può portarlo anche sulla spalla e tiene libera l’altra mano. La coda è corta. Ogni colpo è accompagnato da un insulto, ma non misura la propria forza. A differenza degli Scostubanditi può uccidere e, quando accade, esclama «oh merda l’ho rotto». È fragile alle armi da fuoco.',
+      'Uno Scostubandito gigantesco e molto muscoloso, con orecchie tonde, muso corto da roditore, baffi e folto pelo grigio ferro. Una striscia ambrata scende dalla fronte al petto. La criniera folta incornicia collo e spalle; la giacca senza maniche rattoppata lascia visibili braccia massicce e muscoli definiti. Porta una protezione di cuoio irrigidito su una sola spalla e pantaloni larghi blu scuro trattenuti da due cinture. Impugna un cannone corto e larghissimo con una sola mano, usando la maniglia inferiore; può portarlo anche sulla spalla e tiene libera l’altra mano. La coda è corta. Ogni colpo è accompagnato da un insulto, ma non misura la propria forza. $_granAccidentIt Se la vittima muore esclama «oh merda l’ho rotto». È fragile alle armi da fuoco.',
   'sempre_verde':
       'Un custode snello vestito di strisce di foglie cerate e stoffa verde oliva. Una maschera piatta di legno chiaro, incisa con tre linee oblique, nasconde il volto sotto un cappuccio corto. Sulle spalle crescono piccoli ciuffi di muschio; sottili fili color rame legano i polsi e le caviglie. Porta una lama a mezzaluna e un coltello dentato, differenti tra loro. Prima di muoversi resta immobile come un cespuglio fra la nebbia. La maschera è il punto debole. Un colpo che danneggia soltanto l’anima consente di recuperare il suo costume senza lacerarlo.',
 };
@@ -29,5 +29,21 @@ MonsterBookEntry _originalFaunaEntry(MonsterBookEntry entry) {
   final description = _originalFaunaDescriptions[entry.id];
   return description == null
       ? entry
-      : entry.copyWith(descIt: description, descEn: description);
+      : entry.copyWith(
+          descIt: description,
+          descEn: switch (entry.id) {
+            'scostubanditi' =>
+              'Small slate-and-cream rodents with round ears and pointed felt hoods. '
+              'They carry brass rifles on trailing straps and trade insults as readily as blows. '
+              'Their shots and rifle-butt strikes are nonlethal. Victims wake up at 1 HP '
+              'with 75% of their personal Obser gone. Disarmed bandits deal half damage.',
+            'granscostumato' =>
+              'This massive iron-grey bandit has round ears, an amber stripe down its chest '
+              'and a short, wide cannon it carries on one shoulder. It taunts its enemies '
+              'and misjudges its strength. $_granAccidentEn '
+              'When it kills by accident, it cries out “Oh shit, I broke it!” '
+              'It is vulnerable to firearms.',
+            _ => description,
+          },
+        );
 }

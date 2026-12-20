@@ -1,12 +1,19 @@
 # Registro cumulativo per i giocatori
 
+## Gli Scostubanditi delle realtà · 20 dicembre 2026
+
+- Nel **Monster Book** trovi 18 vedette legate alle loro realtà e il Gran Scostumato Élite. Con le sei schede già presenti, la banda conta 25 profili. Ciascuno ha una sua Open. Nel Regno Caramella la vedetta piega lo zucchero con l’Oculum Art dei Dolci. A Postea usa **Caccia di coppia** per evocare due lupi meccanici. Ciascuno agisce con iniziativa propria per due suoi turni.
+- La scheda ricorda per ogni personaggio **due scelte**. Puoi dichiarare letale o non letale un attacco e segnare a parte il tipo di danno ricevuto a mano. I colpi ordinari non letali possono portarti a 0 Vita senza provocare tiri contro la morte.
+- Uno **Scostubandito** ti lascia fuori combattimento a 1 Vita, anche se è il Veterano. Se il Gran Scostumato ti abbatte, rischia di ucciderti per sbaglio. Parte dal 60% e perde 10 punti percentuali per ogni tuo livello sopra il suo. Con due livelli di vantaggio il rischio è 40%. Con sei è zero. Alleati e allenamento sono protetti.
+- **Annulla** recupera la modifica precedente anche mentre è in coda un salvataggio. Le copie di cenere di Oculus II e i cloni di Oculum seguono ciascuno la propria durata. Un comando ricevuto due volte dopo una riconnessione non deve infliggere di nuovo il danno.
+
 ## Dal Rito alla prima avventura · 20 dicembre 2026
 
 - Nel **Rito di Creazione** scegli una scuola oppure affida al d100 il cammino. Controlla in anticipo le tre Skill. Le nuove schede distinguono Grimorio, Grimorio truccato, Rune, Illness, Emblem, Defiled, Arti marziali e i due tipi di Oculum Art. Chi riprende una vecchia scheda conserva le tecniche già scelte.
 - Il **corredo personale** segue l’origine, il mestiere, il livello e il Grado. Puoi cambiare il pezzo distintivo prima di confermare. Ricevi una volta 5 + livello + 3 × Grado Obser oltre agli eventuali bonus d’origine. Armi, abiti e scudi sviluppano tecniche proprie con l’uso in Fight e il lavoro del Fabbro.
 - In **Oculus II** il Master sceglie fra 30 PG per Rivaferma, Portorame e Hidenas. Puoi creare una scheda, copiarne una precedente senza sovrascriverla, scegliere una Skill a I, segnare le imprese, sbloccare le tre forme e aprire l’Open separatamente. La copia di Nilo e il Mancino di Ivo tirano in modi diversi. Nello zaino trovi 12 bottini e ricette con due o tre componenti.
 - Con **Revisione locale** confronti e copi un testo proposto per una tua Art o Skill. Le preferenze si ricordano solo se le autorizzi. I controlli base funzionano offline. Su Windows x64 e Linux x64 puoi scegliere il download facoltativo di Qwen, circa 1,3 GB. Non occorre comprare crediti.
-- Nella **Visuale Fight** il Master può provare un comando assistito per un mostro o attivare il controllo continuo. Il mostro reagisce alle azioni osservate. Puoi tornare ai comandi manuali. L’Allenamento modifica le schede selezionate. La corona di fuoco intorno al bersaglio dura 0,15 secondi in più.
+- Nella **Visuale Fight** il Master può provare un comando assistito per un mostro o attivare il controllo continuo. Il mostro reagisce alle azioni osservate. Puoi tornare ai comandi manuali. L’Allenamento modifica le schede selezionate. La corona di fuoco intorno a chi lancia la tecnica dura 0,15 secondi in più. Il momento dell’impatto sul bersaglio resta invariato.
 - **Raccolta e costi** distinguono il peso trasportabile dalla resa. Il Fato registra il proprio d3 di capacità e il Chaos usa il 150% della base. Il pagamento in Fortuna attinge alla riserva magica. La formula del sottotratto rimane disponibile per i tiri.
 
 ## Campagne e aggiornamenti · 20 dicembre 2026

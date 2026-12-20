@@ -168,6 +168,7 @@ part 'src/main/oculum_mod.dart';
 part 'src/main/oculum_oculus_v2.dart';
 part 'src/main/oculum_oculus_v2_ui.dart';
 part 'src/main/oculum_home_death_rules.dart';
+part 'src/main/oculum_damage_intent.dart';
 part 'src/main/oculum_resurrection_stone.dart';
 part 'src/main/oculum_home_damage_impact.dart';
 part 'src/main/oculum_home_image_cache.dart';
@@ -262,6 +263,7 @@ part 'src/main/oculum_recipe_books.dart';
 part 'src/main/oculum_party_quests.dart';
 part 'src/main/oculum_planar_runtime.dart';
 part 'src/main/oculum_goblin_king.dart';
+part 'src/main/oculum_postea_wolves.dart';
 part 'src/main/oculum_mutant_rat.dart';
 part 'src/main/oculum_oculiath.dart';
 part 'src/main/oculum_oculiath_release.dart';
@@ -2287,6 +2289,17 @@ class _OculumHomePageState extends State<OculumHomePage>
   final ValueNotifier<int> experienceRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> oculumResourceRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> activeSheetSummaryRevision = ValueNotifier<int>(0);
+  final _abilityReviewSheetRevision = OculumObservedValueNotifier<int>(0);
+
+  void _notifyReviewSheetReplaced() {
+    if (!mounted || !_abilityReviewSheetRevision.hasActiveListeners) return;
+    // A snapshot can be taken from a synchronous edit. Let it finish before
+    // invalidating the old review and binding its button to the new sheet.
+    scheduleMicrotask(() {
+      if (mounted) _abilityReviewSheetRevision.value++;
+    });
+  }
+
   final ValueNotifier<int> conditionsRevision = ValueNotifier<int>(0);
   final Map<OculumConditionTarget, ValueNotifier<int>>
   conditionTargetRevisions = <OculumConditionTarget, ValueNotifier<int>>{
@@ -4528,6 +4541,7 @@ class _OculumHomePageState extends State<OculumHomePage>
     diceOverlayRevision.dispose();
     oculumResourceRevision.dispose();
     activeSheetSummaryRevision.dispose();
+    _abilityReviewSheetRevision.dispose();
     conditionsRevision.dispose();
     for (final notifier in conditionTargetRevisions.values) {
       notifier.dispose();

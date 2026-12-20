@@ -215,7 +215,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       schedaCorrente < schedePersonaggio.length &&
       schedePersonaggio[schedaCorrente]['friendlyFireDowned'] == true;
 
-  void resolveFriendlyFireKnockout({bool training = false}) {
+  void resolveFriendlyFireKnockout({bool training = false, bool voluntary = false}) {
     if (_breakDoppelganger()) return;
     if (hpCorrenti() > 0 ||
         personaggioCaduto ||
@@ -228,7 +228,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     if (training) {
       schedePersonaggio[schedaCorrente]['trainingDowned'] = true;
     }
-    segnaSchedaAttivaCaduta(friendlyFire: true, training: training);
+    segnaSchedaAttivaCaduta(friendlyFire: true, training: training, voluntary: voluntary);
   }
 
   int sheetMaxHpForDeathAt(int index) {
@@ -389,6 +389,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
 
   bool masterInitiativeTokenCanAct(Map<String, dynamic> token) {
     if (isVentusCoreToken(token)) return false;
+    if (_isPosteaWolf(token) && !_posteaStillFighting(token)) return false;
     if (token['lavastrelloNest'] == true) return false;
     if (token['mechaOccupied'] == true) return false;
     return !readBoolValue(token['shadowCloneExpired']) &&
@@ -482,11 +483,16 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
         : readIntValue(
             schedePersonaggio[index]['volontaVitale'],
           ).clamp(0, vitalWillLimit).toInt();
-    if (token['scostuDeferredDefeat'] == true &&
+    if (token['scostuNonLethalDowned'] == true &&
         readIntValue(token['currentHp']) > 1 &&
         !downed) {
       token.remove('scostuDeferredDefeat');
       token.remove('scostuNonLethalDowned');
+    }
+    if (_isPosteaWolf(token) &&
+        (downed || token['summonExpired'] == true)) {
+      _retirePosteaWolf(token);
+      return;
     }
     token['downed'] = downed || token['scostuNonLethalDowned'] == true;
     if (oculumCombatConfirmedDeath(
@@ -508,7 +514,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     } else if (!masterInitiativeTokenIsDead(token) &&
         token['status'] != 'fled') {
       // Syncing vitals is not a new round. Incapacitation still takes priority.
-      if (downed) {
+      if (token['downed'] == true) {
         token['status'] = 'downed';
       } else if (!const {'acted', 'skipped', 'active'}.contains(token['status'])) {
         token['status'] = 'ready';
@@ -528,6 +534,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
   }
 
   void segnaSchedaAttivaCaduta({
+    bool voluntary = false,
     bool friendlyFire = false,
     bool training = false,
   }) {
@@ -540,6 +547,9 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
             'Sei a terra durante l’allenamento.',
             'You are down during training.',
           )
+        : voluntary
+        ? t('A terra per danni non letali. Nessun tiro contro la morte.',
+             'Down from nonlethal damage. No death saves.')
         : friendlyFire
         ? t('Sei a terra per un colpo alleato.', 'A teammate knocked you down.')
         : t(
@@ -552,7 +562,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
 
   void controllaCadutaDopoDanno() {
     if (_breakDoppelganger()) return;
-    if (friendlyFireDowned) return;
+    if (friendlyFireDowned || feriteMorte >= deathWoundLimit) return;
     if (hpCorrenti() <= 0 && tryConstructLastStrength()) return;
     if (hpCorrenti() > 0 || personaggioCaduto) return;
     segnaSchedaAttivaCaduta();
@@ -617,7 +627,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
 
   void effettuaTiroMorteSchedaAttiva() {
     if (_breakDoppelganger()) return;
-    if (friendlyFireDowned ||
+    if (friendlyFireDowned || _alreadyCapturedByBandits ||
         oculumCombatConfirmedDeath(
           hp: hpCorrenti(),
           deathWounds: feriteMorte,
@@ -740,6 +750,10 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       syncVentusCoreLife(token);
       return;
     }
+    if (_isPosteaWolf(token) && !_posteaStillFighting(token)) {
+      _retirePosteaWolf(token);
+      return;
+    }
     resolveLavastrelloNestDestroyed(token);
     confirmCombatDeathMetadata(token);
     final hp = max(0, readIntValue(token['currentHp']));
@@ -844,6 +858,8 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
     }
     token['deathWounds'] = 0;
     token['friendlyFireDowned'] = false;
+    token.remove('scostuNonLethalDowned');
+    token.remove('scostuDeferredDefeat');
     token['vitalWills'] = 0;
     token['downed'] = false;
     token['status'] = 'ready';
@@ -878,6 +894,7 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
 
   void resolveMasterInitiativeDeathSaveInPlace(Map<String, dynamic> token) {
     if (!masterInitiativeTokenIsDowned(token) ||
+        token['scostuNonLethalDowned'] == true ||
         token['friendlyFireDowned'] == true) {
       return;
     }
@@ -1008,7 +1025,8 @@ extension _OculumHomeDeathRules on _OculumHomePageState {
       final targetName = '${target['name'] ?? '???'}';
 
       if (roll == 1) {
-        if (target['friendlyFireDowned'] == true) {
+        if (target['friendlyFireDowned'] == true ||
+            target['scostuNonLethalDowned'] == true) {
           aggiungiLog(
             t('Il compagno rimane a terra.', 'Your companion stays down.'),
           );

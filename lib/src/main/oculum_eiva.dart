@@ -321,16 +321,19 @@ extension _OculumEiva on _OculumHomePageState {
     bool monster(Object? type) => const {
       'mostro', 'monster', 'boss', 'miniboss',
     }.contains(oculumNormalizeText('$type').replaceAll(' ', ''));
-    if (!monster(tipoSchedaPersonaggio(index))) return null;
     final matches = masterInitiativeTokens.where(
       (token) => !masterInitiativeTokenIsTemporary(token) &&
           onlineCombatTokenTag(token) == tag,
     );
     if (matches.length != 1) return null;
     final actor = matches.single;
+    final wolf = _isPosteaWolf(actor) || _isPosteaWolf(sheet);
     if (!_canIssueFightCommand(actor) ||
         actor['forgottenByBalena'] == true ||
-        (actor['type'] != null && !monster(actor['type'])) ||
+        (wolf
+            ? !_posteaWolfControlled(index, actor)
+            : !monster(tipoSchedaPersonaggio(index)) ||
+                  actor['type'] != null && !monster(actor['type'])) ||
         (actor['sheetTag'] ?? actor['id']) != tag) {
       return null;
     }
@@ -599,8 +602,15 @@ class _EivaViewState extends State<_EivaView> {
     final book = known && h.masterInitiativeTokenUsesHex(token)
         ? h.monsterBookIdForCombatToken(token, sheetIndex: a.local ? null : -1)
         : '';
+    final summon = known && book.isEmpty &&
+            token['hidden'] != true && token['visible'] != false
+        ? OculumMonsterTheme.summonIllustration(
+            kind: a.local ? token['summonKind'] : null,
+            published: a.local ? null : token['spriteAssetPath'],
+          )
+        : null;
     final art = book.isEmpty
-        ? ''
+        ? summon ?? ''
         : OculumMonsterTheme.desktopIllustrationForId(
                 book,
                 grade: h.masterInitiativeTokenGrade(token),

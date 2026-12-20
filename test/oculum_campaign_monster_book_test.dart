@@ -200,6 +200,9 @@ void main() {
       // Set the active sheet to the current snapshot to avoid creating a new
       // undo entry while `undo` first flushes the current sheet.
       state.schedePersonaggio[0] = probe.snapshot();
+      // A late save notification for identical data must not manufacture
+      // an extra undo entry or overwrite the active campaign's catalogue.
+      state.salvataggioMutazioneNota = true;
       probe.undo();
       expect(probe.snapshot()['nome'], 'Prima della modifica');
       expect(probe.lookup(wolfId)?.nameIt, primary.nameIt);

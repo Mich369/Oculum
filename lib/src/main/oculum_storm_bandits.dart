@@ -8,8 +8,11 @@ const oculumErratoMonsterId = 'scostubandito_errato';
 const oculumVeteranErratoMonsterId = 'scostubandito_veterano_errato';
 bool oculumIsErratoBandit(String id) =>
     id == oculumErratoMonsterId || id == oculumVeteranErratoMonsterId;
-String _oculumBanditSide(Map token) =>
-    token['side'] == 'enemy' ? 'enemy' : 'party';
+String _oculumBanditSide(Map token) {
+  // A change of allegiance updates fightTeamId, not the original side.
+  final team = combatParticipantTeamId(token);
+  return team == 'ally' ? 'party' : team;
+}
 bool _oculumBanditPresent(Map token) =>
     !const {'dead', 'fled', 'expired'}.contains('${token['status']}') &&
     token['dead'] != true &&
@@ -26,9 +29,18 @@ bool _oculumBanditDefeated(Map token) =>
 /// Pure resolution for a finished encounter. Unknown or still contestable
 /// outcomes never take inventory away from a player.
 List<Map<String, dynamic>> oculumErratoFightSettlements(Iterable<Map> tokens) {
-  final all = tokens.toList();
+  final all = tokens
+      .where(
+        (t) =>
+            _oculumBanditSide(t) != 'neutral' &&
+            !readBoolValue(t['temporaryTurn']) &&
+            !readBoolValue(t['duplicateAction']) &&
+            t['encounterObject'] != true &&
+            !oculumEncounterEnemyIsSummon(t),
+      )
+      .toList();
   final settlements = <Map<String, dynamic>>[];
-  for (final side in const ['enemy', 'party']) {
+  for (final side in all.map(_oculumBanditSide).toSet()) {
     final winners = all
         .where(
           (t) =>
@@ -42,12 +54,7 @@ List<Map<String, dynamic>> oculumErratoFightSettlements(Iterable<Map> tokens) {
         .toList();
     if (winners.isEmpty) continue;
     final opponents = all
-        .where(
-          (t) =>
-              _oculumBanditSide(t) != side &&
-              t['encounterObject'] != true &&
-              t['isSummon'] != true,
-        )
+        .where((t) => _oculumBanditSide(t) != side)
         .toList();
     if (opponents.any(
       (t) => _oculumBanditPresent(t) && !_oculumBanditDefeated(t),
@@ -72,7 +79,7 @@ List<Map<String, dynamic>> oculumErratoFightSettlements(Iterable<Map> tokens) {
       settlements.add({
         'victimTag': tag,
         'percent': veteran ? 100 : 75,
-        'lethal': veteran,
+        'lethal': false,
         'winnerSide': side,
       });
     }
@@ -170,6 +177,9 @@ extension _OculumStormBandits on _OculumHomePageState {
         final total = eligible.fold<int>(0, (n, i) => n + i.quantita);
         var remaining = oculumScostuRobbedObser(total, percent: percent);
         final removed = remaining;
+        final takingAll = removed > 0 &&
+            removed == total &&
+            eligible.length == inventario.length;
         for (final item in eligible) {
           final take = min(remaining, item.quantita);
           if (take == item.quantita && item.equipaggiata) {
@@ -181,25 +191,27 @@ extension _OculumStormBandits on _OculumHomePageState {
           if (remaining == 0) break;
         }
         inventario.removeWhere((i) => i.quantita <= 0);
-        if (raw['lethal'] == true) {
-          currentHpController.text = '0';
-          feriteMorte = max(3, feriteMorte);
-          personaggioCaduto = false;
-          sheet['personaggioMorto'] = true;
-          for (final token in _writableOnlineCombatTokens().where(
-            (t) => onlineCombatTokenTag(t) == tag,
-          )) {
-            token['status'] = 'dead';
-            token['dead'] = true;
-            token['currentHp'] = 0;
-          }
-        } else if (hpCorrenti() <= 0) {
+        // Older Masters sent lethal=true for veterans. A surrender must
+        // neither kill the captive nor undo a death from an unrelated cause.
+        if (hpCorrenti() <= 0 &&
+            sheet['personaggioMorto'] != true &&
+            feriteMorte < _OculumHomeDeathRules.deathWoundLimit) {
           currentHpController.text = '1';
+          personaggioCaduto = false;
+          feriteMorte = 0;
+          volontaVitale = 0;
+          sheet.remove('friendlyFireDowned');
+          sheet.remove('trainingDowned');
         }
         invalidateDerivedDataCaches();
         aggiungiLog(
-          '[SCOSTUBANDITI · FINE FIGHT] ${raw['lethal'] == true ? 'Il Veterano uccide la vittima rimasta nelle sue mani.' : 'L’Errato lascia la vittima in vita.'} Rubati $lost Obser e $removed oggetti ($percent%); Titoli Item esclusi.',
+          '[SCOSTUBANDITI · FINE FIGHT] Rapina senza esecuzione. Rubati $lost Obser e $removed oggetti ($percent%). Titoli Item esclusi.',
         );
+        // Commit the intentional empty inventory and its receipt together.
+        // Otherwise both save paths restore the previous non-empty bag.
+        if (takingAll && inventario.isEmpty) {
+          salvaSchedaCorrenteInMemoria(inventoryTakenByBandits: true);
+        }
         programmaSalvataggio();
       });
     }
@@ -258,14 +270,9 @@ extension _OculumStormBandits on _OculumHomePageState {
         : 0;
   }
 
-  bool get isBanditFamily => const {
-    'scostubanditi',
-    'scostubanditi_empatico',
-    'scostubandito_errato',
-    'scostubandito_veterano_errato',
-    'granscostumato',
-    'granscostumato_empatico',
-  }.contains(faunaCurrentMonsterId);
+  bool get isBanditFamily =>
+    oculumScostuCannotKill(faunaCurrentMonsterId) ||
+    oculumIsGranScostumato(faunaCurrentMonsterId);
   bool banditTargetMarked(Map<String, dynamic> token) {
     final index = localSheetIndexForOculumTag(onlineCombatTokenTag(token));
     final data = index >= 0 ? schedaJsonAt(index) : token;
@@ -508,6 +515,10 @@ extension _OculumStormBandits on _OculumHomePageState {
             '${schedePersonaggio[sourceIndex]['monsterBookSourceId'] ?? ''}',
           );
     final side = combatScoutSide(centerTag);
+    final attackerId = sourceMonster?.id ??
+        (bearer == null ? '' : monsterBookIdForCombatToken(bearer));
+    final preferSafe = sourceIndex >= 0 &&
+        schedePersonaggio[sourceIndex][_nonLethalAttackKey] == true;
     final candidates = tokens.where((t) {
       if (shieldBreak) return oculumShieldBreakCanTarget(bearer!, t);
       final tag = onlineCombatTokenTag(t);
@@ -645,6 +656,10 @@ extension _OculumStormBandits on _OculumHomePageState {
         if (shieldBreak) 'oculumShieldBreakImpact': true,
         'faunaPush': push,
         'faunaNonLethal': nonLethal,
+        if (attackerId.isNotEmpty) 'sourceMonsterBookId': attackerId,
+        if (oculumIsGranScostumato(attackerId) && sourceIndex >= 0)
+          _granLevelKey: readIntValue(schedePersonaggio[sourceIndex]['livello']),
+        _nonLethalAttackKey: preferSafe,
         'faunaRobberyPercent': readIntValue(
           sourceMonster?.encounterRules['robberyPercent'],
           fallback: 75,
@@ -769,6 +784,7 @@ extension _OculumStormBandits on _OculumHomePageState {
     String banditSourceId = '',
   }) {
     if (!oculumIsErratoBandit(banditSourceId) &&
+        robberyPercent > 0 &&
         faunaReceipt('scostu-robbery:$onlineCombatEncounterId')) {
       final money = max(0, leggiNumero(obserController));
       final lost = oculumScostuRobbedObser(money, percent: robberyPercent);
@@ -943,6 +959,7 @@ extension _OculumStormBandits on _OculumHomePageState {
   void resetStormBanditFight() {
     for (final key in [
       'faunaReceipts',
+      'granAccidentRolls',
       'scostuShieldRecovered',
       'scostuRifleAmmo',
       'scostuRifleForm',
@@ -955,8 +972,10 @@ extension _OculumStormBandits on _OculumHomePageState {
       (e) => '${e['effectId']}'.startsWith('thunder_tp_'),
     );
     for (final token in _writableOnlineCombatTokens()) {
-      if (token.remove('scostuNonLethalDowned') == true) {
+      if (token.remove('scostuNonLethalDowned') == true &&
+          readIntValue(token['currentHp'],fallback:1)>0) {
         token['downed'] = false;
+        if (token['status']=='downed') token['status']='ready';
       }
       token.remove('scostuDeferredDefeat');
       token.remove('scostuFocusTarget');

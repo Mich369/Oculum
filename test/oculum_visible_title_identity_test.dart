@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oculum/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/oculum_sheet_ready.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   for (final size in [const Size(1440, 900), const Size(390, 844)]) {
@@ -44,11 +46,10 @@ void main() {
       );
       final dynamic state = tester.state(find.byType(OculumHomePage));
       state.tutorialDialogPending = true;
-      await tester.runAsync(() async {
-        for (var i = 0; i < 100 && !state.datiCaricati; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-      });
+      final probe = OculumPerformanceProbe(state);
+      await waitForInitialOculumSheet(tester, probe);
+      expect(state.datiCaricati, isTrue);
+      expect(state.schedePersonaggio, isNotEmpty);
       final title = OculumTitle.fromJson({
         'nome': 'Uccidi Bunnys',
         'leggenda': 'Leggenda originale',
@@ -57,7 +58,6 @@ void main() {
       });
       state.updateOculumHomeUi(() {
         state.tutorialCompletato = true;
-        state.datiCaricati = true;
         state.paginaCorrente = 0;
         state.nuovoDesignOculum = 'cattedrale';
         state.temiOldSchool = false;
@@ -103,20 +103,30 @@ void main() {
         1,
       );
       expect(tester.takeException(), isNull);
-      final probe = OculumPerformanceProbe(state);
       final tag = '${probe.snapshot()['sheetTag']}';
+      expect(tag, probe.ownerTag());
       final pawn = OculumPawnGuardian(
         id: 'damage_test_pawn',
         ownerTag: tag,
         targets: [tag],
       );
       state.updateOculumHomeUi(() {
+        // Exercise a landed critical hit. Luck can dodge even a critical
+        // before shields or Pawn. Exclude random parry and post-hit healing.
+        state.fortuna = 0;
+        state.currentOculumController.text = '0';
+        state.statoForzaPronto = false;
         state.currentHpController.text = '5000';
         state.scudoController.text = '10';
         state.scudoOculumMaxController.text = '5';
         state.scudoOculumController.text = '5';
         state.pawnGuardians.add(pawn);
       });
+      probe.invalidateDerivedCaches();
+      expect(probe.subtraitValue('fortuna'), 0);
+      expect(pawn.hp, greaterThan(0));
+      final hpBefore = probe.currentHp();
+      expect(hpBefore, greaterThan(0));
       await probe.damageResolved(1000, critical: true);
       await tester.pump();
       expect(
@@ -125,6 +135,8 @@ void main() {
         reason: 'Pawn must receive the HP overflow from a critical hit',
       );
       expect(int.parse(state.currentHpController.text), lessThan(5000));
+      expect(probe.currentHp(), lessThan(hpBefore));
+      expect(int.parse(state.scudoController.text), 0);
       expect(int.parse(state.scudoOculumController.text), 0);
       await tester.pumpWidget(const SizedBox.shrink());
     });

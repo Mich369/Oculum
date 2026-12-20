@@ -2041,10 +2041,16 @@ extension _OculumBringiDamage on _OculumHomePageState {
   Future<void> applyPlanarSeedDamage(
     String tag,
     int damage, {
+    required Map<String, dynamic> attack,
+    Map<String, dynamic>? defenseReply,
     bool friendlyFire = false,
     bool friendlyFireResisted = false,
   }) async {
-    if (!controlsOnlineCombatSheet(tag)) return;
+    if (!controlsOnlineCombatSheet(tag) ||
+        tag != attack['sourceTag'] ||
+        !_onlineCombatFightIsCurrent(attack)) {
+      return;
+    }
     final index = localSheetIndexForOculumTag(tag);
     if (index < 0) return;
     final original = schedaCorrente;
@@ -2056,10 +2062,21 @@ extension _OculumBringiDamage on _OculumHomePageState {
         caricaStatoDaJson(schedePersonaggio[index]);
         ripristinaImpostazioniGlobali(global);
       }
+      // Bringi (the defender) sends seeds directly to the attacker's Life.
+      final retaliation = _retaliationContext(attack, defenseReply);
+      final intent = _damageRule(
+        retaliation,
+        fallback: 'bringi',
+        friendly: friendlyFire,
+        training: isNonLethalTrainingForSheet(
+          encounterId: attack['encounterId']?.toString(),
+        ),
+      );
+      final before = hpCorrenti();
       final incoming = friendlyFireResisted ? damage * 3 ~/ 4 : damage;
-      currentHpController.text = '${max(0, hpCorrenti() - incoming)}';
-      if (friendlyFire && hpCorrenti() <= 0) {
-        resolveFriendlyFireKnockout();
+      currentHpController.text = '${max(0, before - incoming)}';
+      if (intent.protectedHit && hpCorrenti() <= 0) {
+        _resolveDirectLifeLoss(before, intent, request: retaliation);
       } else {
         planarAfterHpDamage();
         controllaCadutaDopoDanno();

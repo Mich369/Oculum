@@ -100,6 +100,67 @@ Map<String, dynamic> oculumRealtimeStripPrivateMerchantState(
   return sheet;
 }
 
+// Il registro di carcasse non è lo zaino. Rimane nella copia locale del
+// Master anche quando al posto del PG completo arriva la sola pedina.
+const _oculusLocalKills = 'oculusV2LocalKills';
+
+dynamic _oculusPublicParty(dynamic members) {
+  if (members is! List || members.isEmpty) return members;
+  return [
+    for (final m in members)
+      if (m is Map) _oculusRoomSheet(Map<String, dynamic>.from(m)) else m,
+  ];
+}
+
+// Riceve una copia almeno superficiale della scheda. Non mutare le mappe
+// annidate: anche il relay classico le condivide con la scheda su disco.
+Map<String, dynamic> _oculusRoomSheet(Map<String, dynamic> copy) {
+  final pg = copy['oculusModData'];
+  if (copy.remove(_oculusLocalKills) != null || oculusIsV2(pg)) {
+    copy.removeWhere((key, _) => key.startsWith('sheetAssignment'));
+  }
+  if (oculusIsV2(pg)) {
+    copy['oculusModData'] = <String, dynamic>{...pg as Map, 'kills': []};
+  }
+  if (copy['partyMembri'] is List) {
+    copy['partyMembri'] = _oculusPublicParty(copy['partyMembri']);
+  }
+  return copy;
+}
+
+void _restoreOculusLocalKills(
+  Map<String, dynamic> copy,
+  Map<String, dynamic> previous, {
+  bool keepReceipt = false,
+}) {
+  final old = previous['oculusModData'];
+  if (!oculusIsV2(old) && !previous.containsKey(_oculusLocalKills)) return;
+  if (keepReceipt) {
+    // Solo la ricevuta locale per la stessa provenienza autenticata.
+    for (final field in previous.keys.where(
+      (k) => k.startsWith('sheetAssignment'),
+    )) {
+      copy[field] = previous[field];
+    }
+  }
+  final kills = oculusIsV2(old) ? old['kills'] : previous[_oculusLocalKills];
+  if (kills is! List) return;
+  if (oculusIsV2(copy['oculusModData'])) {
+    copy['oculusModData']['kills'] = oculumCopyJsonTree(kills);
+  } else {
+    copy[_oculusLocalKills] = oculumCopyJsonTree(kills);
+  }
+}
+
+// Nell’edizione II solo il proprietario usa i comandi della scheda. Il
+// canale di modifica delle copie non può ripristinare una vecchia borsa.
+bool _oculusLocalEdit(String key, dynamic value, Map<String, dynamic> base) =>
+    key == _oculusLocalKills ||
+    key == 'oculusModData' && oculusIsV2(value) ||
+    (key == 'oculusModData' || key.startsWith('sheetAssignment')) &&
+        (oculusIsV2(base['oculusModData']) ||
+            base.containsKey(_oculusLocalKills));
+
 const Set<String> oculumRealtimeMetadataKeys = <String>{
   'relayServerUrl',
   'relayRoomCode',
@@ -258,7 +319,10 @@ bool oculumRealtimePatchValueCanApply(
   Map<String, dynamic> existing, {
   Set<String> allowClearFields = const <String>{},
 }) {
-  if (oculumRealtimeMetadataKeys.contains(key)) return false;
+  if (oculumRealtimeMetadataKeys.contains(key) ||
+      _oculusLocalEdit(key, value, existing)) {
+    return false;
+  }
   if (oculumRealtimeProtectedEmptyFields.contains(key) &&
       !allowClearFields.contains(key) &&
       oculumRealtimeValueIsEmpty(value) &&
@@ -276,7 +340,12 @@ Map<String, dynamic> oculumRealtimeBuildSheetPatch(
   final patch = <String, dynamic>{};
   for (final entry in current.entries) {
     final key = entry.key;
-    if (oculumRealtimeMetadataKeys.contains(key)) continue;
+    if (oculumRealtimeMetadataKeys.contains(key) ||
+        _oculusLocalEdit(key, entry.value, previous) ||
+        key.startsWith('sheetAssignment') &&
+            oculusIsV2(current['oculusModData'])) {
+      continue;
+    }
     if (onlyKeys != null && !onlyKeys.contains(key)) continue;
     final nextValue = key == 'merchantProfiles'
         ? oculumRealtimeMerchantRosterProjection(entry.value)
@@ -288,7 +357,9 @@ Map<String, dynamic> oculumRealtimeBuildSheetPatch(
     if (previousHasKey && jsonEncode(previousValue) == jsonEncode(nextValue)) {
       continue;
     }
-    patch[key] = oculumRealtimeCloneJsonValue(nextValue);
+    patch[key] = oculumRealtimeCloneJsonValue(
+      key == 'partyMembri' ? _oculusPublicParty(nextValue) : nextValue,
+    );
   }
   return patch;
 }
@@ -368,7 +439,11 @@ Map<String, dynamic> oculumRealtimeMergeSheetPatch(
                 : <Map<String, dynamic>>[],
             entry.value,
           )
-        : oculumRealtimeCloneJsonValue(entry.value);
+        : oculumRealtimeCloneJsonValue(
+            key == 'partyMembri'
+                ? _oculusPublicParty(entry.value)
+                : entry.value,
+          );
   }
   // A partial edit can change the crystals without including the personal
   // count. Only the merged, accepted fields define the remaining capacity.
@@ -548,6 +623,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     }
     final joiningIndex = sheetIndex ?? schedaCorrente;
     if (joiningIndex < 0 || joiningIndex >= schedePersonaggio.length) return;
+    if (_usesOculusIIAt(joiningIndex)) return;
     if (joiningIndex == schedaCorrente) salvaSchedaCorrenteInMemoria();
     final tag = sheetTagAt(joiningIndex);
     realtimeOutgoingEncounterJoins['$id:$tag'] = {
@@ -610,6 +686,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
         }
         final index = localSheetIndexForOculumTag(tag);
         if (index < 0 ||
+            _usesOculusIIAt(index) ||
             readBoolValue(schedePersonaggio[index]['realtimeSharedSheet'])) {
           realtimeOutgoingEncounterJoins.remove(entry.key);
           continue;
@@ -619,6 +696,11 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             realtimeService != service ||
             service?.isConnected != true) {
           break;
+        }
+        final current = localSheetIndexForOculumTag(tag);
+        if (current < 0 || _usesOculusIIAt(current)) {
+          realtimeOutgoingEncounterJoins.remove(entry.key);
+          continue;
         }
         await service!.sendInitiativeTurnAdjusted(
           senderRole: realtimeLocalRole(),
@@ -2515,7 +2597,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     if (!includePartyMembers) {
       safe['partyMembri'] = <Map<String, dynamic>>[];
     }
-    return safe;
+    return _oculusRoomSheet(safe);
   }
 
   Map<String, dynamic> realtimePublicSheetJsonAt(int index) {
@@ -2633,6 +2715,12 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     final previous = existingIndex == null
         ? null
         : schedePersonaggio[existingIndex];
+    _oculusRoomSheet(sheet);
+    if (previous != null &&
+        record['key'] != null &&
+        previous['realtimeSourceKey'] == record['key']) {
+      _restoreOculusLocalKills(sheet, previous, keepReceipt: true);
+    }
     for (final key in privateDiaryFields) {
       sheet.remove(key);
       if (previous != null && previous.containsKey(key)) {
@@ -3371,6 +3459,20 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
               'summonKind': oculumGoblinGuardianKind,
               'summonerTag': '${tokens[i]['summonerTag'] ?? ''}',
             },
+            if (_isPosteaWolf(tokens[i]) &&
+                tokens[i]['hidden'] != true &&
+                tokens[i]['visible'] != false) ...{
+              'isSummon': true,
+              if (tokens[i]['forgottenByBalena'] != true &&
+                  !campaignHasForgottenCharacter(
+                    publicInitiativeSourceTag(tokens[i]),
+                  ) &&
+                  oculumPublicEncounterIdentity(tokens[i])['name'] != '???') ...{
+                'summonKind': oculumPosteaWolfKind,
+                _posteaWolfTurns: tokens[i][_posteaWolfTurns],
+              },
+              if (tokens[i]['summonExpired'] == true) 'summonExpired': true,
+            },
             if (_isMutantRatPup(tokens[i])) ...{
               'isSummon': true,
               'summonKind': oculumMutantRatPup,
@@ -3387,6 +3489,8 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
             'downed': masterInitiativeTokenIsDowned(tokens[i]),
             if (tokens[i]['friendlyFireDowned'] == true)
               'friendlyFireDowned': true,
+            if (tokens[i]['scostuNonLethalDowned'] == true)
+              'scostuNonLethalDowned': true,
             'targetControlChancePercent': corruptionControlChanceForToken(
               tokens[i],
             ),
@@ -3604,6 +3708,40 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
     return index >= 0 ? sheetImageBase64At(index) : '';
   }
 
+  // A Master snapshot is the clock. An older copy must never extend the
+  // lifetime or revive a dissolved clone on the caster's device.
+  void _receivePersonalCloneTurn(Map<String, dynamic> token) {
+    final fight = token['fightInstanceId'];
+    final remaining = token['shadowCloneTurnsRemaining'];
+    if (token['oculumShadowClone'] != true ||
+        token['temporaryTurn'] == true ||
+        fight is! String ||
+        fight.isEmpty ||
+        remaining is! int ||
+        remaining < 0 ||
+        (remaining == 0 &&
+            (token['shadowCloneExpired'] != true ||
+                token['status'] != 'expired'))) {
+      return;
+    }
+    final tag = onlineCombatTokenTag(token);
+    final index = localSheetIndexForOculumTag(tag);
+    if (index < 0 || !controlsOnlineCombatSheet(tag)) return;
+    final sheet = schedePersonaggio[index];
+    if (sheet['shadowCloneKind'] != _personalCloneTarget ||
+        sheet['shadowCloneFight'] != fight ||
+        sheet['shadowCloneExpired'] == true ||
+        remaining >= readIntValue(sheet['shadowCloneTurnsRemaining'])) {
+      return;
+    }
+    sheet['shadowCloneTurnsRemaining'] = remaining;
+    if (remaining == 0) {
+      sheet['shadowCloneExpired'] = true;
+      setMasterEnemyLayerValue(index, 'currentHp', 0);
+    }
+    programmaSalvataggio();
+  }
+
   void receiveRealtimeInitiativeSnapshot(Map<String, dynamic> payload) {
     final senderRole = '${payload['senderRole'] ?? ''}';
     if (realtimeIsMasterRole || senderRole != 'master') return;
@@ -3697,6 +3835,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           realtimeVisibleInitiativeSnapshot['campaignName'];
       expireSummoningEmblems(onlineCombatEncounterId);
       expireGoblinRoyalGuards(closingEncounter);
+      _closePosteaPacks(closingEncounter);
       expireMutantRatPups(closingEncounter);
       realtimeOutgoingEncounterJoins.clear();
       realtimeEncounterJoinRetryTimer?.cancel();
@@ -3887,6 +4026,9 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
           (token) => controlsOnlineCombatSheet(onlineCombatTokenTag(token)),
         )) {
           rememberEncounterCreatureArtwork(tokens);
+          for (final token in tokens) {
+            _receivePersonalCloneTurn(token);
+          }
         }
       }
     }
@@ -3902,6 +4044,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
       final endingEncounter =
           '${realtimeVisibleInitiativeSnapshot['encounterId'] ?? ''}';
       expireBoneGoatAphoniaAtFightEnd(endingEncounter);
+      _closePosteaPacks(endingEncounter);
       expireMutantRatPups(endingEncounter);
       clearTemporaryCombatResistanceEffects(
         endedWingTokens: [
@@ -4334,6 +4477,7 @@ extension _OculumRealtimeIntegration on _OculumHomePageState {
   void closeRealtimeInitiativeSnapshot() {
     realtimeHiddenEncounterIds.add(selectedMasterInitiativeGroupId);
     expireBoneGoatAphoniaAtFightEnd(selectedMasterInitiativeGroupId);
+    _closePosteaPacks(selectedMasterInitiativeGroupId);
     expireMutantRatPups(selectedMasterInitiativeGroupId);
     if (realtimeService?.isConnected != true || !realtimeIsMasterRole) {
       setState(() {

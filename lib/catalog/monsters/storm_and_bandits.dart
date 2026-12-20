@@ -56,6 +56,7 @@ final _stormAndBanditEntries = <MonsterBookEntry>[
       'authoredCanonical': true,
       'difficulty': 'facile',
       'nonLethal': true,
+      'robberyPercent': 75,
       'huntReward': {'kills': 15, 'skillId': 'scostu_punch'},
       'naturalScrollDrops': {
         'scostu_recover': {

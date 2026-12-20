@@ -3040,6 +3040,7 @@ extension _OculumEncounterRewards on _OculumHomePageState {
     expireVentusCores();
     expireSummoningEmblems(id);
     expireGoblinRoyalGuards(id);
+    _closePosteaPacks(id);
     expireMutantRatPups(id);
     clearTemporaryCombatResistanceEffects(
       endedWingTokens: masterInitiativeTokens,

@@ -10,13 +10,25 @@ final _faunaVariantEntries = <MonsterBookEntry>[
               .firstWhere((e) => e.id == parent);
       final small = parent == 'scostubanditi';
       final description =
-          'Questa variante condivide l’aspetto della specie comune: ${small ? 'piccolo roditore con cappuccio di feltro e fucile d’ottone' : 'grande bandito dal muso da tasso, pelo grigio ferro e cannone corto'}. Porta una benda color salvia al polso e abbassa l’arma davanti a chi non può più combattere. Ha +6 Empatia. Tutti i suoi colpi sono non letali, anche quelli del cannone: lascia la vittima a una Vita e sottrae soltanto il 50% degli Obser personali. Se viene uccisa, chi la abbatte PERDE 10 + 3×livello del mostro Obser personali, una sola volta e fino a zero. La cassa comune è esclusa. La turnistica non rivela la sua indole.';
+          '${small ? 'Un piccolo roditore con cappuccio di feltro e fucile d’ottone.' : 'Un grande bandito dal muso da tasso, pelo grigio ferro e cannone corto.'} '
+          'Porta una benda color salvia al polso e abbassa l’arma davanti a chi non può più combattere. Ha +6 Empatia. '
+          '${small ? 'I suoi colpi sono sempre non letali e lasciano la vittima KO con 1 Vita.' : _granAccidentIt} '
+          'Alla vittima in KO sottrae il 50% degli Obser personali. '
+          'Chi uccide questo bandito perde 10 + 3×livello del mostro Obser personali, una sola volta e fino a zero. '
+          'La cassa comune è esclusa. La turnistica non rivela la sua indole.';
+      final descriptionEn =
+          '${small ? 'A small rodent with a felt hood and a brass rifle.' : 'A massive, iron-grey bandit with a badger-like muzzle and a short cannon.'} '
+          'A sage-green band marks its wrist. It lowers its weapon when the fight is over. It has +6 Empathy. '
+          '${small ? 'Its attacks are always nonlethal and knock the victim out at 1 HP.' : _granAccidentEn} '
+          'It steals 50% of the unconscious victim’s personal Obser. '
+          'Anyone killing this bandit loses 10 + 3×monster level personal Obser once, never below zero. '
+          'The party chest is excluded. Initiative conceals the variant.';
       return base.copyWith(
         id: '${parent}_empatico',
         nameIt: small ? 'Scostubandito Empatico' : 'GranScostumato Empatico',
         nameEn: small ? 'Empathic Scostubandit' : 'Empathic GranScostumato',
         descIt: description,
-        descEn: description,
+        descEn: descriptionEn,
         encounterRules: {
           ...base.encounterRules,
           'canonicalVariantOf': parent,

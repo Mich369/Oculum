@@ -152,6 +152,8 @@ const _creatorStats = {
   'scudoSalvataggioAttivo',
   'difficoltaTiro',
   'dannoOltreDifesa',
+  'friendlyFireDowned',
+  'trainingDowned',
   'dannoOltreScudi',
   'dannoBonusScudoPercent',
   'titoli',
@@ -183,7 +185,8 @@ const _creatorStats = {
 
 bool _creatorCanFreeze(_PreparedMonster source) {
   final type = oculumNormalizeText('${source['tipoScheda'] ?? ''}');
-  if (_creatorBoundCreature(source) ||
+  if (_requiresOculusIIRules(source) ||
+      _creatorBoundCreature(source) ||
       readBoolValue(source['realtimeSharedSheet']) ||
       readBoolValue(source['realtimeRestrictedByMaster']) ||
       readBoolValue(source['realtimeReadOnlyByMaster']) ||

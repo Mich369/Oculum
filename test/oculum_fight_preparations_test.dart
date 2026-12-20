@@ -143,7 +143,10 @@ Future<(dynamic, OculumPerformanceProbe, _ConnectedMaster)> _master(
   state.modalitaMaster = true;
   final p = OculumPerformanceProbe(state);
   p.ensureSheetTags();
-  state.datiCaricati = true;
+  // mountSheet has already raised Volontà to 12. Resolve its one-time
+  // reward before taking the immutable party snapshot, not on the first
+  // unrelated save requested by the Fight Creator.
+  expect(p.grantThreshold(stat: 'volonta', variant: 0), isTrue);
 
   final transport = _ConnectedMaster();
   state.realtimeService = transport;

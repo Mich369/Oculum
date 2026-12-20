@@ -734,6 +734,7 @@ class OculumPerformanceProbe {
   bool tickEffects(String unit) => _state.tickActiveStructuredEffects(unit);
   List<String> applyEffects(
     Iterable<OculumStructuredEffect> effects, {
+    Map<String,dynamic>? rewardRequest,
     String source = 'Test effetto',
     OculumAbilityCooldown? sourceCooldown,
     Map<String, num> spentResources = const {},
@@ -742,6 +743,7 @@ class OculumPerformanceProbe {
     source: source,
     sourceCooldown: sourceCooldown,
     spentResources: spentResources,
+    rewardRequest: rewardRequest,
   );
   int movement() => _state.movimento();
   int sheetMovement(int index) => _state.sheetMovementAt(index);
@@ -882,6 +884,31 @@ class OculumPerformanceProbe {
   void scostuNonLethal(String id) =>
       _state.scostuNonLethalDefeat(banditSourceId: id);
   void scostuSyncDeath() => _state.syncCurrentSheetDeathStateToInitiative();
+  void setDamageIntent(bool value, {bool manual = false}) =>
+      _state._rememberDamageIntent(value, manual: manual);
+  bool getDamageIntent({bool manual = false}) =>
+      _state._savedDamageIntent(manual: manual);
+  Widget intentSelector({required bool manual}) => _state._damageSelector(manual: manual);
+  void tryDeathRoll() => _state.effettuaTiroMorteSchedaAttiva();
+  void tryMasterDeathRoll(Map<String, dynamic> token) =>
+      _state.resolveMasterInitiativeDeathSaveInPlace(token);
+  void recordedGranFace(String id, int face) {
+    final key = jsonEncode([_state.onlineCombatEncounterId, id, ownerTag()]);
+    _state.planarState['granAccidentRolls'] = {key: face};
+  }
+  Future<void> hitWithMode(int amount, Map<String, dynamic> request, {
+    bool friendly = false, bool bypass = true, String? part,
+  }) => _state.applicaDannoSubito(
+    dannoEsplicito: amount,
+    damagePacketId: request['id'],
+    combatFightContext: request,
+    damageEncounterId: _state.onlineCombatEncounterId,
+    confirmedAttack: true,
+    hitBodyPart: part,
+    bypassDefense: bypass,
+    bypassShields: bypass,
+    friendlyFire: friendly,
+  );
   Future<void> readRecipeBook(InventoryItem item) =>
       _state.readRecipeBook(item);
   bool recipeKnown(OculumRecipe recipe) => _state.recipeKnown(recipe);

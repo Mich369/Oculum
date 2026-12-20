@@ -912,6 +912,15 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       (effect) => effect.enabled && oculumIsWeldSpiderBeamEffect(effect.id),
     );
     if (usesWeldSpiderBeam && !weldSpiderBeamAvailable()) return false;
+    final callsPack = effects.any(_callsPosteaPack);
+    final packCampaign = callsPack ? _campaignTransitionToken : null;
+    final packOwner = callsPack ? sheetTagAt(schedaCorrente) : '';
+    final packFight = callsPack ? _summonFightKey(packOwner) : '';
+    bool samePackFight() =>
+        !callsPack ||
+        identical(packCampaign, _campaignTransitionToken) &&
+            packOwner == sheetTagAt(schedaCorrente) &&
+            packFight == _summonFightKey(packOwner);
     final invokesMutantRatPups = effects.any(
       (effect) => effect.enabled && effect.target == oculumMutantRatSummon,
     );
@@ -1512,6 +1521,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
     if (!mounted ||
         paid == null ||
         !sameFight() ||
+        !samePackFight() ||
         origin != currentSheetScrollId() ||
         (valid != null && !valid()) ||
         (cooldown != null && !cooldown.ready)) {
@@ -1627,6 +1637,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
             (e) =>
                 e.type == 'preparazione' ||
                 e.target == oculumMutantRatSummon ||
+                _callsPosteaPack(e) ||
                 const {
                   'rabbit_hat',
                   'deadly_regen',
@@ -1640,7 +1651,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
       if (!await requestUtilitySpend(
         (freeActivation
                 ? 'azione_gratuita'
-                : invokesMutantRatPups
+                : invokesMutantRatPups || callsPack
                 ? 'azione'
                 : turnResourceOverride) ??
             (isMeccanio
@@ -1648,17 +1659,31 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
                 : ownTurn
                 ? 'azione'
                 : 'reazione'),
+        deferMasterTurn: callsPack,
         preferFreeReaction: !effects.any(
           (e) =>
               e.target == 'rabbit_hat' ||
               e.target == oculumGoblinGuardianKind ||
               e.target == oculumMutantRatSummon ||
+              _callsPosteaPack(e) ||
               e.target.startsWith('armadillo_'),
         ),
       )) {
         return false;
       }
       onTurnSpent?.call();
+      if (callsPack &&
+          (!mounted ||
+              !samePackFight() ||
+              origin != currentSheetScrollId() ||
+              cooldown?.ready == false ||
+              (valid != null && !valid()) ||
+              !summonIsAvailable())) {
+        if (mounted && samePackFight()) {
+          advanceMasterInitiativeAfterAction(packOwner);
+        }
+        return false;
+      }
     }
     if (illness != null && illness.debit(selectedPayments) == null) return false;
     if (!spendArtSkillPayments(debit)) return false;
@@ -1679,6 +1704,7 @@ extension _OculumEquipmentAbilities on _OculumHomePageState {
         if (useMortalKi) 'oculum': selectedPayments['ki_mortale'] ?? 0,
       },
     );
+    if (callsPack) advanceMasterInitiativeAfterAction(packOwner);
     cooldown?.activate();
     if (cooldown != null &&
         cooldown.amount == 3 &&

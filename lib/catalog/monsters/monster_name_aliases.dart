@@ -897,6 +897,7 @@ Iterable<String> oculumMonsterNameSearchAliases(MonsterBookEntry entry) {
     entry.nameEn,
     entry.speciesNameIt,
     entry.speciesNameEn,
+    ..._banditSearchAliases(entry),
     if (builtin != null) ...{
       builtin.nameIt,
       builtin.nameEn,

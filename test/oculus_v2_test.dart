@@ -32,6 +32,46 @@ OculusV2 _reopen(OculusV2 pg) =>
     OculusV2.restore(jsonDecode(jsonEncode(pg.data)));
 
 void main() {
+  test('L’Open di Nilo disperde la cenere solo quando è quello originale', () {
+    final nilo = oculusAdventureCharacters.singleWhere(
+      (c) => c['id'] == 'hidenas-04',
+    );
+    final s = _fresh();
+    s.data.addAll({
+      'ashCopy': true,
+      'open': nilo['open'],
+      'openText': nilo['openText'],
+    });
+    expect(s.useToken(), isTrue);
+    expect(s.useOpen(), isFalse);
+    expect(s.ashActive, isTrue);
+    expect(s.train('Avanza', skill: 1), isTrue);
+    expect(s.train('Concludi', skill: 1), isTrue);
+    expect(s.train('Apri'), isTrue);
+    final custom = _reopen(s);
+    custom.data['openText'] = 'Nasconditi nella cenere con la copia.';
+    expect(custom.useOpen(), isTrue);
+    expect(custom.ashActive, isTrue);
+    expect(s.useOpen(), isTrue);
+    expect(_reopen(s).ashActive, isFalse);
+    expect(s.useToken(), isFalse);
+    expect(s.useOpen(), isFalse);
+  });
+  test(
+    'Le Skill usano la propria Stat, i gesti comuni i sottotratti scelti',
+    () {
+      final s = _fresh();
+      s.talent(1)['stat'] = OculusV2.stats.indexOf('Materia');
+      s.setDie('Materia', 8);
+      final rng = _Roll([8, 2, 4, 1]);
+      expect(s.act('Riflessi', base: 7, skill: 1, rng: rng), isTrue);
+      expect(s.data['roll']['label'], endsWith('Materia'));
+      expect(s.act('Riflessi', base: 3, rng: rng), isTrue);
+      expect(s.data['roll']['label'], 'Riflessi');
+      expect(rng.dice, [8, 4, 4, 4]);
+    },
+  );
+
   test(
     'Tre avventure · trenta personaggi, dodici bestie e ricette compatibili con le regole',
     () {

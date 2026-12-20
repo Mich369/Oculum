@@ -142,6 +142,36 @@ class _CombatService extends OculumRealtimeService {
 }
 
 void main() {
+  testWidgets(
+    'Un PG Oculus II attivo non chiede ingresso o ritentativi al Fight Oculum',
+    (tester) async {
+      final (s, p) = await mountFight(tester);
+      final room = _CombatService()..authenticatedRole = 'player';
+      s.realtimeService = room;
+      s.modalitaMaster = false;
+      s.activeGameMod = 'oculus';
+      s.oculusModData = OculusV2.create(
+        name: 'Nilo',
+        firstSkill: 0,
+        specialties: ['Tenuta', 'Riflessi'],
+      ).data;
+      p.saveSheet();
+      await p.joinMasterEncounter({'encounterId': 'new-fight'});
+      expect(room.joins, isEmpty);
+      expect(s.realtimeOutgoingEncounterJoins, isEmpty);
+      s.realtimeOutgoingEncounterJoins['old'] = <String, dynamic>{
+        'sheetTag': p.ownerTag(),
+        'encounterId': 'old-request',
+      };
+      await p.retryEncounterJoins();
+      expect(s.realtimeOutgoingEncounterJoins, isEmpty);
+      expect(room.joins, isEmpty);
+      expect(room.staffSheets, isEmpty);
+      s.realtimeService = null;
+      await closeFixture(tester, p);
+    },
+  );
+
   testWidgets('initiative replay retries only unconfirmed open support', (
     tester,
   ) async {

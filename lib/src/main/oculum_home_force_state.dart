@@ -798,7 +798,10 @@ extension _OculumHomeForceState on _OculumHomePageState {
   }
 
   void controllaStatoForzaDopoHp() {
-    if (friendlyFireDowned) return;
+    if (friendlyFireDowned || _alreadyCapturedByBandits ||
+        oculumCombatConfirmedDeath(hp: hpCorrenti(), deathWounds: feriteMorte)) {
+          return;
+        }
     if (applicaFaseCapobrancoSeServe()) return;
     final hp = hpCorrenti();
     final soglia = sogliaStatoForzaHp();

@@ -593,6 +593,14 @@ CharacterArt? _configureAuthoredMonsterOpen(CharacterArt art, String id) {
       startsReady: technique.startsReady,
     )
     ..monsterOpenSkill = true;
+  if (oculumBanditOpen(id)) {
+    return oculumCompleteMonsterOpen(
+      art,
+      name: technique.name,
+      level: technique.requiredLevel,
+      grade: oculumGradeForLevel(technique.requiredLevel),
+    );
+  }
   return art;
 }
 
@@ -612,7 +620,7 @@ List<CharacterArt> oculumMonsterBookOpenPool(
               nome: art.nome,
               tipo: art.tipo,
               descrizione: art.descrizione,
-              skills: const [],
+              skills: oculumBanditOpen(id) ? art.skills : const [],
             ),
             id,
           )
@@ -1702,7 +1710,7 @@ CharacterArt _rawMonsterBookArt(MonsterBookEntry monster, List<String> ids) =>
     : CharacterArt(
         nome: monster.id.startsWith(oculumSpineHedgehogId)
             ? 'L’aculeo'
-            : 'Peculiarità — ${monster.nameIt}',
+            : oculumBanditArtName(monster) ?? 'Peculiarità — ${monster.nameIt}',
         tipo: 'Art Mostro',
         descrizione:
             'Le tecniche di ${monster.nameIt}. La forma 0 indica che la Skill non è in uso; scegli I, II o III quando la attivi.${monster.id.startsWith(oculumSpineHedgehogId) ? '\n${monster.descIt}' : ''}',
@@ -2217,6 +2225,8 @@ List<List<OculumStructuredEffect>>? _monsterBookBaseEffects(String id) {
               recipient: concrete.forms[form][index].recipient,
               maximumTargets: concrete.forms[form][index].maximumTargets,
               criticalOnly: concrete.forms[form][index].criticalOnly,
+              requiresHpDamage: concrete.forms[form][index].requiresHpDamage,
+              minimumNaturalD20: concrete.forms[form][index].minimumNaturalD20,
               shieldDamageBonusPercent:
                   concrete.forms[form][index].shieldDamageBonusPercent,
               appliedState: concrete.forms[form][index].type == 'stato'

@@ -34,8 +34,12 @@ const List<String> oculumStructuredEffectTypes = <String>[
   'preparazione',
 ];
 
+// An explicit target, never inferred from a title or a legacy summon.
+const _personalCloneTarget = 'clone_personale';
+
 const _structuredSummonNames = <String, (String, String)>{
   'clone_ombra': ('Clone d’ombra', 'Shadow Clone'),
+  _personalCloneTarget: ('Clone · 10% Vita', 'Clone · 10% HP'),
   'patalpa_compagno': ('Patalpa compagno', 'Patalpa Companion'),
   'un_vecchio_amore': ('Un vecchio amore', 'An Old Love'),
   oculumMutantRatSummon: ('Topolini dagli occhi verdi', 'Green-Eyed Rat Pups'),
@@ -1260,6 +1264,11 @@ String oculumStructuredEffectDescription(
       );
     case 'evocazione':
       final key = oculumDynamicFormulaKey(target);
+      if (key == _posteaPack) {
+        return english
+            ? 'Two mechanical wolves · 2 personal turns · nonlethal bite'
+            : 'Due lupi meccanici · 2 turni personali · morso non letale';
+      }
       final labels = _structuredSummonNames[key];
       if (labels == null) {
         return target.isEmpty
@@ -1272,6 +1281,15 @@ String oculumStructuredEffectDescription(
       if (key == oculumMutantRatSummon) {
         return withPeriod(
           '$name · $displayedValue · ${english ? 'vanish after biting' : 'scompaiono dopo il morso'}',
+        );
+      }
+      if (key == _personalCloneTarget) {
+        final turns = effect.duration.trim();
+        final stats = english
+            ? 'half the four stats'
+            : 'metà delle quattro statistiche';
+        return withPeriod(
+          '$name · $stats${turns.isEmpty ? '' : ' · $turns ${english ? 'turns' : 'turni'}'}',
         );
       }
       if (key == 'clone_ombra') {

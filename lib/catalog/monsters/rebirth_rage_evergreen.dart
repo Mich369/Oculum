@@ -1,5 +1,27 @@
 part of 'monster_book.dart';
 
+// One check on a real enemy knockdown, never on a hit against a shield.
+// Both the ordinary and Empathic profiles share this exception.
+const _granAccidentPercent = 60;
+const _granAccidentReduction = 10;
+const _granAccidentIt =
+    'Quando manda a terra un avversario di livello pari o inferiore al suo, '
+    'il rischio di ucciderlo per errore è del $_granAccidentPercent%. '
+    'Per ogni livello della vittima sopra quello del GranScostumato, togli '
+    '$_granAccidentReduction punti percentuali. A +3 livelli il rischio è del 30%, a +6 o più è dello 0%. '
+    'Se resta un rischio, tira una sola volta 1d100. Un risultato entro la percentuale causa la morte, '
+    'altrimenti la vittima resta KO con 1 Vita. Alla soglia base, 1–$_granAccidentPercent significa morte '
+    'e ${_granAccidentPercent + 1}–100 significa KO. A rischio zero, contro gli alleati e in allenamento '
+    'i colpi sono sempre non letali, senza tiro.';
+const _granAccidentEn =
+    'When it downs an enemy of equal or lower level, the chance of accidental death is $_granAccidentPercent%. '
+    'Subtract $_granAccidentReduction percentage points for each level the victim has above the GranScostumato. '
+    'At +3 levels the risk is 30%, at +6 or more it is 0%. '
+    'If any risk remains, roll 1d100 once. A roll at or below the percentage kills the enemy, '
+    'otherwise the victim is unconscious at 1 HP. At the base chance, 1–$_granAccidentPercent means death '
+    'and ${_granAccidentPercent + 1}–100 means a knockout. At zero risk, against allies and in training, '
+    'attacks are always nonlethal. Skip the roll.';
+
 final _rebirthRageEvergreenEntries = <MonsterBookEntry>[
   _canonicalCreature(
     'fuocherelli',
@@ -70,7 +92,7 @@ final _rebirthRageEvergreenEntries = <MonsterBookEntry>[
     'fisico',
     [9, 8, 9, 5],
     5,
-    'Un bandito roditore enorme, con criniera irta color oro, orecchie grandi dall’interno rosa, baffi lunghi e muso spalancato in un ringhio di zanne. Il petto e l’addome sono scoperti e molto muscolosi; una giacca di cuoio marrone strappata lascia libere le spalle. Porta pantaloni kaki al ginocchio, cinturone con tasche, guanti senza dita e piedi artigliati. Una lunga coda rosa nuda si curva dietro le gambe. Impugna un cannone di ferro gigantesco, legato con fasce di cuoio, e alterna spari a colpi ravvicinati e insulti. È difficile: a differenza degli Scostubanditi può uccidere per eccesso di forza. Quando accade esclama «oh merda l’ho rotto».',
+    'Un bandito roditore enorme, con criniera irta color oro, orecchie grandi dall’interno rosa, baffi lunghi e muso spalancato in un ringhio di zanne. Il petto e l’addome sono scoperti e molto muscolosi; una giacca di cuoio marrone strappata lascia libere le spalle. Porta pantaloni kaki al ginocchio, cinturone con tasche, guanti senza dita e piedi artigliati. Una lunga coda rosa nuda si curva dietro le gambe. Impugna un cannone di ferro gigantesco, legato con fasce di cuoio, e alterna spari a colpi ravvicinati e insulti. $_granAccidentIt Se la vittima muore esclama «oh merda l’ho rotto».',
     'Le armi da fuoco interrompono la sua carica e sfruttano la sua fragilità.',
     [
       'gran_cannon_strike',
@@ -85,6 +107,9 @@ final _rebirthRageEvergreenEntries = <MonsterBookEntry>[
       'authoredCanonical': true,
       'difficulty': 'difficile',
       'firearmWeaknessPercent': 50,
+      'nonLethal': true,
+      'accidentalKillChancePercent': _granAccidentPercent,
+      'accidentalKillReductionPerLevel': _granAccidentReduction,
       'huntReward': {'kills': 5, 'skillId': 'gran_cannon'},
       'finisherRewards': [
         {'condition': 'stunning_attack', 'skillId': 'gran_unstun'},
@@ -220,7 +245,7 @@ final _rebirthRageEvergreenTechniques = <String, MonsterConcreteTechnique>{
   ),
   'gran_cannon_strike': _canonicalAttack(
     'Colpo del cannone',
-    'Colpisce con il cannone a distanza o con la sua massa da vicino. I danni possono essere letali.',
+    'Colpisce con il cannone a distanza o con la sua massa da vicino. Se il GranScostumato manda a terra un avversario fuori allenamento, il rischio di morte accidentale parte dal $_granAccidentPercent% e scende di $_granAccidentReduction punti per ogni livello della vittima oltre il suo, fino allo 0%.',
     'contundente',
     [6, 10, 14],
   ),

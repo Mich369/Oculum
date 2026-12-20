@@ -1914,7 +1914,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
       bonusPercent: bonus,
     );
     final temporary = hpTemp();
-    final afterHp = max<int>(
+    var afterHp = max<int>(
       0,
       beforeHp - max<int>(0, shield.remaining - temporary),
     );
@@ -1930,6 +1930,9 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
       impostaHpTempTotali(max(0, temporary - shield.remaining));
     }
     currentHpController.text = '$afterHp';
+    _resolveDirectLifeLoss(beforeHp,_delayedDamageIntent(instance.metadata),
+      packetId: 'acid:${instance.id}:$playerReportedTurn');
+    afterHp = hpCorrenti();
     final lifeLost = beforeHp - afterHp;
     final impact = _CombatLogImpact(
       hpLost: lifeLost,
@@ -1963,7 +1966,7 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
         afterHp,
         source: conditionName(instance),
       );
-      if (afterHp == 0) recordFaunaFallenTurn();
+      if (afterHp == 0 && !friendlyFireDowned) recordFaunaFallenTurn();
     }
     sendRealtimeHpChanged();
     controllaStatoForzaDopoHp();
@@ -2320,19 +2323,28 @@ extension _OculumHomeQuickConditions on _OculumHomePageState {
   ) async {
     if (amount <= 0 || _ventusBodyProtectedNow) return;
     final feedbackOrigin = sheetFeedbackTarget;
-    final before = hpCorrenti();
+    final intent = _delayedDamageIntent(instance.metadata);
+    final packet = 'condition:${instance.id}:$playerReportedTurn';
     var remaining = amount;
     final tag = pawnSenderTag;
     if (pawnProtects(tag)) {
       if (pawnRemoteAuthority) {
-        remaining = await requestPawnHpInterception(amount);
+        final confirmed = await requestPawnHpInterception(
+          amount,
+          intent: intent,
+          packetId: packet,
+        );
+        if (confirmed == null) return;
+        remaining = confirmed;
       } else {
         remaining = redirectPawnHpDamage(tag, amount);
       }
     }
-    if (!mounted || _ventusBodyProtectedNow) return;
-    final after = max(0, before - remaining);
-    currentHpController.text = after.toString();
+    if (!mounted || _ventusBodyProtectedNow || tag != pawnSenderTag) return;
+    final before = hpCorrenti();
+    currentHpController.text = max(0, before - remaining).toString();
+    _resolveDirectLifeLoss(before, intent, packetId: packet);
+    final after = hpCorrenti();
     showSheetFeedback(
       OculumFeedbackKind.lifeDamage,
       origin: feedbackOrigin,

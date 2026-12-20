@@ -1149,7 +1149,10 @@ class _OculusV2PageState extends State<_OculusV2Page> {
       help: help,
       blocked: blocked || fracture,
     );
-    final a = pg.faces(kind, boost: boost), b = clone ? a : pg.n('forceDie');
+    final dieKind = ability == null ? kind : OculusV2.stats[ability['stat']];
+    final a = pg.faces(dieKind, boost: boost);
+    final b = clone ? a : pg.n('forceDie');
+    final previousRoll = pg.data['roll'];
     final personalMax = pg.personalLimit(a, assist: assist);
     final possible = max(personalMax, b) >= target;
     final free = s != null && safe;
@@ -1189,13 +1192,16 @@ class _OculusV2PageState extends State<_OculusV2Page> {
               if (!free) ...[
                 if (pg.ashActive) _ash(),
                 const SizedBox(height: 6),
-                pick<String>('Dado personale', kind, {
-                  for (final stat in OculusV2.stats) ...{
-                    stat: '$stat  ·  d${pg.faces(stat)}',
-                    for (final sub in oculusAdventureSubtraits[stat]!)
-                      sub: '   $sub   ·  d${pg.faces(sub)}',
-                  },
-                }, (v) => setState(() => kind = v)),
+                if (ability != null)
+                  sigil('Dado della Skill · $dieKind d$a')
+                else
+                  pick<String>('Dado personale', kind, {
+                    for (final stat in OculusV2.stats) ...{
+                      stat: '$stat  ·  d${pg.faces(stat)}',
+                      for (final sub in oculusAdventureSubtraits[stat]!)
+                        sub: '   $sub   ·  d${pg.faces(sub)}',
+                    },
+                  }, (v) => setState(() => kind = v)),
                 const SizedBox(height: 5),
                 if (!clone)
                   _oc2Wrap([
@@ -1280,9 +1286,15 @@ class _OculusV2PageState extends State<_OculusV2Page> {
                 free ? 'Usa la Skill' : 'Tira d$a e d$b  ·  $target+',
                 canRoll
                     ? () {
+                        // Un doppio tocco prima del ridisegno non deve
+                        // sostituire l’esito del clone con un tiro normale.
+                        if (!writable ||
+                            !identical(previousRoll, pg.data['roll'])) {
+                          return;
+                        }
                         commit(() {
                           if (!pg.act(
-                            kind,
+                            dieKind,
                             base: base,
                             help: help,
                             obstacle: blocked,
@@ -1686,7 +1698,6 @@ class _OculusV2PageState extends State<_OculusV2Page> {
                 : () {
                     selected = i;
                     rank = r;
-                    kind = stat;
                     clone = false;
                     safe = false;
                     jump(0);

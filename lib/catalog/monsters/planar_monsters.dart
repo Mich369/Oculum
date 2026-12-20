@@ -673,6 +673,7 @@ bool oculumWeldSpiderTailIsBroken(Map anatomy) {
 }
 
 MonsterConcreteTechnique? oculumPlanarTechnique(String rawId) =>
+    _banditTechniques[rawId] ??
     _confirmedInkTechniques[rawId] ??
     _mutantRatTechniques[rawId] ??
     _acuagoblinTechniques[rawId] ??

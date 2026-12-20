@@ -166,6 +166,13 @@ extension _OculumTokenPortrait on _OculumHomePageState {
       published,
       sheet?['spriteAssetPath'],
     ].whereType<String>().where(oculumMapArtAllowed).firstOrNull;
+    if (source == null &&
+        (map || (modalitaMaster && oculumMapTokenPublic(token)))) {
+      final summon = OculumMonsterTheme.summonIllustration(
+        kind: token['summonKind'] ?? sheet?['summonKind'],
+      );
+      if (summon != null) return supplied ?? summon;
+    }
     if (source == null && !masterInitiativeTokenUsesHex(token)) {
       return supplied ?? '';
     }

@@ -7,6 +7,7 @@ String oculumSheetAssignmentReceipt(Map receipt, {required bool local}) =>
 
 Map<String, dynamic> oculumAssignedLocalSheet(Map receipt, Map raw) {
   final sheet = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
+  _oculusRoomSheet(sheet);
   oculumClampSheetCriticalShields(sheet);
   sheet.removeWhere((key, _) => key.startsWith('realtime'));
   for (final key in const [
@@ -104,7 +105,7 @@ extension _OculumSheetAssignments on _OculumHomePageState {
     }
     salvaSchedaCorrenteInMemoria();
     // Compare and register the same normalized version on both devices.
-    final body = Map<String, dynamic>.from(rawBody);
+    final body = _oculusRoomSheet(Map<String, dynamic>.from(rawBody));
     oculumClampSheetCriticalShields(body);
     final tag = '${body['sheetTag'] ?? body['id'] ?? receipt['sheet_tag']}';
     if (!oculumSameSheetIdentity(tag, receipt['sheet_tag'])) return false;
@@ -158,6 +159,14 @@ extension _OculumSheetAssignments on _OculumHomePageState {
     Map<String, dynamic> incoming;
     if (local) {
       incoming = oculumAssignedLocalSheet(receipt, body);
+      // Rientra al vecchio Master la stessa scheda affidata a questo PG.
+      if (previous != null &&
+          previous['realtimeSharedSheet'] == true &&
+          previous['realtimeCampaignId'] == receipt['campaign_id'] &&
+          previous['sheetAssignmentOwnerUserId'] == receipt['source_user_id'] &&
+          previous['sheetAssignmentReceipt'] != null) {
+        _restoreOculusLocalKills(incoming, previous);
+      }
       if ('${incoming['monsterBookSourceId'] ?? ''}'.isNotEmpty) {
         incoming['monsterBookApproved'] = true;
         incoming['monsterBookApprovedScope'] = permissionScope;
@@ -172,6 +181,9 @@ extension _OculumSheetAssignments on _OculumHomePageState {
         ...?previous,
         ...jsonDecode(jsonEncode(body)) as Map<String, dynamic>,
       };
+      if (previous != null && sameContent) {
+        _restoreOculusLocalKills(incoming, previous);
+      }
       oculumClampSheetCriticalShields(incoming);
       if (previous != null && previous.containsKey('logEventi')) {
         incoming['logEventi'] = previous['logEventi'];

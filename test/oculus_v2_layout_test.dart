@@ -133,6 +133,75 @@ Future<(dynamic, OculumPerformanceProbe)> _mount(
 
 void main() {
   testWidgets(
+    'Ivo · il Mancino non può raddoppiare il gesto con lo stesso pulsante',
+    (t) async {
+      final (s, p) = await _mount(t, master: true);
+      t.view.physicalSize = const Size(320, 640);
+      await _pump(t);
+      await _tap(t, _key('oc2-new'));
+      await _tap(t, _key('oc2-group-0'));
+      await _tap(t, _key('oc2-preset-riva-ivo'));
+      await _tap(t, _key('oc2-first-0'));
+      await _tap(t, _key('oc2-confirm'));
+      expect(s.oculusModData['name'], 'Ivo d’Arven');
+      await _tap(t, find.text('Clone · 2 d4'));
+      expect(find.text('Fato'), findsNothing);
+      final act = t.widget<FilledButton>(_key('oc2-act')).onPressed!;
+      act();
+      final first = s.oculusModData['roll'] as Map;
+      expect(first['power'], 'Clone');
+      expect(first['die'], 4);
+      expect(first['force'], 4);
+      act();
+      await _pump(t);
+      expect(s.oculusModData['roll'], same(first));
+      expect(find.text('Clone già usato'), findsOneWidget);
+      await _tap(t, _key('oc2-tab-1'));
+      await _tap(t, _key('oc2-use-0-1'));
+      expect(find.text('Dado della Skill · Oculum d6'), findsOneWidget);
+      expect(find.text('Dado personale'), findsNothing);
+      await _tap(t, _key('oc2-act'));
+      final roll = s.oculusModData['roll'] as Map;
+      expect(roll['die'], 6);
+      expect(roll['power'], 'Fato');
+      expect(find.text('Dado personale'), findsOneWidget);
+      expect(s.oculusModData['tokenUsed'], isTrue);
+      await closeFixture(t, p);
+    },
+  );
+
+  testWidgets(
+    'Da livello 3 a 4 · telefono, accesso alla conferma e due soli sottotratti',
+    (t) async {
+      final (s, p) = await _mount(t);
+      s.oculusModData['level'] = 3;
+      s.oculusModData['progress'] = 2;
+      s.oculusModData['forceDie'] = 6;
+      t.view.physicalSize = const Size(320, 640);
+      await _pump(t);
+      await _tap(t, _key('oc2-tab-2'));
+      await _tap(t, _key('oc2-progress'));
+      await _tap(t, find.widgetWithText(ChoiceChip, 'Materia'));
+      await _tap(t, find.widgetWithText(ChoiceChip, 'Precisione'));
+      final next = find.widgetWithText(FilledButton, 'Sali di livello');
+      expect(t.widget<FilledButton>(next).onPressed, isNull);
+      await _tap(t, find.widgetWithText(ChoiceChip, 'Riflessi'));
+      await _tap(t, next);
+      final pg = OculusV2.restore(p.snapshot()['oculusModData']);
+      expect(pg.n('level'), 4);
+      expect(pg.n('progress'), 0);
+      expect(pg.n('forceDie'), 8);
+      expect(pg.faces('Materia'), 6);
+      expect(pg.faces('Precisione'), 6);
+      expect(pg.faces('Riflessi'), 6);
+      expect(pg.faces('Artigianato'), 4);
+      expect(pg.talent(1)['rank'], 1);
+      expect(pg.openUnlocked, isFalse);
+      await closeFixture(t, p);
+    },
+  );
+
+  testWidgets(
     'Nilo · copia di cenere, assegnazione e giocatore senza accesso ai modelli Master',
     (t) async {
       final (s, p) = await _mount(t, master: true);

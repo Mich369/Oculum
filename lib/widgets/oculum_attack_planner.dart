@@ -63,8 +63,12 @@ class OculumAttackPlan {
     this.additionalTargetIds = const [],
     this.element = 'fisico',
     this.mapRange,
+    this.nonLethal,
   });
   final OculumMapRange? mapRange;
+
+  /// Null when damage intent does not apply or a rule overrides it.
+  final bool? nonLethal;
   final String targetId, choiceId, reason;
   final List<String> additionalTargetIds;
   final String element;
@@ -101,6 +105,85 @@ double oculumOpposedRollChance(List<int> attack, List<int> defense) {
   return wins * 100 / (attack.length * defense.length);
 }
 
+/// The caller owns the choice. A locked rule may be probabilistic, so its
+/// explanation replaces the toggle instead of suggesting a guaranteed result.
+class OculumDamageModeControl extends StatelessWidget {
+  const OculumDamageModeControl({
+    super.key,
+    required this.nonLethal,
+    required this.onChanged,
+    required this.label,
+    this.lock,
+    this.english = false,
+  });
+
+  final bool nonLethal;
+  final ValueChanged<bool> onChanged;
+  final String label;
+  final String? lock;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lethalLabel = english ? 'Lethal' : 'Letale';
+    final safeLabel = english ? 'Non-lethal' : 'Non letale';
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelLarge),
+          if (lock case final reason?)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                    semanticLabel: english ? 'Locked' : 'Bloccato',
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      reason.trim().isNotEmpty
+                          ? reason
+                          : nonLethal
+                          ? safeLabel
+                          : lethalLabel,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final safe in const [false, true])
+                  ChoiceChip(
+                    label: Text(safe ? safeLabel : lethalLabel),
+                    selected: nonLethal == safe,
+                    showCheckmark: true,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: (selected) {
+                      if (selected && safe != nonLethal) onChanged(safe);
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class OculumAttackPlanner extends StatefulWidget {
   const OculumAttackPlanner({
     super.key,
@@ -122,11 +205,17 @@ class OculumAttackPlanner extends StatefulWidget {
     this.mapRevision,
     this.skillRange,
     this.abilitySummary,
+    this.initialNonLethal,
+    this.damageModeLock,
+    this.damageModeEnglish = false,
   });
   final Map<String, double> Function(Set<String>)? mapDistances;
   final Listenable? mapRevision;
   final String? skillRange;
   final String? abilitySummary;
+  final bool? initialNonLethal;
+  final String? damageModeLock;
+  final bool damageModeEnglish;
   final Map<String, String> targets;
   final Map<String, Color> targetColors;
   final List<OculumAttackChoice> choices;
@@ -150,6 +239,13 @@ class OculumAttackPlanner extends StatefulWidget {
 }
 
 class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
+  bool? _draftNonLethal;
+
+  bool? get _damageMode =>
+      widget.initialNonLethal == null || widget.damageModeLock != null
+      ? null
+      : _draftNonLethal ?? widget.initialNonLethal;
+
   late String target = widget.targets.containsKey(widget.initialTarget)
       ? widget.initialTarget!
       : widget.targets.keys.firstOrNull ?? '';
@@ -243,6 +339,10 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
   @override
   void didUpdateWidget(covariant OculumAttackPlanner oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialNonLethal != widget.initialNonLethal ||
+        oldWidget.damageModeLock != widget.damageModeLock) {
+      _draftNonLethal = null;
+    }
     if (oldWidget.mapRevision != widget.mapRevision) {
       oldWidget.mapRevision?.removeListener(_knowledgeChanged);
       widget.mapRevision?.addListener(_knowledgeChanged);
@@ -358,6 +458,23 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(widget.abilitySummary!),
+              ),
+            if (widget.initialNonLethal case final initial?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OculumDamageModeControl(
+                  label: widget.damageModeEnglish
+                      ? 'My attacks'
+                      : 'I miei attacchi',
+                  english: widget.damageModeEnglish,
+                  nonLethal: _damageMode ?? initial,
+                  lock: widget.damageModeLock,
+                  onChanged: (safe) {
+                    if (mounted && _damageMode != null) {
+                      setState(() => _draftNonLethal = safe);
+                    }
+                  },
+                ),
               ),
             if (widget.elements.isNotEmpty)
               Align(
@@ -645,6 +762,7 @@ class _OculumAttackPlannerState extends State<OculumAttackPlanner> {
                   additionalTargetIds: completedExtraTargets(),
                   element: element,
                   mapRange: bandFor(farthest),
+                  nonLethal: _damageMode,
                 ),
               ),
         child: const Text('Dichiara e tira'),

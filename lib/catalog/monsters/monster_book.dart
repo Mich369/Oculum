@@ -47,6 +47,7 @@ part 'ordinary_creatures.dart';
 part 'armadillo_creatures.dart';
 part 'bramble.dart';
 part 'storm_and_bandits.dart';
+part 'bandit_scouts.dart';
 part 'rebirth_rage_evergreen.dart';
 part 'lavastrello.dart';
 part 'bone_and_rune_creatures.dart';
@@ -5156,6 +5157,18 @@ List<MonsterBookEntry> _humanizeLegacyMonsterEntries(
         // Speed alone does not turn a mount into a predator. Keep the
         // authored identity ahead of the generic role inferred from stats.
         final scene = switch (entry.id) {
+          'scostubanditi' || 'scostubanditi_empatico' => (
+            'intimidisce i viaggiatori, ruba gli Obser e si dà alla fuga',
+            'intimidates travellers, takes their Obser and runs away',
+          ),
+          'scostubandito_errato' || 'scostubandito_veterano_errato' => (
+            'con la magia protegge la banda finché può derubare gli sconfitti',
+            'shields the gang with magic until it can rob defeated opponents',
+          ),
+          'granscostumato' || 'granscostumato_empatico' => (
+            'respinge gli avversari e fatica a controllare la forza dei colpi',
+            'drives opponents back and struggles to hold back its strength',
+          ),
           'grisfi' => (
             'trasporta il gruppo sulle lunghe distanze e cerca riparo quando si spaventa',
             'carries the party on long journeys and seeks shelter when startled',
@@ -6052,9 +6065,10 @@ _builtinMonsterBookEntriesIncludingLegacy = List.unmodifiable(
                 ),
                 // Additive bosses must not replace a generated legacy ID.
                 _ventusMonster,
+                ..._banditScoutEntries,
               ]),
             ),
-          ),
+          ).map(_withBanditOpen),
         ),
       ),
     ),

@@ -407,6 +407,7 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         !skill.equipaggiata ||
         skill.passiva ||
         skill.thresholdData.isNotEmpty ||
+        (skill.id == _posteaBite && _posteaWolfActiveSheet) ||
         !singleAttackSkillForm(form, effects)) {
       return false;
     }
@@ -748,6 +749,11 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
         !skill.cooldownPerLivello[form - 1].ready) {
       return false;
     }
+    final effects = skill.effettiEvoluzione(form);
+    if (effects.any(_callsPosteaPack) &&
+        summonAvailabilityIssue(effects.where(_callsPosteaPack)) != null) {
+      return false;
+    }
     final resource = effectiveArtCostResource(art, skill, form);
     final paid = skill.oculumMinimoPerLivello(form);
     final mix =
@@ -999,6 +1005,13 @@ extension _OculumCombatAbilityBar on _OculumHomePageState {
     if (!mounted ||
         currentSheetScrollId() != origin ||
         beforeEffects == jsonEncode(activeStructuredEffects)) {
+      return;
+    }
+    if (natural?.id == _posteaBite &&
+        _posteaWolfActiveSheet &&
+        activeStructuredEffects.any((e) => e['effectId'] == _posteaBite) &&
+        onlineAttackTokens().isNotEmpty) {
+      await planOnlineAttack(maximumTargets: 1);
       return;
     }
     var targetLimits = oculumAttackTargetLimits(

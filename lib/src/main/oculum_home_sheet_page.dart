@@ -7305,6 +7305,10 @@ extension _OculumHomeSheetPage on _OculumHomePageState {
       initiallyExpanded: true,
       child: Column(
         children: [
+          _damageSelector(manual: false),
+          const Divider(height: 18),
+          _damageSelector(manual: true),
+          const SizedBox(height: 12),
           impactOptionsPanel(),
           const SizedBox(height: 12),
           incomingElementSelector(),

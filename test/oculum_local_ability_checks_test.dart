@@ -59,6 +59,9 @@ Future<(dynamic, OculumPerformanceProbe)> _page(
 }) async {
   final state = await mountSheet(tester, const Size(320, 680));
   final probe = OculumPerformanceProbe(state);
+  // The shared fixture edited Volontà on the initial sheet. Its pending
+  // autosave must not replace the synthetic sheet bound to this review.
+  probe.cancelPendingSave();
   final sheet = probe.snapshot()
     ..['sheetTag'] = 'LOCAL'
     ..['id'] = 'LOCAL';
@@ -80,6 +83,7 @@ Future<(dynamic, OculumPerformanceProbe)> _page(
     state.paginaCorrente = arts == null ? 4 : 3;
   });
   await tester.pumpAndSettle();
+  expect(state.schedePersonaggio.single, same(sheet));
   return (state, probe);
 }
 
